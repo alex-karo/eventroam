@@ -293,8 +293,7 @@ Use the [total-token query](ingestion-tools.md#local-trace-inspection) to inspec
 ## Inspect ingestion metrics in PostHog
 
 Set `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` in production
-Studio. Leave them empty for local runs. `CATALOG_TRACING` controls AI traces
-separately.
+Studio. Leave them empty for local runs.
 Use `run_id` to link stage events to the durable ingestion run. Filter by
 `mode`, `scope`, and `dry_run` to compare equivalent runs.
 
