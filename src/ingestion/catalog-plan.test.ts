@@ -1,6 +1,9 @@
 import { assert, expect, test } from "vitest";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
+import { catalogChanges } from "@/db/schema";
+import { topics } from "./evidence/contracts";
+import type { GenerateRole } from "./roles/invoke";
 import { prepareCatalogPlan } from "./catalog-plan";
 import { initialDiagnostics } from "./stage";
 import {
@@ -13,6 +16,9 @@ import {
   fixtureTargets,
   fixtureDescriptionRole,
   fixtureLocationPlan,
+  fixtureTool,
+  fixtureUrl,
+  wholeNumberedPage,
   set,
   clear,
   runFixtureResearch,
@@ -25,7 +31,7 @@ const input = {
   dryRun: false,
 };
 function fixture(scheduleStatus: "announced" | "scheduled" = "announced") {
-  const { client } = testDatabase();
+  const { client, db } = testDatabase();
   const fx = testFixtures(client);
   const event = fx.event({
     canonicalName: "Example Fest",
@@ -63,7 +69,7 @@ function fixture(scheduleStatus: "announced" | "scheduled" = "announced") {
       code: "provider_error" as const,
     }),
   };
-  return { client, fx, event, edition, general, refresh, deps };
+  return { client, db, fx, event, edition, general, refresh, deps };
 }
 test.each<[string, string | RegExp]>([
   ["Sónar", "sonar"],
@@ -109,10 +115,19 @@ test("a removed General duplicate decision fails without catalog writes", async 
 });
 test("Ingestion maps grouped facts and reasons without renaming the saved Event", async () => {
   const f = fixture();
+  const programme = "https://example.org/programme";
+  const programmeRequest = "https://example.org/updates";
+  f.fx.eventLink(f.event, { kind: "official_site", url: fixtureUrl });
   f.general.observedEventName = "Observed name";
   const classification = fixtureDescriptionRole({
-    description: set("Updated description", "Official description"),
-    shortDescription: set("Example Fest is a music festival.", "Preview text"),
+    description: set("Updated description", "Official description", [
+      "s1-e1",
+      "s1-e2",
+      "s2-e1",
+    ]),
+    shortDescription: set("Example Fest is a music festival.", "Preview text", [
+      "s2-e1",
+    ]),
   });
   f.general.currentOrNextEdition!.fields = {
     dates: set(
@@ -123,9 +138,118 @@ test("Ingestion maps grouped facts and reasons without renaming the saved Event"
   };
   const result = await runFixtureResearch(f.refresh, {
     ...f.deps,
-    generateRoles: { classification },
+    ...fixtureDependencies({
+      general: f.general,
+      classification,
+      research: (async (_role, prompt, context) => {
+        await fixtureTool(context, "inspectPage", { url: fixtureUrl });
+        await fixtureTool(context, "inspectPage", { url: programmeRequest });
+        return {
+          checks: JSON.parse(prompt).checks.map(({ key }: { key: string }) => ({
+            check: key,
+            sourceIds: ["s1", "s2"],
+            blocker: null,
+          })),
+          unresolved: [],
+        };
+      }) satisfies GenerateRole,
+      reader: (async (_role, prompt) => {
+        const quote = wholeNumberedPage(JSON.parse(prompt).page);
+        return {
+          overview: "Official festival information",
+          coverage: { found: [], notPublished: [] },
+          topics: [...topics],
+          statedYears: [],
+          limitations: [],
+          evidence: [
+            { quote, topics: [...topics] },
+            { quote, topics: [...topics] },
+          ],
+        };
+      }) satisfies GenerateRole,
+      links: {
+        event: {
+          website: set(fixtureUrl),
+          socials: {
+            instagram: set(
+              "https://instagram.com/example",
+              "Organizer profile",
+              ["s2-e1"],
+            ),
+          },
+        },
+        currentOrNextEdition: {},
+        omitted: [],
+        checks: [],
+        unresolved: [],
+      },
+    }),
+    readPage: async (url, context) => {
+      const page = await f.deps.readPage(url, context);
+      return url === programmeRequest
+        ? {
+            ...page,
+            finalUrl: programme,
+            markdown:
+              "Example Fest 2027 map. Latitude: 38.75; Longitude: -9.15",
+          }
+        : page;
+    },
+    generateLocation: async (prompt) => {
+      const assignment = JSON.parse(prompt);
+      const plan = fixtureLocationPlan(assignment);
+      assert(plan.decision.status === "ready");
+      const place = plan.decision.currentOrNextEdition!;
+      place.fields.venueName = {
+        action: "set",
+        value: "Festival Park",
+        reason: "The festival announcement names this venue",
+      };
+      place.evidenceIds = ["s1-e1"];
+      place.coordinates = {
+        action: "select",
+        pointId: assignment.targetPoints.currentOrNextEdition.sourceId,
+        precision: "exact",
+        reason: "The festival map gives the point",
+      };
+      return plan;
+    },
   });
   expect(result.errors).toEqual([]);
+  const audit = f.db.select().from(catalogChanges).all();
+  expect(audit.map(({ runId }) => runId)).toEqual(
+    audit.map(() => result.runId),
+  );
+  expect(audit).toContainEqual(
+    expect.objectContaining({
+      changedFields: expect.arrayContaining([
+        expect.objectContaining({
+          field: "description",
+          sourceUrls: [fixtureUrl, programme],
+        }),
+        expect.objectContaining({
+          field: "short_description",
+          sourceUrls: [programme],
+        }),
+      ]),
+    }),
+  );
+  const auditSources = Object.fromEntries(
+    audit.flatMap(({ changedFields }) =>
+      changedFields.map(({ field, sourceUrls }) => [field, sourceUrls]),
+    ),
+  );
+  expect(auditSources).toMatchObject({
+    starts_on: [fixtureUrl],
+    ends_on: [fixtureUrl],
+    date_state: [fixtureUrl],
+    links: [programme],
+    venue_name: [fixtureUrl],
+    latitude: [fixtureUrl, programme],
+    longitude: [fixtureUrl, programme],
+    coordinate_precision: [fixtureUrl, programme],
+  });
+  expect(JSON.stringify(result.changes)).not.toContain("sourceUrls");
   expect(result.changes).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -172,11 +296,31 @@ test("explicit date, point and size clears preserve the saved time zone and coun
           reason: "Old point was refuted",
         };
         plan.decision.currentOrNextEdition!.evidenceIds = ["s1-e1"];
+        plan.decision.currentOrNextEdition!.fields.venueName = {
+          action: "set",
+          reason: "The organizer announced the venue",
+          value: "Festival Park",
+        };
       }
       return plan;
     },
   });
   expect(result.errors).toEqual([]);
+  const changes = f.db
+    .select()
+    .from(catalogChanges)
+    .all()
+    .flatMap(({ changedFields }) => changedFields);
+  for (const field of [
+    "venue_name",
+    "latitude",
+    "longitude",
+    "coordinate_precision",
+  ]) {
+    expect(
+      changes.find((change) => change.field === field)?.sourceUrls,
+    ).toEqual([fixtureUrl]);
+  }
   expect(readResearchEvent(f.client, f.event.id)!.editions[0]).toMatchObject({
     startsOn: null,
     endsOn: null,
@@ -230,6 +374,11 @@ test("Tickets converts base prices to minor units and retains free concessions w
       currency: "EUR",
     }),
   );
+  const changes = f.db
+    .select()
+    .from(catalogChanges)
+    .all()
+    .flatMap(({ changedFields }) => changedFields);
   for (const field of [
     "price_details",
     "price_kind",
@@ -239,6 +388,9 @@ test("Tickets converts base prices to minor units and retains free concessions w
     "price_coverage",
     "price_qualification",
   ]) {
+    expect(
+      changes.find((change) => change.field === field)?.sourceUrls,
+    ).toEqual([fixtureUrl]);
     expect(result.changes).toContainEqual(
       expect.objectContaining({
         subject: f.edition.id,
@@ -559,6 +711,17 @@ test("refresh publishes an eligible draft Event and Edition with saved terms", a
   const saved = readResearchEvent(f.client, f.event.id)!;
   expect(saved.publicationState).toBe("published");
   expect(saved.editions[0].publicationState).toBe("published");
+  const audit = f.db.select().from(catalogChanges).all();
+  expect(audit).toHaveLength(2);
+  for (const { runId, changedFields } of audit) {
+    expect(runId).toBe(result.runId);
+    expect(changedFields.map(({ field }) => field)).toContain(
+      "publication_state",
+    );
+    expect(
+      changedFields.every(({ sourceUrls }) => sourceUrls === undefined),
+    ).toBe(true);
+  }
 });
 test("a draft with complete facts and only event_type has no planned publication", () => {
   const f = fixture();
