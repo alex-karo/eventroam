@@ -88,18 +88,12 @@
       "indexes": {
         "catalog_changes_event_operation_uq": {
           "name": "catalog_changes_event_operation_uq",
-          "columns": [
-            "operation_key",
-            "event_id"
-          ],
+          "columns": ["operation_key", "event_id"],
           "isUnique": true
         },
         "catalog_changes_edition_operation_uq": {
           "name": "catalog_changes_edition_operation_uq",
-          "columns": [
-            "operation_key",
-            "edition_id"
-          ],
+          "columns": ["operation_key", "edition_id"],
           "isUnique": true
         }
       },
@@ -108,12 +102,8 @@
           "name": "catalog_changes_event_id_events_id_fk",
           "tableFrom": "catalog_changes",
           "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -121,12 +111,8 @@
           "name": "catalog_changes_edition_id_editions_id_fk",
           "tableFrom": "catalog_changes",
           "tableTo": "editions",
-          "columnsFrom": [
-            "edition_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["edition_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -134,12 +120,8 @@
           "name": "catalog_changes_run_id_ingestion_runs_id_fk",
           "tableFrom": "catalog_changes",
           "tableTo": "ingestion_runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["run_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -172,12 +154,8 @@
           "name": "edition_terms_edition_id_editions_id_fk",
           "tableFrom": "edition_terms",
           "tableTo": "editions",
-          "columnsFrom": [
-            "edition_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["edition_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -185,22 +163,15 @@
           "name": "edition_terms_term_id_taxonomy_terms_id_fk",
           "tableFrom": "edition_terms",
           "tableTo": "taxonomy_terms",
-          "columnsFrom": [
-            "term_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["term_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "edition_terms_edition_id_term_id_pk": {
-          "columns": [
-            "edition_id",
-            "term_id"
-          ],
+          "columns": ["edition_id", "term_id"],
           "name": "edition_terms_edition_id_term_id_pk"
         }
       },
@@ -437,40 +408,27 @@
       "indexes": {
         "editions_event_key_uq": {
           "name": "editions_event_key_uq",
-          "columns": [
-            "event_id",
-            "edition_key"
-          ],
+          "columns": ["event_id", "edition_key"],
           "isUnique": true
         },
         "editions_event_idx": {
           "name": "editions_event_idx",
-          "columns": [
-            "event_id"
-          ],
+          "columns": ["event_id"],
           "isUnique": false
         },
         "editions_date_idx": {
           "name": "editions_date_idx",
-          "columns": [
-            "starts_on",
-            "ends_on"
-          ],
+          "columns": ["starts_on", "ends_on"],
           "isUnique": false
         },
         "editions_country_idx": {
           "name": "editions_country_idx",
-          "columns": [
-            "country_code"
-          ],
+          "columns": ["country_code"],
           "isUnique": false
         },
         "editions_coordinates_idx": {
           "name": "editions_coordinates_idx",
-          "columns": [
-            "latitude",
-            "longitude"
-          ],
+          "columns": ["latitude", "longitude"],
           "isUnique": false
         }
       },
@@ -479,12 +437,8 @@
           "name": "editions_event_id_events_id_fk",
           "tableFrom": "editions",
           "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -580,9 +534,7 @@
       "indexes": {
         "events_slug_uq": {
           "name": "events_slug_uq",
-          "columns": [
-            "slug"
-          ],
+          "columns": ["slug"],
           "isUnique": true
         }
       },
@@ -661,20 +613,12 @@
       "indexes": {
         "external_links_event_uq": {
           "name": "external_links_event_uq",
-          "columns": [
-            "event_id",
-            "kind",
-            "url"
-          ],
+          "columns": ["event_id", "kind", "url"],
           "isUnique": true
         },
         "external_links_edition_uq": {
           "name": "external_links_edition_uq",
-          "columns": [
-            "edition_id",
-            "kind",
-            "url"
-          ],
+          "columns": ["edition_id", "kind", "url"],
           "isUnique": true
         }
       },
@@ -683,12 +627,8 @@
           "name": "external_links_event_id_events_id_fk",
           "tableFrom": "external_links",
           "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -696,12 +636,8 @@
           "name": "external_links_edition_id_editions_id_fk",
           "tableFrom": "external_links",
           "tableTo": "editions",
-          "columnsFrom": [
-            "edition_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["edition_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -773,20 +709,12 @@
       "indexes": {
         "ingestion_jobs_batch_position_uq": {
           "name": "ingestion_jobs_batch_position_uq",
-          "columns": [
-            "batch_id",
-            "position"
-          ],
+          "columns": ["batch_id", "position"],
           "isUnique": true
         },
         "ingestion_jobs_queue_idx": {
           "name": "ingestion_jobs_queue_idx",
-          "columns": [
-            "status",
-            "created_at",
-            "batch_id",
-            "position"
-          ],
+          "columns": ["status", "created_at", "batch_id", "position"],
           "isUnique": false
         }
       },
@@ -872,9 +800,7 @@
       "indexes": {
         "ingestion_runs_job_idx": {
           "name": "ingestion_runs_job_idx",
-          "columns": [
-            "job_id"
-          ],
+          "columns": ["job_id"],
           "isUnique": false
         }
       },
@@ -883,12 +809,8 @@
           "name": "ingestion_runs_job_id_ingestion_jobs_id_fk",
           "tableFrom": "ingestion_runs",
           "tableTo": "ingestion_jobs",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -984,10 +906,7 @@
       "indexes": {
         "taxonomy_terms_facet_slug_uq": {
           "name": "taxonomy_terms_facet_slug_uq",
-          "columns": [
-            "facet",
-            "slug"
-          ],
+          "columns": ["facet", "slug"],
           "isUnique": true
         }
       },
@@ -996,12 +915,8 @@
           "name": "taxonomy_terms_parent_id_taxonomy_terms_id_fk",
           "tableFrom": "taxonomy_terms",
           "tableTo": "taxonomy_terms",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1055,12 +970,8 @@
           "name": "url_aliases_event_id_events_id_fk",
           "tableFrom": "url_aliases",
           "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1068,22 +979,15 @@
           "name": "url_aliases_edition_id_editions_id_fk",
           "tableFrom": "url_aliases",
           "tableTo": "editions",
-          "columnsFrom": [
-            "edition_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["edition_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "url_aliases_scope_path_pk": {
-          "columns": [
-            "scope",
-            "path"
-          ],
+          "columns": ["scope", "path"],
           "name": "url_aliases_scope_path_pk"
         }
       },
