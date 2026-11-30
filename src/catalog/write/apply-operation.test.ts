@@ -644,6 +644,35 @@ test("new Event slug collision identifies the slug", () => {
   ).toThrow(/Event slug "same-festival" is already used by another Event/);
 });
 
+test("slug suffix selection skips a taken candidate and preserves the receipt", () => {
+  const { client } = testDatabase();
+  const fx = testFixtures(client);
+  const prefix = "a".repeat(94);
+  const slug = `${prefix}-abcde`;
+  fx.event({ slug });
+  const operations: CatalogOperation[] = [
+    {
+      kind: "createEvent",
+      operationKey: "test:suffix-retry",
+      actor: "owner",
+      data: { slug, canonicalName: "Separate Festival" },
+      slugOnConflict: "suffix",
+    },
+  ];
+  const slugChange = (result: ReturnType<typeof applyCatalogItem>) =>
+    result.changes[0].changedFields.find((field) => field.field === "slug")!
+      .newValue as string;
+  const preview = slugChange(
+    applyCatalogItem(client, operations, { dryRun: true }),
+  );
+  fx.event({ slug: preview });
+
+  const result = applyCatalogItem(client, operations);
+  expect(slugChange(result)).toMatch(new RegExp(`^${prefix}-[a-z0-9]{4}$`));
+  expect(slugChange(result)).not.toBe(preview);
+  expect(applyCatalogItem(client, operations)).toEqual(result);
+});
+
 test("typed price, size, coordinates, and area rules reject unsupported values", () => {
   const client = testDatabase().client;
   const fx = testFixtures(client);

@@ -208,7 +208,7 @@ The apply transaction rechecks every saved Edition ID/country; concurrent baseli
 
 Before writing, ingestion checks the proposed schedule status and dates together with any saved values the plan keeps. If a `scheduled` Edition would lack a start or end date, the run reports `invalid_plan` and saves no catalog changes.
 
-Accepted first-version limit: new Event slugs come from their names. If a distinct Event has the same generated slug as an existing Event or reserved alias, its item write fails and the run reports `write_failed`; the proposed slug remains visible in its operations. The run does not merge the two Events or choose a fallback slug automatically.
+New Event slugs come from their names. If an Event or a reserved public URL already uses the generated slug, the writer adds a hyphen and four lowercase letters or digits. It checks the full slug for availability before it saves the Event. The report shows the base slug in the proposed operation and the selected slug in the catalog changes.
 
 ## Preview or apply
 

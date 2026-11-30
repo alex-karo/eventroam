@@ -13,10 +13,11 @@ import {
   editionScalarSchemas,
 } from "@/catalog/domain/edition-values";
 
+export const maxCatalogSlugLength = 100;
 const slug = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-  .max(100);
+  .max(maxCatalogSlugLength);
 const url = z.url().refine((value) => /^https?:\/\//.test(value));
 const common = z
   .object({
@@ -90,7 +91,11 @@ export const linkValueSchema = z
 export const termIdsSchema = z.array(z.string().min(1)).max(50);
 
 export const catalogOperationSchema = z.discriminatedUnion("kind", [
-  common.extend({ kind: z.literal("createEvent"), data: eventData }),
+  common.extend({
+    kind: z.literal("createEvent"),
+    data: eventData,
+    slugOnConflict: z.literal("suffix").optional(),
+  }),
   common.extend({
     kind: z.literal("updateEvent"),
     id: z.string().min(1),

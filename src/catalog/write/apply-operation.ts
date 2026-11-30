@@ -22,6 +22,7 @@ import {
 } from "@/db/schema";
 import {
   catalogOperationSchema,
+  maxCatalogSlugLength,
   type CatalogOperation,
   type CatalogOperationMeta,
   type CatalogOperationResult,
@@ -296,6 +297,56 @@ function bumpEdition(
     updatedAt: now,
   });
 }
+function eventSlugConflict(db: ReturnType<typeof drizzle>, slug: string) {
+  const event = db
+    .select({ id: events.id })
+    .from(events)
+    .where(eq(events.slug, slug))
+    .get();
+  if (event) {
+    return `Event slug "${slug}" is already used by another Event`;
+  }
+  const alias = db
+    .select({ path: urlAliases.path })
+    .from(urlAliases)
+    .where(eq(urlAliases.path, `/events/${slug}`))
+    .get();
+  if (alias) {
+    return `Event slug "${slug}" has a public URL reserved by another identity`;
+  }
+}
+
+function selectEventSlug(
+  db: ReturnType<typeof drizzle>,
+  op: Extract<CatalogOperation, { kind: "createEvent" }>,
+): string {
+  const slug = op.data.slug;
+  const conflict = eventSlugConflict(db, slug);
+  if (!conflict) {
+    return slug;
+  }
+  assert(op.slugOnConflict === "suffix", conflict);
+
+  const suffixLength = 4;
+  const suffixCount = 36 ** suffixLength;
+  const start =
+    createHash("sha256").update(op.operationKey).digest().readUInt32BE() %
+    suffixCount;
+  const prefix = slug
+    .slice(0, maxCatalogSlugLength - suffixLength - 1)
+    .replace(/-$/, "");
+  for (let offset = 0; offset < suffixCount; offset++) {
+    const suffix = ((start + offset) % suffixCount)
+      .toString(36)
+      .padStart(suffixLength, "0");
+    const candidate = `${prefix}-${suffix}`;
+    if (!eventSlugConflict(db, candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error(`No free suffix for Event slug "${slug}"`);
+}
+
 function createEvent(
   client: Database.Database,
   op: Extract<CatalogOperation, { kind: "createEvent" }>,
@@ -304,25 +355,10 @@ function createEvent(
   const db = drizzle(client);
   const id = randomUUID();
   const data = withoutUndefined(op.data);
-  assert(
-    !db
-      .select({ id: events.id })
-      .from(events)
-      .where(eq(events.slug, data.slug))
-      .get(),
-    `Event slug "${data.slug}" is already used by another Event`,
-  );
-  assert(
-    !db
-      .select({ path: urlAliases.path })
-      .from(urlAliases)
-      .where(eq(urlAliases.path, `/events/${data.slug}`))
-      .get(),
-    `Event slug "${data.slug}" has a public URL reserved by another identity`,
-  );
   const record = {
     id,
     ...data,
+    slug: selectEventSlug(db, op),
     aliases: data.aliases ?? [],
     homeScope: null,
     publicationState: "draft" as const,
@@ -828,7 +864,8 @@ function applyWithReceipt(
   const payloadHash = createHash("sha256")
     .update(JSON.stringify(payload))
     .digest("hex");
-  return drizzle(client).transaction((db) => {
+  const transaction = client.transaction(() => {
+    const db = drizzle(client);
     const prior = db
       .select({
         payloadHash: operationReceipts.payloadHash,
@@ -857,6 +894,7 @@ function applyWithReceipt(
       .run();
     return result;
   });
+  return transaction.immediate();
 }
 
 export type CatalogItemResult = {
@@ -933,17 +971,18 @@ export function applyCatalogItem(
           (a, b) => keys.indexOf(a.operationKey) - keys.indexOf(b.operationKey),
         );
       return { operations: results, references, changes };
-    })();
+    });
   if (!options.dryRun) {
-    return run(client);
+    return run(client).immediate();
   }
   const rollback = new Error("dry-run rollback");
   let preview: CatalogItemResult | undefined;
+  const previewTransaction = client.transaction(() => {
+    preview = run(client)();
+    throw rollback;
+  });
   try {
-    client.transaction(() => {
-      preview = run(client);
-      throw rollback;
-    })();
+    previewTransaction.immediate();
   } catch (error) {
     if (error !== rollback) {
       throw error;
