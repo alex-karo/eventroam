@@ -45,7 +45,14 @@ function fixture(countryCode: string | null = "IE") {
     client,
     readPage,
     generateRole,
-    generateRoles: { general: async () => general },
+    generateRoles: {
+      general: async (_role: string, raw: string) => ({
+        ...general,
+        checks: general.checks.filter((c) =>
+          JSON.parse(raw).assignedChecks.includes(c.check),
+        ),
+      }),
+    },
     todayUtc: "2026-10-11",
   };
   const input = {
@@ -129,7 +136,13 @@ test.each([
     });
     expect(result.modelResponse?.object).toMatchObject({ festivalCountries });
     if (decision === "uncertain") {
-      expect(result.unresolved).toContainEqual(question);
+      expect(result.unresolved).toContainEqual({
+        ...question,
+        field: "identity",
+      });
+      expect(result.modelResponse?.object).toHaveProperty("unresolved", [
+        question,
+      ]);
     }
     expect(classification).not.toHaveBeenCalled();
     expect(editor).not.toHaveBeenCalled();
@@ -201,7 +214,7 @@ test.each(["full", "current"] as const)(
         endsOn: "2026-06-03",
         timeZone: "America/Los_Angeles",
       });
-      return f.general;
+      return { ...f.general, checks: fixtureChecks(prompt.assignedChecks) };
     };
     const result = await runCatalogResearch(
       { ...f.input, scope, dryRun: true },
@@ -416,7 +429,7 @@ test.each(["verified", "unfinished"] as const)(
     const f = fixture();
     const before = readResearchEvent(f.client, f.event.id);
     f.general.checks = fixtureChecks(
-      ["identity", "currentAnnouncement", "currentDates"],
+      ["identity", "currentAnnouncement", "currentOrNextEdition.fields.dates"],
       finding,
     );
     if (finding === "unfinished") {
@@ -445,51 +458,73 @@ test.each(["verified", "unfinished"] as const)(
   },
 );
 test.each(["previousCompletedEdition", "latestCompletedEdition"])(
-  "current status ignores an unassigned unfinished %s check",
+  "current rejects an unassigned unfinished %s check",
   async (check) => {
     const f = fixture();
     const before = readResearchEvent(f.client, f.event.id);
     const question = { message: "Which historical Edition took place?" };
     f.general.checks = [
-      ...fixtureChecks(["identity", "currentAnnouncement", "currentDates"]),
+      ...fixtureChecks([
+        "identity",
+        "currentAnnouncement",
+        "currentOrNextEdition.fields.dates",
+      ]),
       ...fixtureChecks([check], "unfinished"),
     ];
     f.general.unresolved = [question];
     const result = await runCatalogResearch(
       { ...f.input, scope: "current" },
-      f.deps,
+      { ...f.deps, generateRoles: { general: async () => f.general } },
     );
     expect(result).toMatchObject({
-      outcome: "unchanged",
-      researchStatus: "success",
+      outcome: "failed",
       operations: [],
     });
-    expect(result.unresolved).toContainEqual(question);
+    expect(result.errors).toContainEqual(
+      expect.objectContaining({ code: "invalid_candidate" }),
+    );
     expect(readResearchEvent(f.client, f.event.id)).toEqual(before);
     noWrites(f);
   },
 );
-test("an identity contradiction stops before Editor", async () => {
-  const f = fixture();
-  const editor = vi.fn();
-  const result = await runCatalogResearch(
-    { ...f.input, scope: "current" },
-    {
-      ...f.deps,
-      generateRoles: {
-        general: async () => ({
-          decision: "uncertain",
-          reason: "Saved site belongs to a namesake; run a full refresh",
-          unresolved: [{ field: "identity", message: "Confirm the Event" }],
-        }),
-        editor,
+test.each([
+  [undefined, "identity"],
+  ["identity", "identity"],
+  ["country", "country"],
+])(
+  "an identity refusal labels a %s question as %s without changing the model reply",
+  async (field, expectedField) => {
+    const f = fixture();
+    const editor = vi.fn();
+    const question = {
+      ...(field && { field }),
+      editionKey: "source-row",
+      message: "Confirm the Event",
+    };
+    const output = {
+      decision: "uncertain",
+      reason: "Saved site belongs to a namesake; confirm the target Event",
+      unresolved: [question],
+    };
+    const result = await runCatalogResearch(
+      { ...f.input, scope: "current" },
+      {
+        ...f.deps,
+        generateRoles: { general: async () => output, editor },
       },
-    },
-  );
-  expect(result.outcome).toBe("failed");
-  expect(editor).not.toHaveBeenCalled();
-  noWrites(f);
-});
+    );
+    expect(result.outcome).toBe("failed");
+    expect(result.researchStatus).toBe("partial");
+    expect(result.modelResponse?.object).toEqual(output);
+    expect(result.unresolved).toContainEqual({
+      field: expectedField,
+      editionKey: "source-row",
+      message: "Confirm the Event",
+    });
+    expect(editor).not.toHaveBeenCalled();
+    noWrites(f);
+  },
+);
 test.each([true, false])(
   "new Edition taxonomy requires an explicit Classification response (%s)",
   async (reuse) => {
@@ -537,7 +572,7 @@ test.each([true, false])(
   },
 );
 
-test.each(["add", "full", "current"] as const)(
+test.each(["add", "current"] as const)(
   "%s stops before specialists without a selected or qualifying saved Edition",
   async (scope) => {
     const f = fixture();
@@ -557,16 +592,18 @@ test.each(["add", "full", "current"] as const)(
     }
     const result = await runCatalogResearch(input, f.deps);
     expect(result).toMatchObject({
-      outcome: "skipped",
+      outcome: scope === "add" ? "skipped" : "unchanged",
       operations: [],
       classificationResponse: null,
       editorStatus: "not_run",
       locationStatus: "not_run",
     });
-    expect(result.unresolved).toContainEqual({
-      field: "edition",
-      message: "Insufficient information about editions",
-    });
+    if (scope === "add") {
+      expect(result.unresolved).toContainEqual({
+        field: "edition",
+        message: "Insufficient information about editions",
+      });
+    }
     expect(f.deps.generateRole.mock.calls.map(([role]) => role).sort()).toEqual(
       ["reader", "research"],
     );
@@ -593,20 +630,29 @@ test("full refresh assigns Event descriptions and links without selected targets
   expect(result.locationStatus).toBe("not_run");
   expect(classification).toHaveBeenCalledOnce();
   expect(JSON.parse(classification.mock.calls[0][1])).toMatchObject({
-    assignedChecks: ["description"],
+    assignedChecks: [
+      "event.fields.description",
+      "event.fields.shortDescription",
+    ],
     savedDescriptions: {
       description: "Saved",
       shortDescription: null,
     },
-    targets: { previousEdition: null, currentOrNextEdition: null },
-    history: [{ editionKey: f.old.editionKey }],
   });
   const specialistCalls = f.deps.generateRole.mock.calls.filter(
     ([role]) => role === "links" || role === "tickets",
   );
   expect(specialistCalls.map(([role]) => role)).toEqual(["links"]);
   expect(JSON.parse(specialistCalls[0][1])).toMatchObject({
-    assignedChecks: ["eventLinks"],
+    assignedChecks: [
+      "event.fields.links.website",
+      "event.fields.links.socials.instagram",
+      "event.fields.links.socials.facebook",
+      "event.fields.links.socials.youtube",
+      "event.fields.links.socials.tiktok",
+      "event.fields.links.socials.x",
+      "event.fields.links.socials.other",
+    ],
     savedEventLinks: [
       { kind: "official_site", url: "https://fixture.example/festival" },
     ],

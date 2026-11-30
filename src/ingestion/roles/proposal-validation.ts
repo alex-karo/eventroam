@@ -2,7 +2,8 @@ import type { CatalogResearchInput } from "../contracts";
 import type { FrozenCorpus } from "../evidence/contracts";
 import {
   atPath,
-  isEventFieldCheck,
+  proposalGroups,
+  scopeGroups,
   record,
   type GroupOwner,
   type ProposalGroup,
@@ -15,13 +16,17 @@ import type { SavedEvent, SpecialistContext } from "./options";
 import type { LocationValidationContext } from "./location/group-validation";
 
 export type Reply = Pick<RoleConversation, "raw" | "schema">;
-export type GroupIssue = { group: ProposalGroup; rule: string };
+export type GroupIssue = {
+  group: ProposalGroup;
+  rule: string;
+  kind?: "schedule_pair";
+};
 export type ProposalValidationContext = {
   corpus: FrozenCorpus;
   targets: Targets | null;
   currentDate: string;
   terms: ResearchContext["terms"];
-  input: Pick<CatalogResearchInput, "mode" | "scope">;
+  input: Pick<CatalogResearchInput, "mode" | "scope" | "effectiveScope">;
   savedEvent: SavedEvent | undefined;
   savedEditions?: SpecialistContext["savedEditions"];
   location?: LocationValidationContext;
@@ -94,26 +99,18 @@ export function requireKnownReferences(
   }
 }
 
-function requireAssignedEventFields(
+function requireAssignedFields(
   owner: GroupOwner,
   raw: unknown,
   ctx: ProposalValidationContext,
 ) {
-  if (ctx.input.scope !== "current") {
-    return;
-  }
-  const checks = atPath(raw, "checks");
-  const eventCheck =
-    Array.isArray(checks) &&
-    checks.some((finding) => isEventFieldCheck(String(record(finding)?.check)));
-  if (
-    eventCheck ||
-    atPath(raw, "description") ||
-    atPath(raw, "shortDescription") ||
-    atPath(raw, "event.website") ||
-    Object.keys(record(atPath(raw, "event.socials")) ?? {}).length
-  ) {
-    failProposal(`${owner}: Event fields are outside the assignment`);
+  const allowed = new Set(
+    scopeGroups(ctx.input.effectiveScope ?? ctx.input.scope).map((g) => g.path),
+  );
+  for (const group of proposalGroups.filter((g) => g.owner === owner)) {
+    if (!allowed.has(group.path) && atPath(raw, group.rawPath) != null) {
+      failProposal(`${owner}: Field is outside the assignment`, group.path);
+    }
   }
 }
 
@@ -202,7 +199,5 @@ export function validateProposalBoundary(
     ctx.corpus.sources.map(({ id }) => id),
     "source",
   );
-  if (owner !== "general") {
-    requireAssignedEventFields(owner, reply.raw, ctx);
-  }
+  requireAssignedFields(owner, reply.raw, ctx);
 }

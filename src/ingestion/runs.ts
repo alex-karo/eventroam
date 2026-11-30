@@ -1,6 +1,14 @@
 import { jobWorkflowInput, type IngestionJob } from "./jobs/store";
 import { addInputSchema } from "./add-input";
-import { eventIdSchema, refreshScopeSchema } from "./invocation";
+import { eventIdSchema } from "./invocation";
+import {
+  scopeRequestSchema,
+  scopeDefinitionSchema,
+  normalizeScope,
+  type ScopeRequest,
+  type NormalizedScope,
+} from "./scope";
+import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { z } from "zod";
@@ -24,7 +32,7 @@ const limitsSchema = z.object(
 );
 const invocationSchema = z.object({
   mode: z.enum(["add", "refresh"]),
-  scope: refreshScopeSchema.optional(),
+  scope: scopeRequestSchema.optional(),
   input: addInputSchema.optional(),
   eventId: eventIdSchema.optional(),
   actor: nonempty.max(200),
@@ -84,7 +92,8 @@ export function validateRunInvocation(
 
 export type StoredRunInput = {
   mode: string;
-  scope?: "full" | "current";
+  scope?: ScopeRequest;
+  effectiveScope?: NormalizedScope;
   input?: string;
   eventId?: string;
   actor: string;
@@ -105,6 +114,7 @@ export function storedRunInput(
 ): StoredRunInput {
   return {
     mode: input.mode,
+    effectiveScope: input.effectiveScope ?? normalizeScope(input.scope),
     ...(input.mode === "refresh" ? { scope: input.scope ?? "full" } : {}),
     ...(input.input !== undefined ? { input: input.input } : {}),
     ...(input.eventId ? { eventId: input.eventId } : {}),
@@ -154,6 +164,7 @@ export class RunPersistenceError extends Error {
 
 const storedInputSchema = invocationSchema.extend({
   mode: nonempty,
+  effectiveScope: scopeDefinitionSchema.optional(),
   limits: limitsSchema.required(),
   model: nonempty,
   reasoningEffort: configSchema.shape.reasoningEffort.unwrap().nullable(),
@@ -196,7 +207,7 @@ export function startIngestionRun(
               (expected.mode === "add" ? expected.input : undefined) ||
             parsed.eventId !== refresh?.eventId ||
             eventId !== (refresh?.eventId ?? null) ||
-            parsed.scope !== refresh?.scope ||
+            !isDeepStrictEqual(parsed.scope, refresh?.scope) ||
             parsed.dryRun !== expected.dryRun ||
             parsed.republish
           ) {

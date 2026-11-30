@@ -1,6 +1,6 @@
 import type { CatalogAttempt } from "./attempt";
 import type { IngestionData } from "./contracts";
-import type { ProposalGroup } from "./groups";
+import { canonicalQuestions, type ProposalGroup } from "./groups";
 import {
   applyReview,
   assembleProposals,
@@ -12,17 +12,13 @@ import { runEditor } from "./roles/editor/agent";
 import type { ReviewDecisions } from "./roles/editor/contracts";
 import { editorMetrics } from "./roles/editor/metrics";
 import { reviewReturns, reviewScope } from "./roles/editor/review";
-import type { Targets } from "./roles/general/contracts";
 import type { RoleOptions, SpecialistContext } from "./roles/options";
 import {
   specialistFailures,
+  specialistRoles,
   specialistResultsSchema,
 } from "./specialist-results";
-import {
-  diagnosticsOnly,
-  initialDiagnostics,
-  type PlanDiagnostics,
-} from "./stage";
+import { diagnosticsOnly, initialDiagnostics } from "./stage";
 import { logPreparation } from "./workflow-logging";
 
 export async function prepareSpecialistProposals(
@@ -53,12 +49,21 @@ export async function prepareSpecialistProposals(
     data.location = results.location;
   }
   const firstQuestions = [
-    ...(data.location.materialized?.unresolved ?? []),
-    ...Object.values(results).flatMap((execution) =>
-      execution.status === "success" && "output" in execution
-        ? execution.output.unresolved
-        : [],
+    ...canonicalQuestions(
+      data.location.materialized?.unresolved ?? [],
+      "location",
+      selection.targets,
     ),
+    ...specialistRoles.flatMap((owner) => {
+      const execution = results[owner];
+      return execution.status === "success" && "output" in execution
+        ? canonicalQuestions(
+            execution.output.unresolved,
+            owner,
+            selection.targets,
+          )
+        : [];
+    }),
   ];
   const failures = specialistFailures(results, selection.specialists, (role) =>
     Boolean(owned.repairs.raw(role)),
@@ -88,17 +93,15 @@ export async function prepareSpecialistProposals(
   }
 }
 
-function assemblePreparedProposals(
-  owned: CatalogAttempt,
+function applyRepairedRoleResults(
+  repairs: CatalogAttempt["repairs"],
   data: IngestionData,
-  selection: SpecialistContext,
   outputs: SpecialistOutputs,
-  revisedTargets?: Targets & PlanDiagnostics,
 ) {
   for (const role of ["tickets", "classification", "links"] as const) {
     const output = outputs[role];
     const execution = data.specialists[role];
-    if (execution && output) {
+    if (execution && execution.status !== "not_run" && output) {
       data.specialists[role] = {
         ...execution,
         ...(role === "classification" &&
@@ -109,7 +112,11 @@ function assemblePreparedProposals(
       };
     }
   }
-  const location = owned.repairs.materializeLocation();
+  const latestGeneral = repairs.generalTargets();
+  if (latestGeneral) {
+    data.general = { ...data.general, output: latestGeneral };
+  }
+  const location = repairs.materializeLocation();
   if (location) {
     if (data.location.status === "failed") {
       data.location.responseFailed = true;
@@ -118,13 +125,26 @@ function assemblePreparedProposals(
     data.location.status = "success";
     data.location.errors = [];
   }
+  return latestGeneral;
+}
+
+function assemblePreparedProposals(
+  owned: CatalogAttempt,
+  data: IngestionData,
+  selection: SpecialistContext,
+  outputs: SpecialistOutputs,
+) {
+  const latestGeneral = applyRepairedRoleResults(owned.repairs, data, outputs);
   const oldQuestions =
     data.prepared?.status === "continue"
       ? data.prepared.value.unresolved
       : selection.targets.unresolved;
   data.prepared = assembleProposals({
     selection,
-    revisedTargets,
+    revisedTargets: latestGeneral && {
+      ...diagnosticsOnly(selection.targets),
+      ...latestGeneral,
+    },
     ...outputs,
     location: data.location.materialized ?? {
       support: {},
@@ -267,16 +287,12 @@ export async function reviewPreparedProposals(
           data,
           selection,
           round.outputs,
-          {
-            ...diagnosticsOnly(originalTargets),
-            ...(round.generalTargets ?? prepared.targets),
-          },
         );
         if (revised.status !== "continue") {
           return revised;
         }
         prepared = revised.value;
-        const returnedPaths = new Set(returned.map(({ group }) => group.path));
+        const returnedPaths = new Set(round.records.map(({ path }) => path));
         const returnedGroups = groups.filter(
           ({ path }) =>
             returnedPaths.has(path) && review.get(path)?.decision !== "reject",

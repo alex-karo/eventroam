@@ -172,3 +172,55 @@ test("submission errors consume the turn after validation and never return a cac
     submit.mockRestore();
   }
 });
+
+test("custom scope passes unchanged to jobs and invalid scope does not consume submission", async () => {
+  const f = setup(1);
+  const info = vi.fn();
+  const logging = {
+    native: { info },
+    observability: { getDefaultInstance: () => undefined },
+    level: "info",
+    diagnose: vi.fn(),
+  } as unknown as Parameters<typeof createRefreshEventsTool>[1];
+  const tool = createRefreshEventsTool(() => f.db.path, logging);
+  const requestContext = context();
+  const scope = {
+    version: 1 as const,
+    tasks: [
+      {
+        target: "event" as const,
+        fields: ["description" as const],
+        instruction: " Keep the current format. ",
+      },
+    ],
+  };
+  const invalid = {
+    ...scope,
+    tasks: [{ ...scope.tasks[0], fields: ["unknown"] }],
+  };
+  const invoke = (input: unknown) =>
+    tool.execute!(input as Parameters<NonNullable<typeof f.tool.execute>>[0], {
+      requestContext,
+      observe: noopObserve,
+    });
+  await invoke({ eventIds: f.eventIds, scope: invalid });
+  expect(requestContext.get("submissionConsumed")).toBe(false);
+  expect(
+    f.db.client.prepare("SELECT count(*) n FROM ingestion_jobs").get(),
+  ).toEqual({ n: 0 });
+  expect(await invoke({ eventIds: f.eventIds, scope })).toMatchObject({
+    ok: true,
+    acceptedCount: 1,
+  });
+  const row = f.db.client
+    .prepare("SELECT input,dry_run FROM ingestion_jobs")
+    .get() as { input: string; dry_run: number };
+  expect(JSON.parse(row.input)).toEqual({ eventId: f.eventIds[0], scope });
+  expect(row.dry_run).toBe(0);
+  expect(info).toHaveBeenCalled();
+  expect(JSON.stringify(info.mock.calls)).toContain('"scope":"custom"');
+  expect(JSON.stringify(info.mock.calls)).not.toContain(
+    scope.tasks[0].instruction,
+  );
+  expect(JSON.stringify(info.mock.calls)).not.toContain('"tasks"');
+});

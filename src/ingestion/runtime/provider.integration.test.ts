@@ -14,13 +14,13 @@ const config = {
   model: "fixture/provider-model",
   limits: DEFAULT_RESEARCH_LIMITS,
 };
-const assignedKeys = ["identity", "currentTickets"];
+const assignedKeys = ["identity", "currentOrNextEdition.fields.tickets"];
 const collectionOutputSchema = buildCollectionOutputSchema(assignedKeys);
 const final = {
   checks: [
     { check: "identity", blocker: null, sourceIds: ["s1"] },
     {
-      check: "currentTickets",
+      check: "currentOrNextEdition.fields.tickets",
       sourceIds: ["s2"],
       blocker: "Ticket page is blocked.",
     },

@@ -82,6 +82,7 @@ it.each(["add", "full", "current"] as const)(
           const data = JSON.parse(prompt);
           expect(Object.keys(data.assignment).sort()).toEqual([
             "currentDate",
+            "fields",
             "identityContext",
             "identityTask",
             "permissions",
@@ -97,8 +98,12 @@ it.each(["add", "full", "current"] as const)(
           expect(data.assignment.permissions.eventFields).toBe(
             mode !== "current",
           );
-          expect(data.assignedChecks).toContain("currentDates");
-          expect(data.assignedChecks).not.toContain("currentTickets");
+          expect(data.assignedChecks).toContain(
+            "currentOrNextEdition.fields.dates",
+          );
+          expect(data.assignedChecks).not.toContain(
+            "currentOrNextEdition.fields.tickets",
+          );
           expect(data.assignedChecks).not.toContain("description");
           expect(data).not.toHaveProperty("candidates");
           expect(data.assignment.identityContext).not.toHaveProperty(

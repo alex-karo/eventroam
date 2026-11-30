@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CatalogAttempt } from "./attempt";
 import type { IngestionData } from "./contracts";
+import { refreshScope } from "./roles/assignment";
 import { assignedGroups } from "./groups";
 import { repairDiagnostic } from "./repairs";
 import { editionEligibility } from "./research/guards";
@@ -103,42 +104,63 @@ export async function selectGeneralTargets(
     owned.trace?.setEventName(data.general.output.observedEventName);
   }
   data.errors.push(...diagnostics.errors);
-  data.unresolved.push(...diagnostics.unresolved);
+  const questions =
+    data.general.output?.decision === "uncertain"
+      ? diagnostics.unresolved.map((question) => ({
+          ...question,
+          field: question.field ?? "identity",
+        }))
+      : diagnostics.unresolved;
+  data.unresolved.push(...questions);
   if (data.researchValidation.status !== "continue") {
     data.outcome =
       data.researchValidation.status === "skip" ? "skipped" : "failed";
   } else {
-    const targets = data.researchValidation.value;
-    const eligibility = editionEligibility(
-      targets,
-      savedEvent?.editions,
-      input.scope,
-    );
-    if (eligibility === "continue" && data.outcome === null) {
-      const groups = assignedGroups(input.scope, targets);
-      owned.specialistContext = {
-        scope: input.scope,
-        targets,
-        savedEvent,
-        savedEditions: resolveSavedEditions(savedEvent, targets),
-        groups,
-        specialists: assignedSpecialists(groups),
-        corpus,
-        currentDate: context.currentDate,
-        terms: context.terms,
-      };
-    }
-    if (eligibility !== "continue") {
-      data.outcome = eligibility;
-    }
-    if (eligibility === "skipped") {
-      data.unresolved.push({
-        field: "edition",
-        message: "Insufficient information about editions",
-      });
-    }
+    assignSpecialistWork(owned, data, options, data.researchValidation.value);
   }
   return { execution: data.general, targets: data.researchValidation };
+}
+
+function assignSpecialistWork(
+  owned: CatalogAttempt,
+  data: IngestionData,
+  options: RoleOptions,
+  targets: SpecialistContext["targets"],
+) {
+  const { input, context, corpus } = options;
+  const savedEvent = context.catalog.at(0);
+  const eligibility = editionEligibility(
+    targets,
+    savedEvent?.editions,
+    input.mode,
+  );
+  if (eligibility === "continue" && data.outcome === null) {
+    const groups = assignedGroups(refreshScope(input), targets);
+    if (!groups.length) {
+      data.outcome = "unchanged";
+      return;
+    }
+    owned.specialistContext = {
+      scope: refreshScope(input),
+      targets,
+      savedEvent,
+      savedEditions: resolveSavedEditions(savedEvent, targets),
+      groups,
+      specialists: assignedSpecialists(groups),
+      corpus,
+      currentDate: context.currentDate,
+      terms: context.terms,
+    };
+  }
+  if (eligibility !== "continue") {
+    data.outcome = eligibility;
+  }
+  if (eligibility === "skipped") {
+    data.unresolved.push({
+      field: "edition",
+      message: "Insufficient information about editions",
+    });
+  }
 }
 
 type OrdinarySpecialist = Exclude<SpecialistRole, "location">;
@@ -160,7 +182,6 @@ const specialistRunners = {
       groups: selection.groups,
       corpus: selection.corpus,
       currentDate: selection.currentDate,
-      scope: selection.scope,
       terms: selection.terms,
     }),
   links: (options, selection) =>
@@ -171,7 +192,6 @@ const specialistRunners = {
       groups: selection.groups,
       corpus: selection.corpus,
       currentDate: selection.currentDate,
-      scope: selection.scope,
     }),
 } satisfies Record<
   OrdinarySpecialist,

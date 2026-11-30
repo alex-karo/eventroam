@@ -9,7 +9,7 @@ import {
   type PlanDiagnostics,
   type StageResult,
 } from "../../stage";
-import { hasEventFieldCheck } from "../assignment";
+import { assignmentPermissions } from "../assignment";
 import type { GeneralOutput, Targets } from "./contracts";
 
 export function checkRefreshCountries(
@@ -104,10 +104,11 @@ function validateTargetAssignment(
   scope: CatalogResearchInput["scope"],
 ) {
   if (
-    scope === "current" &&
-    (output.previousEdition || hasEventFieldCheck(output.checks))
+    (!assignmentPermissions(scope).previousEdition && output.previousEdition) ||
+    (!assignmentPermissions(scope).currentOrNextEdition &&
+      output.currentOrNextEdition)
   ) {
-    throw new Error("Current refresh cannot address Event fields or history");
+    throw new Error("Edition is outside the assigned selectors");
   }
   if (
     output.previousEdition?.editionKey ===
@@ -170,7 +171,7 @@ export function validateGeneral(
     return rejectProposal(diagnostics, "Refresh needs its saved Event");
   }
   try {
-    validateTargetAssignment(output, input.scope);
+    validateTargetAssignment(output, input.effectiveScope ?? input.scope);
     validateTemporalTargets(output, event, currentDate, corpus);
   } catch (error) {
     return rejectProposal(

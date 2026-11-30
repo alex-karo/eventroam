@@ -1,3 +1,4 @@
+import { scopeRequestSchema } from "../scope";
 import { addInputSchema } from "../add-input";
 import { evalCases, evalSuiteInfo } from "./cases/suite";
 import { roleHandoffSchema, assertEditorFixture } from "./editor-fixture";
@@ -100,7 +101,7 @@ const commonCaseSchema = z.strictObject({
   provenance: z.object({ kind: z.string(), note: z.string() }).optional(),
   input: z.object({
     mode: z.enum(["add", "refresh"]),
-    scope: z.enum(["full", "current"]).optional(),
+    scope: scopeRequestSchema.optional(),
     input: addInputSchema.optional(),
     eventId: z.string().optional(),
     actor: z.string(),

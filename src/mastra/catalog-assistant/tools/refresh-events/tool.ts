@@ -5,6 +5,7 @@ import {
 } from "../../../../ingestion/jobs/store";
 import type { AssistantLogging } from "../../logging";
 import { submitSelection } from "../submit-selection";
+import { scopeLabel } from "../../../../ingestion/scope";
 
 export function createRefreshEventsTool(
   catalogPath: () => string,
@@ -21,7 +22,10 @@ export function createRefreshEventsTool(
         logging,
         "refresh_events",
         context,
-        { eventIds: input.eventIds, scope: input.scope },
+        {
+          eventIds: input.eventIds,
+          scope: scopeLabel({ mode: "refresh", scope: input.scope }),
+        },
         (client, consume) => submitJobs(client, input, consume),
       ),
   });

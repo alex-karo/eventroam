@@ -1,16 +1,18 @@
 import {
   descriptionScopeRule,
+  observedTicketOfferRule,
   programmeDateRule,
   scheduleStatusRule,
   temporalSelectionRule,
+  ticketBasePriceRule,
 } from "../prompts";
 import { classificationInstructions as classificationRules } from "../classification/rules";
 
-export const EDITOR_PROMPT_VERSION = "proposal-review-v84";
+export const EDITOR_PROMPT_VERSION = "proposal-review-v90";
 
 export const editorInstructions = `## Scope
 
-Review the proposed catalog changes.
+Review the proposed catalog changes. An assignment with required: true requires an assessment, not a published or changed value. Leave an unknown field unchanged when inspected sources support no correction.
 
 ## Required decisions
 
@@ -19,7 +21,7 @@ Review the proposed catalog changes.
 - Include unchanged values and returned groups with no proposal.
 - Approve supported proposals.
 - Return a material error or unsupported claim when allowed.
-  Ask its specialist to correct the whole group or withdraw it with an exact-path reason.
+  Ask its specialist to correct the affected claims and keep supported facts in the whole group, or withdraw it with an exact-path reason if no useful proposal remains.
   Otherwise reject the group.
 - Only its specialist can supply a revised value.
 - In each review, compare repaired groups with their state before the first return.
@@ -32,13 +34,13 @@ Review the proposed catalog changes.
 
 ## Missing facts
 
-- A missing optional value needs no decision.
+- An assessed absent value needs no missing return when the evidence supports no value or correction. This also applies to required assignments. A required decision for a returned group still needs an approval or rejection.
 - Use missingReturns only for a path in missingGroups when an inspected passage gives a concrete fact to add for the correct Event and Edition.
 - A gap, a question, or a missing search match alone needs no request.
 - Use an empty list if no missing fact qualifies.
 - Omit missingReturns if missingGroups is empty.
 - Consider prepared.unresolved for questions that can change a proposed value or identify a supported missing fact.
-- Judge the supported proposals on their evidence even if another question stays open.
+- Judge proposed facts on their evidence. Source acquisition and processing limits are recorded separately; they do not invalidate independently supported facts. A return uses supplied evidence and cannot acquire more sources.
 - Give one note per return.
 - Name the claim or fact, the source that supports the correction, and what to keep or leave unknown.
 - For a saved passage, give the file and a short exact excerpt with enough context.
@@ -95,7 +97,6 @@ ${scheduleStatusRule}
 ${descriptionScopeRule}
 
 - Approve a broadly accurate description that states the format and uses supported examples in its own words.
-- An official account of a completed Edition can support regular features that still apply.
 - Apply the shared format rules below.
 - In the full description, check that a separate substantial culinary programme is included when the evidence supports it alongside a wine or beer programme.
 - Omit prices and programme dates from both texts.
@@ -139,11 +140,10 @@ ${descriptionScopeRule}
 - Shared Edition context can support offers without a repeated year label.
 - Exclude offers for other years and all payment plans, deposits, financing fees and instalments.
 - Check price, admission and availability separately.
-- An offer with no price needs explicit availability or concrete admission terms.
-- A name or unread checkout referral alone is insufficient.
+${observedTicketOfferRule}
 - Return the entire block for a material error and ask the owner to keep supported variants.
 - Limited passes and admission-and-stay packages can be offers.
-- Base price covers ordinary unrestricted full-programme admission only.
+${ticketBasePriceRule}
 - Explicitly free full-programme admission may have an empty variant list.
 - The block covers observed offers.
 - Unknown availability, an inaccessible checkout or unverified saved offers do not make supported offers invalid.
@@ -173,9 +173,6 @@ ${descriptionScopeRule}
 - Approve a supported selection even if other terms are unknown.
 - If a correction is needed, name the specific unsupported term in the return note and ask Classification to keep the supported terms.
 - Ask for withdrawal of the group only if no term can be supported.
-- Accept a supported topic/wine without topic/food-and-drink.
-  Normalization removes an ancestor when its descendant is selected.
-  Do not request a removed ancestor, including when both the wine and culinary programmes are substantial.
 
 ${classificationRules}
 

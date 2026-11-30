@@ -4,10 +4,18 @@ import {
   type FrozenCorpus,
 } from "../../evidence/contracts";
 import { savedPages } from "../../evidence/saved-pages";
-import { proposalGroup, type ProposalGroup } from "../../groups";
+import {
+  assignedGroups,
+  proposalGroup,
+  type ProposalGroup,
+} from "../../groups";
 import type { PreparedProposals } from "../../proposals";
 import type { RepairRecord } from "../../repairs";
-import { assignmentPermissions, refreshScope } from "../assignment";
+import {
+  assignmentPermissions,
+  refreshScope,
+  fieldAssignments,
+} from "../assignment";
 import { invokeRole, type RoleExecution } from "../invoke";
 import { roleInvocationOptions, type RoleOptions } from "../options";
 import { replyReferences } from "../proposal-validation";
@@ -73,9 +81,10 @@ export async function runEditor(
     });
   }
   const schema = editorReplySchema(scope);
-  const needsVocabulary =
-    !targetedGroups ||
-    targetedGroups.some(({ owner }) => owner === "classification");
+  const needsVocabulary = [
+    ...scope.reviewPaths.map(({ path }) => path),
+    ...scope.missingGroups,
+  ].some((path) => proposalGroup(path)?.field === "classification");
   const { output: reply, ...execution } = await invokeRole({
     ...roleInvocationOptions(options, "editor"),
     role: "editor",
@@ -83,6 +92,9 @@ export async function runEditor(
     instructions: getEditorInstructions(Boolean(targetedGroups)),
     input: {
       currentDate: options.context.currentDate,
+      assignment: fieldAssignments(
+        assignedGroups(refreshScope(options.input), prepared.targets),
+      ),
       permissions: assignmentPermissions(refreshScope(options.input)),
       sourceFiles,
       ...scope,

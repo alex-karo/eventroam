@@ -1,6 +1,6 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { assignmentPermissions, specialistChecks } from "../assignment";
-import { roleEvidenceTopics } from "../contracts";
+import { fieldAssignments, specialistChecks } from "../assignment";
+import { assignedChecksSchema } from "../contracts";
 import { invokeRole, type RoleExecution } from "../invoke";
 import { z } from "zod";
 import {
@@ -24,6 +24,7 @@ import {
   classificationVocabulary,
   materializeClassificationReply,
 } from "./terms";
+import { classificationEvidenceTopics } from "./evidence";
 
 function classificationHistory(edition: SavedEdition) {
   return {
@@ -33,13 +34,7 @@ function classificationHistory(edition: SavedEdition) {
 }
 type ClassificationInput = Pick<
   SpecialistContext,
-  | "corpus"
-  | "savedEvent"
-  | "savedEditions"
-  | "currentDate"
-  | "terms"
-  | "groups"
-  | "scope"
+  "corpus" | "savedEvent" | "savedEditions" | "currentDate" | "terms" | "groups"
 > & {
   targets: TargetContextSelection;
 };
@@ -50,53 +45,60 @@ export async function runClassification(
     corpus,
     targets,
     groups,
-    scope,
     savedEvent: saved,
     savedEditions,
     currentDate,
     terms,
   }: ClassificationInput,
 ): Promise<RoleExecution<ClassificationOutput>> {
-  const describeFestival = assignmentPermissions(scope).eventFields;
-  const output = describeFestival
-    ? classificationReplySchema
-    : classificationReplySchema.omit({
-        description: true,
-        shortDescription: true,
-      });
+  const assigned = groups.filter((g) => g.owner === "classification");
+  const has = (path: string) => assigned.some((g) => g.path === path);
+  const describeFestival =
+    has("event.fields.description") || has("event.fields.shortDescription");
+  const classifiesEditions = assigned.some((g) => g.target !== "event");
+  const output = classificationReplySchema.omit({
+    ...(!has("event.fields.description") && { description: true as const }),
+    ...(!has("event.fields.shortDescription") && {
+      shortDescription: true as const,
+    }),
+  });
   const { output: reply, ...execution } = await invokeRole({
     ...roleInvocationOptions(options, "classification"),
     role: "classification",
     version: CLASSIFICATION_PROMPT_VERSION,
-    instructions: getClassificationInstructions(describeFestival),
+    instructions: getClassificationInstructions(
+      describeFestival,
+      classifiesEditions,
+    ),
     input: {
+      assignment: fieldAssignments(assigned),
       assignedChecks: specialistChecks("classification", groups),
-      targets: targetContext(
-        targets,
-        savedEditions,
-        currentDate,
-        classificationHistory,
-      ),
-      history: saved?.editions.map(classificationHistory),
+      ...(classifiesEditions && {
+        targets: targetContext(
+          targets,
+          savedEditions,
+          currentDate,
+          classificationHistory,
+        ),
+        history: saved?.editions.map(classificationHistory),
+      }),
       ...(describeFestival && {
         savedDescriptions: {
           description: saved?.description ?? null,
           shortDescription: saved?.shortDescription ?? null,
         },
       }),
-      vocabulary: classificationVocabulary(terms),
-      corpus: evidencePacket(
-        corpus,
-        describeFestival
-          ? [...roleEvidenceTopics.classification, "location"]
-          : roleEvidenceTopics.classification,
-      ),
+      ...(classifiesEditions && {
+        vocabulary: classificationVocabulary(terms),
+      }),
+      corpus: evidencePacket(corpus, classificationEvidenceTopics(assigned)),
     },
     schema: output.extend({
-      previousEdition: targets.previousEdition
+      checks: assignedChecksSchema(specialistChecks("classification", groups)),
+      previousEdition: has("previousEdition.fields.classification")
         ? classificationReplySchema.shape.previousEdition
         : z.null(),
-      currentOrNextEdition: targets.currentOrNextEdition
+      currentOrNextEdition: has("currentOrNextEdition.fields.classification")
         ? classificationReplySchema.shape.currentOrNextEdition
         : z.null(),
     }),

@@ -1,6 +1,11 @@
-import { boundary, returnInstructions } from "../prompts";
+import {
+  boundary,
+  observedTicketOfferRule,
+  returnInstructions,
+  ticketBasePriceRule,
+} from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v35";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v41";
 
 export const ticketsInstructions = `## Scope
 
@@ -24,14 +29,12 @@ export const ticketsInstructions = `## Scope
 
 ## Variants
 
-- In a supported replacement, include a variant only if it has an observed price, explicit availability or concrete admission terms.
-- A category name, product link, or statement that details are elsewhere does not establish an observed offer, even with null amount and currency.
+${observedTicketOfferRule}
 - Do not turn that navigation statement into terms or infer eligibility from a label.
-- For example, when Regular is EUR 110 and Student details are only in an unread checkout, return Regular only; keep Student as an unresolved question.
 
 - Include each distinct admission variant observed for the current sale, including limited-concert passes, day tickets, admission-and-stay packages and concessions.
 - A block replaces the observed offers; it need not claim completeness of an inaccessible checkout.
-- Keep known offers even when additional offers or checkout details are unknown, with unresolved questions for those gaps.
+- Keep supported offers when additional offers or checkout details are unknown. Collection limits are recorded separately. Ask an owner question only for a concrete conflict or unclear applicability of an observed offer.
 - Keep eligibility and availability per offer.
 
 - A shared ticket list can establish the year for its offers without repeating that year beside every price.
@@ -51,7 +54,7 @@ export const ticketsInstructions = `## Scope
 
 ## Base price
 
-- An ordinary unrestricted pass for the full festival duration is general admission even when the page does not use those exact words.
+${ticketBasePriceRule}
 - Derive a paid basePrice from ordinary unrestricted full-programme prices in one currency.
 - If the seller lists the same offer in several currencies, only a price the seller identifies as primary can establish basePrice from that offer.
 - If the price has no identified currency or there are several prices with no identified primary, basePrice is null unless a separate qualifying offer supports it.

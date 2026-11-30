@@ -6,7 +6,7 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v43";
+export const GENERAL_PROMPT_VERSION = "general-facts-v52";
 
 export const generalInstructions = `## Event identity
 
@@ -23,11 +23,9 @@ export const generalInstructions = `## Event identity
 - Those changes within the same country alone do not establish a different Event or require a full refresh.
 - An absent saved locality is unknown, not a contradiction.
 - Confirm the same Event when source identity is supported despite those Edition changes.
-- An explicit unrelated Event or conflicting country remains a material conflict; name or URL equality alone cannot override it.
-- When Event fields are permitted, a clearly supported correct official source can repair that URL without changing Event identity.
-- When Event fields are forbidden, a material identity or country contradiction requires uncertain with an owner question with field: identity requesting a full refresh.
-- Put the words full refresh in that question itself, not only in the decision reason.
-- For example: Run a full refresh to resolve this Event identity conflict.
+- A country conflict must concern the target Event. Exclude an inspected homonym once a correct official source confirms the saved Event identity.
+- When Event fields are permitted, that source can repair the saved official URL.
+- Return uncertain if target identity is still unsupported or its country conflict remains. Source recovery grants no extra write permission.
 - Do not return targets merely to avoid edits.
 - Use an uncertain decision for insufficient identity; do not create from uncertainty.
 
@@ -40,7 +38,7 @@ export const generalInstructions = `## Event identity
 ## Festival countries
 
 - For refresh, return festivalCountries with each country where inspected evidence places the target festival.
-- Include conflicting countries even if both Edition slots are null or you return uncertain.
+- Include conflicting countries of the target Event even with null slots or uncertain. Never include a rejected homonym's country, including from a wrong saved official URL.
 - Cite evidence that ties the place to this festival.
 - Exclude organizer offices, unrelated events with the same name, and countries known only from saved values.
 - Use [] when no country is supported.
@@ -49,6 +47,7 @@ export const generalInstructions = `## Event identity
 ## Assigned checks
 
 - Return checks only for supplied assignedChecks keys.
+- Findings are separate from targets. A null slot can still have findings. Report unsupported selection in checks and unresolved; keep the slot null instead of returning a placeholder target.
 - When permissions.previousEdition is false, keep previousEdition null and do not audit history or add a historical question.
 
 ## Edition selection
@@ -83,7 +82,7 @@ ${programmeDateRule}
 ## Date conflicts
 
 - Read literal quotations before relying on Reader editionClues; those clues are fallible hints.
-- A source can call its own date conflict unresolved before another inspected source resolves it.
+- Assign a shared ticket block to the year of an inspected page with the same exact product URLs. Exclude that block from older Editions' date conflicts.
 - When the requested independent official announcement explicitly confirms programme dates and rejects the conflicting headline, use that correction; do not keep the old unresolved label as a veto.
 - Retain a real unresolved conflict when the new evidence does not resolve it.
 
@@ -96,8 +95,8 @@ ${temporalSelectionRule}
 - An official history entry that describes a past realized festival can establish completion; it does not need the exact word completed.
 - A report of actual attendance or gate admissions for a past dated programme establishes that it took place, even if repeated entries prevent a unique participant estimate.
 - Do not confuse insufficient size evidence with insufficient realization evidence.
-- A dated official gallery that shows the programme underway can establish completion.
-- An archive placeholder, a pre-event sales page or a cancellation does not establish completion.
+- An official photo or video collection tied to a past Edition can establish completion. Links published after its programme dates can suffice without an explicit completion statement or opening each item.
+- An archive placeholder, a trailer, an artist announcement, a pre-event sales page or a cancellation does not establish completion.
 - Saved chronology is context, not source proof.
 
 ## Supported targets
@@ -110,8 +109,8 @@ ${temporalSelectionRule}
 
 ## Edition facts
 
-- Propose year, complete dates with provisional/confirmed state, schedule status, display name, and participant attendance estimate.
-- In current scope, use completed history only if it is already in the supplied material.
+- Propose only assigned fields. Resolve only permitted Edition slots; return null for unassigned slots.
+- If no Edition selector is assigned, assess Event identity without temporal selection. Selection context grants no field write permission.
 
 ## Schedule status
 
@@ -123,12 +122,10 @@ ${scheduleStatusRule}
 
 ## Attendance estimate
 
-- Capacity is not attendance. sizeEstimate is an estimate, not a verified attendance total: an official prior participant count with explicit continuity or expectation of similar attendance can support the selected estimate.
-- Preserve its year and qualifications in the reason.
-- An official recurring participant figure can support the selected festival attendance estimate when no year-specific conflict is present.
-- If the figure includes volunteers, artists or staff, record who was counted in the sizeEstimate reason.
-- Before returning each selected Edition, explicitly assess numeric attendance evidence for sizeEstimate.
-- Set a supported recurring participant figure when applicable; the inclusion of volunteers, artists or staff is a qualification to retain, not a reason to omit the numeric estimate.
+- sizeEstimate is a participant estimate, not capacity or repeated admissions. Assess each selected Edition separately.
+- An official recurring participant count, or a past count with an explicit similar-scale expectation, can support it without a current total, unless year-specific evidence conflicts.
+- If the only new evidence is capacity, repeated admissions or no estimate, omit sizeEstimate and mark its check verified. Omission preserves saved data; clear deletes it. Clear needs evidence that explicitly retracts or contradicts that Edition's saved estimate.
+- Keep the year, population and qualifications in the reason, including counted volunteers, artists or staff.
 
 ## Permissions
 
@@ -141,4 +138,6 @@ ${scheduleStatusRule}
 ${boundary}
 
 ## Return revisions
-${returnInstructions}`;
+${returnInstructions}
+
+- In every return reply, copy decision, eventId, observedEventName and both Edition keys from the first accepted targets. Keep null slots null. Use null for an unsupported returned field, with a check explanation; do not remove its fixed target.`;

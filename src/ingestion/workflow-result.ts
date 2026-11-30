@@ -19,7 +19,7 @@ export const studioIngestionResultSchema = z.strictObject({
   editorStatus: z.enum(["success", "failed", "not_run"]),
   persistenceStatus: z.enum(["completed", "failed"]),
   eventId: z.string().nullable(),
-  scope: z.enum(["full", "current"]).nullable(),
+  scope: z.enum(["full", "current", "custom"]).nullable(),
   locationStatus: locationExecutionSchema.shape.status,
   errorCodes: z.array(researchErrorSchema.shape.code),
 });

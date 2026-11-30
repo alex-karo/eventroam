@@ -33,13 +33,13 @@ export const generalFieldsSchema = z.strictObject({
     ),
 });
 export const targetSchema = z.strictObject({
-  editionKey: editionKeySchema,
   reason: reasonSchema,
   evidenceIds: supportSchema
     .min(1)
     .describe(
       "Cite inspected source evidence for this target's temporal role, including saved Editions. If unsupported, return a null target instead.",
     ),
+  editionKey: editionKeySchema,
   fields: generalFieldsSchema,
 });
 const identity = {
@@ -62,13 +62,21 @@ export const festivalCountriesSchema = z
   );
 export const generalOutputSchema = z.discriminatedUnion("decision", [
   z.strictObject({
-    decision: z.literal("uncertain"),
+    decision: z
+      .literal("uncertain")
+      .describe(
+        "Event identity cannot be confirmed, or a material identity or country conflict remains. Temporal uncertainty alone belongs to a null Edition slot in a targets decision.",
+      ),
     reason: reasonSchema,
     unresolved: questionsSchema,
     festivalCountries: festivalCountriesSchema,
   }),
   z.strictObject({
-    decision: z.literal("targets"),
+    decision: z
+      .literal("targets")
+      .describe(
+        "Event identity is confirmed. Each Edition slot can be null when its temporal role is not established.",
+      ),
     ...identity,
     festivalCountries: festivalCountriesSchema,
     previousEdition: targetSchema

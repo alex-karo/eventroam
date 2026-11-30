@@ -1,3 +1,5 @@
+import { assignedGroups } from "../../groups";
+import { fieldAssignments } from "../assignment";
 import { z } from "zod";
 import { scheduleStatuses } from "@/catalog/domain/vocabulary";
 import type { SpecialistContext } from "../options";
@@ -42,7 +44,7 @@ export const locationInputSchema = z.strictObject({
     summary: z.string().nullable(),
     format: z.array(z.string()),
   }),
-  scope: z.enum(["full", "current"]).nullable(),
+  assignment: z.array(z.json()).optional(),
   currentDate: z.string(),
   countryBaseline: z.string().nullable(),
   sources: z.array(
@@ -86,13 +88,16 @@ export function buildLocationInput({
       savedLocationSchema.strip().parse(edition),
     ) ?? [];
   const packet = evidencePacket(corpus, locationEvidenceTopics);
+  const groups = assignedGroups(scope, targets).filter(
+    (group) => group.owner === "location",
+  );
   const result: LocationInput = {
     festival: {
       name: targets.observedEventName,
       summary: event?.description ?? null,
       format: [],
     },
-    scope: scope ?? null,
+    assignment: fieldAssignments(groups),
     currentDate,
     countryBaseline:
       history.find((edition) => edition.countryCode)?.countryCode ?? null,
@@ -126,7 +131,7 @@ export function buildLocationInput({
   };
   for (const slot of editionSlotNames) {
     const selected = targets[slot];
-    if (!selected) {
+    if (!selected || !groups.some((group) => group.target === slot)) {
       continue;
     }
     const edition = savedEditions[slot];

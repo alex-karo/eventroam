@@ -25,7 +25,7 @@ Add and refresh apply changes. Submit one batch per owner request to change the 
 
 Look up a batch in ingestion_jobs by batch_id. Count jobs by status before joining attempts. Join ingestion_runs.job_id to ingestion_jobs.id and keep each attempt. Done means processing ended. Read the attempt status and report to see the outcome.
 
-Read ingestion_runs.id, status, and report_json. Check json_valid(report_json) and schemaVersion before you read fields. For versions 7 and 8, select the outcome, researchStatus, changes, and errors you need. A null report has no saved result. Use narrow queries if the tool reports truncation.
+Read ingestion_runs.id, status, and report_json. Check json_valid(report_json) and schemaVersion before you read fields. For versions 7, 8 and 9, select the outcome, researchStatus, changes, and errors you need. A null report has no saved result. Use narrow queries if the tool reports truncation.
 
 If a submission response is lost, look up recent batches by created_at. Compare the time, mode, settings, and complete Event IDs or saved add descriptions. If the match is unclear, ask the owner before you submit another batch.`;
 

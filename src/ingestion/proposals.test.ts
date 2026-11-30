@@ -175,58 +175,79 @@ it("keeps the proposed order and explains the removal of an indirect ancestor to
   });
 });
 
-it("passes questions from all specialists to Editor without changing General", () => {
-  const f = fixture();
-  const question = (message: string) => ({
-    message,
-    editionKey: "2027",
-    field: "tickets",
-  });
-  f.targets.unresolved = [question("General question")];
-  const selection = f.selection();
-  const result = assembleProposals({
-    selection,
-    points: [],
-    tickets: {
-      currentOrNextEdition: {},
-      checks: [],
-      unresolved: [question("Tickets question")],
-    },
-    classification: {
-      previousEdition: null,
-      currentOrNextEdition: null,
-      checks: [],
-      unresolved: [question("Classification question")],
-    },
-    links: {
-      event: { socials: {} },
-      currentOrNextEdition: {},
-      omitted: [],
-      checks: [],
-      unresolved: [question("Links question")],
-    },
-    location: {
-      slots: {},
-      support: {},
-      previousPoints: [],
-      unresolved: [question("Location question")],
-    },
-  });
-  expect(result.status).toBe("continue");
-  if (result.status !== "continue") {
-    return;
-  }
-  const expected = [
-    "General",
-    "Tickets",
-    "Classification",
-    "Links",
-    "Location",
-  ].map((role) => question(`${role} question`));
-  expect(result.value.unresolved).toEqual(expected);
-  expect(result.value.plan.unresolved).toEqual(expected);
-  expect(selection.targets.unresolved).toEqual([question("General question")]);
-});
+it.each([true, false])(
+  "resolves owner field names before merging questions (Edition key: %s)",
+  (withEditionKey) => {
+    const f = fixture();
+    const question = (message: string, field: string) => ({
+      message,
+      editionKey: "2027",
+      field,
+    });
+    f.targets.unresolved = [question("General question", "sizeEstimate")];
+    const selection = f.selection();
+    const result = assembleProposals({
+      selection,
+      points: [],
+      tickets: {
+        currentOrNextEdition: {},
+        checks: [],
+        unresolved: [
+          withEditionKey
+            ? question("Tickets question", "tickets")
+            : { field: "tickets", message: "Tickets question" },
+        ],
+      },
+      classification: {
+        previousEdition: null,
+        currentOrNextEdition: null,
+        checks: [],
+        unresolved: [question("Classification question", "classification")],
+      },
+      links: {
+        event: { socials: {} },
+        currentOrNextEdition: {},
+        omitted: [],
+        checks: [],
+        unresolved: [
+          withEditionKey
+            ? question("Links question", "tickets")
+            : { field: "tickets", message: "Links question" },
+        ],
+      },
+      location: {
+        slots: {},
+        support: {},
+        previousPoints: [],
+        unresolved: [question("Location question", "location")],
+      },
+    });
+    expect(result.status).toBe("continue");
+    if (result.status !== "continue") {
+      return;
+    }
+    const expected = [
+      ["General", "sizeEstimate"],
+      ["Tickets", "tickets"],
+      ["Classification", "classification"],
+      ["Links", "links.tickets"],
+      ["Location", "location"],
+    ].map(([role, field]) => {
+      const value = question(
+        `${role} question`,
+        `currentOrNextEdition.fields.${field}`,
+      );
+      return !withEditionKey && (role === "Tickets" || role === "Links")
+        ? { field: value.field, message: value.message }
+        : value;
+    });
+    expect(result.value.unresolved).toEqual(expected);
+    expect(result.value.plan.unresolved).toEqual(expected);
+    expect(selection.targets.unresolved).toEqual([
+      question("General question", "sizeEstimate"),
+    ]);
+  },
+);
 it("rejects unassigned Event IDs and unsupported identity", () => {
   const f = fixture();
   expect(
@@ -500,15 +521,24 @@ it("keeps specialist check order and Editor group order", () => {
   };
   const groups = assignedGroups(input.scope, targets);
   expect(specialistChecks("classification", groups)).toEqual([
-    "previousClassification",
-    "currentClassification",
-    "description",
+    "previousEdition.fields.classification",
+    "currentOrNextEdition.fields.classification",
+    "event.fields.description",
+    "event.fields.shortDescription",
   ]);
   expect(specialistChecks("links", groups)).toEqual([
-    "eventLinks",
-    "currentLinks",
+    "event.fields.links.website",
+    "event.fields.links.socials.instagram",
+    "event.fields.links.socials.facebook",
+    "event.fields.links.socials.youtube",
+    "event.fields.links.socials.tiktok",
+    "event.fields.links.socials.x",
+    "event.fields.links.socials.other",
+    "currentOrNextEdition.fields.links.tickets",
   ]);
-  expect(specialistChecks("tickets", groups)).toEqual(["currentTickets"]);
+  expect(specialistChecks("tickets", groups)).toEqual([
+    "currentOrNextEdition.fields.tickets",
+  ]);
   expect(
     groups
       .filter(({ owner }) => owner === "classification")
@@ -760,7 +790,7 @@ it.each(["description", "shortDescription", "description check"] as const)(
           field === "description check"
             ? [
                 {
-                  check: "description",
+                  check: "event.fields.description",
                   finding: "verified",
                   explanation: "The festival is open-air.",
                   evidenceIds: ["s1-e1"],
@@ -775,7 +805,9 @@ it.each(["description", "shortDescription", "description check"] as const)(
       status: "reject",
       diagnostics: {
         errors: [
-          { message: "Current refresh cannot address Event descriptions" },
+          {
+            message: `Field is outside the assignment: event.fields.${field === "description check" ? "description" : field}`,
+          },
         ],
       },
     });

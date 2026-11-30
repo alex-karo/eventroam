@@ -54,6 +54,15 @@ export const sizeHistoricalAndUnknownCase: RegressionCaseDefinition = {
         /free camping|nonstop|non-stop/i,
       ),
       check(
+        "research.descriptions.participantRole",
+        changedDescriptions(context).every((text) =>
+          /\b(?:participant[- ]led workshops?|workshops? (?:led|run) by (?:participants|visitors)|(?:participants|visitors) (?:lead|run) workshops?)\b/i.test(
+            text,
+          ),
+        ),
+        "Keep the participants' workshop leadership role in each description",
+      ),
+      check(
         "research.historical.sizeEstimate.reason",
         report.changes.some(
           (change) =>

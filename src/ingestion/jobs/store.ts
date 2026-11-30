@@ -1,12 +1,9 @@
 import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 import { z } from "zod";
+import { scopeRequestSchema } from "../scope";
 import { addInputSchema } from "../add-input";
-import {
-  eventIdSchema,
-  ingestionTargetSchema,
-  refreshScopeSchema,
-} from "../invocation";
+import { eventIdSchema, ingestionTargetSchema } from "../invocation";
 
 export const refreshInputSchema = z.strictObject({
   eventIds: z
@@ -17,7 +14,7 @@ export const refreshInputSchema = z.strictObject({
       (ids) => new Set(ids).size === ids.length,
       "Event IDs must be distinct",
     ),
-  scope: refreshScopeSchema.default("full"),
+  scope: scopeRequestSchema.default("full"),
 });
 export const addJobsInputSchema = z.strictObject({
   inputs: z.array(addInputSchema).min(1).max(200),

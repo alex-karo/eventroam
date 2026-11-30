@@ -5,7 +5,7 @@ import { ticketBlockSchema } from "./tickets/contracts";
 
 const collected = { check: "identity", blocker: null, sourceIds: ["s1"] };
 const blocked = {
-  check: "currentTickets",
+  check: "currentOrNextEdition.fields.tickets",
   sourceIds: ["s2"],
   blocker: "The ticket page is blocked.",
 };

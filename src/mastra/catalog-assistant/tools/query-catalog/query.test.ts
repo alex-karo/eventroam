@@ -386,7 +386,7 @@ test("add status SQL distinguishes proposed creation, published creation, skips,
     inputDuplicate: null,
   });
   expect(rows[3]).toMatchObject({
-    schemaVersion: 8,
+    schemaVersion: 9,
     outcome: "failed",
     editorRejected: 1,
     editorItemDecision: "approve",

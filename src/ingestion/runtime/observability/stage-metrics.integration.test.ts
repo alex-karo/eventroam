@@ -167,10 +167,10 @@ test.each(["preview", "committed", "failed"] as const)(
           pages_read: 2,
           pages_with_evidence: 2,
           searches_completed: 1,
-          assigned_checks: 10,
-          returned_checks: 9,
+          assigned_checks: 28,
+          returned_checks: 27,
           blocked_checks: 1,
-          checks_with_evidence: 7,
+          checks_with_evidence: 25,
         },
       },
     ]);

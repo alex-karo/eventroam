@@ -81,7 +81,7 @@ test("CLI uses Studio storage and inspection can reopen completed and interrupte
       expect(report).toEqual(JSON.parse(saved.report_json));
       expect(report).not.toHaveProperty("workload");
       expect(report).toMatchObject({
-        schemaVersion: 8,
+        schemaVersion: 9,
         budget: { pages: expect.any(Number), searches: expect.any(Number) },
         operations: expect.any(Array),
         receipts: expect.any(Array),

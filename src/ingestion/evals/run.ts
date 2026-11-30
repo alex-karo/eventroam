@@ -244,7 +244,6 @@ async function executeClassificationCase(
           currentDate,
           terms: context.terms,
           groups: assignedGroups(scope, targets),
-          scope,
         },
       );
       const { score, descriptionFormat } = await scoreClassification(
