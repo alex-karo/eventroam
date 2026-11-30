@@ -885,6 +885,44 @@ export type CatalogItemResult = {
   })[];
 };
 
+function readCatalogItemChanges(
+  client: Database.Database,
+  operations: CatalogOperation[],
+): CatalogItemResult["changes"] {
+  const keys = operations.map((operation) => operation.operationKey);
+  const history = catalogChanges;
+  return drizzle(client)
+    .select({
+      id: history.id,
+      eventId: history.eventId,
+      editionId: history.editionId,
+      subjectVersion: history.subjectVersion,
+      changedFields: history.changedFields,
+      operationKey: history.operationKey,
+      actor: history.actor,
+      initiatedBy: history.initiatedBy,
+      changedAt: history.changedAt,
+      note: history.note,
+    })
+    .from(history)
+    .where(inArray(history.operationKey, keys))
+    .all()
+    .map(({ changedFields, ...change }) => ({
+      ...change,
+      changedFields: changedFields.map(
+        ({ field, oldPresent, oldValue, newValue }) => ({
+          field,
+          ...(oldPresent === undefined ? {} : { oldPresent }),
+          oldValue,
+          newValue,
+        }),
+      ),
+    }))
+    .sort(
+      (a, b) => keys.indexOf(a.operationKey) - keys.indexOf(b.operationKey),
+    );
+}
+
 /** Apply dependent operations atomically; dry runs roll back the same transaction. */
 export function applyCatalogItem(
   client: Database.Database,
@@ -955,38 +993,7 @@ export function applyCatalogItem(
           itemVersions.set(result.id, result.version);
         }
       }
-      const keys = operations.map((operation) => operation.operationKey);
-      const history = catalogChanges;
-      const changes = drizzle(working)
-        .select({
-          id: history.id,
-          eventId: history.eventId,
-          editionId: history.editionId,
-          subjectVersion: history.subjectVersion,
-          changedFields: history.changedFields,
-          operationKey: history.operationKey,
-          actor: history.actor,
-          initiatedBy: history.initiatedBy,
-          changedAt: history.changedAt,
-          note: history.note,
-        })
-        .from(history)
-        .where(inArray(history.operationKey, keys))
-        .all()
-        .map(({ changedFields, ...change }) => ({
-          ...change,
-          changedFields: changedFields.map(
-            ({ field, oldPresent, oldValue, newValue }) => ({
-              field,
-              ...(oldPresent === undefined ? {} : { oldPresent }),
-              oldValue,
-              newValue,
-            }),
-          ),
-        }))
-        .sort(
-          (a, b) => keys.indexOf(a.operationKey) - keys.indexOf(b.operationKey),
-        );
+      const changes = readCatalogItemChanges(working, operations);
       return { operations: results, references, changes };
     })();
   if (!options.dryRun) {
