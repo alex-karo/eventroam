@@ -9,25 +9,24 @@ import type { ResearchContext } from "../research/context";
 
 const fieldRules: Record<string, string> = {
   description:
-    "Collect the current festival format and announced changes for the full description.",
+    "Assess the current festival format and announced changes for the full description.",
   shortDescription:
-    "Collect the current festival format for the short description.",
+    "Assess the current festival format for the short description.",
   dates:
-    "Collect the full programme date range, year and date certainty, not a news publication date.",
+    "Assess the full programme date range, year and date certainty, not a news publication date.",
   scheduleStatus:
-    "Collect announcements, cancellations and postponements for this Edition.",
-  year: "Collect the programme year for this Edition.",
-  displayName: "Collect the official name of this Edition.",
+    "Assess announcements, cancellations and postponements for this Edition.",
+  year: "Assess the programme year for this Edition.",
+  displayName: "Assess the official name of this Edition.",
   sizeEstimate:
-    "Collect attendance estimates and their year, population and qualifications. Capacity is not attendance.",
+    "Assess attendance estimates and their year, population and qualifications. Capacity is not attendance.",
   location:
-    "Collect the festival country and place from relevant known and linked pages. Distinguish the festival site from an office, hotel or parking area. Detailed address and precise coordinates are optional.",
+    "Assess the festival country and place from relevant known and linked pages. Distinguish the festival site from an office, hotel or parking area. Detailed address and precise coordinates are optional.",
   classification:
-    "Collect programme, setting and continuity statements. Missing fresh genre names alone does not require another source.",
+    "Assess programme, setting and continuity statements. Missing fresh genre names alone does not require another source.",
   tickets:
-    "Collect admission prices, mandatory fees, pass duration and conditions from relevant known and linked pages. Exclude payment plans.",
-  "links.tickets":
-    "Collect the official ticket overview link for this Edition.",
+    "Assess admission prices, mandatory fees, pass duration and conditions from relevant known and linked pages. Exclude payment plans.",
+  "links.tickets": "Assess the official ticket overview link for this Edition.",
 };
 export function fieldAssignments(groups: readonly ProposalGroup[]) {
   return groups.map((group) => ({
@@ -35,7 +34,7 @@ export function fieldAssignments(groups: readonly ProposalGroup[]) {
     field: group.field,
     target: group.target,
     required: group.required ?? true,
-    rule: fieldRules[group.field] ?? "Collect this official public link slot.",
+    rule: fieldRules[group.field] ?? "Assess this official public link slot.",
     ...(group.instruction === undefined
       ? {}
       : { instruction: group.instruction }),
@@ -52,7 +51,7 @@ export function buildAssignment(
   const fields = fieldAssignments(scopeGroups(scope));
   return {
     instructions:
-      "Inspect relevant known official sources first. Follow the search rules only for assigned required gaps. Collect assigned facts and the context needed for identity, requested temporal selection and country guards. Do not audit unassigned facts. Optional fields use facts found during this work and cause no extra discovery. An assessed field can stay unchanged or absent. Supplied instructions add detail and grant no extra permission.",
+      "Assess the assigned fields. Required means an assessment is needed, not that a value must be found or changed. Inspect relevant known and linked sources first. Use web search only for the questions permitted by the search rules. Retain context for identity, requested temporal selection and country guards. Do not audit unassigned facts. Optional fields use facts found during this work and cause no extra discovery. Supplied instructions add detail and grant no extra permission.",
     ...(input.mode === "add" ? { researchNote: input.input } : {}),
     fields,
     checks: [
@@ -70,11 +69,7 @@ export function buildAssignment(
       })),
       ...fields.map((field) => ({
         key: field.key,
-        instruction: field.rule,
         required: field.required,
-        ...(field.instruction === undefined
-          ? {}
-          : { researchInstruction: field.instruction }),
       })),
     ],
     sourcePolicy: {

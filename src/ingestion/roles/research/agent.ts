@@ -23,7 +23,7 @@ export async function collectResearch(
   const search = createTool({
     id: "searchWeb",
     description:
-      "Takes a web search query and returns candidate source URLs, titles, and available excerpts. Max 1 call per step.",
+      "Find an official source while Event identity is unconfirmed, or resolve incompatible dates for the same programme. Read useful known and linked pages first. Do not search for missing field values or proof of absence. Returns candidate URLs, titles and excerpts. Max 1 call per step.",
     inputSchema: searchWebInputSchema,
     outputSchema: z.union([
       searchWebOutputSchema,

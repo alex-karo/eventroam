@@ -6,7 +6,7 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v45";
+export const GENERAL_PROMPT_VERSION = "general-facts-v48";
 
 export const generalInstructions = `## Event identity
 
@@ -47,6 +47,7 @@ export const generalInstructions = `## Event identity
 ## Assigned checks
 
 - Return checks only for supplied assignedChecks keys.
+- Findings are separate from targets. A null slot can still have findings. Report unsupported selection in checks and unresolved; keep the slot null instead of returning a placeholder target.
 - When permissions.previousEdition is false, keep previousEdition null and do not audit history or add a historical question.
 
 ## Edition selection

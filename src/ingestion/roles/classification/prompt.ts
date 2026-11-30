@@ -1,7 +1,7 @@
 import { boundary, descriptionScopeRule, returnInstructions } from "../prompts";
 import { classificationInstructions as classificationRules } from "./rules";
 
-export const CLASSIFICATION_PROMPT_VERSION = "edition-classification-v40";
+export const CLASSIFICATION_PROMPT_VERSION = "edition-classification-v43";
 
 export const classificationInstructions = `## Edition terms
 

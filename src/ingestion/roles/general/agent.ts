@@ -28,6 +28,7 @@ export function runGeneral(options: RoleOptions) {
   const scope = refreshScope(options.input);
   const groups = scopeGroups(scope);
   const checks = generalChecks(scope);
+  const [uncertain, selected] = generalOutputSchema.options;
   const target = (slot: "previousEdition" | "currentOrNextEdition") => {
     if (!permissions[slot]) {
       return z.null();
@@ -44,9 +45,9 @@ export function runGeneral(options: RoleOptions) {
           >,
         ),
       })
-      .nullable();
+      .nullable()
+      .describe(selected.shape[slot].description!);
   };
-  const [uncertain, selected] = generalOutputSchema.options;
   const schema = z.discriminatedUnion("decision", [
     uncertain,
     selected.extend({

@@ -48,8 +48,21 @@ Implement the [proposal](proposal.md) with the [design](design.md). The implemen
 
 ## Validation result
 
-The deterministic suite passed 1142 tests. Type checking, lint, dependency, formatting, and documentation checks passed. Two Astra review passes, cleanup, and architecture review are complete.
+The deterministic suite passed 1142 tests. Type checking, lint, dependency, formatting, documentation, and OpenSpec checks passed. Review findings from the quality work were fixed. No eval source, fixture, scorer, expectation, or threshold changed during these fixes.
 
-Model quality remains below baseline. The last complete paired run passed 25/47 cases, against 33/47 on main. It has 11 new failures and three new passes. All case inputs and model settings match. A final Research collection clarification passed 1/3 separate focused cases. These results use codex/gpt-6-luna with one repetition. The identity diagnostic expectation changed for the approved shared refresh rules and was checked on both versions; no unrelated threshold changed.
+The latest full comparison passed 62/69 cases against 54/69 on fresh main `52bf9f3e`. Both runs used codex/gpt-6-luna, one repetition, and the same model settings and limits.
 
-Observed failures include false unfinished assessments, false identity and temporal refusals, lost supported ticket offers, and an invalid clear of a saved participant estimate. Current return records rose from 2 to 13 across 21 cases. There is no verified cost saving. Keep this branch under review before merge. Completed task steps do not approve model quality or deployment.
+| Group | Main | Current |
+| --- | --- | --- |
+| Main workflows | 3/5 | 3/5 |
+| Regression workflows | 25/32 | 30/32 |
+| Editor | 7/10 | 9/10 |
+| Location | 11/13 | 12/13 |
+| Reader | 3/3 | 3/3 |
+| Classification | 5/6 | 5/6 |
+
+All 69 results have their expected scores and no task errors. The main workflow checks found 24/29 required facts and 35/42 additional facts, against 23/29 and 30/42 on main. Native traces and final operations were checked in addition to scores. Paired repeats of eight selected cases passed 23/24 against 20/24 on main, with three repetitions per case. The two new full-run failures passed all six repeats. One ticket repeat still lost a supported base price after a false Editor correction. These samples do not prove equal quality for every field or a stable error rate.
+
+Case inputs match except for the removal of an unused scope property in the 13 direct Location fixtures. The earlier identity diagnostic expectation change remains limited to the approved shared refresh rules. No unrelated threshold changed. The quality fixes preserve typed scope, full/current presets, fixed targets, identity and country guards, and independent source limits.
+
+No monetary saving is verified. Native totals for the full comparison are 3,488,205 input tokens and 170,537 output tokens, against 3,315,738 and 135,779 on main. Model steps fell from 591 to 558. Native cost rows are absent. Aggregate quality is above the measured main baseline; remaining model errors and individual fact losses are recorded in the trace analysis.

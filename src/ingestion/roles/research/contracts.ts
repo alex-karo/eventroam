@@ -15,7 +15,11 @@ export function buildCollectionOutputSchema(assignedKeys?: readonly string[]) {
             ? z.enum(assignedKeys)
             : checkFindingSchema.shape.check,
           sourceIds: checkFindingSchema.shape.sourceIds,
-          blocker: collectionNote.nullable(),
+          blocker: collectionNote
+            .nullable()
+            .describe(
+              "Specific remaining collection work: an unread useful lead, a relevant source with a retrieval or processing limitation, or an unresolved permitted discovery question. Name the source need. Null after collection is complete, even if a value is unknown. Missing information alone is not a blocker.",
+            ),
         }),
       )
       .max(40),

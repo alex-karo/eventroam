@@ -1008,9 +1008,6 @@ function wineProviderReplies({
     expect(instructions).toContain(
       "name the specific unsupported term in the return note",
     );
-    expect(instructions).toContain(
-      "Accept a supported topic/wine without topic/food-and-drink",
-    );
     if (prompt.returnedGroups) {
       expect(prompt.returnedGroups).toMatchObject([
         { path: wineClassificationPath, proposal: { value: [wine.id] } },

@@ -41,7 +41,11 @@ export function change<T extends z.ZodType>(value: T, clearable = true) {
 }
 export const checkFindingSchema = z.strictObject({
   check: z.string().min(1).max(100),
-  finding: z.enum(["verified", "unfinished"]),
+  finding: z
+    .enum(["verified", "unfinished"])
+    .describe(
+      "Verified means interpretation of the supplied evidence is settled, including an unchanged or unknown value when no change is supported. Unfinished needs a concrete unresolved conflict or candidate applicability. Source acquisition limits are recorded separately.",
+    ),
   explanation: reasonSchema,
   evidenceIds: supportSchema,
   sourceIds: z.array(z.string()).max(100),
