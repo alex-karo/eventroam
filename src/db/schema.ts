@@ -27,6 +27,7 @@ export type CatalogFieldChange = {
   oldPresent?: boolean;
   oldValue: unknown;
   newValue: unknown;
+  sourceUrls?: string[];
 };
 export type StoredPriceDetail = {
   label: string;
@@ -190,6 +191,7 @@ export const catalogChanges = sqliteTable(
     id: text("id").primaryKey(),
     eventId: text("event_id").references(() => events.id),
     editionId: text("edition_id").references(() => editions.id),
+    runId: text("run_id").references(() => ingestionRuns.id),
     subjectVersion: integer("subject_version").notNull(),
     changedFields: text("changed_fields", { mode: "json" })
       .$type<CatalogFieldChange[]>()

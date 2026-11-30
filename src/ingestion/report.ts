@@ -83,7 +83,8 @@ export function buildResearchReport(
       oldValue: field.oldValue,
       newValue: field.newValue,
       explanations:
-        plan?.explanations[change.operationKey]?.[field.field] ?? [],
+        plan?.fieldMetadata[change.operationKey]?.[field.field]?.explanations ??
+        [],
     })),
   );
   const eventId =

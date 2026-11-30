@@ -29,12 +29,26 @@ import {
   type CatalogPrice,
   type CatalogPriceDetail,
 } from "@/catalog/operations/operation";
-import { normalizeCatalogUrl } from "@/catalog/domain/urls";
+import {
+  normalizeCatalogLinks,
+  normalizeCatalogUrl,
+  sameNormalizedCatalogLinks,
+} from "@/catalog/domain/urls";
 
 type EventRow = typeof events.$inferSelect;
 type EditionRow = typeof editions.$inferSelect;
 type EventValues = typeof events.$inferInsert;
 type EditionValues = typeof editions.$inferInsert;
+type OperationAudit = {
+  runId: string;
+  sourceUrls?: Readonly<Record<string, string[]>>;
+};
+type WriteOptions = {
+  audit?: OperationAudit;
+  omitAudit?: boolean;
+};
+type WriteOperation = CatalogOperation & WriteOptions;
+
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
     throw new Error(message);
@@ -171,7 +185,7 @@ function validateScope(client: Database.Database, id: string) {
 }
 function writeChange(
   client: Database.Database,
-  meta: CatalogOperationMeta & { omitAudit?: boolean },
+  meta: CatalogOperationMeta & WriteOptions,
   subject: "event" | "edition",
   id: string,
   version: number,
@@ -189,8 +203,12 @@ function writeChange(
       id: changeId,
       eventId: subject === "event" ? id : null,
       editionId: subject === "edition" ? id : null,
+      runId: meta.audit?.runId ?? null,
       subjectVersion: version,
-      changedFields: changes,
+      changedFields: changes.map((change) => {
+        const sourceUrls = meta.audit?.sourceUrls?.[change.field];
+        return sourceUrls?.length ? { ...change, sourceUrls } : change;
+      }),
       operationKey: meta.operationKey,
       actor: meta.actor,
       initiatedBy: meta.initiatedBy ?? null,
@@ -349,7 +367,7 @@ function selectEventSlug(
 
 function createEvent(
   client: Database.Database,
-  op: Extract<CatalogOperation, { kind: "createEvent" }>,
+  op: Extract<WriteOperation, { kind: "createEvent" }>,
   now: string,
 ): CatalogOperationResult {
   const db = drizzle(client);
@@ -374,7 +392,7 @@ function createEvent(
 
 function createEdition(
   client: Database.Database,
-  op: Extract<CatalogOperation, { kind: "createEdition" }>,
+  op: Extract<WriteOperation, { kind: "createEdition" }>,
   now: string,
 ): CatalogOperationResult {
   eventRow(client, op.eventId);
@@ -401,7 +419,7 @@ function createEdition(
 
 function updateSubject(
   client: Database.Database,
-  op: Extract<CatalogOperation, { kind: "updateEvent" | "updateEdition" }>,
+  op: Extract<WriteOperation, { kind: "updateEvent" | "updateEdition" }>,
   now: string,
 ): CatalogOperationResult {
   const db = drizzle(client);
@@ -466,11 +484,11 @@ function updateSubject(
 
 function recordPublicationChange(
   client: Database.Database,
-  op: CatalogOperationMeta & {
-    id: string;
-    expectedVersion: number;
-    omitAudit?: boolean;
-  },
+  op: CatalogOperationMeta &
+    WriteOptions & {
+      id: string;
+      expectedVersion: number;
+    },
   subject: "event" | "edition",
   changes: CatalogFieldChange[],
   now: string,
@@ -482,7 +500,7 @@ function recordPublicationChange(
 
 function changeEventPublication(
   client: Database.Database,
-  op: Extract<CatalogOperation, { kind: "publishEvent" | "withdrawEvent" }>,
+  op: Extract<WriteOperation, { kind: "publishEvent" | "withdrawEvent" }>,
   now: string,
 ): CatalogOperationResult {
   const target = op.kind === "publishEvent" ? "published" : "withdrawn";
@@ -530,7 +548,7 @@ function changeEventPublication(
 
 function changeEditionPublication(
   client: Database.Database,
-  op: Extract<CatalogOperation, { kind: "publishEdition" | "withdrawEdition" }>,
+  op: Extract<WriteOperation, { kind: "publishEdition" | "withdrawEdition" }>,
   now: string,
 ): CatalogOperationResult {
   const target = op.kind === "publishEdition" ? "published" : "withdrawn";
@@ -561,7 +579,7 @@ function changeEditionPublication(
 
 function replacePriceBlock(
   client: Database.Database,
-  op: Extract<CatalogOperation, { kind: "replacePriceBlock" }>,
+  op: Extract<WriteOperation, { kind: "replacePriceBlock" }>,
   now: string,
 ): CatalogOperationResult {
   const old = editionRow(client, op.id);
@@ -591,7 +609,7 @@ function replacePriceBlock(
 
 function replaceTerms(
   client: Database.Database,
-  op: Extract<CatalogOperation, { kind: "replaceTerms" }>,
+  op: Extract<WriteOperation, { kind: "replaceTerms" }>,
   now: string,
 ): CatalogOperationResult {
   const db = drizzle(client);
@@ -656,7 +674,7 @@ function replaceTerms(
 
 function replaceLinks(
   client: Database.Database,
-  op: Extract<CatalogOperation, { kind: "replaceLinks" }>,
+  op: Extract<WriteOperation, { kind: "replaceLinks" }>,
   now: string,
 ): CatalogOperationResult {
   const db = drizzle(client);
@@ -667,16 +685,7 @@ function replaceLinks(
   assert(old.version === op.expectedVersion, "Stale subject version");
   const ownerColumn =
     op.owner.type === "event" ? externalLinks.eventId : externalLinks.editionId;
-  const normalize = (links: typeof op.links) =>
-    links
-      .map((l) => ({
-        kind: l.kind,
-        url: normalizeCatalogUrl(l.url),
-        label: l.label ?? null,
-        official: l.official,
-      }))
-      .sort((a, b) => `${a.kind}:${a.url}`.localeCompare(`${b.kind}:${b.url}`));
-  const desired = normalize(op.links);
+  const desired = normalizeCatalogLinks(op.links);
   assert(
     new Set(desired.map((l) => `${l.kind}:${l.url}`)).size === desired.length,
     "Duplicate link",
@@ -692,9 +701,8 @@ function replaceLinks(
     .from(externalLinks)
     .where(eq(ownerColumn, op.owner.id))
     .all();
-  const previous = normalize(existingRows);
-  const changed = JSON.stringify(previous) !== JSON.stringify(desired);
-  if (!changed) {
+  const previous = normalizeCatalogLinks(existingRows);
+  if (sameNormalizedCatalogLinks(previous, desired)) {
     return { id: op.owner.id, version: op.expectedVersion, changed: false };
   }
   const wanted = new Map(desired.map((l) => [`${l.kind}:${l.url}`, l]));
@@ -765,7 +773,7 @@ function replaceLinks(
 
 function applyOperation(
   client: Database.Database,
-  op: CatalogOperation,
+  op: WriteOperation,
   now: string,
 ): CatalogOperationResult {
   switch (op.kind) {
@@ -794,9 +802,10 @@ function applyOperation(
 export function applyCatalogOperation(
   client: Database.Database,
   input: CatalogOperation,
+  audit?: OperationAudit,
 ) {
   const op = catalogOperationSchema.parse(input);
-  return applyWithReceipt(client, op.operationKey, op, () => op);
+  return applyWithReceipt(client, op.operationKey, op, () => op, { audit });
 }
 
 type DirectEditOperation = Extract<
@@ -847,7 +856,7 @@ export function applyApprovedCatalogItem(
               actor: "studio-catalog-assistant",
             });
           },
-          auditMode === "omit",
+          { omitAudit: auditMode === "omit" },
         ),
       ),
     )
@@ -859,7 +868,7 @@ function applyWithReceipt(
   operationKey: string,
   payload: unknown,
   resolve: () => CatalogOperation,
-  omitAudit = false,
+  options: WriteOptions,
 ) {
   const payloadHash = createHash("sha256")
     .update(JSON.stringify(payload))
@@ -882,7 +891,7 @@ function applyWithReceipt(
       return prior.result as CatalogOperationResult;
     }
     const now = new Date().toISOString();
-    const op = { ...resolve(), operationKey, omitAudit };
+    const op = { ...resolve(), operationKey, ...options };
     const result = applyOperation(client, op, now);
     db.insert(operationReceipts)
       .values({
@@ -900,8 +909,51 @@ function applyWithReceipt(
 export type CatalogItemResult = {
   operations: CatalogOperationResult[];
   references: Record<string, string>;
-  changes: Array<typeof catalogChanges.$inferSelect>;
+  changes: (Omit<
+    typeof catalogChanges.$inferSelect,
+    "runId" | "changedFields"
+  > & {
+    changedFields: Omit<CatalogFieldChange, "sourceUrls">[];
+  })[];
 };
+
+function readCatalogItemChanges(
+  client: Database.Database,
+  operations: CatalogOperation[],
+): CatalogItemResult["changes"] {
+  const keys = operations.map((operation) => operation.operationKey);
+  const history = catalogChanges;
+  return drizzle(client)
+    .select({
+      id: history.id,
+      eventId: history.eventId,
+      editionId: history.editionId,
+      subjectVersion: history.subjectVersion,
+      changedFields: history.changedFields,
+      operationKey: history.operationKey,
+      actor: history.actor,
+      initiatedBy: history.initiatedBy,
+      changedAt: history.changedAt,
+      note: history.note,
+    })
+    .from(history)
+    .where(inArray(history.operationKey, keys))
+    .all()
+    .map(({ changedFields, ...change }) => ({
+      ...change,
+      changedFields: changedFields.map(
+        ({ field, oldPresent, oldValue, newValue }) => ({
+          field,
+          ...(oldPresent === undefined ? {} : { oldPresent }),
+          oldValue,
+          newValue,
+        }),
+      ),
+    }))
+    .sort(
+      (a, b) => keys.indexOf(a.operationKey) - keys.indexOf(b.operationKey),
+    );
+}
 
 /** Apply dependent operations atomically; dry runs roll back the same transaction. */
 export function applyCatalogItem(
@@ -910,6 +962,10 @@ export function applyCatalogItem(
   options: {
     dryRun?: boolean;
     beforeApply?: (client: Database.Database) => void;
+    audit?: {
+      runId: string;
+      sourceUrls?: Readonly<Record<string, OperationAudit["sourceUrls"]>>;
+    };
   } = {},
 ): CatalogItemResult {
   assert(operations.length > 0, "Catalog item needs an operation");
@@ -947,7 +1003,15 @@ export function applyCatalogItem(
         if (subject && "expectedVersion" in op) {
           op.expectedVersion = itemVersions.get(subject) ?? op.expectedVersion;
         }
-        const result = applyCatalogOperation(working, op);
+        const audit = options.audit;
+        const result = applyCatalogOperation(
+          working,
+          op,
+          audit && {
+            runId: audit.runId,
+            sourceUrls: audit.sourceUrls?.[op.operationKey],
+          },
+        );
         results.push(result);
         if (subject) {
           itemVersions.set(subject, result.version);
@@ -961,15 +1025,7 @@ export function applyCatalogItem(
           itemVersions.set(result.id, result.version);
         }
       }
-      const keys = operations.map((operation) => operation.operationKey);
-      const changes = drizzle(working)
-        .select()
-        .from(catalogChanges)
-        .where(inArray(catalogChanges.operationKey, keys))
-        .all()
-        .sort(
-          (a, b) => keys.indexOf(a.operationKey) - keys.indexOf(b.operationKey),
-        );
+      const changes = readCatalogItemChanges(working, operations);
       return { operations: results, references, changes };
     });
   if (!options.dryRun) {

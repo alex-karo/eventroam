@@ -923,6 +923,67 @@ test("link replacement audits changes and leaves unchanged links alone", () => {
   ).toEqual({ n: 1 });
 });
 
+test("item audit keeps the first run and sources on replay and rolls back failed or preview writes", () => {
+  const { client } = testDatabase();
+  const insertRun = client.prepare(
+    "INSERT INTO ingestion_runs(id,mode,status,started_at,input_json) VALUES (?,'add','running','2026-11-01','{}')",
+  );
+  insertRun.run("first");
+  insertRun.run("retry");
+  const event = testFixtures(client).event();
+  const operation: CatalogOperation = {
+    kind: "updateEvent",
+    id: event.id,
+    expectedVersion: event.version,
+    operationKey: "audit:source",
+    actor: "ingestion",
+    data: { description: "A sourced description." },
+  };
+  const audit = {
+    runId: "first",
+    sourceUrls: {
+      [operation.operationKey]: {
+        description: ["https://source.test/first"],
+        short_description: ["https://source.test/unused"],
+      },
+    },
+  };
+  const read = () => client.prepare("SELECT * FROM catalog_changes").all();
+  expect(() =>
+    applyCatalogItem(client, [operation], {
+      audit: { ...audit, runId: "missing" },
+    }),
+  ).toThrow(/FOREIGN KEY/);
+  const preview = applyCatalogItem(client, [operation], {
+    audit,
+    dryRun: true,
+  });
+  expect(read()).toEqual([]);
+  expect(count(client, "operation_receipts")).toBe(0);
+
+  const written = applyCatalogItem(client, [operation], { audit });
+  expect(written.operations).toEqual(preview.operations);
+  const history = read();
+  expect(history).toEqual([
+    expect.objectContaining({
+      run_id: "first",
+      changed_fields: JSON.stringify([
+        {
+          field: "description",
+          oldPresent: true,
+          oldValue: null,
+          newValue: "A sourced description.",
+          sourceUrls: ["https://source.test/first"],
+        },
+      ]),
+    }),
+  ]);
+  expect(
+    applyCatalogItem(client, [operation], { audit: { runId: "retry" } }),
+  ).toEqual(written);
+  expect(read()).toEqual(history);
+});
+
 test("item dry run rolls back dependent creates and publication", () => {
   const { client } = testDatabase();
   const fx = testFixtures(client);

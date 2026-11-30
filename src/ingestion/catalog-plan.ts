@@ -3,7 +3,11 @@ import { hasRequiredScheduleDates } from "@/catalog/domain/edition-rules";
 import type { MaterializedLocation } from "./roles/location/validate";
 import type { ApplicationPlan, AcceptedProposals } from "./proposals";
 import { createHash, randomUUID } from "node:crypto";
-import { normalizeCatalogUrl } from "@/catalog/domain/urls";
+import {
+  normalizeCatalogLinks,
+  normalizeCatalogUrl,
+  sameNormalizedCatalogLinks,
+} from "@/catalog/domain/urls";
 import {
   maxCatalogSlugLength,
   type CatalogOperation,
@@ -27,6 +31,7 @@ type CombinedEditionPlan = NonNullable<
   fields: Partial<
     NonNullable<MaterializedLocation["slots"]["currentOrNextEdition"]>
   >;
+  locationEvidence?: { place?: string[]; coordinates?: string[] };
 };
 type CombinedPlan = Omit<ApplicationPlan, (typeof editionSlotNames)[number]> &
   Record<(typeof editionSlotNames)[number], CombinedEditionPlan | null>;
@@ -42,20 +47,22 @@ type Term = {
   slug: string;
   parentId?: string | null;
 };
-type Reasons = Record<string, string[]>;
+type FieldDecision = { reason: string; evidenceIds?: string[] };
+type FieldDecisions = Record<string, FieldDecision[]>;
+type FieldMetadata = { explanations: string[]; evidenceIds: string[] };
 type EditionPatch = Extract<
   CatalogOperation,
   { kind: "updateEdition" }
 >["data"];
 type AddOperation = (
   draft: DraftOperation,
-  reasons?: Reasons,
+  decisions?: FieldDecisions,
   expectedVersion?: number,
   tempKey?: string,
 ) => void;
 export type ReadyCatalogPlan = AcceptedProposals & {
   operations: CatalogOperation[];
-  explanations: Record<string, Reasons>;
+  fieldMetadata: Record<string, Record<string, FieldMetadata>>;
 };
 function slug(value: string): string {
   const ascii = value
@@ -88,7 +95,7 @@ function adder(
   result: ReadyCatalogPlan,
   input: CatalogResearchInput,
 ): AddOperation {
-  return (draft, reasons = {}, expectedVersion, tempKey) => {
+  return (draft, decisions = {}, expectedVersion, tempKey) => {
     const operationKey = randomUUID();
     result.operations.push({
       ...draft,
@@ -98,8 +105,12 @@ function adder(
       actor: input.actor,
       ...(input.initiatedBy ? { initiatedBy: input.initiatedBy } : {}),
     } as CatalogOperation);
-    if (Object.keys(reasons).length) {
-      result.explanations[operationKey] = reasons;
+    for (const [field, actions] of Object.entries(decisions)) {
+      const fields = (result.fieldMetadata[operationKey] ??= {});
+      fields[field] = {
+        explanations: actions.map(({ reason }) => reason),
+        evidenceIds: actions.flatMap(({ evidenceIds }) => evidenceIds ?? []),
+      };
     }
   };
 }
@@ -127,9 +138,8 @@ function catalogBasePrice(
     ...(value.qualification ? { qualification: value.qualification } : {}),
   };
 }
-type FieldAction<T> =
-  | { action: "set"; value: T; reason: string }
-  | { action: "clear" | "keep"; reason: string };
+type FieldAction<T> = FieldDecision &
+  ({ action: "set"; value: T } | { action: "clear" | "keep" });
 function valueOf<T>(action: FieldAction<T> | undefined): T | null | undefined {
   if (action?.action === "set") {
     return action.value;
@@ -162,47 +172,51 @@ function linksToOperations(
   version: number,
   slots: Record<string, FieldAction<string> | undefined>,
 ) {
-  const changed = Object.entries(slots).filter(
-    ([, action]) => action && action.action !== "keep",
+  const proposed = Object.entries(slots).filter(
+    (entry): entry is [string, FieldAction<string>] =>
+      !!entry[1] && entry[1].action !== "keep",
   );
-  if (!changed.length) {
+  if (!proposed.length) {
     return;
   }
-  const replaced = new Set(changed.map(([kind]) => kind));
+  const replaced = new Set(proposed.map(([kind]) => kind));
   const links = previous
     .filter((link) => !replaced.has(link.kind))
     .map(({ kind, url, label, official }) => ({ kind, url, label, official }));
-  for (const [kind, action] of changed) {
-    if (action?.action !== "set") {
-      continue;
+  const previousByKind = Map.groupBy(previous, ({ kind }): string => kind);
+  const decisions: FieldDecision[] = [];
+  for (const [kind, action] of proposed) {
+    const savedLinks = normalizeCatalogLinks(previousByKind.get(kind) ?? []);
+    const replacement: typeof links = [];
+    if (action.action === "set") {
+      const url = normalizeCatalogUrl(action.value);
+      const saved = savedLinks.find((link) => link.url === url);
+      replacement.push({
+        kind: kind as Event["links"][number]["kind"],
+        url,
+        label: saved?.label ?? null,
+        official: true,
+      });
     }
-    const url = normalizeCatalogUrl(action.value);
-    const saved = previous.find(
-      (link) => link.kind === kind && normalizeCatalogUrl(link.url) === url,
-    );
-    links.push({
-      kind: kind as Event["links"][number]["kind"],
-      url,
-      label: saved?.label ?? null,
-      official: true,
+    links.push(...replacement);
+    const changed = !sameNormalizedCatalogLinks(savedLinks, replacement);
+    decisions.push({
+      reason: action.reason,
+      evidenceIds: changed ? action.evidenceIds : undefined,
     });
   }
-  add(
-    { kind: "replaceLinks", owner, links },
-    { links: changed.map(([, action]) => action!.reason) },
-    version,
-  );
+  add({ kind: "replaceLinks", owner, links }, { links: decisions }, version);
 }
-function fieldsToValues(fields: CombinedEditionPlan["fields"]) {
+function fieldsToValues({ fields, locationEvidence }: CombinedEditionPlan) {
   const values: EditionPatch = {};
-  const reasons: Reasons = {};
+  const decisions: FieldDecisions = {};
   const set = <K extends keyof EditionPatch>(
     field: K,
     value: EditionPatch[K],
-    action: { reason: string },
+    action: FieldDecision,
   ) => {
     values[field] = value;
-    reasons[fieldName(field)] = [action.reason];
+    decisions[fieldName(field)] = [action];
   };
   if (fields.year?.action === "set") {
     set("editionYear", fields.year.value, fields.year);
@@ -215,13 +229,13 @@ function fieldsToValues(fields: CombinedEditionPlan["fields"]) {
   }
   const coords = valueOf(fields.coordinates);
   if (coords !== undefined) {
-    set("latitude", coords?.latitude ?? null, fields.coordinates!);
-    set("longitude", coords?.longitude ?? null, fields.coordinates!);
-    set(
-      "coordinatePrecision",
-      coords?.precision ?? "unknown",
-      fields.coordinates!,
-    );
+    const decision = {
+      reason: fields.coordinates!.reason,
+      evidenceIds: locationEvidence?.coordinates,
+    };
+    set("latitude", coords?.latitude ?? null, decision);
+    set("longitude", coords?.longitude ?? null, decision);
+    set("coordinatePrecision", coords?.precision ?? "unknown", decision);
   }
   if (fields.scheduleStatus?.action === "set") {
     set("scheduleStatus", fields.scheduleStatus.value, fields.scheduleStatus);
@@ -230,8 +244,11 @@ function fieldsToValues(fields: CombinedEditionPlan["fields"]) {
   if (size !== undefined) {
     set("sizeEstimate", size, fields.sizeEstimate!);
   }
+  const displayName = valueOf(fields.displayName);
+  if (displayName !== undefined) {
+    set("displayName", displayName, fields.displayName!);
+  }
   for (const field of [
-    "displayName",
     "venueName",
     "venueAddress",
     "locality",
@@ -241,10 +258,13 @@ function fieldsToValues(fields: CombinedEditionPlan["fields"]) {
     const action = fields[field];
     const value = valueOf(action);
     if (value !== undefined) {
-      set(field, value, action!);
+      set(field, value, {
+        reason: action!.reason,
+        evidenceIds: locationEvidence?.place,
+      });
     }
   }
-  return { values, reasons };
+  return { values, decisions };
 }
 /** Prepare one combined plan after both agents have completed validation. */
 export function prepareCatalogPlan(
@@ -256,7 +276,7 @@ export function prepareCatalogPlan(
   const result: ReadyCatalogPlan = {
     ...structuredClone(validated),
     operations: [],
-    explanations: {},
+    fieldMetadata: {},
   };
   const location = result.location;
   const plan: CombinedPlan = structuredClone(result.plan);
@@ -266,13 +286,23 @@ export function prepareCatalogPlan(
     }
     if (plan[slot]) {
       plan[slot].fields = { ...plan[slot].fields, ...location.slots[slot] };
+      plan[slot].locationEvidence = {
+        place: location.placeEvidence?.[slot],
+        coordinates: location.support[slot],
+      };
     }
   }
   const event = catalog.find((item) => item.id === result.matchedEventId);
   const add = adder(result, input);
 
   const eventRef = event?.id ?? "$event";
-  prepareEvent(plan.event!, event, result.eventName, add);
+  prepareEvent(
+    plan.event!,
+    event,
+    result.eventName,
+    result.targets.evidenceIds,
+    add,
+  );
   let willPublishEdition = false;
   for (const [index, slot] of editionSlotNames.entries()) {
     const edition = plan[slot];
@@ -315,6 +345,7 @@ function prepareEvent(
   plan: NonNullable<ApplicationPlan["event"]>,
   event: Event | undefined,
   canonicalName: string,
+  identityEvidence: string[],
   add: AddOperation,
 ) {
   const eventRef = event?.id ?? "$event";
@@ -322,7 +353,7 @@ function prepareEvent(
     description?: string | null;
     shortDescription?: string | null;
   } = {};
-  const explanations: Record<string, string[]> = {};
+  const decisions: FieldDecisions = {};
   for (const [field, column] of [
     ["description", "description"],
     ["shortDescription", "short_description"],
@@ -330,7 +361,7 @@ function prepareEvent(
     const change = plan.fields[field];
     if (change) {
       data[field] = valueOf(change);
-      explanations[column] = [change.reason];
+      decisions[column] = [change];
     }
   }
   if (!event) {
@@ -340,16 +371,17 @@ function prepareEvent(
         data: { slug: slug(canonicalName), canonicalName, ...data },
         slugOnConflict: "suffix",
       },
-      { canonical_name: [plan.reason!], ...explanations },
+      {
+        canonical_name: [
+          { reason: plan.reason!, evidenceIds: identityEvidence },
+        ],
+        ...decisions,
+      },
       undefined,
       "event",
     );
   } else if (Object.keys(data).length) {
-    add(
-      { kind: "updateEvent", id: eventRef, data },
-      explanations,
-      event.version,
-    );
+    add({ kind: "updateEvent", id: eventRef, data }, decisions, event.version);
   }
   linksToOperations(
     add,
@@ -376,7 +408,7 @@ function prepareEdition(
   const saved = event?.editions.find((item) => item.editionKey === key);
   const id = saved?.id ?? `$edition_${index}`;
   const version = saved?.version ?? 1;
-  const { values, reasons } = fieldsToValues(edition.fields);
+  const { values, decisions } = fieldsToValues(edition);
   const next = { ...saved, ...values };
   if (
     !hasRequiredScheduleDates(next.scheduleStatus, next.startsOn, next.endsOn)
@@ -391,14 +423,16 @@ function prepareEdition(
         data: { editionKey: key, ...values },
       },
       {
-        ...reasons,
-        edition_key: [edition.reason!],
+        ...decisions,
+        edition_key: [
+          { reason: edition.reason!, evidenceIds: edition.evidenceIds },
+        ],
       },
       undefined,
       id.slice(1),
     );
   } else if (Object.keys(values).length) {
-    add({ kind: "updateEdition", id, data: values }, reasons, version);
+    add({ kind: "updateEdition", id, data: values }, decisions, version);
   }
   const assigned = valueOf(edition.fields.classification);
   const nextTerms =
@@ -408,13 +442,13 @@ function prepareEdition(
   if (assigned !== undefined) {
     add(
       { kind: "replaceTerms", id, termIds: nextTerms },
-      { terms: [edition.fields.classification!.reason] },
+      { terms: [edition.fields.classification!] },
       version,
     );
   }
   const tickets = valueOf(edition.fields.tickets);
   if (tickets !== undefined) {
-    const ticketReason = [edition.fields.tickets!.reason];
+    const ticketDecision = [edition.fields.tickets!];
     add(
       {
         kind: "replacePriceBlock",
@@ -431,7 +465,7 @@ function prepareEdition(
           "price_max_minor",
           "price_coverage",
           "price_qualification",
-        ].map((field) => [field, ticketReason]),
+        ].map((field) => [field, ticketDecision]),
       ),
       version,
     );

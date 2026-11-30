@@ -56,7 +56,7 @@ test("fresh migration creates the current catalog structure", () => {
   ]);
   expect(
     client.prepare("SELECT * FROM __drizzle_migrations").all(),
-  ).toHaveLength(9);
+  ).toHaveLength(10);
   expect(client.pragma("foreign_keys", { simple: true })).toBe(1);
   expect(client.pragma("foreign_key_check")).toEqual([]);
   expect(client.pragma("integrity_check", { simple: true })).toBe("ok");
@@ -191,9 +191,52 @@ test("repeating migration preserves data, journal and immutable history", () => 
   ).toThrow(/immutable/);
 });
 
+function restorePreCatalogChangeRunSchema(
+  client: ReturnType<typeof testDatabase>["client"],
+) {
+  client.exec(`
+    ALTER TABLE catalog_changes DROP COLUMN run_id;
+    DELETE FROM __drizzle_migrations
+      WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations);
+  `);
+}
+
+test("catalog change run migration preserves immutable history and enforces run references", () => {
+  const connection = testDatabase();
+  const { client } = connection;
+  restorePreCatalogChangeRunSchema(client);
+  client.exec(`
+    INSERT INTO catalog_changes(id,subject_version,changed_fields,operation_key,actor,changed_at)
+      VALUES ('legacy',1,'[]','legacy-op','owner','2026-11-01');
+  `);
+
+  migrateCatalogConnection(connection);
+
+  const history = client.prepare(
+    "SELECT run_id, changed_fields FROM catalog_changes WHERE id='legacy'",
+  );
+  expect(history.get()).toEqual({ run_id: null, changed_fields: "[]" });
+  expect(() =>
+    client.exec("UPDATE catalog_changes SET note='edited' WHERE id='legacy'"),
+  ).toThrow(/immutable/);
+  const insert = client.prepare(
+    "INSERT INTO catalog_changes(id,subject_version,changed_fields,operation_key,actor,changed_at,run_id) VALUES ('new',1,'[]','new-op','ingestion','2026-11-01',?)",
+  );
+  expect(() => insert.run("missing")).toThrow(/FOREIGN KEY/);
+  client.exec(`
+    INSERT INTO ingestion_runs(id,mode,status,started_at,input_json)
+      VALUES ('attempt','refresh','running','2026-11-01','{}');
+  `);
+  insert.run("attempt");
+  expect(() =>
+    client.exec("DELETE FROM ingestion_runs WHERE id='attempt'"),
+  ).toThrow(/FOREIGN KEY/);
+});
+
 function restorePreTaxonomyDescriptionSchema(
   client: ReturnType<typeof testDatabase>["client"],
 ) {
+  restorePreCatalogChangeRunSchema(client);
   client.exec(`
     ALTER TABLE taxonomy_terms DROP COLUMN description;
     DELETE FROM __drizzle_migrations
