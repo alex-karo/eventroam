@@ -19,8 +19,7 @@ The owner can inspect catalog data and start research from Studio chat. The owne
 - Before built-in Studio approval, show every target, old and new value, and history choice. Allow one pending proposal per chat. Revised values need new approval; an oversized selection must be reduced.
 - Apply only approved fields to current records and preserve unrelated concurrent edits. Rejection, preview, and requests without approval leave the catalog unchanged.
 - Save each Event or Edition and its link corrections together. A failure leaves that whole item unchanged, while other items can succeed. Report changed, unchanged, or failed for each item.
-- Record actual changes and owner attribution by default. Omit history only for an explicitly approved direct edit; retain public redirects, validation, and protection against repeated writes. Research keeps its history.
-- Repeating a completed approved request returns its earlier result without applying it again or changing later edits.
+- Record actual changes and owner attribution by default. Omit history only for an explicitly approved direct edit. Keep public redirects and validation. Research keeps its history.
 - Keep explicit refresh requests separate from direct edits. Refresh uses the requested selection, full scope by default, and republish off; reads and analysis authorize no catalog writes. Ingestion preview is not available in the assistant.
 
 ## Acceptance criteria
@@ -30,7 +29,7 @@ The owner can inspect catalog data and start research from Studio chat. The owne
 - Studio defaults to recording changes. Ambiguous targets, incomplete selections, and requests outside direct-edit scope receive no approval. Rejection and approval bypass attempts leave the catalog and its history unchanged.
 - An approved field overwrites that field's current value while preserving unrelated concurrent edits and newly added links.
 - A missing link or invalid correction leaves its whole Event or Edition unchanged. Other valid items succeed and report their own results.
-- Repeated approved requests return their earlier result without another change. Normal edits identify the owner and actual old and new values; approved history omission adds no edit-history entry.
+- Normal edits identify the owner and the actual old and new values. Approved history omission adds no edit-history entry.
 - Read-only questions start no refresh. A preview request starts no ingestion; a supplied direct edit opens approval without starting refresh.
 
 ## Impact

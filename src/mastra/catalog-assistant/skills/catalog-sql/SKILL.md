@@ -20,7 +20,6 @@ SQLite column names:
 - external_links: id, event_id OR edition_id, kind, url, label, official, created_at, updated_at.
 - url_aliases: scope, path, event_id, edition_id, created_at.
 - catalog_changes: id, event_id, edition_id, subject_version, changed_fields (JSON), operation_key, run_id -> ingestion_runs.id (nullable), actor, initiated_by, changed_at, note.
-- operation_receipts: operation_key, payload_hash, result (JSON), applied_at.
 - ingestion_jobs (private queue): id, batch_id, position, mode (add/refresh), input (JSON), dry_run (0/1), status (pending/running/done/cancelled), created_at.
 - ingestion_runs (private attempts): id, job_id -> ingestion_jobs.id (nullable, not unique), event_id, mode (add/refresh), status (running/completed/failed), started_at, finished_at, input_json, report_json, duration_ms.
 

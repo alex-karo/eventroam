@@ -36,9 +36,9 @@ Use the complete price or classification set for a replacement. Identify link ed
 
 Keep Event and Edition IDs, Edition keys, link ownership, and publication fields outside the edit set. Retain official Edition link overrides by kind and inheritance of other official Event links.
 
-Extend the [catalog writer](../../../src/catalog/write/apply-operation.ts) for approved edits. Use the approved run ID, tool call ID, and each operation's position in the proposal to derive operation keys. Keep positions fixed for no-ops. Check the receipt against the fixed approved change and audit mode before loading current values for that operation. This keeps replay stable when the version or link list changes. Keep the default writer's receipt hash and keep the actor under server control.
+The [direct-edit writer](../../../src/catalog/write/direct-edit.ts) uses the approved run ID, tool call ID, and each operation's position in the proposal to form operation keys. Keep positions fixed for no-ops. The server assigns the actor.
 
-Audit omission suppresses only `CatalogChange` rows. Preserve validation, record versions, URL aliases, and atomic operation receipts. Keep normal ingestion auditing, stale-version checks, and rejection of operation-key reuse with another payload or audit mode. Identical receipts return the saved result after later edits; no-ops add no change entry.
+Audit omission suppresses `CatalogChange` rows. Preserve validation, record versions, and URL aliases. Keep normal ingestion auditing and stale-version checks. No-ops add no change entry.
 
 Register the [OpenRouter server tool](https://openrouter.ai/docs/guides/features/server-tools/web-search) on `catalog-assistant`:
 
@@ -85,8 +85,8 @@ sequenceDiagram
 
 - **Use the pending call as the proposal.** Mastra `requireApproval` pauses the call and the native card shows the raw arguments. Validate the arguments and check before values with catalog reads. Require values in their effective form when the writer would otherwise normalize them. Use an explicit rejection because a thrown pre-approval hook can still let Mastra reach the approval gate. Resolve the full selection within the item and byte limits before showing a card. Offer omission only on explicit owner request, and show the mode on the card.
 - **Use native Studio approval.** Studio starts a draft through `send-message` in the chat thread. The owner approves or declines each draft before asking for another one. Mastra selects and resumes the pending call through `send-tool-approval`. This flow assumes the owner uses the current card.
-- **Check approval at the write entry point.** The edit tool requires server-owned context from a native approval request. Use the native pending run ID and tool call ID for operation receipts. Reject approval requests that supply replacement messages or custom resume data. Use the current trusted Studio access model.
-- **Use the existing writer per target.** Apply each target with `applyApprovedCatalogItem` in the shared writer. The proposal carries no version. The shared writer reads the current version in the target transaction after it checks the operation receipt. A change since preview does not block an edit. The writer uses the actual old values for the audit entry and validates the resulting state. Build the report from operation results because a successful edit can omit its audit row. Continue after a target fails.
+- **Check approval at the write entry point.** The edit tool requires server-owned context from a native approval request. Reject approval requests that supply replacement messages or custom resume data. Use the current trusted Studio access model.
+- **Use the existing writer per target.** Apply each target with `applyApprovedCatalogItem` in the shared writer. The proposal carries no version. The writer reads the current version in the target transaction. A change since preview does not block an edit. The writer uses the actual old values for the audit entry and validates the resulting state. Build the report from operation results because a successful edit can omit its audit row. Continue after a target fails.
 - **Keep direct editing separate from research.** The owner can approve a valid Edition country correction through this edit path. The existing [refresh country guard](../../../docs/ingestion-process.md) still applies to research. The direct edit uses catalog validation.
 - **Keep web search in chat.** Use the provider tool with the existing OpenRouter credentials. Search runs in the model request, separate from the ingestion Reader. Use the existing model traces for that request. Treat search results as source data. Only the owner can request an edit or authorize a write.
 
@@ -94,6 +94,6 @@ sequenceDiagram
 
 Use the [offline Studio fixture](../../../src/test/studio-fixture.ts) to check the proposal and its result in the built-in Browser. Approve or decline each proposal before opening the next one.
 
-Use one Studio API test to check a draft, the write after approval, and the default audit entry. Use one writer test to check audit omission, replay, partial success, and public URL aliases.
+Use one Studio API test to check a draft, the write after approval, and the default audit entry. Use one writer test to check audit omission, partial success, and public URL aliases.
 
 Check that the installed Mastra adapter sends the search tool alongside `edit_catalog` for OpenRouter and omits it for a direct provider. Verify in Studio that a search result displays its source URL and that a proposed correction still pauses for approval.

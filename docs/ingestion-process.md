@@ -214,7 +214,7 @@ New Event slugs come from their names. If an Event or a reserved public URL alre
 
 ## Preview or apply
 
-By default, the writer previews changes and rolls them back. The private run row and preview report persist, while catalog facts, versions, audits, and receipts roll back. A previewed new Event ID exists only in the report; the row’s `event_id` stays null. The preview is not a saved proposal: `--apply` starts a new research run before saving, so its result may differ. Review the apply report too.
+By default, the writer previews changes. It rolls back catalog facts, versions, and audit entries. The private run row and preview report persist. A previewed new Event ID exists only in the report. The row’s `event_id` stays null. `--apply` starts a new research run, so its result can differ. Review the apply report too.
 
 ## Save changes
 

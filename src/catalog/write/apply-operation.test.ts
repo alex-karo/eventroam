@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { expect, test } from "vitest";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
@@ -21,13 +20,9 @@ test("old Occurrence operation names, owners and fields fail before writes", () 
   const event = fx.event();
   const edition = fx.edition(event);
   const snapshot = () =>
-    [
-      "events",
-      "editions",
-      "external_links",
-      "catalog_changes",
-      "operation_receipts",
-    ].map((table) => client.prepare(`SELECT * FROM ${table}`).all());
+    ["events", "editions", "external_links", "catalog_changes"].map((table) =>
+      client.prepare(`SELECT * FROM ${table}`).all(),
+    );
   const before = snapshot();
   for (const payload of [
     {
@@ -78,50 +73,6 @@ test("old Occurrence operation names, owners and fields fail before writes", () 
   }
 });
 
-test("renamed payload cannot reuse a historical receipt and Edition retries replay", () => {
-  const { client } = testDatabase();
-  const fx = testFixtures(client);
-  const edition = fx.edition(fx.event());
-  const legacy = {
-    operationKey: "historical-update",
-    actor: "owner",
-    kind: "updateOccurrence",
-    id: edition.id,
-    expectedVersion: 1,
-    data: { occurrenceYear: 2028 },
-  };
-  const hash = createHash("sha256")
-    .update(JSON.stringify(legacy))
-    .digest("hex");
-  const savedResult = '{"id":"old-edition","version":2,"changed":true}';
-  client
-    .prepare("INSERT INTO operation_receipts VALUES(?,?,?,?)")
-    .run(legacy.operationKey, hash, savedResult, "2026-10-01");
-  const operation: CatalogOperation = {
-    operationKey: legacy.operationKey,
-    actor: "owner",
-    kind: "updateEdition",
-    id: edition.id,
-    expectedVersion: 1,
-    data: { editionYear: 2028 },
-  };
-  const receipt = client.prepare("SELECT * FROM operation_receipts").get();
-  expect(() => applyCatalogOperation(client, operation)).toThrow(
-    /different payload/,
-  );
-  expect(client.prepare("SELECT * FROM operation_receipts").get()).toEqual(
-    receipt,
-  );
-  expect(count(client, "catalog_changes")).toBe(0);
-  expect(
-    client.prepare("SELECT version FROM editions WHERE id=?").get(edition.id),
-  ).toEqual({ version: 1 });
-  const current = { ...operation, operationKey: "edition-update" };
-  const result = applyCatalogOperation(client, current);
-  expect(applyCatalogOperation(client, current)).toEqual(result);
-  expect(count(client, "catalog_changes")).toBe(1);
-});
-
 test("term replacement rejects assigned ancestors at every depth atomically", () => {
   const client = testDatabase().client;
   const fx = testFixtures(client);
@@ -137,7 +88,6 @@ test("term replacement rejects assigned ancestors at every depth atomically", ()
     editions: client.prepare("SELECT * FROM editions").all(),
     assignments: client.prepare("SELECT * FROM edition_terms").all(),
     changes: client.prepare("SELECT * FROM catalog_changes").all(),
-    receipts: client.prepare("SELECT * FROM operation_receipts").all(),
   });
   const before = snapshot();
   for (const ancestor of [child, parent]) {
@@ -178,7 +128,6 @@ test("ordinary edition updates reject legacy price fields without altering a sav
   const snapshot = () => ({
     editions: client.prepare("SELECT * FROM editions").all(),
     changes: client.prepare("SELECT * FROM catalog_changes").all(),
-    receipts: client.prepare("SELECT * FROM operation_receipts").all(),
   });
   const before = snapshot();
   for (const price of [
@@ -306,7 +255,7 @@ test.each(["confirmed", "provisional"] as const)(
   },
 );
 
-test("invalid changes roll back, stale writes fail, replay is idempotent and payload mismatch fails", () => {
+test("invalid changes roll back and stale writes fail", () => {
   const client = testDatabase().client;
   const fx = testFixtures(client);
   const event = fx.event();
@@ -334,14 +283,8 @@ test("invalid changes roll back, stale writes fail, replay is idempotent and pay
   };
   const applied = applyCatalogOperation(client, op);
   expect(applied.changed).toBe(true);
-  expect(applyCatalogOperation(client, op)).toEqual(applied);
+  expect(() => applyCatalogOperation(client, op)).toThrow(/Stale/);
   expect(count(client, "catalog_changes")).toBe(1);
-  expect(() =>
-    applyCatalogOperation(client, { ...op, data: { sizeEstimate: 1300 } }),
-  ).toThrow(/different payload/);
-  expect(() =>
-    applyCatalogOperation(client, { ...op, operationKey: "test:stale" }),
-  ).toThrow(/Stale/);
 });
 
 test("create audit keeps supplied field order, arrays, and omitted defaults", () => {
@@ -554,14 +497,7 @@ test("publication accepts unknown format with complete required facts and saved 
   };
   const result = applyCatalogOperation(client, operation);
   expect(result).toMatchObject({ changed: true, version: edition.version + 1 });
-  expect(applyCatalogOperation(client, operation)).toEqual(result);
   expect(count(client, "catalog_changes")).toBe(1);
-  expect(() =>
-    applyCatalogOperation(client, {
-      ...operation,
-      operationKey: "publish:stale-with-link",
-    }),
-  ).toThrow(/Stale subject version/);
 });
 
 test.each(["topic", "culture"] as const)(
@@ -582,12 +518,9 @@ test.each(["topic", "culture"] as const)(
       expectedVersion: edition.version,
     });
     const snapshot = () =>
-      [
-        "editions",
-        "edition_terms",
-        "catalog_changes",
-        "operation_receipts",
-      ].map((table) => client.prepare(`SELECT * FROM ${table}`).all());
+      ["editions", "edition_terms", "catalog_changes"].map((table) =>
+        client.prepare(`SELECT * FROM ${table}`).all(),
+      );
     const before = snapshot();
     expect(() =>
       applyCatalogOperation(client, {
@@ -644,7 +577,7 @@ test("new Event slug collision identifies the slug", () => {
   ).toThrow(/Event slug "same-festival" is already used by another Event/);
 });
 
-test("slug suffix selection skips a taken candidate and preserves the receipt", () => {
+test("slug suffix selection skips a taken candidate", () => {
   const { client } = testDatabase();
   const fx = testFixtures(client);
   const prefix = "a".repeat(94);
@@ -670,7 +603,6 @@ test("slug suffix selection skips a taken candidate and preserves the receipt", 
   const result = applyCatalogItem(client, operations);
   expect(slugChange(result)).toMatch(new RegExp(`^${prefix}-[a-z0-9]{4}$`));
   expect(slugChange(result)).not.toBe(preview);
-  expect(applyCatalogItem(client, operations)).toEqual(result);
 });
 
 test("typed price, size, coordinates, and area rules reject unsupported values", () => {
@@ -735,7 +667,6 @@ test("typed price, size, coordinates, and area rules reject unsupported values",
   }
   expect(client.prepare("SELECT * FROM editions").all()).toEqual(before);
   expect(count(client, "catalog_changes")).toBe(0);
-  expect(count(client, "operation_receipts")).toBe(0);
   const changed = applyCatalogItem(client, [
     {
       kind: "updateEdition",
@@ -905,7 +836,6 @@ test("link replacement audits changes and leaves unchanged links alone", () => {
   };
   const added = applyCatalogOperation(client, operation);
   expect(added.changed).toBe(true);
-  expect(applyCatalogOperation(client, operation)).toEqual(added);
   const unchanged = applyCatalogOperation(client, {
     ...operation,
     operationKey: "links:unchanged",
@@ -923,13 +853,12 @@ test("link replacement audits changes and leaves unchanged links alone", () => {
   ).toEqual({ n: 1 });
 });
 
-test("item audit keeps the first run and sources on replay and rolls back failed or preview writes", () => {
+test("item audit records the run and sources and rolls back failed or preview writes", () => {
   const { client } = testDatabase();
   const insertRun = client.prepare(
     "INSERT INTO ingestion_runs(id,mode,status,started_at,input_json) VALUES (?,'add','running','2026-11-01','{}')",
   );
   insertRun.run("first");
-  insertRun.run("retry");
   const event = testFixtures(client).event();
   const operation: CatalogOperation = {
     kind: "updateEvent",
@@ -959,14 +888,13 @@ test("item audit keeps the first run and sources on replay and rolls back failed
     dryRun: true,
   });
   expect(read()).toEqual([]);
-  expect(count(client, "operation_receipts")).toBe(0);
 
   const written = applyCatalogItem(client, [operation], { audit });
   expect(written.operations).toEqual(preview.operations);
-  const history = read();
-  expect(history).toEqual([
+  expect(read()).toEqual([
     expect.objectContaining({
       run_id: "first",
+      operation_key: operation.operationKey,
       changed_fields: JSON.stringify([
         {
           field: "description",
@@ -978,10 +906,6 @@ test("item audit keeps the first run and sources on replay and rolls back failed
       ]),
     }),
   ]);
-  expect(
-    applyCatalogItem(client, [operation], { audit: { runId: "retry" } }),
-  ).toEqual(written);
-  expect(read()).toEqual(history);
 });
 
 test("item dry run rolls back dependent creates and publication", () => {
@@ -1035,12 +959,9 @@ test("item dry run rolls back dependent creates and publication", () => {
       expectedVersion: 1,
     },
   ];
-  const before = [
-    "events",
-    "editions",
-    "catalog_changes",
-    "operation_receipts",
-  ].map((table) => count(client, table));
+  const before = ["events", "editions", "catalog_changes"].map((table) =>
+    count(client, table),
+  );
   const preview = applyCatalogItem(client, operations, {
     dryRun: true,
   });
@@ -1053,8 +974,8 @@ test("item dry run rolls back dependent creates and publication", () => {
   ]);
   expect(preview.changes).toHaveLength(5);
   expect(
-    ["events", "editions", "catalog_changes", "operation_receipts"].map(
-      (table) => count(client, table),
+    ["events", "editions", "catalog_changes"].map((table) =>
+      count(client, table),
     ),
   ).toEqual(before);
   const applied = applyCatalogItem(client, operations);
@@ -1069,9 +990,6 @@ test("item dry run rolls back dependent creates and publication", () => {
     preview.changes.map((change) =>
       change.changedFields.map((field) => field.field),
     ),
-  );
-  expect(applyCatalogItem(client, operations).operations).toEqual(
-    applied.operations,
   );
 });
 
@@ -1190,7 +1108,7 @@ test("item rollback and complete price replacement preserve atomic state", () =>
   ).toEqual({ price_details: "[]", price_kind: null });
 });
 
-test("audit records attribution and receipts reject changed payloads", () => {
+test("audit records attribution and an audit key conflict rolls back the write", () => {
   const client = testDatabase().client;
   const edition = testFixtures(client).publishedEdition(
     testFixtures(client).event(),
@@ -1224,19 +1142,18 @@ test("audit records attribution and receipts reject changed payloads", () => {
       },
     ]),
   });
-  expect(applyCatalogOperation(client, operation)).toEqual(applied);
   expect(() =>
     applyCatalogOperation(client, {
       ...operation,
+      expectedVersion: applied.version,
       data: { sizeEstimate: 1300 },
     }),
-  ).toThrow(/different payload/);
-  expect(() =>
-    applyCatalogOperation(client, {
-      ...operation,
-      operationKey: "audit:stale",
-    }),
-  ).toThrow(/Stale subject version/);
+  ).toThrow(/UNIQUE constraint failed: catalog_changes/);
+  expect(editionRow(client, edition.id)).toMatchObject({
+    version: applied.version,
+    sizeEstimate: 1200,
+  });
+  expect(count(client, "catalog_changes")).toBe(1);
 });
 
 test("item applies successive operations with the latest subject version", () => {
@@ -1334,12 +1251,6 @@ test("price variants validate amount and currency together and preserve audit va
       newValue: savedPrices,
     }),
   );
-  expect(() =>
-    applyCatalogOperation(client, {
-      ...base,
-      priceDetails: [{ label: "Weekend", amount: 181, currency: "EUR" }],
-    }),
-  ).toThrow(/different payload/);
 });
 
 test("ticket links accept HTTP and reject other schemes even with HTTPS in the query", () => {
@@ -1463,7 +1374,6 @@ test.each([
     const snapshot = () => ({
       editions: client.prepare("SELECT * FROM editions").all(),
       changes: client.prepare("SELECT * FROM catalog_changes").all(),
-      receipts: client.prepare("SELECT * FROM operation_receipts").all(),
     });
     const before = snapshot();
     expect(() =>
@@ -1505,10 +1415,9 @@ test("an edition update rejects an invalid longitude in the saved row", () => {
   ).toThrow();
   expect(editionRow(client, edition.id)).toEqual(before);
   expect(count(client, "catalog_changes")).toBe(0);
-  expect(count(client, "operation_receipts")).toBe(0);
 });
 
-test("updates containing only undefined fields are idempotent no-ops", () => {
+test("updates containing only undefined fields leave catalog values and history in place", () => {
   const { client } = testDatabase();
   const fx = testFixtures(client);
   const event = fx.event();
@@ -1549,11 +1458,8 @@ test("updates containing only undefined fields are idempotent no-ops", () => {
       version: op.expectedVersion,
       changed: false,
     });
-    expect(applyCatalogOperation(client, op)).toEqual(result);
     expect(snapshot()).toEqual(before);
   }
-  // Successful no-ops still receive their normal idempotency receipts.
-  expect(count(client, "operation_receipts")).toBe(2);
 });
 
 test("partial updates preserve undefined fields and audit only actual changes", () => {
@@ -1642,7 +1548,7 @@ test("an explicit empty price block clears variants and every stored price field
   });
 });
 
-test("merged-record validation rolls back writes, versions, audit and receipts", () => {
+test("merged-record validation rolls back writes, versions, and audit", () => {
   const { client } = testDatabase();
   const fx = testFixtures(client);
   const parent = fx.event();
@@ -1650,7 +1556,6 @@ test("merged-record validation rolls back writes, versions, audit and receipts",
   const snapshot = () => ({
     editions: client.prepare("SELECT * FROM editions").all(),
     changes: client.prepare("SELECT * FROM catalog_changes").all(),
-    receipts: client.prepare("SELECT * FROM operation_receipts").all(),
   });
   const before = snapshot();
   for (const data of [
@@ -1742,11 +1647,7 @@ test("removed edition and link fields are rejected without catalog writes", () =
     ).toThrow(/Unrecognized key/);
   }
   expect(count(client, "editions")).toBe(1);
-  for (const table of [
-    "external_links",
-    "catalog_changes",
-    "operation_receipts",
-  ]) {
+  for (const table of ["external_links", "catalog_changes"]) {
     expect(count(client, table)).toBe(0);
   }
   expect(
@@ -1754,7 +1655,7 @@ test("removed edition and link fields are rejected without catalog writes", () =
   ).toEqual({ version: edition.version });
 });
 
-test("free variants persist zero without currency and retain an idempotent receipt", () => {
+test("free variants persist zero without currency", () => {
   const client = testDatabase().client;
   const fx = testFixtures(client);
   const edition = fx.publishedEdition(fx.event());
@@ -1776,7 +1677,6 @@ test("free variants persist zero without currency and retain an idempotent recei
     { label: "Personal assistant", amount: 0 },
   ]);
   expect(row.price_kind).toBeNull();
-  expect(applyCatalogOperation(client, op)).toEqual(applied);
   expect(() =>
     applyCatalogOperation(client, {
       ...op,
