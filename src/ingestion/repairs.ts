@@ -18,7 +18,6 @@ import type { ReviewDecision } from "./roles/editor/contracts";
 import type { GeneralOutput, Targets } from "./roles/general/contracts";
 import { validateGeneral } from "./roles/general/validate-targets";
 import {
-  schedulePairRule,
   requireFixedGeneralTargets,
   validateGeneralGroups,
   validateGeneralReply,
@@ -574,7 +573,7 @@ export class ProposalRepairs {
       remaining.length &&
       !(
         owner === "general" &&
-        remaining.every((i) => i.rule === schedulePairRule)
+        remaining.every((i) => i.kind === "schedule_pair")
       )
     ) {
       throw new RepairFailure(groupDiagnostic(remaining[0]));

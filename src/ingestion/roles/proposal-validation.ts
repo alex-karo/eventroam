@@ -16,7 +16,11 @@ import type { SavedEvent, SpecialistContext } from "./options";
 import type { LocationValidationContext } from "./location/group-validation";
 
 export type Reply = Pick<RoleConversation, "raw" | "schema">;
-export type GroupIssue = { group: ProposalGroup; rule: string };
+export type GroupIssue = {
+  group: ProposalGroup;
+  rule: string;
+  kind?: "schedule_pair";
+};
 export type ProposalValidationContext = {
   corpus: FrozenCorpus;
   targets: Targets | null;

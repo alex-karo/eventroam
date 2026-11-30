@@ -7,12 +7,14 @@ import { collectionOutputSchema } from "../roles/research/contracts";
 import { generalOutputSchema } from "../roles/general/contracts";
 import { ticketsOutputSchema } from "../roles/tickets/contracts";
 import { classificationReplySchema } from "../roles/classification/contracts";
+import { classificationEvidenceTopics } from "../roles/classification/evidence";
 import { linksOutputSchema } from "../roles/links/contracts";
 import { locationOutputSchema } from "../roles/location/contracts";
 import { locationEvidenceTopics } from "../roles/location/input";
 import { readerSelectionSchema } from "../roles/reader/contracts";
 import type { ResearchDependencies } from "../contracts";
 import type { PipelineEvalCase } from "./fixtures";
+import type { FrozenCorpus } from "../evidence/contracts";
 
 export const roleHandoffSchema = z.strictObject({
   schemaVersion: z.literal(7),
@@ -47,6 +49,14 @@ export function assertEditorFixture(item: PipelineEvalCase) {
   if (!fixture) {
     return;
   }
+  const evidence = editorFixtureSources(item, fixture);
+  assertEditorFixtureCitations(item, fixture, evidence);
+}
+
+function editorFixtureSources(
+  item: PipelineEvalCase,
+  fixture: z.infer<typeof roleHandoffSchema>,
+) {
   const evidence = fixture.pages.flatMap((page, index) => {
     const source = item.sources.find(
       (source) => source.attemptedUrl === page.url,
@@ -87,6 +97,14 @@ export function assertEditorFixture(item: PipelineEvalCase) {
       `${item.id}: fixed pages must start with the initial source`,
     );
   }
+  return evidence;
+}
+
+function assertEditorFixtureCitations(
+  item: PipelineEvalCase,
+  fixture: z.infer<typeof roleHandoffSchema>,
+  evidence: FrozenCorpus["evidence"],
+) {
   const sources = new Set(fixture.pages.map((page) => page.sourceId));
   if (evidence.length && !fixture.roles.general) {
     throw new Error(`${item.id}: missing fixed General input`);
@@ -107,11 +125,8 @@ export function assertEditorFixture(item: PipelineEvalCase) {
       throw new Error(`${item.id}: missing fixed ${role} input`);
     }
     const topics: readonly string[] =
-      role === "classification" &&
-      scopeGroups(item.input.scope).some(
-        (group) => group.target === "event" && group.owner === "classification",
-      )
-        ? [...roleEvidenceTopics.classification, "location"]
+      role === "classification"
+        ? classificationEvidenceTopics(scopeGroups(item.input.scope))
         : fixtureEvidenceTopics[role];
     const allowed = new Set(
       evidence

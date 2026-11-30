@@ -93,10 +93,9 @@ export async function prepareSpecialistProposals(
   }
 }
 
-function assemblePreparedProposals(
-  owned: CatalogAttempt,
+function applyRepairedRoleResults(
+  repairs: CatalogAttempt["repairs"],
   data: IngestionData,
-  selection: SpecialistContext,
   outputs: SpecialistOutputs,
 ) {
   for (const role of ["tickets", "classification", "links"] as const) {
@@ -113,11 +112,11 @@ function assemblePreparedProposals(
       };
     }
   }
-  const latestGeneral = owned.repairs.generalTargets();
+  const latestGeneral = repairs.generalTargets();
   if (latestGeneral) {
     data.general = { ...data.general, output: latestGeneral };
   }
-  const location = owned.repairs.materializeLocation();
+  const location = repairs.materializeLocation();
   if (location) {
     if (data.location.status === "failed") {
       data.location.responseFailed = true;
@@ -126,6 +125,16 @@ function assemblePreparedProposals(
     data.location.status = "success";
     data.location.errors = [];
   }
+  return latestGeneral;
+}
+
+function assemblePreparedProposals(
+  owned: CatalogAttempt,
+  data: IngestionData,
+  selection: SpecialistContext,
+  outputs: SpecialistOutputs,
+) {
+  const latestGeneral = applyRepairedRoleResults(owned.repairs, data, outputs);
   const oldQuestions =
     data.prepared?.status === "continue"
       ? data.prepared.value.unresolved

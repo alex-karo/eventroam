@@ -1,6 +1,6 @@
 import { evidencePacket } from "../../evidence/contracts";
 import { fieldAssignments, specialistChecks } from "../assignment";
-import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
+import { assignedChecksSchema } from "../contracts";
 import { invokeRole, type RoleExecution } from "../invoke";
 import { z } from "zod";
 import {
@@ -24,6 +24,7 @@ import {
   classificationVocabulary,
   materializeClassificationReply,
 } from "./terms";
+import { classificationEvidenceTopics } from "./evidence";
 
 function classificationHistory(edition: SavedEdition) {
   return {
@@ -90,12 +91,7 @@ export async function runClassification(
       ...(classifiesEditions && {
         vocabulary: classificationVocabulary(terms),
       }),
-      corpus: evidencePacket(
-        corpus,
-        describeFestival
-          ? [...roleEvidenceTopics.classification, "location"]
-          : roleEvidenceTopics.classification,
-      ),
+      corpus: evidencePacket(corpus, classificationEvidenceTopics(assigned)),
     },
     schema: output.extend({
       checks: assignedChecksSchema(specialistChecks("classification", groups)),

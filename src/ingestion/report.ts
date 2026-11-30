@@ -168,7 +168,7 @@ function assessResearch(
   repairs: readonly RepairRecord[],
   matchedEventId: string | undefined,
 ) {
-  const { context, corpus, errors, general, outcome, research } = data;
+  const { context, corpus, general, research } = data;
   const latestRepairs = new Map(repairs.map((entry) => [entry.path, entry]));
   const { openQuestions, repairFailures } = repairQuestions(
     data.unresolved,
@@ -184,44 +184,31 @@ function assessResearch(
       )
     : [];
   const results = scopeResults(data, input, questions);
-  const roleGaps = [
-    ...(general.output?.decision === "targets" ? results.fields : []).flatMap(
-      (field) =>
-        field.required && field.interpretation !== "verified"
-          ? [
-              {
-                message: field.explanation
-                  ? `${field.path}: ${field.explanation}`
-                  : `Interpretation check ${field.path} was not returned.`,
-              },
-            ]
-          : [],
-    ),
-    ...(general.output?.decision === "targets"
-      ? selectionQuestions(input, general.output, questions)
-      : []),
-  ];
+  const unfinishedFields = results.fields.filter(
+    (field) => field.required && field.interpretation !== "verified",
+  );
+  const roleGaps =
+    general.output?.decision === "targets"
+      ? [
+          ...unfinishedFields.map((field) => ({
+            message: field.explanation
+              ? `${field.path}: ${field.explanation}`
+              : `Interpretation check ${field.path} was not returned.`,
+          })),
+          ...selectionQuestions(input, general.output, questions),
+        ]
+      : [];
   const incomplete =
     repairFailures.length > 0 ||
     general.output?.decision === "uncertain" ||
-    results.fields.some(
-      (field) => field.required && field.interpretation !== "verified",
-    ) ||
+    unfinishedFields.length > 0 ||
     roleGaps.length > 0 ||
     collectionChecks.some((check) => check.blocker !== null) ||
     missingCollectionChecks.length > 0 ||
     corpus?.sources.some(
       (source) => source.status === "ok" && source.processing !== "complete",
     );
-  const duplicate = context?.inputDuplicate;
-  const inputDuplicate =
-    input.mode === "add" &&
-    outcome === "skipped" &&
-    errors.length === 0 &&
-    duplicate &&
-    matchedEventId === duplicate.eventId
-      ? duplicate
-      : undefined;
+  const inputDuplicate = matchedInputDuplicate(data, input, matchedEventId);
   let researchStatus: CatalogResearchResult["researchStatus"];
   if (inputDuplicate) {
     researchStatus = "success";
@@ -247,6 +234,21 @@ function assessResearch(
         : []),
     ],
   };
+}
+
+function matchedInputDuplicate(
+  data: Readonly<IngestionData>,
+  input: CatalogResearchInput,
+  matchedEventId: string | undefined,
+) {
+  const duplicate = data.context?.inputDuplicate;
+  return input.mode === "add" &&
+    data.outcome === "skipped" &&
+    data.errors.length === 0 &&
+    duplicate &&
+    matchedEventId === duplicate.eventId
+    ? duplicate
+    : undefined;
 }
 
 function repairQuestions(
@@ -329,46 +331,67 @@ const optionalLocationQuestions = new Set<string>([
   "coordinates",
 ]);
 
-function fieldInterpretation(
-  group: ProposalGroup,
+type ScopeResults = CatalogResearchResult["scopeResults"];
+type EditionSlot = keyof ScopeResults["targets"];
+type Interpretation = Pick<
+  ScopeResults["fields"][number],
+  "interpretation" | "explanation"
+>;
+
+function targetResult(
+  slot: EditionSlot,
+  groups: readonly ProposalGroup[],
+  targets: Targets | null,
+): ScopeResults["targets"][EditionSlot] {
+  if (!groups.some((group) => group.target === slot)) {
+    return { status: "not_requested" };
+  }
+  if (!targets) {
+    return { status: "not_run" };
+  }
+  const selected = targets[slot];
+  if (selected) {
+    return { status: "resolved", editionKey: selected.editionKey };
+  }
+  const check = selectionCheck[slot];
+  return {
+    status: targets.checks.some(
+      (finding) => finding.check === check && finding.finding === "verified",
+    )
+      ? "absent"
+      : "unresolved",
+  };
+}
+
+function locationInterpretation(
+  slot: EditionSlot,
+  targets: Targets | null,
+  location: IngestionData["location"],
+): Interpretation {
+  const target = targets?.[slot];
+  const complete =
+    target &&
+    location.status === "success" &&
+    location.materialized?.slots[slot] &&
+    !location.materialized.unresolved.some(
+      (question) =>
+        question.editionKey === target.editionKey &&
+        !optionalLocationQuestions.has(question.field ?? ""),
+    );
+  if (complete) {
+    return { interpretation: "verified" };
+  }
+  return {
+    interpretation: location.status === "not_run" ? "not_run" : "unfinished",
+  };
+}
+
+function checkInterpretation(
+  group: Exclude<ProposalGroup, { owner: "location" }>,
   targets: Targets | null,
   data: Readonly<IngestionData>,
   questions: readonly ResearchQuestion[],
-): Pick<
-  CatalogResearchResult["scopeResults"]["fields"][number],
-  "interpretation" | "explanation"
-> {
-  const selected = group.target === "event" || !!targets?.[group.target];
-  const selectionKey =
-    group.target === "event" ? undefined : selectionCheck[group.target];
-  if (
-    targets &&
-    group.target !== "event" &&
-    !selected &&
-    targets.checks.some(
-      (c) => c.check === selectionKey && c.finding === "verified",
-    )
-  ) {
-    return { interpretation: "verified" };
-  }
-  if (group.owner === "location") {
-    const complete =
-      selected &&
-      data.location.status === "success" &&
-      !!data.location.materialized?.slots[group.target] &&
-      !data.location.materialized.unresolved.some(
-        (q) =>
-          q.editionKey === targets?.[group.target]?.editionKey &&
-          !optionalLocationQuestions.has(q.field ?? ""),
-      );
-    if (complete) {
-      return { interpretation: "verified" };
-    }
-    return {
-      interpretation:
-        data.location.status === "not_run" ? "not_run" : "unfinished",
-    };
-  }
+): Interpretation {
   const execution =
     group.owner === "general" ? data.general : data.specialists[group.owner];
   const output = execution?.output as
@@ -402,14 +425,38 @@ function fieldInterpretation(
   };
 }
 
+function fieldInterpretation(
+  group: ProposalGroup,
+  targets: Targets | null,
+  targetResults: ScopeResults["targets"],
+  data: Readonly<IngestionData>,
+  questions: readonly ResearchQuestion[],
+): Interpretation {
+  if (
+    group.target !== "event" &&
+    targetResults[group.target].status === "absent"
+  ) {
+    return { interpretation: "verified" };
+  }
+  if (group.owner === "location") {
+    return locationInterpretation(group.target, targets, data.location);
+  }
+  return checkInterpretation(group, targets, data, questions);
+}
+
 function scopeResults(
   data: Readonly<IngestionData>,
   input: CatalogResearchInput,
   questions: readonly ResearchQuestion[],
-): CatalogResearchResult["scopeResults"] {
-  const groups = scopeGroups(refreshScope(input));
+): ScopeResults {
+  const scope = refreshScope(input);
+  const groups = scopeGroups(scope);
   const targets =
     data.general.output?.decision === "targets" ? data.general.output : null;
+  const targetResults = {
+    previousEdition: targetResult("previousEdition", groups, targets),
+    currentOrNextEdition: targetResult("currentOrNextEdition", groups, targets),
+  };
   const fields = groups.map((group) => {
     const collection = data.research.output?.checks.find(
       (c) => c.check === group.path,
@@ -420,31 +467,10 @@ function scopeResults(
       collection: collection
         ? { sourceIds: collection.sourceIds, blocker: collection.blocker }
         : null,
-      ...fieldInterpretation(group, targets, data, questions),
+      ...fieldInterpretation(group, targets, targetResults, data, questions),
     };
   });
-  const targetResult = (
-    slot: "previousEdition" | "currentOrNextEdition",
-  ): CatalogResearchResult["scopeResults"]["targets"][typeof slot] => {
-    if (!groups.some((g) => g.target === slot)) {
-      return { status: "not_requested" };
-    }
-    if (!targets) {
-      return { status: "not_run" };
-    }
-    const selected = targets?.[slot];
-    if (selected) {
-      return { status: "resolved", editionKey: selected.editionKey };
-    }
-    const check = selectionCheck[slot];
-    return {
-      status: targets.checks.some(
-        (c) => c.check === check && c.finding === "verified",
-      )
-        ? "absent"
-        : "unresolved",
-    };
-  };
+  const assigned = assignedGroups(scope, targets ?? undefined);
   const roleResult = (
     role: "tickets" | "classification" | "links" | "location",
   ) => ({
@@ -452,19 +478,14 @@ function scopeResults(
       role === "location"
         ? data.location.status
         : (data.specialists[role]?.status ?? "not_run"),
-    ...(!assignedGroups(refreshScope(input), targets ?? undefined).some(
-      (g) => g.owner === role,
-    ) && {
+    ...(!assigned.some((group) => group.owner === role) && {
       skipReason: groups.some((g) => g.owner === role)
         ? "No resolved assigned target"
         : "No assigned fields",
     }),
   });
   return {
-    targets: {
-      previousEdition: targetResult("previousEdition"),
-      currentOrNextEdition: targetResult("currentOrNextEdition"),
-    },
+    targets: targetResults,
     fields,
     roles: {
       tickets: roleResult("tickets"),

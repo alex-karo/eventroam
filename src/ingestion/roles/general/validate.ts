@@ -20,12 +20,10 @@ import {
 } from "./contracts";
 import { checkRefreshCountries, validateGeneral } from "./validate-targets";
 
-export const schedulePairRule =
+const schedulePairRule =
   "Dates and scheduleStatus must form a valid schedule. Correct both assigned groups together.";
-export function validateGeneralGroups(options: GroupValidationInput) {
-  validateProposalBoundary("general", options);
-  const result = checkGroups("general", options);
-  for (const slot of editionSlotNames) {
+function schedulePairIssues(options: GroupValidationInput): GroupIssue[] {
+  return editionSlotNames.flatMap((slot) => {
     const datesGroup = options.groups.find(
       (g) => g.target === slot && g.field === "dates",
     );
@@ -34,7 +32,7 @@ export function validateGeneralGroups(options: GroupValidationInput) {
     );
     const key = atPath(options.reply.raw, `${slot}.editionKey`);
     if (!datesGroup || !statusGroup || !key) {
-      continue;
+      return [];
     }
     const saved = options.ctx.savedEvent?.editions.find(
       (e) => e.editionKey === key,
@@ -43,7 +41,7 @@ export function validateGeneralGroups(options: GroupValidationInput) {
     const range = dates?.action === "set" ? record(dates.value) : saved;
     const status = record(atPath(options.reply.raw, statusGroup.rawPath));
     if (
-      !hasRequiredScheduleDates(
+      hasRequiredScheduleDates(
         status?.action === "set"
           ? (status.value as NonNullable<typeof saved>["scheduleStatus"])
           : saved?.scheduleStatus,
@@ -51,13 +49,25 @@ export function validateGeneralGroups(options: GroupValidationInput) {
         dates?.action === "clear" ? null : range?.endsOn,
       )
     ) {
-      for (const group of [datesGroup, statusGroup]) {
-        if (!result.issues.some((i) => i.group.path === group.path)) {
-          result.issues.push({ group, rule: schedulePairRule });
-        }
-      }
+      return [];
     }
-  }
+    return [datesGroup, statusGroup].map((group) => ({
+      group,
+      rule: schedulePairRule,
+      kind: "schedule_pair" as const,
+    }));
+  });
+}
+
+export function validateGeneralGroups(options: GroupValidationInput) {
+  validateProposalBoundary("general", options);
+  const result = checkGroups("general", options);
+  const invalidPaths = new Set(result.issues.map(({ group }) => group.path));
+  result.issues.push(
+    ...schedulePairIssues(options).filter(
+      ({ group }) => !invalidPaths.has(group.path),
+    ),
+  );
   return result;
 }
 
@@ -92,8 +102,8 @@ export function validateGeneralReply(
   let candidate = parsed;
   if (issues.length) {
     const provisional = structuredClone(raw);
-    for (const { group, rule } of issues) {
-      if (group.temporal && rule !== schedulePairRule) {
+    for (const { group, rule, kind } of issues) {
+      if (group.temporal && kind !== "schedule_pair") {
         failProposal(`General temporal target: ${rule}`, group.path);
       }
       setPath(provisional, group.rawPath, undefined);
