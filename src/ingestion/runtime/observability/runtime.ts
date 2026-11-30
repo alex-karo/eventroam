@@ -6,7 +6,6 @@ import {
   Observability,
   SamplingStrategyType,
 } from "@mastra/observability";
-import { PosthogExporter } from "@mastra/posthog";
 import type { CatalogResearchInput } from "../../contracts";
 import { PROMPT_VERSIONS } from "../../roles/versions";
 import {
@@ -39,8 +38,6 @@ export function createCatalogObservability(options: {
   loggingEnabled: boolean;
   level: ResearchLogLevel;
 }) {
-  const projectToken = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim();
-  const host = process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim();
   return new Observability({
     configs: {
       catalog: {
@@ -51,12 +48,7 @@ export function createCatalogObservability(options: {
             : SamplingStrategyType.NEVER,
         },
         logging: { enabled: options.loggingEnabled, level: options.level },
-        exporters: [
-          new ResearchObservabilityExporter(options.traceEnabled),
-          ...(options.traceEnabled && projectToken && host
-            ? [new PosthogExporter({ apiKey: projectToken, host })]
-            : []),
-        ],
+        exporters: [new ResearchObservabilityExporter(options.traceEnabled)],
       },
     },
   });
