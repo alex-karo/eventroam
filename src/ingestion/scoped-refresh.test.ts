@@ -139,7 +139,13 @@ test.each([
     });
     expect(result.modelResponse?.object).toMatchObject({ festivalCountries });
     if (decision === "uncertain") {
-      expect(result.unresolved).toContainEqual(question);
+      expect(result.unresolved).toContainEqual({
+        ...question,
+        field: "identity",
+      });
+      expect(result.modelResponse?.object).toHaveProperty("unresolved", [
+        question,
+      ]);
     }
     expect(classification).not.toHaveBeenCalled();
     expect(editor).not.toHaveBeenCalled();
@@ -484,27 +490,44 @@ test.each(["previousCompletedEdition", "latestCompletedEdition"])(
     noWrites(f);
   },
 );
-test("an identity contradiction stops before Editor", async () => {
-  const f = fixture();
-  const editor = vi.fn();
-  const result = await runCatalogResearch(
-    { ...f.input, scope: "current" },
-    {
-      ...f.deps,
-      generateRoles: {
-        general: async () => ({
-          decision: "uncertain",
-          reason: "Saved site belongs to a namesake; run a full refresh",
-          unresolved: [{ field: "identity", message: "Confirm the Event" }],
-        }),
-        editor,
+test.each([
+  [undefined, "identity"],
+  ["identity", "identity"],
+  ["country", "country"],
+])(
+  "an identity refusal labels a %s question as %s without changing the model reply",
+  async (field, expectedField) => {
+    const f = fixture();
+    const editor = vi.fn();
+    const question = {
+      ...(field && { field }),
+      editionKey: "source-row",
+      message: "Confirm the Event",
+    };
+    const output = {
+      decision: "uncertain",
+      reason: "Saved site belongs to a namesake; confirm the target Event",
+      unresolved: [question],
+    };
+    const result = await runCatalogResearch(
+      { ...f.input, scope: "current" },
+      {
+        ...f.deps,
+        generateRoles: { general: async () => output, editor },
       },
-    },
-  );
-  expect(result.outcome).toBe("failed");
-  expect(editor).not.toHaveBeenCalled();
-  noWrites(f);
-});
+    );
+    expect(result.outcome).toBe("failed");
+    expect(result.researchStatus).toBe("partial");
+    expect(result.modelResponse?.object).toEqual(output);
+    expect(result.unresolved).toContainEqual({
+      field: expectedField,
+      editionKey: "source-row",
+      message: "Confirm the Event",
+    });
+    expect(editor).not.toHaveBeenCalled();
+    noWrites(f);
+  },
+);
 test.each([true, false])(
   "new Edition taxonomy requires an explicit Classification response (%s)",
   async (reuse) => {

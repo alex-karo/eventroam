@@ -1,7 +1,7 @@
 import { boundary, descriptionScopeRule, returnInstructions } from "../prompts";
 import { classificationInstructions as classificationRules } from "./rules";
 
-export const CLASSIFICATION_PROMPT_VERSION = "edition-classification-v44";
+export const CLASSIFICATION_PROMPT_VERSION = "edition-classification-v45";
 
 export const classificationInstructions = `## Edition terms
 
@@ -66,7 +66,7 @@ const descriptionInstructions = `## Festival descriptions
 - Start with the current format, then give at least two sentences about distinct features from the evidence.
 - Use more than three sentences only when they add something distinctive.
 - Write one or two complete sentences for shortDescription.
-- In each assigned text, state what the festival combines and how the main programme is organized when known, such as music and arts across several venues or activities led by participants.
+- In each text, state what the festival combines and its known programme structure. Keep supported roles that define the format explicit, such as participants creating the programme or expressing themselves.
 - Use a few concrete programme examples.
 - Use the supported setting in both texts even if the format term stays unchanged.
 - When the programme has substantial culinary activities alongside a wine or beer programme, include the culinary activities in the full description and cite their evidence.

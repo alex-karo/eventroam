@@ -104,7 +104,14 @@ export async function selectGeneralTargets(
     owned.trace?.setEventName(data.general.output.observedEventName);
   }
   data.errors.push(...diagnostics.errors);
-  data.unresolved.push(...diagnostics.unresolved);
+  const questions =
+    data.general.output?.decision === "uncertain"
+      ? diagnostics.unresolved.map((question) => ({
+          ...question,
+          field: question.field ?? "identity",
+        }))
+      : diagnostics.unresolved;
+  data.unresolved.push(...questions);
   if (data.researchValidation.status !== "continue") {
     data.outcome =
       data.researchValidation.status === "skip" ? "skipped" : "failed";
