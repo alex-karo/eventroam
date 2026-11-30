@@ -150,7 +150,7 @@ model {
         link https://github.com/alex-karo/eventroam/blob/main/src/catalog/read/research.ts 'src/catalog/read/research.ts'
       }
       writer = module 'Catalog writer' {
-        description 'Validates operation batches and handles publication, audit records, and receipts in a transaction.'
+        description 'Validates operation batches and commits catalog changes and audit records together.'
         link https://github.com/alex-karo/eventroam/blob/main/src/catalog/write/apply-operation.ts 'src/catalog/write/apply-operation.ts'
       }
     }

@@ -107,7 +107,7 @@ test("fixtures and operations reject the same invalid Edition scalars without wr
   const fx = testFixtures(client);
   const event = fx.event();
   const snapshot = () =>
-    ["editions", "catalog_changes", "operation_receipts"].map((table) =>
+    ["editions", "catalog_changes"].map((table) =>
       client.prepare(`SELECT * FROM ${table}`).all(),
     );
   const before = snapshot();

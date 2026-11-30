@@ -6,8 +6,8 @@
 
 ## 2. Catalog writes
 
-- [x] 2.1 Apply approved fields to the current record with one transaction per target. Read the live version in the writer. Keep default writer behavior and retain receipts and aliases in either mode.
-- [x] 2.2 Check partial success, replay, audit omission, and a public redirect in one writer test.
+- [x] 2.1 Apply approved fields to the current record with one transaction per target. Read the live version in the writer. Keep public URL aliases in either audit mode.
+- [x] 2.2 Check partial success, audit omission, and a public redirect in one writer test.
 
 ## 3. Studio catalog edits
 

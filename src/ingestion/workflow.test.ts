@@ -18,7 +18,7 @@ import { Run, Workflow } from "@mastra/core/workflows";
 import { asc } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import type Database from "better-sqlite3";
-import { catalogChanges, operationReceipts } from "@/db/schema";
+import { catalogChanges } from "@/db/schema";
 import {
   readResearchCatalog,
   readResearchEvent,
@@ -398,11 +398,6 @@ function catalogState(client: Database.Database) {
       .select()
       .from(catalogChanges)
       .orderBy(asc(catalogChanges.id))
-      .all(),
-    receipts: db
-      .select()
-      .from(operationReceipts)
-      .orderBy(asc(operationReceipts.operationKey))
       .all(),
   };
 }
@@ -1785,7 +1780,7 @@ test("the public runner accumulates research in native state without runtime res
   });
 });
 
-test("dry run reports the same writes as apply and rolls back catalog, audit and receipts", async () => {
+test("dry run reports the same writes as apply and rolls back the catalog and audit", async () => {
   const { client } = fixture();
   const before = catalogState(client);
   const preview = await runCatalogResearch(input, {

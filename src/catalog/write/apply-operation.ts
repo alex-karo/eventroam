@@ -15,7 +15,6 @@ import {
   externalLinks,
   editionTerms,
   editions,
-  operationReceipts,
   taxonomyTerms,
   urlAliases,
   type CatalogFieldChange,
@@ -774,8 +773,8 @@ function replaceLinks(
 function applyOperation(
   client: Database.Database,
   op: WriteOperation,
-  now: string,
 ): CatalogOperationResult {
+  const now = new Date().toISOString();
   switch (op.kind) {
     case "createEvent":
       return createEvent(client, op, now);
@@ -805,7 +804,9 @@ export function applyCatalogOperation(
   audit?: OperationAudit,
 ) {
   const op = catalogOperationSchema.parse(input);
-  return applyWithReceipt(client, op.operationKey, op, () => op, { audit });
+  return client
+    .transaction(() => applyOperation(client, { ...op, audit }))
+    .immediate();
 }
 
 type DirectEditOperation = Extract<
@@ -830,7 +831,7 @@ export type ApprovedEditStep = {
   }[DirectEditOperation["kind"]];
 };
 
-/** Apply one approved target. Read its live values only after the receipt check. */
+/** Apply an approved target in one transaction using current catalog values. */
 export function applyApprovedCatalogItem(
   client: Database.Database,
   steps: ApprovedEditStep[],
@@ -839,71 +840,24 @@ export function applyApprovedCatalogItem(
 ): CatalogOperationResult[] {
   return client
     .transaction(() =>
-      steps.map(({ key, resolve }) =>
-        applyWithReceipt(
-          client,
-          key,
-          { target, auditMode },
-          () => {
-            const row =
-              target.kind === "event"
-                ? eventRow(client, target.id)
-                : editionRow(client, target.id);
-            return catalogOperationSchema.parse({
-              ...resolve(),
-              expectedVersion: row.version,
-              operationKey: key,
-              actor: "studio-catalog-assistant",
-            });
-          },
-          { omitAudit: auditMode === "omit" },
-        ),
-      ),
+      steps.map(({ key, resolve }) => {
+        const row =
+          target.kind === "event"
+            ? eventRow(client, target.id)
+            : editionRow(client, target.id);
+        const op = catalogOperationSchema.parse({
+          ...resolve(),
+          expectedVersion: row.version,
+          operationKey: key,
+          actor: "studio-catalog-assistant",
+        });
+        return applyOperation(client, {
+          ...op,
+          omitAudit: auditMode === "omit",
+        });
+      }),
     )
     .immediate();
-}
-
-function applyWithReceipt(
-  client: Database.Database,
-  operationKey: string,
-  payload: unknown,
-  resolve: () => CatalogOperation,
-  options: WriteOptions,
-) {
-  const payloadHash = createHash("sha256")
-    .update(JSON.stringify(payload))
-    .digest("hex");
-  const transaction = client.transaction(() => {
-    const db = drizzle(client);
-    const prior = db
-      .select({
-        payloadHash: operationReceipts.payloadHash,
-        result: operationReceipts.result,
-      })
-      .from(operationReceipts)
-      .where(eq(operationReceipts.operationKey, operationKey))
-      .get();
-    if (prior) {
-      assert(
-        prior.payloadHash === payloadHash,
-        "Operation key reused with different payload",
-      );
-      return prior.result as CatalogOperationResult;
-    }
-    const now = new Date().toISOString();
-    const op = { ...resolve(), operationKey, ...options };
-    const result = applyOperation(client, op, now);
-    db.insert(operationReceipts)
-      .values({
-        operationKey,
-        payloadHash,
-        result,
-        appliedAt: now,
-      })
-      .run();
-    return result;
-  });
-  return transaction.immediate();
 }
 
 export type CatalogItemResult = {

@@ -469,9 +469,6 @@ it("keeps the first Editor response when targeted review fails", async () => {
   expect(result.repairs?.[1].failure).toEqual(result.errors[0]);
   expect(f.saved()).toEqual(before);
   expect(f.client.prepare("SELECT * FROM catalog_changes").all()).toEqual([]);
-  expect(f.client.prepare("SELECT * FROM operation_receipts").all()).toEqual(
-    [],
-  );
 });
 
 function ticketLinkReply(body: ProviderRequest, revision: boolean) {

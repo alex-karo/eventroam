@@ -213,13 +213,6 @@ export const catalogChanges = sqliteTable(
     ),
   ],
 );
-export const operationReceipts = sqliteTable("operation_receipts", {
-  operationKey: text("operation_key").primaryKey(),
-  payloadHash: text("payload_hash").notNull(),
-  result: text("result", { mode: "json" }).$type<unknown>().notNull(),
-  appliedAt: text("applied_at").notNull(),
-});
-
 export const ingestionJobs = sqliteTable(
   "ingestion_jobs",
   {

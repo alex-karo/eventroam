@@ -102,6 +102,12 @@ test.each(["after", "before-and-after"])(
       if (refresh === "before-and-after") {
         expect(saved).toContain("selection_consumed");
       }
+      const repeated = await post("send-tool-approval", {
+        ...thread,
+        toolCallId,
+        approved: true,
+      });
+      expect(repeated.ok).toBe(false);
       expect(snapshot()).toEqual({
         event: { canonical_name: "First name", audits: 1 },
         jobs: [{ dry_run: 0 }],
