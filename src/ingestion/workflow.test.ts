@@ -18,7 +18,7 @@ import { Run, Workflow } from "@mastra/core/workflows";
 import { asc } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import type Database from "better-sqlite3";
-import { catalogChanges, operationReceipts } from "@/db/schema";
+import { catalogChanges } from "@/db/schema";
 import {
   readResearchCatalog,
   readResearchEvent,
@@ -196,6 +196,44 @@ test("registered workflow returns a successful early-skip summary", async () => 
   expect(generateRole).not.toHaveBeenCalled();
 });
 
+test.each(["free", "event", "alias"])(
+  "add selects a slug when the base is %s",
+  async (base) => {
+    const { client } = fixture();
+    const fx = testFixtures(client);
+    const slug = "example-fest";
+    if (base === "event") {
+      fx.event({ canonicalName: "Other Fest", slug });
+    } else if (base === "alias") {
+      const { event } = fx.publishedEvent({
+        event: { canonicalName: "Other Fest", slug },
+      });
+      applyModule.applyCatalogOperation(client, {
+        kind: "updateEvent",
+        operationKey: "test:reserve-base-slug",
+        actor: "test",
+        id: event.id,
+        expectedVersion: event.version,
+        data: { slug: "other-fest" },
+      });
+    }
+
+    const report = await runCatalogResearch(
+      { ...input, dryRun: false },
+      { client },
+    );
+    expect(report.errors).toEqual([]);
+    expect(report.outcome).toBe("published");
+    const saved = applyModule.eventRow(client, report.eventId!);
+    expect(saved.slug).toMatch(
+      base === "free" ? /^example-fest$/ : /^example-fest-[a-z0-9]{4}$/,
+    );
+    expect(report.changes).toContainEqual(
+      expect.objectContaining({ field: "slug", newValue: saved.slug }),
+    );
+  },
+);
+
 test("an unresolved duplicate note reaches collection unchanged", async () => {
   const { client } = fixture();
   const fx = testFixtures(client);
@@ -360,11 +398,6 @@ function catalogState(client: Database.Database) {
       .select()
       .from(catalogChanges)
       .orderBy(asc(catalogChanges.id))
-      .all(),
-    receipts: db
-      .select()
-      .from(operationReceipts)
-      .orderBy(asc(operationReceipts.operationKey))
       .all(),
   };
 }
@@ -1747,7 +1780,7 @@ test("the public runner accumulates research in native state without runtime res
   });
 });
 
-test("dry run reports the same writes as apply and rolls back catalog, audit and receipts", async () => {
+test("dry run reports the same writes as apply and rolls back the catalog and audit", async () => {
   const { client } = fixture();
   const before = catalogState(client);
   const preview = await runCatalogResearch(input, {

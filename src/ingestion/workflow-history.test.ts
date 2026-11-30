@@ -421,6 +421,60 @@ test("deleting a completed native run preserves catalog audit and reports", asyn
     const entries = (
       await domain.listWorkflowRuns({ workflowName: "catalog-ingestion" })
     ).runs;
+    const snapshot = await domain.loadWorkflowSnapshot({
+      workflowName: "catalog-ingestion",
+      runId: entries[0].runId,
+    });
+    const prepare = snapshot?.context["prepare-catalog-plan"];
+    const operationIndex = report.operations.findIndex(
+      ({ kind }) => kind === "updateEvent",
+    );
+    const operation = report.operations[operationIndex];
+    expect(operation).toBeDefined();
+    const receipt = report.receipts[operationIndex];
+    expect(receipt).toEqual({
+      id: f.event.id,
+      version: f.event.version + 1,
+      changed: true,
+    });
+    expect(
+      f.database.client
+        .prepare(
+          "SELECT run_id, event_id, subject_version FROM catalog_changes WHERE operation_key = ?",
+        )
+        .get(operation!.operationKey),
+    ).toEqual({
+      run_id: report.runId,
+      event_id: receipt.id,
+      subject_version: receipt.version,
+    });
+    const savedReport = f.database.client
+      .prepare("SELECT report_json FROM ingestion_runs WHERE id = ?")
+      .pluck()
+      .get(report.runId) as string;
+    expect(JSON.parse(savedReport)).toMatchObject({
+      operations: report.operations.map(({ operationKey }) => ({
+        operationKey,
+      })),
+      receipts: report.receipts,
+    });
+    expect(prepare).toMatchObject({
+      status: "success",
+      output: {
+        value: {
+          fieldMetadata: {
+            [operation!.operationKey]: {
+              description: { evidenceIds: ["s1-e1"] },
+            },
+          },
+        },
+      },
+    });
+    expect(JSON.stringify(prepare)).not.toContain("sourceUrls");
+    const apply = snapshot?.context["apply-catalog-item"];
+    expect(apply).toMatchObject({ status: "success" });
+    expect(JSON.stringify(apply)).toContain("changedFields");
+    expect(JSON.stringify(apply)).not.toMatch(/"sourceUrls"|"runId"/);
     await domain.deleteWorkflowRunById({
       workflowName: "catalog-ingestion",
       runId: entries[0].runId,

@@ -1,0 +1,1 @@
+ALTER TABLE `catalog_changes` ADD `run_id` text REFERENCES ingestion_runs(id);

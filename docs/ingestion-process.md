@@ -247,11 +247,11 @@ The apply transaction rechecks every saved Edition ID/country; concurrent baseli
 
 When dates and schedule status are both assigned, General checks the effective saved-plus-proposed pair before Editor and after returns. Invalid pairs return together through the existing per-group limit. Editor reviews every revised group, including a related group added during correction. If a dependency is unassigned, scope is not expanded. Before writing, ingestion checks the proposed schedule status and dates together with any saved values the plan keeps. If a `scheduled` Edition would lack a start or end date, the run reports `invalid_plan` and saves no catalog changes.
 
-Accepted first-version limit: new Event slugs come from their names. If a distinct Event has the same generated slug as an existing Event or reserved alias, its item write fails and the run reports `write_failed`; the proposed slug remains visible in its operations. The run does not merge the two Events or choose a fallback slug automatically.
+New Event slugs come from their names. If an Event or a reserved public URL already uses the generated slug, the writer adds a hyphen and four lowercase letters or digits. It checks the full slug for availability before it saves the Event. The report shows the base slug in the proposed operation and the selected slug in the catalog changes.
 
 ## Preview or apply
 
-By default, the writer previews changes and rolls them back. The private run row and preview report persist, while catalog facts, versions, audits, and receipts roll back. A previewed new Event ID exists only in the report; the row’s `event_id` stays null. The preview is not a saved proposal: `--apply` starts a new research run before saving, so its result may differ. Review the apply report too.
+By default, the writer previews changes. It rolls back catalog facts, versions, and audit entries. The private run row and preview report persist. A previewed new Event ID exists only in the report. The row’s `event_id` stays null. `--apply` starts a new research run, so its result can differ. Review the apply report too.
 
 ## Save changes
 

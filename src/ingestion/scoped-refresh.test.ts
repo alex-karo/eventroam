@@ -65,9 +65,6 @@ function fixture(countryCode: string | null = "IE") {
 }
 function noWrites(f: ReturnType<typeof fixture>) {
   expect(f.client.prepare("SELECT * FROM catalog_changes").all()).toEqual([]);
-  expect(f.client.prepare("SELECT * FROM operation_receipts").all()).toEqual(
-    [],
-  );
 }
 afterEach(() => vi.restoreAllMocks());
 test.each([

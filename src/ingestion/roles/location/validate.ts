@@ -27,13 +27,13 @@ type CoordinatesAction = z.infer<typeof coordinatesActionSchema>;
 const materializedSlotSchema = locationFieldsSchema.extend({
   coordinates: coordinatesActionSchema,
 });
+const slotEvidenceSchema = z.strictObject({
+  previousEdition: z.array(z.string()).optional(),
+  currentOrNextEdition: z.array(z.string()).optional(),
+});
 export const materializedLocationSchema = z.strictObject({
-  support: z
-    .strictObject({
-      previousEdition: z.array(z.string()).optional(),
-      currentOrNextEdition: z.array(z.string()).optional(),
-    })
-    .default({}),
+  support: slotEvidenceSchema.default({}),
+  placeEvidence: slotEvidenceSchema.optional(),
   slots: z.strictObject({
     previousEdition: materializedSlotSchema.optional(),
     currentOrNextEdition: materializedSlotSchema.optional(),
@@ -247,6 +247,8 @@ export function validateLocationReply(
       plan.coordinates.action === "select"
         ? session.points.get(plan.coordinates.pointId)
         : undefined;
+    const placeEvidence = (result.placeEvidence ??= {});
+    placeEvidence[slot] = plan.evidenceIds;
     result.support[slot] = [
       ...new Set([
         ...plan.evidenceIds,

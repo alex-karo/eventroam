@@ -64,6 +64,20 @@
       "when": 1795711837209,
       "tag": "0008_taxonomy_description",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795884694293,
+      "tag": "0009_catalog_change_run",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796003468786,
+      "tag": "0010_drop_operation_receipts",
+      "breakpoints": true
     }
   ]
 }

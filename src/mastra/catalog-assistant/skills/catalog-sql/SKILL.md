@@ -19,12 +19,15 @@ SQLite column names:
 - taxonomy_terms: id, facet, slug, name, parent_id; edition_terms: edition_id, term_id.
 - external_links: id, event_id OR edition_id, kind, url, label, official, created_at, updated_at.
 - url_aliases: scope, path, event_id, edition_id, created_at.
-- catalog_changes: id, event_id, edition_id, subject_version, changed_fields (JSON), operation_key, actor, initiated_by, changed_at, note.
-- operation_receipts: operation_key, payload_hash, result (JSON), applied_at.
+- catalog_changes: id, event_id, edition_id, subject_version, changed_fields (JSON), operation_key, run_id -> ingestion_runs.id (nullable), actor, initiated_by, changed_at, note.
 - ingestion_jobs (private queue): id, batch_id, position, mode (add/refresh), input (JSON), dry_run (0/1), status (pending/running/done/cancelled), created_at.
 - ingestion_runs (private attempts): id, job_id -> ingestion_jobs.id (nullable, not unique), event_id, mode (add/refresh), status (running/completed/failed), started_at, finished_at, input_json, report_json, duration_ms.
 
 An Event identifies a recurring gathering. An Edition identifies one occurrence. Refresh takes Event IDs, never Edition IDs. Dates are calendar dates YYYY-MM-DD, not UTC timestamps. Publication states: draft, published, withdrawn. Unknown dates are not proof of cancellation. SQL metadata can describe other columns.
+
+## Catalog change history
+
+Join `catalog_changes.run_id` to `ingestion_runs.id` to find the attempt that made a change. Use a left join to keep older rows and changes made outside ingestion. In `changed_fields`, an entry can include `sourceUrls` with the distinct final URLs of the pages cited for that field.
 
 ## Saved reports
 

@@ -46,7 +46,6 @@ These records explain past technology choices. Use the code, tests, and current 
 ## Known issues
 
 - [Add can publish a different festival from the same promoter](known-issues/2026-11-21-ingestion-add-event-identity.md) — a request for DnB Allstars Mallorca published a London Edition.
-- [Add can fail when Event slugs match](known-issues/2026-11-21-ingestion-add-slug-collision.md) — the Valencia and Barakaldo requests generated the same BIGSOUND slug.
 - [Missing dates in scheduled Editions stop ingestion](known-issues/2026-11-21-ingestion-scheduled-without-dates.md) — the final date check rejected two plans.
 - [Reader output limit stops an add run](known-issues/2026-11-21-ingestion-reader-output-limit.md) — Reader reached its output limit and collection continued after the error.
 - [Ingestion job logs can hide catalog failures](known-issues/2026-11-21-ingestion-job-log-status.md) — the queue logged `failed=false` for four failed attempts.
@@ -57,11 +56,13 @@ These records explain past technology choices. Use the code, tests, and current 
 
 ## Archived issues
 
+- [Add failed when Event slugs matched](archive/known-issues/2026-11-21-ingestion-add-slug-collision.md) — the writer now adds a suffix on a collision.
 - [Roskilde ticket link preference](archive/known-issues/2026-10-27-roskilde-edition-ticket-link.md) — Links now prefers the overview; both repeated checks selected it.
 - [Mastra eval storage snapshot failure](archive/known-issues/2026-10-27-mastra-sqlite-busy-snapshot.md) — archived after a dependency update and 100 scored attempts without storage failures; no separate concurrency check was run.
 
 ## Research
 
+- [Luna and Haiku ingestion evals](research/2026-11-30-ingestion-model-output-schemas.md) — five main cases compare output schemas, models, and Haiku as Editor.
 - [Event data and managed collection competitors](research/2026-11-26-event-data-competitors.md) — six offers, customer evidence, and limits relevant to Eventroam.
 - [Geocoding service research](research/2026-10-24-geocoding-services.md) — dated provider and community findings; selection and location tests remain open.
 - [Facebook and Instagram text access](research/2026-10-05-facebook-instagram-text-access.md) — dated retrieval checks and per-item costs for public posts.

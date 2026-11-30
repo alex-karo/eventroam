@@ -68,7 +68,7 @@ Create additional folders when code needs them. Unit and integration tests live 
 
 - **Routes and presentation:** `app → features → components`. Routes resolve request parameters and site context, load public data, and compose features. Shared components do not import features.
 - **Public reads:** `app/site server → catalog/read → db`. Queries enforce publication rules and load composite responses in short read transactions. Web requests open existing SQLite databases read-only. Browser code imports public contracts and pure rules, never database queries or row types.
-- **Catalog writes:** `commands → catalog/write → db`. The writer validates operations and applies versions, publication changes, audit records, and operation receipts in transactions. Collection uses grouped operations with rollback-based dry-run, versions, and atomic item commits.
+- **Catalog writes:** `commands → catalog/write → db`. The writer validates operations and applies versions, publication changes, and audit records in transactions. Collection uses grouped operations with rollback-based dry-run, versions, and atomic item commits.
 - **Collection:** `catalog CLI → Studio API → ingestion → catalog/read (private context), catalog/write`. Source adapters and model calls stay outside Next.js. Ingestion prepares operations and sends them to the catalog writer. See the [ingestion process](ingestion-process.md) for the evidence and review rules.
 - **Pure logic:** `catalog/domain`, `catalog/operations`, and `features/discovery/model` have no React, Next.js, or storage dependency.
 
@@ -91,7 +91,7 @@ Paths below are relative to `src/ingestion/` unless stated otherwise. Read code 
 | Workflow and terminal cleanup                                  | `workflow.ts`, `attempt.ts`                           |
 | Stage results and write outcomes                               | `stage.ts`, `pipeline.ts`                            |
 | Research collection and its metrics                            | `research/collect-stage.ts`                            |
-| Catalog write and receipt metrics                              | `catalog-write-stage.ts`                              |
+| Catalog write metrics                                          | `catalog-write-stage.ts`                              |
 | Saved context and shared diagnostics                           | `research/context.ts`, `research/contracts.ts`        |
 | Agent calls, prompts, schemas and validators                   | One folder per role under `roles/`                    |
 | Saved sources and frozen corpus                                | `evidence/`                                           |
@@ -112,7 +112,7 @@ Paths below are relative to `src/ingestion/` unless stated otherwise. Read code 
 
 The role folders are `research`, `reader`, `general`, `tickets`, `classification`, `location`, `links` and `editor`. Shared role invocation and group checks stay at the root of `roles/`. The evidence binder serves Reader and saved-passage citations.
 
-Each preparation function returns `continue`, `skip`, or `reject`. Only `continue` carries input for the next stage: `PreparedProposals` → `AcceptedProposals` → `ReadyCatalogPlan`. Research and Editor results have no writer operations. Workflow state retains each stage result for inspection. The workflow uses those results to choose its next action and sets an explicit outcome. Reports project that outcome, stage diagnostics, and writer receipts; error codes do not control the report outcome.
+Each preparation function returns `continue`, `skip`, or `reject`. Only `continue` carries input for the next stage: `PreparedProposals` → `AcceptedProposals` → `ReadyCatalogPlan`. Research and Editor results have no writer operations. Workflow state retains each stage result for inspection. The workflow uses those results to choose its next action and sets an explicit outcome. Reports include that outcome, stage diagnostics, and operation results. Error codes do not control the report outcome.
 
 `CatalogAttempt` owns failure finalization, active-work settlement, terminal persistence, and resource cleanup. Cancellation and workflow-history errors use this same owner. Terminal persistence and cleanup each run once. Shared Studio resources remain with Studio.
 
@@ -138,7 +138,7 @@ Current behavior is implemented in the [site configuration](../src/site/site.ts)
 
 Run `pnpm exec drizzle-kit generate --config tooling/drizzle.config.ts` from the project root to generate a migration from schema changes.
 
-Keep value validation and extensible vocabularies in application code. SQLite enforces keys, uniqueness, NOT NULL, and immutable catalog-change history and public URL aliases. Do not add business CHECK constraints or validation triggers. Reuse operation validators in supported writes, fixtures, and normal test helpers. Validate related stored state in the write transaction. A rejected write must leave no partial mutation, audit entry, or receipt. Catalog changes and receipts commit atomically.
+Keep value validation and extensible vocabularies in application code. SQLite enforces keys, uniqueness, NOT NULL, and immutable catalog-change history and public URL aliases. Do not add business CHECK constraints or validation triggers. Reuse operation validators in supported writes, fixtures, and normal test helpers. Validate related stored state in the write transaction. Catalog writes and their audit entries commit or roll back together.
 
 Ingestion finalization must affect exactly one matching running attempt; it must not overwrite a finalized attempt.
 

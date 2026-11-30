@@ -51,7 +51,7 @@ Compose declares one named volume, `data`, mounted at `/data` in both services. 
 
 Both images run as `node` (UID/GID 1000). The volume directory and supplied files must permit this user to read and write, including SQLite WAL/shared-memory files and DuckDB WAL files. Website database connections stay read-only; the shared volume permits SQLite sidecar access. Only one process can own the DuckDB file. Stop Studio before any separate command opens that file.
 
-Compose exposes web port 3000 and Studio port 4111 only on the Docker network. It publishes no host ports. Studio listens on `0.0.0.0:4111` and has no application login or credentials. Authentication for the complete public Studio host is an external ingress prerequisite. Network attachment, ingress authentication, DNS, TLS, Komodo, webhooks, and deployment automation belong in the self-hosted repository. Both services use `restart: unless-stopped`. Studio also processes queued ingestion jobs. Run one Studio server per catalog. To replace it, stop the old server before starting its replacement. Its 120-second Compose stop grace period permits workflow cancellation and cleanup. An interrupted job starts again after restart.
+Compose exposes web port 3000 and Studio port 4111 only on the Docker network. It publishes no host ports. Studio listens on `0.0.0.0:4111`. Protect the public Studio host with ingress authentication. If you enable the [optional catalog MCP endpoint](#enable-catalog-mcp), Studio checks its own Bearer token for that endpoint. Network attachment, ingress authentication, DNS, TLS, Komodo, webhooks, and deployment automation belong in the self-hosted repository. Both services use `restart: unless-stopped`. Studio also processes queued ingestion jobs. Run one Studio server per catalog. To replace it, stop the old server before starting its replacement. Its 120-second Compose stop grace period permits workflow cancellation and cleanup. An interrupted job starts again after restart.
 
 When upgrading from a deployment with a separate worker, stop and remove that worker before starting the new Studio server. Use `docker compose up -d --wait --remove-orphans` after stopping the old services. Update external deployment definitions to contain only web and Studio. Existing jobs stay in the catalog. Old worker diagnostic files remain separate historical data; the new server does not merge them.
 
@@ -74,9 +74,25 @@ DATABASE_PATH=/tmp/eventroam-build/catalog.sqlite CATALOG_OBSERVABILITY_DATABASE
 DATABASE_PATH=./data/eventroam.sqlite CATALOG_OBSERVABILITY_DATABASE_PATH=./data/mastra-observability.duckdb CATALOG_WORKFLOW_DATABASE_PATH=./data/mastra-workflows.sqlite CATALOG_CHAT_DATABASE_PATH=./data/mastra-chat.sqlite pnpm run studio:start
 ```
 
-`studio:start` serves the built UI and API on all interfaces without application authentication. It reads shell inputs; it does not load `.env`. Keep `pnpm run catalog:studio` for loopback development.
+`studio:start` serves the built UI and API on all interfaces. It reads shell inputs and requires ingress authentication for public use. Keep `pnpm run catalog:studio` for loopback development.
 
-Both servers preserve default preview, explicit apply, native cancellation, and the existing unsupported-execution guards. Hosted inspection alone makes no model call.
+Both servers support preview and apply for direct workflow runs. Studio chat and Codex queue apply jobs. Hosted inspection alone makes no model call.
+
+### Enable catalog MCP
+
+Studio reads `CATALOG_MCP_TOKEN` at startup. Compose maps it from the optional `EVENTROAM_CATALOG_MCP_TOKEN` deployment input. An empty value disables the MCP server.
+
+1. Generate a long random token, for example with `openssl rand -hex 32`. Save it as the private Komodo variable `EVENTROAM_CATALOG_MCP_TOKEN`. In the Eventroam stack's `environment` block in `self-hosted/remote-server/komodo/resources.toml`, add `EVENTROAM_CATALOG_MCP_TOKEN = [[EVENTROAM_CATALOG_MCP_TOKEN]]`.
+2. In the `studio.eventroam.org` site block in `self-hosted/remote-server/caddy/Caddyfile`, use the matcher below and set `basic_auth @studioAuth`. Keep the existing credential block and the `reverse_proxy`. The original URI check excludes only the exact MCP path from Basic Auth.
+
+   ```caddy
+   @studioAuth expression `{http.request.orig_uri}.split('?')[0] != '/api/mcp/catalog/mcp'`
+   ```
+
+3. Run `caddy validate` with the deployment configuration and reload Caddy. Then deploy Studio with the token.
+4. Use the [Codex setup](ingestion-tools.md#use-the-catalog-from-codex) to list the tools, read an Event, and read a saved ingestion report. Check that the MCP endpoint rejects requests with no token or a wrong token. Check that the Studio UI, another API route, and a path with different letter case from the MCP path still require Basic Auth. Use the Studio credential to check operator access.
+
+To rotate the token, update the Komodo variable and recreate Studio. Update the Codex environment and restart Codex. To disable MCP, remove the token mapping and redeploy Studio. To close the public route, remove `@studioAuth` from the `basic_auth` directive, remove the matcher, and reload Caddy. Accepted jobs follow the existing queue lifecycle.
 
 ### Health and image verification
 

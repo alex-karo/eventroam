@@ -63,7 +63,7 @@ export function catalogEditApproval(
       return next();
     }
 
-    // Use the native thread's pending run ID to key the catalog receipts.
+    // Use the pending run ID to form catalog audit keys.
     let runId = agent.getActiveThreadRunId({ threadId, resourceId });
     if (!runId) {
       const { runs } = await agent.listSuspendedRuns({ threadId, resourceId });
