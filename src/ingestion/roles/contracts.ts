@@ -49,3 +49,13 @@ export const checkFindingSchema = z.strictObject({
 export const checksSchema = z.array(checkFindingSchema).max(40);
 export type CheckFinding = z.infer<typeof checkFindingSchema>;
 export const questionsSchema = z.array(researchQuestionSchema).max(30);
+
+export function assignedChecksSchema(keys: readonly string[]) {
+  return z
+    .array(checkFindingSchema.extend({ check: z.enum(keys) }))
+    .max(40)
+    .refine(
+      (checks) => new Set(checks.map((c) => c.check)).size === checks.length,
+      "Repeated check",
+    );
+}

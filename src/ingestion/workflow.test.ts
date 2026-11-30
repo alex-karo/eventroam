@@ -124,7 +124,7 @@ test.each([
       },
     );
     expect(report).toMatchObject({
-      schemaVersion: 8,
+      schemaVersion: 9,
       outcome: "skipped",
       researchStatus: "success",
       eventId: event.id,
@@ -1307,7 +1307,7 @@ test.each([
         generateLocation: async () => ({ decision }),
       },
     );
-    expect(result.researchStatus).toBe("success");
+    expect(result.researchStatus).toBe("partial");
     expect(prepare).not.toHaveBeenCalled();
     expect(result.locationStatus).toBe(status);
     expect(result.locationResponse?.object).toEqual({ decision });
@@ -1367,7 +1367,7 @@ test("a recoverable geocoding failure and Location question permit a ticket upda
               },
             }),
           },
-          checks: fixtureChecks(["currentTickets"]),
+          checks: fixtureChecks(["currentOrNextEdition.fields.tickets"]),
           unresolved: [],
         }),
       },

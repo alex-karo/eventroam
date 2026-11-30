@@ -500,15 +500,24 @@ it("keeps specialist check order and Editor group order", () => {
   };
   const groups = assignedGroups(input.scope, targets);
   expect(specialistChecks("classification", groups)).toEqual([
-    "previousClassification",
-    "currentClassification",
-    "description",
+    "previousEdition.fields.classification",
+    "currentOrNextEdition.fields.classification",
+    "event.fields.description",
+    "event.fields.shortDescription",
   ]);
   expect(specialistChecks("links", groups)).toEqual([
-    "eventLinks",
-    "currentLinks",
+    "event.fields.links.website",
+    "event.fields.links.socials.instagram",
+    "event.fields.links.socials.facebook",
+    "event.fields.links.socials.youtube",
+    "event.fields.links.socials.tiktok",
+    "event.fields.links.socials.x",
+    "event.fields.links.socials.other",
+    "currentOrNextEdition.fields.links.tickets",
   ]);
-  expect(specialistChecks("tickets", groups)).toEqual(["currentTickets"]);
+  expect(specialistChecks("tickets", groups)).toEqual([
+    "currentOrNextEdition.fields.tickets",
+  ]);
   expect(
     groups
       .filter(({ owner }) => owner === "classification")
@@ -760,7 +769,7 @@ it.each(["description", "shortDescription", "description check"] as const)(
           field === "description check"
             ? [
                 {
-                  check: "description",
+                  check: "event.fields.description",
                   finding: "verified",
                   explanation: "The festival is open-air.",
                   evidenceIds: ["s1-e1"],
@@ -775,7 +784,9 @@ it.each(["description", "shortDescription", "description check"] as const)(
       status: "reject",
       diagnostics: {
         errors: [
-          { message: "Current refresh cannot address Event descriptions" },
+          {
+            message: `Field is outside the assignment: event.fields.${field === "description check" ? "description" : field}`,
+          },
         ],
       },
     });

@@ -1,3 +1,4 @@
+import { fixtureChecks } from "@/test/ingestion";
 import { expect, test } from "vitest";
 import { createIngestionData } from "./contracts";
 import type { Source } from "./evidence/contracts";
@@ -69,7 +70,7 @@ test.each([{ countryCode: "US" }, { officialUrl: "https://example.com/" }])(
     const { data, run } = earlyReportInput(support);
     const report = buildResearchReport(data, run);
     expect(report).toMatchObject({
-      schemaVersion: 8,
+      schemaVersion: 9,
       outcome: "skipped",
       researchStatus: "success",
       eventId: "fest",
@@ -253,11 +254,15 @@ test("source summaries contain only nonempty Reader overviews", () => {
     output: {
       checks: [
         {
-          check: "currentLocation",
+          check: "currentOrNextEdition.fields.location",
           sourceIds: [travel.id],
           blocker: "The directions page is unavailable.",
         },
-        { check: "currentTickets", sourceIds: [tickets.id], blocker: null },
+        {
+          check: "currentOrNextEdition.fields.tickets",
+          sourceIds: [tickets.id],
+          blocker: null,
+        },
       ],
       unresolved: [],
     },
@@ -268,7 +273,7 @@ test("source summaries contain only nonempty Reader overviews", () => {
       output: {
         checks: [
           {
-            check: "currentTickets",
+            check: "currentOrNextEdition.fields.tickets",
             sourceIds: [tickets.id],
             finding: "verified",
             explanation: "Tickets start at €25.",
@@ -292,6 +297,28 @@ test("source summaries contain only nonempty Reader overviews", () => {
 
 test("a source with limited processing makes research partial", () => {
   const { data, run } = reportInput();
+  run.input = {
+    mode: "refresh",
+    eventId: "fest",
+    actor: "test",
+    scope: "current",
+  };
+  data.general = {
+    ...data.general,
+    status: "success",
+    output: {
+      decision: "targets",
+      eventId: "fest",
+      observedEventName: "Example Fest",
+      reason: "No announcement was found.",
+      evidenceIds: [],
+      festivalCountries: [],
+      previousEdition: null,
+      currentOrNextEdition: null,
+      checks: fixtureChecks(["identity", "currentAnnouncement"]),
+      unresolved: [],
+    },
+  };
   const complete = source("programme", "Dates and tickets.");
   const limited: Source = {
     ...source("travel", "Travel guide."),

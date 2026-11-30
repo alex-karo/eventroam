@@ -1,6 +1,6 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { specialistChecks } from "../assignment";
-import { roleEvidenceTopics } from "../contracts";
+import { fieldAssignments, specialistChecks } from "../assignment";
+import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
 import { invokeRole } from "../invoke";
 import type { Targets } from "../general/contracts";
 import {
@@ -33,6 +33,7 @@ export function runTickets(
     version: TICKETS_PROMPT_VERSION,
     instructions: ticketsInstructions,
     input: {
+      assignment: fieldAssignments(groups.filter((g) => g.owner === "tickets")),
       assignedChecks: specialistChecks("tickets", groups),
       currentDate,
       target: selected
@@ -58,6 +59,8 @@ export function runTickets(
         : null,
       corpus: evidencePacket(corpus, roleEvidenceTopics.tickets),
     },
-    schema: ticketsOutputSchema,
+    schema: ticketsOutputSchema.extend({
+      checks: assignedChecksSchema(specialistChecks("tickets", groups)),
+    }),
   });
 }

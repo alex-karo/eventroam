@@ -2,7 +2,10 @@ import type { RegressionPipelineCaseFile } from "../fixtures";
 
 type SourceReplay = RegressionPipelineCaseFile["sources"][number];
 
-export function refreshInput(eventId: string, scope?: "current" | "full") {
+export function refreshInput(
+  eventId: string,
+  scope?: import("../../scope").ScopeRequest,
+) {
   return {
     mode: "refresh",
     eventId,

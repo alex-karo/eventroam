@@ -1,6 +1,6 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { assignmentPermissions, specialistChecks } from "../assignment";
-import { roleEvidenceTopics } from "../contracts";
+import { fieldAssignments, specialistChecks } from "../assignment";
+import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
 import { invokeRole } from "../invoke";
 import { z } from "zod";
 import {
@@ -17,7 +17,7 @@ import { LINKS_PROMPT_VERSION, linksInstructions } from "./prompt";
 
 type LinksInput = Pick<
   SpecialistContext,
-  "corpus" | "savedEditions" | "currentDate" | "groups" | "scope"
+  "corpus" | "savedEditions" | "currentDate" | "groups"
 > & {
   targets: TargetContextSelection;
   savedEventLinks: SavedEvent["links"] | undefined;
@@ -32,16 +32,26 @@ export function runLinks(
     savedEventLinks,
     savedEditions,
     currentDate,
-    scope,
   }: LinksInput,
 ) {
-  const permissions = assignmentPermissions(scope);
+  const assigned = groups.filter((g) => g.owner === "links");
+  const has = (field: string) => assigned.some((g) => g.field === field);
+  const event = linksOutputSchema.shape.event;
+  const socials = event.shape.socials.pick(
+    Object.fromEntries(
+      Object.keys(event.shape.socials.shape)
+        .filter((key) => has(`links.socials.${key}`))
+        .map((key) => [key, true]),
+    ) as Record<keyof typeof event.shape.socials.shape, true>,
+  );
+  const permissions = { fields: assigned.map((g) => g.path) };
   return invokeRole({
     ...roleInvocationOptions(options, "links"),
     role: "links",
     version: LINKS_PROMPT_VERSION,
     instructions: linksInstructions,
     input: {
+      assignment: fieldAssignments(assigned),
       assignedChecks: specialistChecks("links", groups),
       targets: targetContext(targets, savedEditions, currentDate, (saved) => ({
         ...editionChronology(saved),
@@ -54,12 +64,14 @@ export function runLinks(
       }),
     },
     schema: linksOutputSchema.extend({
-      event: permissions.eventFields
-        ? linksOutputSchema.shape.event
-        : z.strictObject({ socials: z.strictObject({}) }),
-      currentOrNextEdition: targets.currentOrNextEdition
-        ? linksOutputSchema.shape.currentOrNextEdition
-        : z.null(),
+      checks: assignedChecksSchema(specialistChecks("links", groups)),
+      event: has("links.website")
+        ? event.extend({ socials })
+        : event.omit({ website: true }).extend({ socials }),
+      currentOrNextEdition:
+        has("links.tickets") && targets.currentOrNextEdition
+          ? linksOutputSchema.shape.currentOrNextEdition
+          : z.null(),
     }),
   });
 }

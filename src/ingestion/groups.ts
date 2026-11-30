@@ -1,4 +1,9 @@
-import type { CatalogResearchInput } from "./contracts";
+import type {
+  ScopeRequest,
+  ScopeDefinition,
+  EventScopeField,
+  EditionScopeField,
+} from "./scope";
 import { editionSlotNames } from "./research/contracts";
 import { generalFieldsSchema, type Targets } from "./roles/general/contracts";
 import { linksOutputSchema } from "./roles/links/contracts";
@@ -7,7 +12,14 @@ type EditionSlot = (typeof editionSlotNames)[number];
 export type GroupOwner =
   "general" | "tickets" | "classification" | "links" | "location";
 export type ProposalGroup = Readonly<
-  { path: string; rawPath: string; temporal?: boolean } & (
+  {
+    path: string;
+    rawPath: string;
+    field: EventScopeField | EditionScopeField;
+    temporal?: boolean;
+    required?: boolean;
+    instruction?: string;
+  } & (
     | { owner: "location"; target: EditionSlot; check?: never }
     | {
         owner: Exclude<GroupOwner, "location">;
@@ -19,7 +31,6 @@ export type ProposalGroup = Readonly<
 export type ReturnRequest = { group: ProposalGroup; note: string };
 export const MAX_GROUP_RETURNS = 3;
 
-export const eventLinksCheck = "eventLinks";
 const temporalFields = new Set(["year", "dates", "scheduleStatus"]);
 const socials = linksOutputSchema.shape.event.shape.socials.shape;
 const socialPath = "event.fields.links.socials.";
@@ -30,21 +41,24 @@ const eventGroups: ProposalGroup[] = [
     target: "event",
     path: `event.fields.${field}`,
     rawPath: field,
-    check: "description",
+    field: field as "description" | "shortDescription",
+    check: `event.fields.${field}`,
   })),
   {
     owner: "links",
     target: "event",
     path: "event.fields.links.website",
     rawPath: "event.website",
-    check: eventLinksCheck,
+    field: "links.website",
+    check: "event.fields.links.website",
   },
   ...Object.keys(socials).map((field): ProposalGroup => ({
     owner: "links",
     target: "event",
     path: socialPath + field,
     rawPath: `event.socials.${field}`,
-    check: eventLinksCheck,
+    field: `links.socials.${field}` as EventScopeField,
+    check: socialPath + field,
   })),
 ];
 
@@ -62,10 +76,8 @@ function editionGroups(target: EditionSlot): ProposalGroup[] {
         target,
         path,
         rawPath: path,
-        check:
-          target === "previousEdition"
-            ? "previousCompletedEdition"
-            : "currentDates",
+        field: field as EditionScopeField,
+        check: path,
         temporal: temporalFields.has(field),
       };
     }),
@@ -74,16 +86,15 @@ function editionGroups(target: EditionSlot): ProposalGroup[] {
       target,
       path: `${fields}.classification`,
       rawPath: `${target}.classification`,
-      check:
-        target === "previousEdition"
-          ? "previousClassification"
-          : "currentClassification",
+      field: "classification",
+      check: `${fields}.classification`,
     },
     {
       owner: "location",
       target,
       path: locationGroupPath(target),
       rawPath: `decision.${target}`,
+      field: "location",
     },
   ];
   if (target === "currentOrNextEdition") {
@@ -93,14 +104,16 @@ function editionGroups(target: EditionSlot): ProposalGroup[] {
         target,
         path: `${fields}.tickets`,
         rawPath: `${target}.tickets`,
-        check: "currentTickets",
+        field: "tickets",
+        check: `${fields}.tickets`,
       },
       {
         owner: "links",
         target,
         path: `${fields}.links.tickets`,
         rawPath: `${target}.tickets`,
-        check: "currentLinks",
+        field: "links.tickets",
+        check: `${fields}.links.tickets`,
       },
     );
   }
@@ -116,12 +129,57 @@ export function proposalGroup(path: string) {
   return proposalGroups.find((group) => group.path === path);
 }
 
+export const scopeTargets = {
+  event: "event",
+  currentOrNext: "currentOrNextEdition",
+  latestCompleted: "previousEdition",
+} as const;
+
+/** Presets contain tasks only. All execution rules use the resulting groups. */
+export function scopeDefinition(
+  scope: ScopeRequest | undefined,
+): ScopeDefinition {
+  if (typeof scope === "object") {
+    return scope;
+  }
+  const targets =
+    scope === "current"
+      ? ["currentOrNext" as const]
+      : (["event", "latestCompleted", "currentOrNext"] as const);
+  return {
+    version: 1,
+    tasks: targets.map((target) => ({
+      target,
+      fields: proposalGroups
+        .filter((g) => g.target === scopeTargets[target])
+        .map((g) => g.field),
+    })) as ScopeDefinition["tasks"],
+  };
+}
+
+export function scopeGroups(scope: ScopeRequest | undefined): ProposalGroup[] {
+  return scopeDefinition(scope).tasks.flatMap((task) =>
+    task.fields.map((field) => {
+      const group = proposalGroups.find(
+        (g) => g.target === scopeTargets[task.target] && g.field === field,
+      )!;
+      return {
+        ...group,
+        required: task.required ?? true,
+        ...(task.instruction === undefined
+          ? {}
+          : { instruction: task.instruction }),
+      };
+    }),
+  );
+}
+
 export function assignedGroups(
-  scope: CatalogResearchInput["scope"],
+  scope: ScopeRequest | undefined,
   targets?: Pick<Targets, EditionSlot>,
 ): ProposalGroup[] {
-  return proposalGroups.filter(({ target }) =>
-    target === "event" ? scope !== "current" : Boolean(targets?.[target]),
+  return scopeGroups(scope).filter(
+    ({ target }) => target === "event" || Boolean(targets?.[target]),
   );
 }
 
@@ -129,8 +187,30 @@ export function isSocialLinkField(field: string) {
   return field.startsWith(socialPath) || Object.hasOwn(socials, field);
 }
 
-export function isEventFieldCheck(check: string) {
-  return eventGroups.some((group) => group.check === check);
+export function questionMatchesGroup(
+  question: { field?: unknown; editionKey?: unknown },
+  group: ProposalGroup,
+  editionKey?: string,
+) {
+  if (question.field === group.path || question.field === group.rawPath) {
+    return true;
+  }
+  if (question.editionKey !== undefined) {
+    if (
+      typeof question.editionKey !== "string" ||
+      question.editionKey !== editionKey
+    ) {
+      return false;
+    }
+  }
+  const shortField =
+    question.field === group.field ||
+    question.field === group.field.split(".").at(-1);
+  return (
+    shortField &&
+    (group.target === "event" ||
+      (editionKey !== undefined && question.editionKey === editionKey))
+  );
 }
 
 export function record(value: unknown): Record<string, unknown> | undefined {

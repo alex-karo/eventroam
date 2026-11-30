@@ -15,7 +15,6 @@ export function locationInput(
 ): LocationInput {
   return {
     ...details,
-    scope: "full",
     currentDate: "2026-10-24T12:00:00Z",
     history: [target.saved, target.previousPoint].filter((row) => row !== null),
     previousEdition: null,

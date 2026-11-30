@@ -1,8 +1,6 @@
-import { hasEventFieldCheck } from "./roles/assignment";
 import { earlierEdition, proposedChronology } from "./research/guards";
 import { atPath, locationGroupPath, proposalGroups, setPath } from "./groups";
 import { requireSupport, type FrozenCorpus } from "./evidence/contracts";
-import type { CatalogResearchInput } from "./contracts";
 import { editionSlotNames } from "./research/contracts";
 import type { ClassificationOutput } from "./roles/classification/contracts";
 import { checkedClassification } from "./roles/classification/validate";
@@ -120,31 +118,29 @@ function validateLocationSupport(
 function eventFields(
   classification: ClassificationOutput | null,
   links: LinksOutput,
-  scope: CatalogResearchInput["scope"],
 ): NonNullable<ApplicationPlan["event"]>["fields"] {
   const { description, shortDescription } = classification ?? {};
-  if (scope !== "current") {
-    return {
-      ...(description && { description }),
-      ...(shortDescription && { shortDescription }),
-      links: links.event,
-    };
+  return {
+    ...(description && { description }),
+    ...(shortDescription && { shortDescription }),
+    links: links.event,
+  };
+}
+
+function assertAssignedChecks(
+  submitted: SpecialistOutputs,
+  groups: readonly import("./groups").ProposalGroup[],
+) {
+  for (const owner of ["classification", "links", "tickets"] as const) {
+    const allowed = new Set(
+      groups.filter((g) => g.owner === owner).map((g) => g.path),
+    );
+    for (const check of submitted[owner]?.checks ?? []) {
+      if (!allowed.has(check.check)) {
+        throw new Error(`Field is outside the assignment: ${check.check}`);
+      }
+    }
   }
-  if (
-    description ||
-    shortDescription ||
-    (classification && hasEventFieldCheck(classification.checks))
-  ) {
-    throw new Error("Current refresh cannot address Event descriptions");
-  }
-  if (
-    links.event.website ||
-    Object.keys(links.event.socials).length ||
-    hasEventFieldCheck(links.checks)
-  ) {
-    throw new Error("Event links are outside the assignment");
-  }
-  return {};
 }
 
 export type SpecialistOutputs = {
@@ -179,7 +175,6 @@ export function assembleProposals(
     savedEditions,
     terms,
     groups,
-    scope,
   } = selection;
   const targets = options.revisedTargets ?? originalTargets;
   const diagnostics: PlanDiagnostics = {
@@ -199,6 +194,7 @@ export function assembleProposals(
     links: options.links,
   };
   try {
+    assertAssignedChecks(submitted, groups);
     const cited = new Set(Object.values(options.location.support).flat());
     const returnedChanges = new Set(
       groups.flatMap(({ owner, path, rawPath }) =>
@@ -224,7 +220,7 @@ export function assembleProposals(
       status: "ready",
       event: {
         reason: targets.reason,
-        fields: eventFields(options.classification, options.links, scope),
+        fields: eventFields(options.classification, options.links),
       },
       previousEdition: structuredClone(targets.previousEdition),
       currentOrNextEdition: structuredClone(targets.currentOrNextEdition),
@@ -257,6 +253,7 @@ export function assembleProposals(
         );
       }
     }
+    assertPlanScope(plan, options.location, groups);
     return {
       status: "continue",
       value: {
@@ -409,4 +406,27 @@ export function applyReview(
   }
   discardRejectedDependencies(prepared, accepted, review);
   return { status: "continue", value: accepted };
+}
+
+/** Check logical groups before replacement operations preserve sibling values. */
+export function assertPlanScope(
+  plan: ApplicationPlan,
+  location: MaterializedLocation,
+  groups: readonly import("./groups").ProposalGroup[],
+) {
+  const allowed = new Set(groups.map((g) => g.path));
+  for (const group of proposalGroups) {
+    const value =
+      group.owner === "location"
+        ? location.slots[group.target]
+        : atPath(plan, group.path);
+    if (value != null && !allowed.has(group.path)) {
+      throw new Error(`Field is outside the assignment: ${group.path}`);
+    }
+  }
+  for (const slot of editionSlotNames) {
+    if (plan[slot] && !groups.some((g) => g.target === slot)) {
+      throw new Error("Edition is outside the assignment");
+    }
+  }
 }

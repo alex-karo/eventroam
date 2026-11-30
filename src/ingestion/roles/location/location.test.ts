@@ -61,7 +61,6 @@ test("the native Location request includes the independent location evidence rul
 function input(): LocationInput {
   return locationInputSchema.parse({
     festival: { name: "Festival", summary: null, format: ["open_air"] },
-    scope: "full",
     currentDate: "2026-10-25T12:00:00Z",
     countryBaseline: "PT",
     sources: [

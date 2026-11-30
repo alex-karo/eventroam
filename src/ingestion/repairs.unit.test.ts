@@ -490,11 +490,11 @@ it("repairs a local General date error and keeps the valid peer revision", async
   revise.mockImplementationOnce(revision(revised));
   revise.mockImplementationOnce(revision(corrected));
 
-  const { generalTargets } = await f.after(
+  await f.after(
     returnGroup("currentOrNextEdition.fields.sizeEstimate"),
     returnGroup("currentOrNextEdition.fields.dates"),
   );
-  expect(generalTargets).toEqual({
+  expect(f.repairs.generalTargets()).toEqual({
     ...corrected,
     currentOrNextEdition: {
       ...corrected.currentOrNextEdition,
@@ -677,3 +677,138 @@ it.each(["uncited removal", "unknown slug", "unknown evidence"] as const)(
     expect(revise).toHaveBeenCalledTimes(kind === "unknown slug" ? 3 : 1);
   },
 );
+
+it("returns an invalid assigned schedule pair before the first Editor review", async () => {
+  const f = generalFixture();
+  const raw = structuredClone(f.targets);
+  raw.currentOrNextEdition!.fields.scheduleStatus = set("scheduled");
+  delete raw.currentOrNextEdition!.fields.dates;
+  const corrected = structuredClone(f.targets);
+  corrected.currentOrNextEdition!.fields.scheduleStatus = set("scheduled");
+  const revise = f.capture("general", raw, corrected);
+  const result = await f.general();
+  expect(result?.targets.status).toBe("continue");
+  expect(result?.revisedOutput).toEqual(corrected);
+  expect(revise).toHaveBeenCalledOnce();
+  expect(f.repairs.records.map(({ path }) => path).sort()).toEqual(
+    [
+      "currentOrNextEdition.fields.dates",
+      "currentOrNextEdition.fields.scheduleStatus",
+    ].sort(),
+  );
+});
+
+it("joint date/status correction shares each group's existing return limit", async () => {
+  const f = generalFixture();
+  const raw = structuredClone(f.targets);
+  raw.currentOrNextEdition!.fields.scheduleStatus = set("scheduled");
+  const invalid = structuredClone(raw);
+  invalid.currentOrNextEdition!.fields.dates = {
+    action: "clear",
+    reason: "Dates withdrawn",
+    evidenceIds: ["s1-e1"],
+  };
+  const revise = f.capture("general", raw, invalid);
+  await f.after(returnGroup("currentOrNextEdition.fields.dates"));
+  const counts = f.repairs.returnCounts;
+  expect(counts.get("currentOrNextEdition.fields.dates")).toBe(3);
+  expect(counts.get("currentOrNextEdition.fields.scheduleStatus")).toBe(3);
+  expect(revise.mock.calls.length).toBeLessThanOrEqual(4);
+  expect(
+    f.repairs.records.findLast(({ path }) => path.endsWith(".dates"))?.decision
+      ?.decision,
+  ).toBe("reject");
+  expect(
+    f.repairs.records.findLast(({ path }) => path.endsWith(".scheduleStatus"))
+      ?.decision?.decision,
+  ).toBe("reject");
+});
+
+it("refuses a joint repair when its related group used three successful validation returns", async () => {
+  const f = generalFixture();
+  const valid = structuredClone(f.targets);
+  valid.currentOrNextEdition!.fields.scheduleStatus = set("scheduled");
+  const raw = structuredClone(valid);
+  raw.currentOrNextEdition!.fields.scheduleStatus = set(
+    "invalid" as "scheduled",
+  );
+  const withdrawn = structuredClone(valid);
+  withdrawn.currentOrNextEdition!.fields.dates = {
+    action: "clear",
+    reason: "Dates withdrawn",
+    evidenceIds: ["s1-e1"],
+  };
+  const revise = f.capture("general", valid, valid);
+  revise.mockImplementationOnce(revision(raw));
+  revise.mockImplementationOnce(revision(raw));
+  revise.mockImplementationOnce(revision(valid));
+  const path = "currentOrNextEdition.fields.scheduleStatus";
+  await f.after(returnGroup(path));
+  expect(f.repairs.returnCounts.get(path)).toBe(3);
+  expect(f.repairs.records.at(-1)?.failure).toBeUndefined();
+  revise.mockImplementationOnce(revision(withdrawn));
+  await expect(
+    f.after(returnGroup("currentOrNextEdition.fields.dates")),
+  ).rejects.toThrow("scheduleStatus");
+  expect(f.repairs.returnCounts.get(path)).toBe(3);
+  expect(revise).toHaveBeenCalledTimes(4);
+});
+
+it("replaces short field questions for a returned Event field and keeps independent questions", async () => {
+  const f = fixture();
+  const old = { field: "description", message: "Old format question" };
+  const other = {
+    field: "shortDescription",
+    message: "Independent short text question",
+  };
+  const latest = { field: "description", message: "New format question" };
+  const raw = {
+    description: set("Saved proposed text"),
+    previousEdition: null,
+    currentOrNextEdition: null,
+    checks: [],
+    unresolved: [old, other],
+  };
+  f.capture("classification", raw, {
+    ...raw,
+    description: set("Revised text"),
+    unresolved: [latest],
+  });
+  await f.after(returnGroup("event.fields.description"));
+  expect(f.repairs.raw("classification")).toMatchObject({
+    unresolved: [other, latest],
+  });
+});
+
+it("replaces short Edition questions only for the returned fixed selector", async () => {
+  const f = fixture();
+  f.targets.previousEdition = {
+    editionKey: "2025",
+    reason: "Completed",
+    evidenceIds: ["s1-e1"],
+    fields: {},
+  };
+  const previous = {
+    field: "sizeEstimate",
+    editionKey: "2025",
+    message: "Prior count unknown",
+  };
+  const current = {
+    field: "sizeEstimate",
+    editionKey: "2027",
+    message: "Current count unknown",
+  };
+  const ambiguous = {
+    field: "sizeEstimate",
+    message: "Unattributed count question",
+  };
+  const raw = {
+    ...structuredClone(f.targets),
+    unresolved: [previous, current, ambiguous],
+  };
+  f.capture("general", raw, { ...raw, unresolved: [] });
+  await f.after(returnGroup("currentOrNextEdition.fields.sizeEstimate"));
+  expect(f.repairs.raw("general")).toMatchObject({
+    unresolved: [previous, ambiguous],
+  });
+});

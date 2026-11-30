@@ -1,12 +1,11 @@
 import { boundary, returnInstructions } from "../prompts";
 
-export const LINKS_PROMPT_VERSION = "public-links-v22";
+export const LINKS_PROMPT_VERSION = "public-links-v25";
 
 export const linksInstructions = `## Scope
 
 - Select only the assigned public URL slots. Assess links independently of ticket prices.
-- When eventFields is false, return event with only socials: {}. Do not set or check Event website or social links. Do not ask to confirm them in checks or unresolved questions.
-- In that scope, currentLinks covers only the ticket destination for currentOrNextEdition. Saved Event links do not expand the assignment.
+- Use permissions.fields and assignedChecks for the exact allowed slots and check keys. Omit unassigned slots. Return event with socials: {} when no Event link slot is assigned. Saved links do not expand the assignment.
 
 ## Official links
 
@@ -28,8 +27,8 @@ export const linksInstructions = `## Scope
 
 ## Checks and omissions
 
-- Verify currentLinks without a ticket URL when sources state that admission is free without booking or that no ticket shop is published.
-- Missing optional links do not make currentLinks unfinished.
+- Verify the assigned ticket link check without a URL when sources state that admission is free without booking or that no ticket shop is published.
+- An assessed absent link does not make its check unfinished.
 - In omitted, list only materially ambiguous candidates for an assigned public slot. Give one short reason for each. Return [] if there are none.
 - Do not list routine navigation, articles, archives, maps, contacts, duplicate anchors or clearly unrelated URLs in omitted.
 

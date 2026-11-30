@@ -1,3 +1,5 @@
+import { generalChecks } from "@/ingestion/roles/assignment";
+import type { ScopeRequest } from "@/ingestion/scope";
 import { Mastra } from "@mastra/core/mastra";
 import { createWorkflowStorage } from "@/ingestion/runtime/workflow-storage";
 import { trackFixtureWorkflowStore } from "./workflow-stores";
@@ -33,7 +35,10 @@ export function set<T>(
 export function clear(reason = fixtureReason, evidenceIds = fixtureEvidence) {
   return { action: "clear" as const, reason, evidenceIds };
 }
-export function fixtureTargets(eventId: string | null = null): Targets {
+export function fixtureTargets(
+  eventId: string | null = null,
+  scope: ScopeRequest = "full",
+): Targets {
   return {
     decision: "targets",
     eventId,
@@ -54,12 +59,7 @@ export function fixtureTargets(eventId: string | null = null): Targets {
         }),
       },
     },
-    checks: fixtureChecks([
-      "identity",
-      "currentAnnouncement",
-      "currentDates",
-      "previousCompletedEdition",
-    ]),
+    checks: fixtureChecks(generalChecks(scope)),
     unresolved: [],
   };
 }
@@ -176,15 +176,15 @@ export function fixtureRoleGenerator(
     }
     if (role === "classification") {
       return {
-        previousEdition: data.targets.previousEdition ? {} : null,
-        currentOrNextEdition: data.targets.currentOrNextEdition ? {} : null,
+        previousEdition: data.targets?.previousEdition ? {} : null,
+        currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
         checks,
         unresolved: [],
       };
     }
     return {
       event: { socials: {} },
-      currentOrNextEdition: data.targets.currentOrNextEdition ? {} : null,
+      currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
       omitted: [],
       checks,
       unresolved: [],

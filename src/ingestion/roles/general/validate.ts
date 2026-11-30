@@ -1,3 +1,4 @@
+import { hasRequiredScheduleDates } from "@/catalog/domain/edition-rules";
 import { assignedGroups, atPath, record, setPath } from "../../groups";
 import { editionSlotNames } from "../../research/contracts";
 import { editionEligibility } from "../../research/guards";
@@ -19,9 +20,45 @@ import {
 } from "./contracts";
 import { checkRefreshCountries, validateGeneral } from "./validate-targets";
 
+export const schedulePairRule =
+  "Dates and scheduleStatus must form a valid schedule. Correct both assigned groups together.";
 export function validateGeneralGroups(options: GroupValidationInput) {
   validateProposalBoundary("general", options);
-  return checkGroups("general", options);
+  const result = checkGroups("general", options);
+  for (const slot of editionSlotNames) {
+    const datesGroup = options.groups.find(
+      (g) => g.target === slot && g.field === "dates",
+    );
+    const statusGroup = options.groups.find(
+      (g) => g.target === slot && g.field === "scheduleStatus",
+    );
+    const key = atPath(options.reply.raw, `${slot}.editionKey`);
+    if (!datesGroup || !statusGroup || !key) {
+      continue;
+    }
+    const saved = options.ctx.savedEvent?.editions.find(
+      (e) => e.editionKey === key,
+    );
+    const dates = record(atPath(options.reply.raw, datesGroup.rawPath));
+    const range = dates?.action === "set" ? record(dates.value) : saved;
+    const status = record(atPath(options.reply.raw, statusGroup.rawPath));
+    if (
+      !hasRequiredScheduleDates(
+        status?.action === "set"
+          ? (status.value as NonNullable<typeof saved>["scheduleStatus"])
+          : saved?.scheduleStatus,
+        dates?.action === "clear" ? null : range?.startsOn,
+        dates?.action === "clear" ? null : range?.endsOn,
+      )
+    ) {
+      for (const group of [datesGroup, statusGroup]) {
+        if (!result.issues.some((i) => i.group.path === group.path)) {
+          result.issues.push({ group, rule: schedulePairRule });
+        }
+      }
+    }
+  }
+  return result;
 }
 
 export function validateGeneralReply(
@@ -43,9 +80,10 @@ export function validateGeneralReply(
       return { targets: countryRejection, groups: [], issues: [] };
     }
   }
-  const groups = assignedGroups(input.scope, raw as Targets).filter(
-    ({ owner }) => owner === "general",
-  );
+  const groups = assignedGroups(
+    input.effectiveScope ?? input.scope,
+    raw as Targets,
+  ).filter(({ owner }) => owner === "general");
   const { parsed, issues } = validateGeneralGroups({
     reply,
     groups,
@@ -55,7 +93,7 @@ export function validateGeneralReply(
   if (issues.length) {
     const provisional = structuredClone(raw);
     for (const { group, rule } of issues) {
-      if (group.temporal) {
+      if (group.temporal && rule !== schedulePairRule) {
         failProposal(`General temporal target: ${rule}`, group.path);
       }
       setPath(provisional, group.rawPath, undefined);
@@ -69,7 +107,7 @@ export function validateGeneralReply(
   const targets = validateGeneral(output, ctx);
   if (targets.status === "continue" && issues.length) {
     if (
-      editionEligibility(targets.value, savedEvent?.editions, input.scope) !==
+      editionEligibility(targets.value, savedEvent?.editions, input.mode) !==
       "continue"
     ) {
       return { targets, groups, issues: [] };

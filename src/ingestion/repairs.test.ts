@@ -86,7 +86,7 @@ async function grepSavedPage(
 function tickets(block: unknown, unresolved: unknown[] = []) {
   return {
     currentOrNextEdition: { tickets: block },
-    checks: fixtureChecks(["currentTickets"]),
+    checks: fixtureChecks(["currentOrNextEdition.fields.tickets"]),
     unresolved,
   };
 }
@@ -330,7 +330,7 @@ it("returns Roskilde tickets with the exact note and preserves the approved link
   };
   const editor = editorReply((prompt, index) => {
     if (!index) {
-      expect(prompt.vocabulary).toEqual(expect.any(Array));
+      expect(prompt.assignment).toEqual(expect.any(Array));
       return review(prompt, { path: ticketsPath, decision: "return", note });
     }
     expect(prompt.reviewPaths).toEqual([
@@ -370,7 +370,16 @@ it("returns Roskilde tickets with the exact note and preserves the approved link
       links: {
         event: { socials: {} },
         currentOrNextEdition: { tickets: set(link) },
-        checks: fixtureChecks(["eventLinks", "currentLinks"]),
+        checks: fixtureChecks([
+          "event.fields.links.website",
+          "event.fields.links.socials.instagram",
+          "event.fields.links.socials.facebook",
+          "event.fields.links.socials.youtube",
+          "event.fields.links.socials.tiktok",
+          "event.fields.links.socials.x",
+          "event.fields.links.socials.other",
+          "currentOrNextEdition.fields.links.tickets",
+        ]),
         omitted: [],
         unresolved: [],
       },
@@ -391,7 +400,7 @@ it("returns Roskilde tickets with the exact note and preserves the approved link
     ],
   });
   expect(result.unresolved).toContainEqual({
-    message: `currentTickets: ${question.message}`,
+    message: `currentOrNextEdition.fields.tickets: ${question.message}`,
   });
   const saved = f.client
     .prepare("SELECT report_json FROM ingestion_runs WHERE id=?")
@@ -484,7 +493,16 @@ function ticketLinkReply(body: ProviderRequest, revision: boolean) {
           : "https://example.org/product",
       ),
     },
-    checks: fixtureChecks(["eventLinks", "currentLinks"]),
+    checks: fixtureChecks([
+      "event.fields.links.website",
+      "event.fields.links.socials.instagram",
+      "event.fields.links.socials.facebook",
+      "event.fields.links.socials.youtube",
+      "event.fields.links.socials.tiktok",
+      "event.fields.links.socials.x",
+      "event.fields.links.socials.other",
+      "currentOrNextEdition.fields.links.tickets",
+    ]),
     omitted: [],
     unresolved: [],
   });
@@ -659,7 +677,16 @@ it.each(["instagram", "event.fields.links.socials.instagram"])(
         reply(body, {
           event: { website: index ? set(url) : undefined, socials: {} },
           currentOrNextEdition: {},
-          checks: fixtureChecks(["eventLinks", "currentLinks"]),
+          checks: fixtureChecks([
+            "event.fields.links.website",
+            "event.fields.links.socials.instagram",
+            "event.fields.links.socials.facebook",
+            "event.fields.links.socials.youtube",
+            "event.fields.links.socials.tiktok",
+            "event.fields.links.socials.x",
+            "event.fields.links.socials.other",
+            "currentOrNextEdition.fields.links.tickets",
+          ]),
           omitted: [],
           unresolved: index ? [] : [question],
         }),
@@ -673,7 +700,7 @@ it.each(["instagram", "event.fields.links.socials.instagram"])(
     });
     expect(result.unresolved).toContainEqual(question);
     expect(result.unresolved).toContainEqual({
-      message: `eventLinks: ${question.message}`,
+      message: `event.fields.links.socials.instagram: ${question.message}`,
     });
     expect(f.saved().links).toContainEqual(expect.objectContaining({ url }));
   },
@@ -731,7 +758,16 @@ it.each(["approve", "reject"] as const)(
         links: {
           event: { socials: {} },
           currentOrNextEdition: { tickets: set(link) },
-          checks: fixtureChecks(["eventLinks", "currentLinks"]),
+          checks: fixtureChecks([
+            "event.fields.links.website",
+            "event.fields.links.socials.instagram",
+            "event.fields.links.socials.facebook",
+            "event.fields.links.socials.youtube",
+            "event.fields.links.socials.tiktok",
+            "event.fields.links.socials.x",
+            "event.fields.links.socials.other",
+            "currentOrNextEdition.fields.links.tickets",
+          ]),
           omitted: [],
           unresolved: [],
         },
@@ -833,15 +869,23 @@ it.each([
                   }),
                 },
           checks: [
-            ...fixtureChecks(["description"]),
-            ...fixtureChecks(["currentClassification"], checkStatus),
+            ...fixtureChecks([
+              "event.fields.description",
+              "event.fields.shortDescription",
+            ]),
+            ...fixtureChecks(
+              ["currentOrNextEdition.fields.classification"],
+              checkStatus,
+            ).map((check) => ({
+              ...check,
+              explanation: index && withdraw ? reason : check.explanation,
+            })),
           ],
           unresolved:
             index && withdraw
-              ? [
-                  { field: path, message: reason },
-                  ...(includeOtherQuestions ? otherQuestions : []),
-                ]
+              ? includeOtherQuestions
+                ? otherQuestions
+                : []
               : [],
         }),
       {
@@ -949,7 +993,11 @@ function wineProviderReplies({
       return reply(body, {
         previousEdition: null,
         currentOrNextEdition: { classification },
-        checks: fixtureChecks(["description", "currentClassification"]),
+        checks: fixtureChecks([
+          "event.fields.description",
+          "event.fields.shortDescription",
+          "currentOrNextEdition.fields.classification",
+        ]),
         unresolved: [],
       });
     }
@@ -1063,7 +1111,11 @@ it("keeps the failed Classification reply after a repair succeeds", async () => 
       currentOrNextEdition: {
         classification: set({ genres: [index ? genre.slug : invalidSlug] }),
       },
-      checks: fixtureChecks(["description", "currentClassification"]),
+      checks: fixtureChecks([
+        "event.fields.description",
+        "event.fields.shortDescription",
+        "currentOrNextEdition.fields.classification",
+      ]),
       unresolved: [],
     }),
   );
@@ -1110,7 +1162,11 @@ it.each(["approve", "withdraw"] as const)(
         reply(body, {
           previousEdition: null,
           currentOrNextEdition: {},
-          checks: fixtureChecks(["description", "currentClassification"]),
+          checks: fixtureChecks([
+            "event.fields.description",
+            "event.fields.shortDescription",
+            "currentOrNextEdition.fields.classification",
+          ]),
           unresolved:
             index && result === "withdraw"
               ? [{ field: path, message: reason }]
@@ -1213,12 +1269,21 @@ it.each([
               tickets: set(index ? corrected : "https://example.org/product"),
             }),
           },
-          checks: fixtureChecks(["eventLinks", "currentLinks"]).map(
-            (check) => ({
+          checks: fixtureChecks([
+            "event.fields.links.website",
+            "event.fields.links.socials.instagram",
+            "event.fields.links.socials.facebook",
+            "event.fields.links.socials.youtube",
+            "event.fields.links.socials.tiktok",
+            "event.fields.links.socials.x",
+            "event.fields.links.socials.other",
+            "currentOrNextEdition.fields.links.tickets",
+          ])
+            .map((check) => ({
               ...check,
               evidenceIds: invalidEvidence && index ? ["missing"] : [],
-            }),
-          ),
+            }))
+            .filter((check) => !index || !socialPaths.includes(check.check)),
           omitted: [],
           unresolved: [],
         });
@@ -1638,6 +1703,7 @@ it.each([
             });
           } else if (kind === "invalid omission") {
             delete answer.currentOrNextEdition!.fields.dates;
+            answer.checks = answer.checks.filter((c) => c.check !== datesPath);
             answer.unresolved = [
               { field: "dates", message: "Dates are not confirmed." },
             ];
@@ -1664,13 +1730,26 @@ it.each([
               },
             },
           },
-          checks: fixtureChecks(["description", "currentClassification"]),
+          checks: fixtureChecks([
+            "event.fields.description",
+            "event.fields.shortDescription",
+            "currentOrNextEdition.fields.classification",
+          ]),
           unresolved: [],
         },
         links: {
           event: { website: set(link), socials: {} },
           currentOrNextEdition: {},
-          checks: fixtureChecks(["eventLinks", "currentLinks"]),
+          checks: fixtureChecks([
+            "event.fields.links.website",
+            "event.fields.links.socials.instagram",
+            "event.fields.links.socials.facebook",
+            "event.fields.links.socials.youtube",
+            "event.fields.links.socials.tiktok",
+            "event.fields.links.socials.x",
+            "event.fields.links.socials.other",
+            "currentOrNextEdition.fields.links.tickets",
+          ]),
           omitted: [],
           unresolved: [],
         },
@@ -1716,7 +1795,7 @@ it.each([
       });
     } else {
       expect(result.unresolved).toContainEqual({
-        message: `currentDates: ${question(1).message}`,
+        message: `currentOrNextEdition.fields.dates: ${question(1).message}`,
       });
       expect(current).toMatchObject({
         startsOn: "2027-06-01",
@@ -1726,5 +1805,122 @@ it.each([
         longitude: null,
       });
     }
+  },
+);
+
+it("repairs dates and status together after a date return and reviews every revised group", async () => {
+  const f = fixture("Example Fest announces new dates for July 2027.");
+  const statusPath = "currentOrNextEdition.fields.scheduleStatus";
+  const reviews: string[][] = [];
+  const editor = editorReply((prompt, index) => {
+    reviews.push(prompt.reviewPaths.map(({ path }: { path: string }) => path));
+    return index
+      ? review(prompt)
+      : review(prompt, {
+          path: datesPath,
+          decision: "return",
+          note: "Check the date range.",
+        });
+  });
+  const { run, requests } = f.model(
+    "general",
+    (body, index, prompt) => {
+      const answer = fixtureTargets(f.event.id);
+      answer.currentOrNextEdition!.fields.scheduleStatus = set(
+        index > 1 ? "announced" : "scheduled",
+      );
+      if (index) {
+        answer.currentOrNextEdition!.fields.dates = {
+          action: "clear",
+          reason: "The organizer withdrew the dates.",
+          evidenceIds: ["s1-e1"],
+        };
+      }
+      if (index === 2) {
+        expect(
+          prompt.groups.map(({ path }: { path: string }) => path).sort(),
+        ).toEqual([datesPath, statusPath].sort());
+      }
+      return reply(body, { result: answer });
+    },
+    { editor },
+  );
+  const result = await run();
+  expect(result.errors).toEqual([]);
+  expect(requests).toHaveLength(3);
+  expect(reviews).toHaveLength(2);
+  expect(reviews[1].sort()).toEqual([datesPath, statusPath].sort());
+  expect(f.saved().editions[0]).toMatchObject({
+    startsOn: null,
+    endsOn: null,
+    scheduleStatus: "announced",
+  });
+  expect(
+    result.repairs?.filter(({ path }) => path === statusPath),
+  ).toHaveLength(1);
+});
+
+it.each(["verified", "unfinished"] as const)(
+  "completion uses the latest %s finding after a description return",
+  async (latest) => {
+    const f = fixture(
+      "Example Fest is a music festival with an outdoor programme.",
+    );
+    const path = "event.fields.description";
+    const editor = editorReply((prompt, index) =>
+      index
+        ? review(prompt)
+        : review(prompt, {
+            path,
+            decision: "return",
+            note: "Check the current format.",
+          }),
+    );
+    const { run } = f.model(
+      "classification",
+      (body, index) =>
+        reply(body, {
+          description: set("A festival with music in an outdoor setting."),
+          previousEdition: null,
+          currentOrNextEdition: {},
+          checks: fixtureChecks([
+            path,
+            "event.fields.shortDescription",
+            "currentOrNextEdition.fields.classification",
+          ]).map((c) =>
+            c.check === path
+              ? {
+                  ...c,
+                  finding: index
+                    ? latest
+                    : latest === "verified"
+                      ? "unfinished"
+                      : "verified",
+                }
+              : c,
+          ),
+          unresolved: (index ? latest === "unfinished" : latest === "verified")
+            ? [
+                {
+                  field: "description",
+                  message: "Current format remains uncertain.",
+                },
+              ]
+            : [],
+        }),
+      { editor },
+    );
+    const result = await run();
+    expect(result.errors).toEqual([]);
+    expect(result.unresolved.some((q) => q.field === "description")).toBe(
+      latest === "unfinished",
+    );
+    expect(result.researchStatus).toBe(
+      latest === "verified" ? "success" : "partial",
+    );
+    expect(
+      result.scopeResults?.fields.find((field) => field.path === path)
+        ?.interpretation,
+    ).toBe(latest);
   },
 );

@@ -1,6 +1,6 @@
 import { returnInstructions } from "../prompts";
 
-export const LOCATION_PROMPT_VERSION = "catalog-location-v40";
+export const LOCATION_PROMPT_VERSION = "catalog-location-v41";
 
 export const locationInstructions = `## Scope and text fields
 

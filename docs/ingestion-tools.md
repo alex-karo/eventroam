@@ -61,7 +61,7 @@ Run `pnpm run catalog:studio`, open `http://127.0.0.1:4111` in the built-in Brow
 }
 ```
 
-In Form view, choose `add` and replace the contents of the text box under Input with your note. For `refresh`, fill in Event Id and optionally choose Scope. The default scope is full. You can also paste either example into JSON view.
+In Form view, choose `add` and replace the contents of the text box under Input with your note. For `refresh`, fill in Event Id and optionally choose Scope. The default scope is full. In JSON view, Scope also accepts the [typed task object](ingestion-process.md#define-scope), for example `{"version":1,"tasks":[{"target":"event","fields":["description"]}]}`. The CLI accepts only full/current.
 
 Preview is the default. Inspect intermediate results and the final report in the workflow view. Use native cancellation while a run is active; after interruption, start a fresh run. Per-step execution, resume, restart, and time travel are unsupported. See the [workflow steps](ingestion-process.md#workflow-steps) for the shared CLI/Studio lifecycle.
 
@@ -77,7 +77,7 @@ Add first searches saved names and aliases. A complete name or alias plus a clea
 
 An early skip uses the request and catalog without a fresh source check. The report records its country or URL basis in `inputDuplicate`, with successful completion and zero source/model calls. Other text is search leads. The collector receives the full note, including line breaks and a final URL. Notes can exceed 500 characters and remain in private job and run input. A processing limit produces an explicit failure, without truncation or partial application. New facts come from inspected sources.
 
-Use the ingestion and read tools `query_catalog({sql, parameters?})`, `refresh_events({eventIds, scope?})`, and `cancel_batch({batchId})` to work with saved data and jobs. The assistant loads schema and report guidance from the catalog-sql filesystem skill through native Mastra skill tools. SQL reads need a migrated catalog but no provider key.
+Use the ingestion and read tools `query_catalog({sql, parameters?})`, `refresh_events({eventIds, scope?})`, and `cancel_batch({batchId})` to work with saved data and jobs. Refresh scope can be a preset or a typed task object; the assistant creates the object before submission. It uses no YAML or owner comments. The assistant loads schema and report guidance from the catalog-sql filesystem skill through native Mastra skill tools. SQL reads need a migrated catalog but no provider key.
 
 Chat uses the configured OpenRouter model by default. Native Studio model selection can use another provider and its credentials without an OpenRouter key. OpenRouter chat calls use the configured reasoning and service tier; explicit call options override those defaults. Other providers do not receive these defaults.
 
@@ -107,7 +107,7 @@ Studio processes accepted jobs in its own server process. Run `pnpm run catalog:
 
 Chat saves a fixed batch of 1–200 items in one transaction. A refresh batch contains distinct existing Event IDs. An add batch contains complete notes. New jobs apply changes and require explicit write intent. Refresh scope defaults to full and republish stays off. The response contains `batchId` and `acceptedCount`. Check the saved attempts for results. Each item gets one private `ingestion_jobs` row. Jobs store settings, queue state, and creation time. Attempts, timing, reports, and errors remain in `ingestion_runs`. Its nullable `job_id` links queued attempts.
 
-Each job stores an explicit `mode` and a JSON value in `input`. Add jobs store the full note as a string. Refresh jobs store an object with `eventId` and `scope`. One batch has one operation. Older batches can contain preview jobs; those jobs keep their saved settings. Submission validates the entire selection and saves it atomically.
+Each job stores an explicit `mode` and a JSON value in `input`. Add jobs store the full note as a string. Refresh jobs store an object with `eventId` and `scope` (preset or custom definition). Each attempt records that request and fixes its normalized `effectiveScope` before provider work. A preset expands the definition deployed for that attempt. Custom definitions stay unchanged across queue retries; execution settings also stay saved. One batch has one operation. Older batches can contain preview jobs; those jobs keep their saved settings. Submission validates the entire selection and saves it atomically.
 
 Studio runs up to three queued jobs at a time by default. Set `CATALOG_JOB_CONCURRENCY` to a positive integer in the Studio environment. For Compose, set `EVENTROAM_CATALOG_JOB_CONCURRENCY` in the deployment environment. Studio reads the setting at startup. If the value is invalid, the queue stays unavailable.
 
@@ -122,6 +122,8 @@ If the acceptance response is lost, find recent batches through catalog SQL. Mat
 An explicit cancellation request uses `cancel_batch` for a resolved batch. It cancels pending jobs together. Running and terminal jobs remain unchanged, including interrupted running jobs waiting for fresh execution. Cancelling chat or closing a browser tab does not cancel accepted jobs.
 
 On SIGINT or SIGTERM, Studio stops taking jobs, cancels its active queued workflows, waits for cleanup, and then closes its stores. Interrupted jobs remain running. After restart, Studio takes pending and saved running jobs in queue order and starts each from the beginning. Each execution uses fresh workflow and attempt IDs. Earlier reports and committed changes remain. Research and paid calls can repeat, including when a report was saved before the job became done. Done and cancelled jobs do not restart. Stop the old Studio server before starting its replacement.
+
+Deploy code that accepts custom scope before enabling custom submission. Before rollback to code that accepts presets only, stop the queue and finish or cancel pending custom jobs, including interrupted running jobs. Do not let older code retry a custom job. Report versions 7 and 8 remain readable; version 9 adds effective scope and field outcomes without a database migration.
 
 Jobs and runs remain in private catalog history without automatic expiry. The CLI and Studio workflow form start direct runs in Studio. Only chat jobs go through the queue. See [Infrastructure](infrastructure.md#application-containers) for deployment and database transfers.
 

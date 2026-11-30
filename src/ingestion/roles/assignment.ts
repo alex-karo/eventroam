@@ -1,53 +1,82 @@
-import type { CheckFinding } from "./contracts";
 import type { CatalogResearchInput } from "../contracts";
 import {
-  isEventFieldCheck,
+  scopeGroups,
+  assignedGroups,
   type GroupOwner,
   type ProposalGroup,
 } from "../groups";
 import type { ResearchContext } from "../research/context";
 
-const currentCollectionChecks = {
-  identity: "Establish the official Event identity.",
-  currentAnnouncement:
-    "Collect announcements from inspected pages for General. Record an explicit statement that no next Edition is announced.",
-  currentDates:
-    "Collect the full festival dates and their year, not a news publication date.",
-  currentLocation:
-    "Collect available country and place details for the ongoing or announced next festival from known and linked pages. Read useful travel or contact links. Distinguish the festival site from an office, hotel or parking area.",
-  currentTickets:
-    "Inspect known and linked pages for current tickets. Collect admission prices, mandatory fees, pass duration and conditions from those pages. Exclude payment plans; do not inspect pages only for payment-plan terms.",
-  currentClassification:
-    "Collect available programme, physical setting and continuity statements from relevant known pages and useful leads. Classification decides whether these support new or retained terms; missing fresh genre names alone does not require another source.",
-  currentLinks:
-    "Record the official ticket overview and relevant public Edition URLs found on inspected pages.",
-};
-
-const fullCollectionChecks = {
-  ...currentCollectionChecks,
-  previousCompletedEdition:
-    "Collect dated history or recap passages and their completion statements. General decides which programme is the latest completed festival; do not require its result before completing collection. Do not audit every archive year.",
+const fieldRules: Record<string, string> = {
   description:
-    "Collect material about the current festival format, including any announced changes.",
-  eventLinks:
-    "Collect official website and social account links from the Event site.",
+    "Collect the current festival format and announced changes for the full description.",
+  shortDescription:
+    "Collect the current festival format for the short description.",
+  dates:
+    "Collect the full programme date range, year and date certainty, not a news publication date.",
+  scheduleStatus:
+    "Collect announcements, cancellations and postponements for this Edition.",
+  year: "Collect the programme year for this Edition.",
+  displayName: "Collect the official name of this Edition.",
+  sizeEstimate:
+    "Collect attendance estimates and their year, population and qualifications. Capacity is not attendance.",
+  location:
+    "Collect the festival country and place from relevant known and linked pages. Distinguish the festival site from an office, hotel or parking area. Detailed address and precise coordinates are optional.",
+  classification:
+    "Collect programme, setting and continuity statements. Missing fresh genre names alone does not require another source.",
+  tickets:
+    "Collect admission prices, mandatory fees, pass duration and conditions from relevant known and linked pages. Exclude payment plans.",
+  "links.tickets":
+    "Collect the official ticket overview link for this Edition.",
 };
+export function fieldAssignments(groups: readonly ProposalGroup[]) {
+  return groups.map((group) => ({
+    key: group.path,
+    field: group.field,
+    target: group.target,
+    required: group.required ?? true,
+    rule: fieldRules[group.field] ?? "Collect this official public link slot.",
+    ...(group.instruction === undefined
+      ? {}
+      : { instruction: group.instruction }),
+  }));
+}
 
 export function buildAssignment(
   input: CatalogResearchInput,
   context: ResearchContext,
 ) {
   const savedEvent = context.catalog.at(0);
-  const permissions = assignmentPermissions(refreshScope(input));
-  const current = !permissions.eventFields;
+  const scope = refreshScope(input);
+  const permissions = assignmentPermissions(scope);
+  const fields = fieldAssignments(scopeGroups(scope));
   return {
-    instructions: current
-      ? "Inspect the saved official sources first. Follow the Research search rules for gaps. Collect dates and status for the ongoing or nearest announced future festival. Read available ticket and programme details from known and linked pages. Do not audit Event fields or history."
-      : "Inspect relevant known official sources. Collect identity, the latest actually completed festival, and dates for the ongoing or nearest announced future festival. Collect description, public links and programme details from known and linked pages. Collect tickets only for the ongoing or next festival from those pages. Do not infer an unannounced festival.",
+    instructions:
+      "Inspect relevant known official sources first. Follow the search rules only for assigned required gaps. Collect assigned facts and the context needed for identity, requested temporal selection and country guards. Do not audit unassigned facts. Optional fields use facts found during this work and cause no extra discovery. An assessed field can stay unchanged or absent. Supplied instructions add detail and grant no extra permission.",
     ...(input.mode === "add" ? { researchNote: input.input } : {}),
-    checks: Object.entries(
-      current ? currentCollectionChecks : fullCollectionChecks,
-    ).map(([key, instruction]) => ({ key, instruction })),
+    fields,
+    checks: [
+      {
+        key: "identity",
+        instruction:
+          "Establish the official Event identity and retain observed country contradictions.",
+      },
+      ...selectionChecks(scope).map((key) => ({
+        key,
+        instruction:
+          key === "currentAnnouncement"
+            ? "Collect evidence for the ongoing or nearest announced future festival, or an explicit absence. General selects the target."
+            : "Collect dated history or recap passages and their completion statements. General decides which programme is the latest completed festival; do not require its result before completing collection. Do not audit every archive year.",
+      })),
+      ...fields.map((field) => ({
+        key: field.key,
+        instruction: field.rule,
+        required: field.required,
+        ...(field.instruction === undefined
+          ? {}
+          : { researchInstruction: field.instruction }),
+      })),
+    ],
     sourcePolicy: {
       discoveryAllowed: true,
       historicalTickets: false,
@@ -81,26 +110,42 @@ export function buildAssignment(
 }
 
 export function refreshScope(
-  input: Pick<CatalogResearchInput, "mode" | "scope">,
+  input: Pick<CatalogResearchInput, "mode" | "scope" | "effectiveScope">,
 ) {
-  return input.mode === "refresh" ? input.scope : undefined;
+  return (
+    input.effectiveScope ?? (input.mode === "refresh" ? input.scope : undefined)
+  );
 }
 
 export function assignmentPermissions(scope: CatalogResearchInput["scope"]) {
-  const current = scope === "current";
+  const groups = scopeGroups(scope);
   return {
-    eventFields: !current,
-    previousEdition: !current,
-    currentOrNextEdition: true,
+    eventFields: groups.some((g) => g.target === "event"),
+    previousEdition: groups.some((g) => g.target === "previousEdition"),
+    currentOrNextEdition: groups.some(
+      (g) => g.target === "currentOrNextEdition",
+    ),
   };
 }
-
-export function generalChecks(scope: CatalogResearchInput["scope"]): string[] {
+export function selectionChecks(scope: CatalogResearchInput["scope"]) {
+  const permissions = assignmentPermissions(scope);
+  return [
+    ...(permissions.currentOrNextEdition ? ["currentAnnouncement"] : []),
+    ...(permissions.previousEdition ? ["previousCompletedEdition"] : []),
+  ];
+}
+export function generalChecks(
+  scope: CatalogResearchInput["scope"],
+  targets?: Pick<
+    import("./general/contracts").Targets,
+    "previousEdition" | "currentOrNextEdition"
+  >,
+): string[] {
+  const groups = targets ? assignedGroups(scope, targets) : scopeGroups(scope);
   return [
     "identity",
-    "currentAnnouncement",
-    "currentDates",
-    ...(scope !== "current" ? ["previousCompletedEdition"] : []),
+    ...selectionChecks(scope),
+    ...groups.filter((g) => g.owner === "general").map((g) => g.path),
   ];
 }
 
@@ -119,8 +164,4 @@ export function specialistChecks(
     );
   }
   return [...new Set(groups.map(({ check }) => check))];
-}
-
-export function hasEventFieldCheck(checks: CheckFinding[]) {
-  return checks.some(({ check }) => isEventFieldCheck(check));
 }

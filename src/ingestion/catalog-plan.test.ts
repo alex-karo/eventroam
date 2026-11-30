@@ -10,6 +10,7 @@ import {
 import { applyCatalogOperation } from "@/catalog/write/apply-operation";
 import {
   fixtureDependencies,
+  fixtureChecks,
   fixtureTargets,
   fixtureDescriptionRole,
   fixtureLocationPlan,
@@ -455,14 +456,30 @@ test("rejects a new scheduled Edition without dates before writing any changes",
   target.fields = { year: set(2028), scheduleStatus: set("scheduled") };
   const before = readResearchEvent(f.client, f.event.id);
 
-  const result = await runFixtureResearch(f.refresh, {
-    ...f.deps,
-    generateRoles: {
-      classification: fixtureDescriptionRole({
-        description: set("New description"),
-      }),
+  const result = await runFixtureResearch(
+    {
+      ...f.refresh,
+      scope: {
+        version: 1,
+        tasks: [
+          { target: "currentOrNext", fields: ["year", "scheduleStatus"] },
+          { target: "event", fields: ["description"] },
+        ],
+      },
     },
-  });
+    {
+      ...f.deps,
+      generateRoles: {
+        general: async (_r, raw) => ({
+          ...f.general,
+          checks: fixtureChecks(JSON.parse(raw).assignedChecks),
+        }),
+        classification: fixtureDescriptionRole({
+          description: set("New description"),
+        }),
+      },
+    },
+  );
 
   expect(result.outcome).toBe("failed");
   expect(result.errors).toContainEqual({
@@ -486,7 +503,24 @@ test.each(["starts_on", "ends_on"])(
     f.general.currentOrNextEdition!.fields.scheduleStatus = set("scheduled");
     const before = readResearchEvent(f.client, f.event.id);
 
-    const result = await runFixtureResearch(f.refresh, f.deps);
+    const result = await runFixtureResearch(
+      {
+        ...f.refresh,
+        scope: {
+          version: 1,
+          tasks: [{ target: "currentOrNext", fields: ["scheduleStatus"] }],
+        },
+      },
+      {
+        ...f.deps,
+        generateRoles: {
+          general: async (_r, raw) => ({
+            ...f.general,
+            checks: fixtureChecks(JSON.parse(raw).assignedChecks),
+          }),
+        },
+      },
+    );
 
     expect(result.outcome).toBe("failed");
     expect(result.errors).toContainEqual({
@@ -518,7 +552,24 @@ test("rejects clearing dates when the Edition keeps its scheduled status", async
   f.general.currentOrNextEdition!.fields.dates = clear();
   const before = readResearchEvent(f.client, f.event.id);
 
-  const result = await runFixtureResearch(f.refresh, f.deps);
+  const result = await runFixtureResearch(
+    {
+      ...f.refresh,
+      scope: {
+        version: 1,
+        tasks: [{ target: "currentOrNext", fields: ["dates"] }],
+      },
+    },
+    {
+      ...f.deps,
+      generateRoles: {
+        general: async (_r, raw) => ({
+          ...f.general,
+          checks: fixtureChecks(JSON.parse(raw).assignedChecks),
+        }),
+      },
+    },
+  );
 
   expect(result.outcome).toBe("failed");
   expect(result.errors).toContainEqual(

@@ -3,6 +3,7 @@ import {
   MAX_GROUP_RETURNS,
   atPath,
   record,
+  questionMatchesGroup,
   setPath,
   type GroupOwner,
   type ProposalGroup,
@@ -17,6 +18,7 @@ import type { ReviewDecision } from "./roles/editor/contracts";
 import type { GeneralOutput, Targets } from "./roles/general/contracts";
 import { validateGeneral } from "./roles/general/validate-targets";
 import {
+  schedulePairRule,
   requireFixedGeneralTargets,
   validateGeneralGroups,
   validateGeneralReply,
@@ -239,9 +241,6 @@ export class ProposalRepairs {
     return {
       outputs: this.checkedSpecialistOutputs(ctx),
       records,
-      generalTargets: records.some(({ owner }) => owner === "general")
-        ? checkedGeneralTargets(this.replies.get("general")?.raw)
-        : undefined,
       recordEditorFailure: (failure: ResearchError | undefined) => {
         for (let index = start; index < end; index++) {
           this.records[index].failure = failure;
@@ -254,10 +253,13 @@ export class ProposalRepairs {
     ctx: TargetedRepairContext,
   ): SpecialistOutputs {
     // Read each reply after its role schema and group checks pass.
-    const links = this.raw("links") as LinksOutput | undefined;
-    if (!links) {
-      throw new Error("Missing validated Links reply");
-    }
+    const links = (this.raw("links") as LinksOutput | undefined) ?? {
+      event: { socials: {} },
+      currentOrNextEdition: null,
+      omitted: [],
+      checks: [],
+      unresolved: [],
+    };
     const classification = this.raw("classification") as
       ClassificationReply | undefined;
     return {
@@ -334,20 +336,29 @@ export class ProposalRepairs {
           const entry = this.records.findLast(
             ({ path }) => path === group.path,
           )!;
+          if (!entry.failure) {
+            throw new RepairFailure(
+              groupDiagnostic(
+                issues.find((issue) => issue.group.path === group.path)!,
+              ),
+            );
+          }
           entry.decision = {
             path: group.path,
             decision: "reject",
-            note: entry.failure!.message,
+            note: entry.failure.message,
           };
           return false;
         })
         .map((request) => {
           const note = requests.find(
             ({ group }) => group.path === request.group.path,
-          )!.note;
+          )?.note;
           return {
             ...request,
-            note: `${note}\nValidation feedback:\n${request.note}`,
+            note: note
+              ? `${note}\nValidation feedback:\n${request.note}`
+              : request.note,
           };
         });
     }
@@ -401,10 +412,14 @@ export class ProposalRepairs {
       const revision = await original.revise(
         {
           instructions:
-            "Revise only the requested groups. Return the normal role reply." +
-            (owner === "location"
-              ? ""
-              : " If you omit a requested optional group, add an unresolved entry. Copy the full path from that group into field and explain the omission in message."),
+            "Revise only the requested groups and their matching checks and open questions. Return the normal role reply. An unchanged value or a supported omission can complete a check. Explain an omitted revision in its matching check. Add unresolved only for a real remaining question.",
+          assignment: requests.map(({ group }) => ({
+            path: group.path,
+            required: group.required ?? true,
+            ...(group.instruction === undefined
+              ? {}
+              : { instruction: group.instruction }),
+          })),
           groups: records.map(({ path, note, original }) => ({
             path,
             note,
@@ -472,7 +487,15 @@ export class ProposalRepairs {
       if (owner === "location" || atPath(revision, group.rawPath) != null) {
         continue;
       }
-      const reason = this.questions(revision, group.path)[0]?.message;
+      const reason =
+        this.finding(revision, group.path)?.explanation ??
+        this.questions(
+          revision,
+          group,
+          group.target === "event"
+            ? undefined
+            : ctx.targets?.[group.target]?.editionKey,
+        )[0]?.message;
       if (typeof reason !== "string" || !reason.trim()) {
         issues.push({
           group,
@@ -493,18 +516,49 @@ export class ProposalRepairs {
       entry.evidence = ctx.corpus.evidence.filter(({ id }) => support.has(id));
       if (!issues.some((issue) => issue.group.path === group.path)) {
         setPath(merged, group.rawPath, value);
-        this.mergeQuestions(merged, revision, entry, value == null);
+        if (group.owner !== "location") {
+          this.mergeFinding(merged, revision, group.path);
+        }
+        this.mergeQuestions(merged, revision, group, entry, value == null);
       }
     }
     for (const { group } of issues) {
       this.dropGroup(merged, group);
     }
+    this.validateMergedRevision(
+      owner,
+      original,
+      merged,
+      validation,
+      only,
+      issues,
+      ctx,
+    );
+    for (const entry of records) {
+      const issue = issues.find(({ group }) => group.path === entry.path);
+      if (issue) {
+        entry.failure = groupDiagnostic(issue);
+      }
+    }
+    return issues;
+  }
+
+  private validateMergedRevision(
+    owner: GroupOwner,
+    original: RoleConversation,
+    merged: unknown,
+    validation: Pick<GroupValidationInput, "groups" | "ctx" | "returnedPaths">,
+    only: ReadonlySet<string>,
+    issues: GroupIssue[],
+    ctx: ProposalValidationContext,
+  ) {
+    const validate = validators[owner];
     const checked = validate({
       ...validation,
       reply: { schema: original.schema, raw: merged },
     });
     for (const issue of checked.issues) {
-      if (!only.has(issue.group.path)) {
+      if (!only.has(issue.group.path) && owner !== "general") {
         throw new RepairFailure(groupDiagnostic(issue));
       }
       issues.push(issue);
@@ -516,20 +570,19 @@ export class ProposalRepairs {
           reply: { schema: original.schema, raw: merged },
         })
       : checked;
-    if (remaining.length) {
+    if (
+      remaining.length &&
+      !(
+        owner === "general" &&
+        remaining.every((i) => i.rule === schedulePairRule)
+      )
+    ) {
       throw new RepairFailure(groupDiagnostic(remaining[0]));
     }
     if (owner === "general") {
       requireFixedGeneralTargets(merged, ctx, issues);
     }
     original.raw = parsed.data;
-    for (const entry of records) {
-      const issue = issues.find(({ group }) => group.path === entry.path);
-      if (issue) {
-        entry.failure = groupDiagnostic(issue);
-      }
-    }
-    return issues;
   }
 
   private dropGroup(raw: unknown, group: ProposalGroup) {
@@ -553,17 +606,44 @@ export class ProposalRepairs {
     );
   }
 
-  private questions(raw: unknown, path: string) {
+  generalTargets() {
+    const raw = this.raw("general");
+    return raw ? checkedGeneralTargets(raw) : undefined;
+  }
+
+  private finding(raw: unknown, path: string) {
+    const checks = record(raw)?.checks;
+    return Array.isArray(checks)
+      ? checks.map(record).find((c) => c?.check === path)
+      : undefined;
+  }
+
+  private mergeFinding(merged: unknown, raw: unknown, path: string) {
+    const finding = this.finding(raw, path);
+    const checks = record(merged)?.checks;
+    const previous = Array.isArray(checks) ? checks : [];
+    const index = previous.findIndex((c) => record(c)?.check === path);
+    const latest = previous.filter((c) => record(c)?.check !== path);
+    if (finding) {
+      latest.splice(index < 0 ? latest.length : index, 0, finding);
+    }
+    record(merged)!.checks = latest;
+  }
+
+  private questions(raw: unknown, group: ProposalGroup, editionKey?: string) {
     const answer = (record(raw)?.unresolved as unknown[]) ?? [];
     return answer.flatMap((item) => {
       const question = record(item);
-      return question?.field === path ? [question] : [];
+      return question && questionMatchesGroup(question, group, editionKey)
+        ? [question]
+        : [];
     });
   }
 
   private mergeQuestions(
     merged: unknown,
     raw: unknown,
+    group: ProposalGroup,
     entry: RepairRecord,
     omitted: boolean,
   ) {
@@ -571,12 +651,22 @@ export class ProposalRepairs {
       return;
     }
     const questions = (record(merged)?.unresolved as unknown[]) ?? [];
-    const supplied = this.questions(raw, entry.path);
+    const supplied = this.questions(raw, group, entry.target.editionKey);
     if (omitted) {
-      entry.omissionReason = (supplied[0].message as string).trim();
+      entry.omissionReason = String(
+        this.finding(raw, entry.path)?.explanation ??
+          supplied[0]?.message ??
+          "",
+      ).trim();
     }
     record(merged)!.unresolved = [
-      ...questions.filter((item) => record(item)?.field !== entry.path),
+      ...questions.filter((item) => {
+        const question = record(item);
+        return (
+          !question ||
+          !questionMatchesGroup(question, group, entry.target.editionKey)
+        );
+      }),
       ...supplied,
     ];
   }

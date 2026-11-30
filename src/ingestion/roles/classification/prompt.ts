@@ -1,7 +1,7 @@
 import { boundary, descriptionScopeRule, returnInstructions } from "../prompts";
 import { classificationInstructions as classificationRules } from "./rules";
 
-export const CLASSIFICATION_PROMPT_VERSION = "edition-classification-v37";
+export const CLASSIFICATION_PROMPT_VERSION = "edition-classification-v40";
 
 export const classificationInstructions = `## Edition terms
 
@@ -56,7 +56,7 @@ ${returnInstructions}`;
 
 const descriptionInstructions = `## Festival descriptions
 
-- First assess the two festival texts.
+- Assess only the assigned festival texts.
 - If a saved text is empty or materially outdated and the sources establish the format, return a set action in its top-level description or shortDescription field.
 - An explanation in checks does not supply either text.
 
@@ -66,19 +66,19 @@ const descriptionInstructions = `## Festival descriptions
 - Start with the current format, then give at least two sentences about distinct features from the evidence.
 - Use more than three sentences only when they add something distinctive.
 - Write one or two complete sentences for shortDescription.
-- In both texts, state what the festival combines and how the main programme is organized when known, such as music and arts across several venues or activities led by participants.
+- In each assigned text, state what the festival combines and how the main programme is organized when known, such as music and arts across several venues or activities led by participants.
 - Use a few concrete programme examples.
 - Use the supported setting in both texts even if the format term stays unchanged.
 - When the programme has substantial culinary activities alongside a wine or beer programme, include the culinary activities in the full description and cite their evidence.
 - Describe scale without exact stage or show counts.
-- Leave the festival name out of both texts.
+- Leave the festival name out of each assigned text.
 
 ### Current festival format
 
 ${descriptionScopeRule}
 
 - Describe regular features in the present tense.
-- When the main format or setting changes, name the new format or setting in both texts.
+- When the main format or setting changes, name the new format or setting in each assigned text.
 - Omit history, dates, lineups, attendance, prices and directions.
 - Avoid invented experiences, promises, sales claims and keyword lists.
 - Cite evidence for the overall impression.
@@ -88,7 +88,13 @@ ${descriptionScopeRule}
 - Omit a field if the saved text still fits or no useful text can be written.
 - Clear saved text only if evidence makes it materially misleading and no supported replacement is available.`;
 
-export function getClassificationInstructions(describeFestival: boolean) {
+export function getClassificationInstructions(
+  describeFestival: boolean,
+  classifyEditions = true,
+) {
+  if (!classifyEditions) {
+    return `${descriptionInstructions}\n\n## Shared evidence and finding rules\n${boundary}\n\n${returnInstructions}`;
+  }
   return describeFestival
     ? `${descriptionInstructions}\n\n${classificationInstructions}`
     : classificationInstructions;

@@ -92,7 +92,7 @@ export function validateLocationGroups(options: GroupValidationInput) {
   if (
     editionSlotNames.some(
       (slot) =>
-        !ctx.targets?.[slot] && atPath(reply.raw, `decision.${slot}`) != null,
+        !location.input[slot] && atPath(reply.raw, `decision.${slot}`) != null,
     )
   ) {
     failProposal(

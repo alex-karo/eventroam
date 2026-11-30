@@ -71,9 +71,10 @@ export const currentIdentityContradictionCase: RegressionCaseDefinition = {
         "research.identity",
         report.unresolved.some(
           (question) =>
-            question.field === "identity" && /full/i.test(question.message),
+            question.field === "identity" ||
+            question.message.startsWith("identity:"),
         ),
-        "Expected an unresolved identity question directing a full refresh",
+        "Expected an unresolved identity question",
       ),
     ];
   },

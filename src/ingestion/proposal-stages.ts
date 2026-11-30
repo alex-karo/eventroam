@@ -12,17 +12,12 @@ import { runEditor } from "./roles/editor/agent";
 import type { ReviewDecisions } from "./roles/editor/contracts";
 import { editorMetrics } from "./roles/editor/metrics";
 import { reviewReturns, reviewScope } from "./roles/editor/review";
-import type { Targets } from "./roles/general/contracts";
 import type { RoleOptions, SpecialistContext } from "./roles/options";
 import {
   specialistFailures,
   specialistResultsSchema,
 } from "./specialist-results";
-import {
-  diagnosticsOnly,
-  initialDiagnostics,
-  type PlanDiagnostics,
-} from "./stage";
+import { diagnosticsOnly, initialDiagnostics } from "./stage";
 import { logPreparation } from "./workflow-logging";
 
 export async function prepareSpecialistProposals(
@@ -93,12 +88,11 @@ function assemblePreparedProposals(
   data: IngestionData,
   selection: SpecialistContext,
   outputs: SpecialistOutputs,
-  revisedTargets?: Targets & PlanDiagnostics,
 ) {
   for (const role of ["tickets", "classification", "links"] as const) {
     const output = outputs[role];
     const execution = data.specialists[role];
-    if (execution && output) {
+    if (execution && execution.status !== "not_run" && output) {
       data.specialists[role] = {
         ...execution,
         ...(role === "classification" &&
@@ -108,6 +102,10 @@ function assemblePreparedProposals(
         errors: [],
       };
     }
+  }
+  const latestGeneral = owned.repairs.generalTargets();
+  if (latestGeneral) {
+    data.general = { ...data.general, output: latestGeneral };
   }
   const location = owned.repairs.materializeLocation();
   if (location) {
@@ -124,7 +122,10 @@ function assemblePreparedProposals(
       : selection.targets.unresolved;
   data.prepared = assembleProposals({
     selection,
-    revisedTargets,
+    revisedTargets: latestGeneral && {
+      ...diagnosticsOnly(selection.targets),
+      ...latestGeneral,
+    },
     ...outputs,
     location: data.location.materialized ?? {
       support: {},
@@ -267,16 +268,12 @@ export async function reviewPreparedProposals(
           data,
           selection,
           round.outputs,
-          {
-            ...diagnosticsOnly(originalTargets),
-            ...(round.generalTargets ?? prepared.targets),
-          },
         );
         if (revised.status !== "continue") {
           return revised;
         }
         prepared = revised.value;
-        const returnedPaths = new Set(returned.map(({ group }) => group.path));
+        const returnedPaths = new Set(round.records.map(({ path }) => path));
         const returnedGroups = groups.filter(
           ({ path }) =>
             returnedPaths.has(path) && review.get(path)?.decision !== "reject",

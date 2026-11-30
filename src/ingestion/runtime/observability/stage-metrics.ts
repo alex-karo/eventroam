@@ -1,3 +1,4 @@
+import { scopeLabel } from "../../scope";
 import { PostHog } from "posthog-node";
 import type { CatalogOperation } from "@/catalog/operations/operation";
 import type { CatalogResearchInput } from "../../contracts";
@@ -88,7 +89,7 @@ export function ingestionStageMetrics(
           ...properties,
           run_id: runId,
           mode: input.mode,
-          scope: input.scope ?? null,
+          scope: scopeLabel(input),
           dry_run: input.dryRun ?? true,
           $process_person_profile: false,
         },

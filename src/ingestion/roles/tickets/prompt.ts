@@ -1,6 +1,6 @@
 import { boundary, returnInstructions } from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v35";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v37";
 
 export const ticketsInstructions = `## Scope
 

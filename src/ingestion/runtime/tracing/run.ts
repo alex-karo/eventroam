@@ -1,3 +1,4 @@
+import { scopeLabel } from "../../scope";
 import type { DuckDBStore } from "@mastra/duckdb";
 import type {
   CatalogResearchInput,
@@ -35,7 +36,7 @@ export async function createCatalogRunTrace(
     name: "catalog-ingestion",
     metadata: {
       ...(engineRunId ? { engineRunId } : {}),
-      scope: input.mode === "refresh" ? (input.scope ?? "full") : null,
+      scope: scopeLabel(input),
     },
   });
   return {

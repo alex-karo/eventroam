@@ -79,6 +79,9 @@ export async function readInitialSource(
     assignment: {
       requestedName: assignment.identityContext.requestedName,
       currentDate: assignment.currentDate,
+      fields: assignment.fields,
+      checks: assignment.checks,
+      instructions: assignment.instructions,
     },
     signal,
     tracing: owned.trace?.tracing,

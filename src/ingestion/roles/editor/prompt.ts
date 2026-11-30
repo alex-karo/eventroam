@@ -6,11 +6,11 @@ import {
 } from "../prompts";
 import { classificationInstructions as classificationRules } from "../classification/rules";
 
-export const EDITOR_PROMPT_VERSION = "proposal-review-v84";
+export const EDITOR_PROMPT_VERSION = "proposal-review-v86";
 
 export const editorInstructions = `## Scope
 
-Review the proposed catalog changes.
+Review the proposed catalog changes. An assignment with required: true requires an assessment, not a published or changed value. Leave an unknown field unchanged when inspected sources support no correction.
 
 ## Required decisions
 
@@ -32,7 +32,7 @@ Review the proposed catalog changes.
 
 ## Missing facts
 
-- A missing optional value needs no decision.
+- An assessed absent value needs no missing return. This also applies to required assignments. A required decision for a returned group still needs an approval or rejection.
 - Use missingReturns only for a path in missingGroups when an inspected passage gives a concrete fact to add for the correct Event and Edition.
 - A gap, a question, or a missing search match alone needs no request.
 - Use an empty list if no missing fact qualifies.

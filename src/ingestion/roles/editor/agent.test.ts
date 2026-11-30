@@ -211,7 +211,10 @@ it("shares proposal and repair evidence by ID and checks saved source hashes", a
           path,
           allowed: ["approve", "reject"],
         })),
-        missingGroups: ["event.fields.description"],
+        missingGroups: [
+          "event.fields.description",
+          "currentOrNextEdition.fields.classification",
+        ],
       },
       [
         { ...earlierRepair, evidence: [bound.evidence[1]] },

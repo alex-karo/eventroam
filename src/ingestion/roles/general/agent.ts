@@ -1,27 +1,74 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { roleEvidenceTopics } from "../contracts";
+import { scopeGroups } from "../../groups";
+import { z } from "zod";
+import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
 import { invokeRole } from "../invoke";
-import { buildAssignment, generalChecks, refreshScope } from "../assignment";
+import {
+  buildAssignment,
+  generalChecks,
+  refreshScope,
+  fieldAssignments,
+} from "../assignment";
 import {
   editionChronology,
   roleInvocationOptions,
   type RoleOptions,
 } from "../options";
-import { generalOutputSchema } from "./contracts";
+import {
+  generalOutputSchema,
+  targetSchema,
+  generalFieldsSchema,
+} from "./contracts";
 import { GENERAL_PROMPT_VERSION, generalInstructions } from "./prompt";
 
 export function runGeneral(options: RoleOptions) {
   const savedEvent = options.context.catalog.at(0);
   const { identityTask, identityContext, currentDate, permissions } =
     buildAssignment(options.input, options.context);
+  const scope = refreshScope(options.input);
+  const groups = scopeGroups(scope);
+  const checks = generalChecks(scope);
+  const target = (slot: "previousEdition" | "currentOrNextEdition") => {
+    if (!permissions[slot]) {
+      return z.null();
+    }
+    const fields = groups
+      .filter((g) => g.target === slot && g.owner === "general")
+      .map((g) => g.field);
+    return targetSchema
+      .extend({
+        fields: generalFieldsSchema.pick(
+          Object.fromEntries(fields.map((f) => [f, true])) as Record<
+            keyof typeof generalFieldsSchema.shape,
+            true
+          >,
+        ),
+      })
+      .nullable();
+  };
+  const [uncertain, selected] = generalOutputSchema.options;
+  const schema = z.discriminatedUnion("decision", [
+    uncertain,
+    selected.extend({
+      previousEdition: target("previousEdition"),
+      currentOrNextEdition: target("currentOrNextEdition"),
+      checks: assignedChecksSchema(checks),
+    }),
+  ]);
   return invokeRole({
     ...roleInvocationOptions(options, "general"),
     role: "general",
     version: GENERAL_PROMPT_VERSION,
     instructions: generalInstructions,
     input: {
-      assignment: { identityTask, identityContext, currentDate, permissions },
-      assignedChecks: generalChecks(refreshScope(options.input)),
+      assignment: {
+        identityTask,
+        identityContext,
+        currentDate,
+        permissions,
+        fields: fieldAssignments(groups.filter((g) => g.owner === "general")),
+      },
+      assignedChecks: checks,
       savedEvent: savedEvent && {
         id: savedEvent.id,
         canonicalName: savedEvent.canonicalName,
@@ -49,6 +96,6 @@ export function runGeneral(options: RoleOptions) {
       },
       corpus: evidencePacket(options.corpus, roleEvidenceTopics.general),
     },
-    schema: generalOutputSchema,
+    schema,
   });
 }

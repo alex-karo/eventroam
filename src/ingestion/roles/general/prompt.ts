@@ -6,7 +6,7 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v43";
+export const GENERAL_PROMPT_VERSION = "general-facts-v45";
 
 export const generalInstructions = `## Event identity
 
@@ -25,9 +25,7 @@ export const generalInstructions = `## Event identity
 - Confirm the same Event when source identity is supported despite those Edition changes.
 - An explicit unrelated Event or conflicting country remains a material conflict; name or URL equality alone cannot override it.
 - When Event fields are permitted, a clearly supported correct official source can repair that URL without changing Event identity.
-- When Event fields are forbidden, a material identity or country contradiction requires uncertain with an owner question with field: identity requesting a full refresh.
-- Put the words full refresh in that question itself, not only in the decision reason.
-- For example: Run a full refresh to resolve this Event identity conflict.
+- A material identity or country contradiction requires uncertain and an owner question. Source recovery can confirm identity but grants no extra write permission.
 - Do not return targets merely to avoid edits.
 - Use an uncertain decision for insufficient identity; do not create from uncertainty.
 
@@ -110,8 +108,8 @@ ${temporalSelectionRule}
 
 ## Edition facts
 
-- Propose year, complete dates with provisional/confirmed state, schedule status, display name, and participant attendance estimate.
-- In current scope, use completed history only if it is already in the supplied material.
+- Propose only assigned fields. Resolve only permitted Edition slots; return null for unassigned slots.
+- If no Edition selector is assigned, assess Event identity without temporal selection. Selection context grants no field write permission.
 
 ## Schedule status
 
@@ -127,7 +125,7 @@ ${scheduleStatusRule}
 - Preserve its year and qualifications in the reason.
 - An official recurring participant figure can support the selected festival attendance estimate when no year-specific conflict is present.
 - If the figure includes volunteers, artists or staff, record who was counted in the sizeEstimate reason.
-- Before returning each selected Edition, explicitly assess numeric attendance evidence for sizeEstimate.
+- When sizeEstimate is assigned, assess numeric attendance evidence for that Edition.
 - Set a supported recurring participant figure when applicable; the inclusion of volunteers, artists or staff is a qualification to retain, not a reason to omit the numeric estimate.
 
 ## Permissions
@@ -141,4 +139,6 @@ ${scheduleStatusRule}
 ${boundary}
 
 ## Return revisions
-${returnInstructions}`;
+${returnInstructions}
+
+- In every return reply, copy decision, eventId, observedEventName and both Edition keys from the first accepted targets. Keep null slots null. Use null for an unsupported returned field, with a check explanation; do not remove its fixed target.`;

@@ -1,7 +1,11 @@
 import { festivalEditionRules } from "@/catalog/domain/festival-edition-publication";
 import { hasRequiredScheduleDates } from "@/catalog/domain/edition-rules";
 import type { MaterializedLocation } from "./roles/location/validate";
-import type { ApplicationPlan, AcceptedProposals } from "./proposals";
+import {
+  assertPlanScope,
+  type ApplicationPlan,
+  type AcceptedProposals,
+} from "./proposals";
 import { createHash, randomUUID } from "node:crypto";
 import { normalizeCatalogUrl } from "@/catalog/domain/urls";
 import type {
@@ -11,6 +15,8 @@ import type {
 } from "@/catalog/operations/operation";
 import type { ResearchCatalog } from "./research/context";
 import type { CatalogResearchInput } from "./contracts";
+import { assignedGroups, locationGroupPath } from "./groups";
+import { refreshScope } from "./roles/assignment";
 import { editionSlotNames } from "./research/contracts";
 import type { z } from "zod";
 import type { ticketBlockSchema } from "./roles/tickets/contracts";
@@ -259,8 +265,16 @@ export function prepareCatalogPlan(
   };
   const location = result.location;
   const plan: CombinedPlan = structuredClone(result.plan);
+  const groups = assignedGroups(refreshScope(input), result.targets);
+  try {
+    assertPlanScope(plan, location, groups);
+  } catch (error) {
+    return planInvalid(result, "scope", (error as Error).message);
+  }
   for (const slot of editionSlotNames) {
-    if (!!plan[slot] !== !!location.slots[slot]) {
+    const needsLocation =
+      !!plan[slot] && groups.some((g) => g.path === locationGroupPath(slot));
+    if (needsLocation !== !!location.slots[slot]) {
       return planInvalid(result, slot, "Location target mismatch");
     }
     if (plan[slot]) {
@@ -299,6 +313,7 @@ export function prepareCatalogPlan(
     }
   }
   if (
+    (plan.previousEdition || plan.currentOrNextEdition) &&
     mayPublish(event, input.republish) &&
     (willPublishEdition ||
       event?.editions.some(

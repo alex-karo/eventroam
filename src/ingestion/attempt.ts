@@ -4,6 +4,7 @@ import type {
   ResearchDependencies,
   IngestionData,
 } from "./contracts";
+import { normalizeScope } from "./scope";
 import { preparationDiagnostics } from "./pipeline";
 import { createResearchBudget, type ResearchBudget } from "./runtime/budget";
 import { loadResearchConfig, type ResearchConfig } from "./runtime/config";
@@ -63,7 +64,10 @@ export class CatalogAttempt {
             }
           : loadResearchConfig()),
     );
-    this.input = validated.input;
+    this.input = {
+      ...validated.input,
+      effectiveScope: normalizeScope(validated.input.scope),
+    };
     this.config = validated.config;
     this.budget = createResearchBudget({
       ...this.config.limits,

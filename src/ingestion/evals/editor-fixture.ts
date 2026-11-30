@@ -1,3 +1,4 @@
+import { scopeGroups } from "../groups";
 import { z } from "zod";
 import { bindFixtureEvidence } from "./fixed-reader";
 import { roleEvidenceTopics } from "../roles/contracts";
@@ -106,7 +107,10 @@ export function assertEditorFixture(item: PipelineEvalCase) {
       throw new Error(`${item.id}: missing fixed ${role} input`);
     }
     const topics: readonly string[] =
-      role === "classification" && item.input.scope !== "current"
+      role === "classification" &&
+      scopeGroups(item.input.scope).some(
+        (group) => group.target === "event" && group.owner === "classification",
+      )
         ? [...roleEvidenceTopics.classification, "location"]
         : fixtureEvidenceTopics[role];
     const allowed = new Set(

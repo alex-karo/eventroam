@@ -44,7 +44,8 @@ import type {
 
 export type CatalogResearchInput = {
   mode: "add" | "refresh";
-  scope?: "full" | "current";
+  scope?: import("./scope").ScopeRequest;
+  effectiveScope?: import("./scope").NormalizedScope;
   input?: string;
   eventId?: string;
   actor: string;
@@ -54,13 +55,38 @@ export type CatalogResearchInput = {
   limits?: Partial<ResearchLimits>;
 };
 
-export const INGESTION_REPORT_VERSION = 8;
+export const INGESTION_REPORT_VERSION = 9;
 
 type ReportModelResponse = { text?: string | null; object: unknown } | null;
 
 export type CatalogResearchResult = {
   schemaVersion: typeof INGESTION_REPORT_VERSION;
-  scope: NonNullable<CatalogResearchInput["scope"]> | null;
+  scope: import("./scope").ScopeLabel;
+  effectiveScope: import("./scope").NormalizedScope;
+  scopeResults: {
+    targets: Record<
+      "previousEdition" | "currentOrNextEdition",
+      {
+        status:
+          "not_requested" | "not_run" | "resolved" | "absent" | "unresolved";
+        editionKey?: string;
+      }
+    >;
+    fields: {
+      path: string;
+      required: boolean;
+      collection: { sourceIds: string[]; blocker: string | null } | null;
+      interpretation: "verified" | "unfinished" | "not_run";
+      explanation?: string;
+    }[];
+    roles: Record<
+      "tickets" | "classification" | "links" | "location",
+      {
+        status: RoleExecution["status"] | LocationExecution["status"];
+        skipReason?: string;
+      }
+    >;
+  };
   currentDate: string | null;
   limits: ResearchLimits;
   /** Assigned by the host when an ingestion attempt starts. */
