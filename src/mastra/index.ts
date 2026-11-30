@@ -11,6 +11,7 @@ import { createStudioJobs } from "./jobs";
 import { createApplicationLogger } from "../ingestion/runtime/logging";
 import { createAssistantLogging } from "./catalog-assistant/logging";
 import { catalogEditApproval } from "./catalog-assistant/edit-approval";
+import { createCatalogMcp } from "./catalog-mcp";
 import { createMaintenanceControl } from "./maintenance";
 
 const chatPath = chatDatabasePath();
@@ -22,6 +23,7 @@ const chat = await createChatMemory(chatPath).catch(async () => {
 const logging = createAssistantLogging();
 const assistant = createCatalogAssistant(chat.memory, undefined, logging);
 const maintenance = createMaintenanceControl();
+const catalogMcp = createCatalogMcp();
 const jobs = createStudioJobs(
   workflow,
   logging && createApplicationLogger(logging),
@@ -34,6 +36,7 @@ export const mastra = new Mastra(
       "catalog-assistant": assistant,
     },
     workflows: { "catalog-ingestion": workflow },
+    mcpServers: catalogMcp.mcpServers,
     storage,
     logger: logging?.native ?? false,
     observability: logging?.observability,
@@ -53,6 +56,7 @@ mastra.setServer({
   apiRoutes: [jobs.route],
   middleware: [
     maintenance.middleware,
+    ...catalogMcp.middleware,
     catalogEditApproval(assistant),
     ingestionExecutionGuard(workflow.historyControl, storage),
   ],
