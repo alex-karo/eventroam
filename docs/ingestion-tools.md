@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Ingestion tools
-description: CLI research, Studio execution, saved history, and diagnostic commands.
+description: CLI research, Studio execution, Codex access, saved history, and diagnostics.
 status: stable
 tags: [catalog, ingestion, operations]
 ---
@@ -101,11 +101,23 @@ Use `pnpm exec tsx src/test/studio-fixture.ts success` for an offline Studio fix
 
 Use the [catalog SQL skill](../src/mastra/catalog-assistant/skills/catalog-sql/SKILL.md) for report queries. Costly queries can block other Studio work even if they return few rows. Studio runs them without a hard timeout or active-query cancellation. Report analysis uses saved evidence.
 
+## Use the catalog from Codex
+
+After the operator [enables MCP for Studio](infrastructure.md#enable-catalog-mcp), set `EVENTROAM_CATALOG_MCP_TOKEN` in the environment that starts Codex. Add this server to your [Codex configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#streamable-http-servers) and start a new Codex session. Keep the token value in your environment or secret store.
+
+```toml
+[mcp_servers.eventroam]
+url = "https://studio.eventroam.org/api/mcp/catalog/mcp"
+bearer_token_env_var = "EVENTROAM_CATALOG_MCP_TOKEN"
+```
+
+Ask Codex to find an Event by name to check `query_catalog`. It can also read batch progress and saved ingestion reports. Ask for an add or refresh when you want Studio to apply changes. Give `add_events` one complete description for each Event. For a refresh, Codex first finds the existing Event IDs and sends them to `refresh_events`. Both tools always use apply mode. Keep the `batchId` and `acceptedCount` so you can find the saved results. If the tool loses its response, follow [Find a lost batch receipt](#find-a-lost-batch-receipt).
+
 ## Background execution
 
 Studio processes accepted jobs in its own server process. Run `pnpm run catalog:studio` locally or `pnpm run studio:start` after a production build. The catalog must already exist and be migrated. Startup and submission do not create or migrate it. Run one Studio server per catalog; there is no processor lock.
 
-Chat saves a fixed batch of 1–200 items in one transaction. A refresh batch contains distinct existing Event IDs. An add batch contains complete notes. New jobs apply changes and require explicit write intent. Refresh scope defaults to full and republish stays off. The response contains `batchId` and `acceptedCount`. Check the saved attempts for results. Each item gets one private `ingestion_jobs` row. Jobs store settings, queue state, and creation time. Attempts, timing, reports, and errors remain in `ingestion_runs`. Its nullable `job_id` links queued attempts.
+Studio chat and Codex submit batches of 1–200 items. Each refresh batch contains distinct existing Event IDs. An add batch contains complete notes. New jobs apply changes and require explicit write intent. Refresh scope defaults to full and republish stays off. The response contains `batchId` and `acceptedCount`. Check the saved attempts for results. Each item gets one private `ingestion_jobs` row. Jobs store settings, queue state, and creation time. Attempts, timing, reports, and errors remain in `ingestion_runs`. Its nullable `job_id` links queued attempts.
 
 Each job stores an explicit `mode` and a JSON value in `input`. Add jobs store the full note as a string. Refresh jobs store an object with `eventId` and `scope`. One batch has one operation. Older batches can contain preview jobs; those jobs keep their saved settings. Submission validates the entire selection and saves it atomically.
 
@@ -117,13 +129,17 @@ Queue states are pending, running, done, and cancelled. Done means processing en
 
 Use `query_catalog` to aggregate the full batch by job status before reading bounded details. Join runs by `job_id`, keeping every attempt distinct. Count jobs before joining: a restart can give one job several attempts. SQL keeps its 200-row and 64 KiB limits. Report truncated or missing evidence. Stored running state does not establish queue health.
 
-If the acceptance response is lost, find recent batches through catalog SQL. Match the time, mode, settings, and Event IDs or add note excerpts. Ask for clarification if matches are ambiguous or evidence is incomplete. Do not automatically submit again. One validated selection consumes the current assistant execution even if its transaction fails. Invalid input does not consume it.
+In Studio chat, one validated selection consumes the current assistant execution even if its transaction fails. Invalid input does not consume it.
 
-An explicit cancellation request uses `cancel_batch` for a resolved batch. It cancels pending jobs together. Running and terminal jobs remain unchanged, including interrupted running jobs waiting for fresh execution. Cancelling chat or closing a browser tab does not cancel accepted jobs.
+In Studio chat, an explicit cancellation request uses `cancel_batch` for a resolved batch. It cancels pending jobs together. Running and terminal jobs remain unchanged, including interrupted running jobs waiting for fresh execution. Cancelling chat or closing a browser tab does not cancel accepted jobs.
 
 On SIGINT or SIGTERM, Studio stops taking jobs, cancels its active queued workflows, waits for cleanup, and then closes its stores. Interrupted jobs remain running. After restart, Studio takes pending and saved running jobs in queue order and starts each from the beginning. Each execution uses fresh workflow and attempt IDs. Earlier reports and committed changes remain. Research and paid calls can repeat, including when a report was saved before the job became done. Done and cancelled jobs do not restart. Stop the old Studio server before starting its replacement.
 
-Jobs and runs remain in private catalog history without automatic expiry. The CLI and Studio workflow form start direct runs in Studio. Only chat jobs go through the queue. See [Infrastructure](infrastructure.md#application-containers) for deployment and database transfers.
+Jobs and runs remain in private catalog history without automatic expiry. The CLI and Studio workflow form start direct runs in Studio. See [Infrastructure](infrastructure.md#application-containers) for deployment and database transfers.
+
+### Find a lost batch receipt
+
+If the acceptance response is lost, find recent batches through catalog SQL. Match the time, mode, settings, and Event IDs or add note excerpts. Ask for clarification if matches are ambiguous or evidence is incomplete. Do not automatically submit again.
 
 ## Workflow history
 

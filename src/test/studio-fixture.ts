@@ -35,6 +35,7 @@ export async function startStudioFixture(
     ui?: boolean;
     directory?: string;
     inspectionOnly?: boolean;
+    mcpToken?: string;
   } = {},
 ) {
   const root = options.root ?? process.cwd();
@@ -43,6 +44,7 @@ export async function startStudioFixture(
   const catalogPath = join(directory, "catalog.sqlite");
   const tracePath = join(directory, "observability.duckdb");
   const workflowPath = join(directory, "workflows.sqlite");
+  const maintenancePath = join(directory, "maintenance");
   if (options.catalog !== false && !options.directory) {
     const connection = openDatabase(catalogPath);
     try {
@@ -74,6 +76,9 @@ export async function startStudioFixture(
       env: {
         ...process.env,
         DATABASE_PATH: catalogPath,
+        CATALOG_MCP_TOKEN: options.mcpToken ?? "",
+        CATALOG_MAINTENANCE_FILE: maintenancePath,
+        CATALOG_SOURCE_DIRECTORY: join(directory, "sources"),
         CATALOG_OBSERVABILITY_DATABASE_PATH: tracePath,
         CATALOG_CHAT_DATABASE_PATH: join(directory, "chat.sqlite"),
         STUDIO_FIXTURE_UI_PATH: options.ui
@@ -117,6 +122,7 @@ export async function startStudioFixture(
             catalogPath,
             tracePath,
             workflowPath,
+            maintenancePath,
             directory,
             child,
             output: () => output,
@@ -172,6 +178,7 @@ if (process.argv[1]?.endsWith("studio-fixture.ts")) {
   startStudioFixture(scenario, {
     port: Number(process.env.STUDIO_FIXTURE_PORT ?? 4111),
     ui: true,
+    mcpToken: process.env.CATALOG_MCP_TOKEN,
   })
     .then((fixture) => {
       process.stdout.write(`Offline Studio fixture: ${fixture.baseUrl}\n`);

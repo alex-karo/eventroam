@@ -17,6 +17,8 @@ import { createObservabilityStore } from "../../../ingestion/runtime/observabili
 import { diagnosticStoragePaths } from "../../../ingestion/runtime/storage-paths";
 import { createWorkflowStorage } from "../../../ingestion/runtime/workflow-storage";
 import { ingestionExecutionGuard } from "../../../mastra/ingestion-guard";
+import { createCatalogMcp } from "../../../mastra/catalog-mcp";
+import { createMaintenanceControl } from "../../../mastra/maintenance";
 
 export const OFFLINE_SENTINEL = "PRIVATE_STUDIO_FIXTURE_SENTINEL";
 const eventId = "00000000-0000-4000-8000-000000000001";
@@ -182,9 +184,12 @@ export async function createFixtureMastra() {
     onFailure: workflow.historyControl.recoverHistory,
   });
   await storage.init();
+  const maintenance = createMaintenanceControl();
+  const catalogMcp = createCatalogMcp();
   const jobs = createStudioJobs(
     workflow,
     logging && createApplicationLogger(logging),
+    maintenance,
   );
   const assistant = createCatalogAssistant(
     chat.memory,
@@ -197,6 +202,7 @@ export async function createFixtureMastra() {
       agents: {
         "catalog-assistant": assistant,
       },
+      mcpServers: catalogMcp.mcpServers,
       storage,
       logger: logging?.native ?? false,
       observability: logging?.observability,
@@ -205,6 +211,8 @@ export async function createFixtureMastra() {
         port: Number(process.env.STUDIO_FIXTURE_PORT ?? 4111),
         apiRoutes: [jobs.route],
         middleware: [
+          maintenance.middleware,
+          ...catalogMcp.middleware,
           catalogEditApproval(assistant),
           ingestionExecutionGuard(workflow.historyControl, storage),
         ],
