@@ -88,15 +88,16 @@ export function buildLocationInput({
       savedLocationSchema.strip().parse(edition),
     ) ?? [];
   const packet = evidencePacket(corpus, locationEvidenceTopics);
+  const groups = assignedGroups(scope, targets).filter(
+    (group) => group.owner === "location",
+  );
   const result: LocationInput = {
     festival: {
       name: targets.observedEventName,
       summary: event?.description ?? null,
       format: [],
     },
-    assignment: fieldAssignments(
-      assignedGroups(scope, targets).filter((g) => g.owner === "location"),
-    ),
+    assignment: fieldAssignments(groups),
     currentDate,
     countryBaseline:
       history.find((edition) => edition.countryCode)?.countryCode ?? null,
@@ -130,12 +131,7 @@ export function buildLocationInput({
   };
   for (const slot of editionSlotNames) {
     const selected = targets[slot];
-    if (
-      !selected ||
-      !assignedGroups(scope, targets).some(
-        (g) => g.owner === "location" && g.target === slot,
-      )
-    ) {
+    if (!selected || !groups.some((group) => group.target === slot)) {
       continue;
     }
     const edition = savedEditions[slot];

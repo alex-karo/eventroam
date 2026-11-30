@@ -129,7 +129,7 @@ export function proposalGroup(path: string) {
   return proposalGroups.find((group) => group.path === path);
 }
 
-export const scopeTargets = {
+const scopeTargets = {
   event: "event",
   currentOrNext: "currentOrNextEdition",
   latestCompleted: "previousEdition",

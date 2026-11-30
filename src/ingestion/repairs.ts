@@ -524,14 +524,11 @@ export class ProposalRepairs {
     for (const { group } of issues) {
       this.dropGroup(merged, group);
     }
-    this.validateMergedRevision(
+    original.raw = this.validateMergedRevision(
       owner,
-      original,
-      merged,
-      validation,
+      { ...validation, reply: { schema: original.schema, raw: merged } },
       only,
       issues,
-      ctx,
     );
     for (const entry of records) {
       const issue = issues.find(({ group }) => group.path === entry.path);
@@ -544,44 +541,33 @@ export class ProposalRepairs {
 
   private validateMergedRevision(
     owner: GroupOwner,
-    original: RoleConversation,
-    merged: unknown,
-    validation: Pick<GroupValidationInput, "groups" | "ctx" | "returnedPaths">,
+    validation: GroupValidationInput,
     only: ReadonlySet<string>,
     issues: GroupIssue[],
-    ctx: ProposalValidationContext,
   ) {
-    const validate = validators[owner];
-    const checked = validate({
-      ...validation,
-      reply: { schema: original.schema, raw: merged },
-    });
+    const validate = () => validators[owner](validation);
+    const checked = validate();
     for (const issue of checked.issues) {
       if (!only.has(issue.group.path) && owner !== "general") {
         throw new RepairFailure(groupDiagnostic(issue));
       }
       issues.push(issue);
-      this.dropGroup(merged, issue.group);
+      this.dropGroup(validation.reply.raw, issue.group);
     }
     const { parsed, issues: remaining } = checked.issues.length
-      ? validate({
-          ...validation,
-          reply: { schema: original.schema, raw: merged },
-        })
+      ? validate()
       : checked;
     if (
-      remaining.length &&
-      !(
-        owner === "general" &&
-        remaining.every((i) => i.kind === "schedule_pair")
+      remaining.some(
+        (issue) => owner !== "general" || issue.kind !== "schedule_pair",
       )
     ) {
       throw new RepairFailure(groupDiagnostic(remaining[0]));
     }
     if (owner === "general") {
-      requireFixedGeneralTargets(merged, ctx, issues);
+      requireFixedGeneralTargets(validation.reply.raw, validation.ctx, issues);
     }
-    original.raw = parsed.data;
+    return parsed.data;
   }
 
   private dropGroup(raw: unknown, group: ProposalGroup) {

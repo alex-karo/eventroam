@@ -10,7 +10,7 @@ export function editionEligibility(
   targets: Pick<Targets, "previousEdition" | "currentOrNextEdition">,
   saved: SavedEditions | undefined,
   mode: CatalogResearchInput["mode"],
-): "continue" | "skipped" | "unchanged" {
+): "continue" | "skipped" {
   if (
     mode === "add" &&
     !targets.previousEdition &&

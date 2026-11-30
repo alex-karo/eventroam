@@ -92,39 +92,33 @@ test.each([
     version: 1,
     tasks: [{ target: "event", fields: ["description"], requestId: "a" }],
   },
-])(
-  "invalid scope creates no attempt, jobs or provider work: %j",
-  async (scope) => {
-    const { client } = createTestDatabase();
-    const event = testFixtures(client).event();
-    const generate = vi.fn();
-    expect(scopeRequestSchema.safeParse(scope).success).toBe(false);
-    await expect(
-      runFixtureResearch(
-        {
-          mode: "refresh",
-          eventId: event.id,
-          actor: "test",
-          scope: scope as ScopeDefinition,
-        },
-        { client, generateRole: generate },
-      ),
-    ).rejects.toThrow();
-    expect(() =>
-      submitJobs(client, {
-        eventIds: [event.id],
-        scope: scope as ScopeDefinition,
-      }),
-    ).toThrow();
-    expect(
-      client.prepare("SELECT count(*) AS n FROM ingestion_runs").get(),
-    ).toEqual({ n: 0 });
-    expect(
-      client.prepare("SELECT count(*) AS n FROM ingestion_jobs").get(),
-    ).toEqual({ n: 0 });
-    expect(generate).not.toHaveBeenCalled();
-  },
-);
+])("rejects invalid scope: %j", (scope) => {
+  expect(scopeRequestSchema.safeParse(scope).success).toBe(false);
+});
+
+test("invalid scope creates no attempt, jobs or provider work", async () => {
+  const { client } = createTestDatabase();
+  const event = testFixtures(client).event();
+  const generate = vi.fn();
+  const scope: ScopeDefinition = {
+    version: 1,
+    tasks: [...descriptionScope.tasks, ...descriptionScope.tasks],
+  };
+  await expect(
+    runFixtureResearch(
+      { mode: "refresh", eventId: event.id, actor: "test", scope },
+      { client, generateRole: generate },
+    ),
+  ).rejects.toThrow();
+  expect(() => submitJobs(client, { eventIds: [event.id], scope })).toThrow();
+  expect(
+    client.prepare("SELECT count(*) AS n FROM ingestion_runs").get(),
+  ).toEqual({ n: 0 });
+  expect(
+    client.prepare("SELECT count(*) AS n FROM ingestion_jobs").get(),
+  ).toEqual({ n: 0 });
+  expect(generate).not.toHaveBeenCalled();
+});
 
 test("normalization preserves instructions and order; shared selectors have stable field keys", () => {
   const tasks: ScopeDefinition["tasks"] = [

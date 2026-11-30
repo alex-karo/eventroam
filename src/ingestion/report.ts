@@ -168,51 +168,26 @@ function assessResearch(
   repairs: readonly RepairRecord[],
   matchedEventId: string | undefined,
 ) {
-  const { context, corpus, general, research } = data;
   const latestRepairs = new Map(repairs.map((entry) => [entry.path, entry]));
   const { openQuestions, repairFailures } = repairQuestions(
     data.unresolved,
     latestRepairs,
   );
   const questions = [...openQuestions, ...repairFailures];
-  const collectionChecks = research.output?.checks ?? [];
-  const missingCollectionChecks = context
-    ? buildAssignment(input, context).checks.filter(
-        ({ key, ...field }) =>
-          !("required" in field && field.required === false) &&
-          !collectionChecks.some((check) => check.check === key),
-      )
-    : [];
-  const results = scopeResults(data, input, questions);
-  const unfinishedFields = results.fields.filter(
-    (field) => field.required && field.interpretation !== "verified",
-  );
-  const roleGaps =
-    general.output?.decision === "targets"
-      ? [
-          ...unfinishedFields.map((field) => ({
-            message: field.explanation
-              ? `${field.path}: ${field.explanation}`
-              : `Interpretation check ${field.path} was not returned.`,
-          })),
-          ...selectionQuestions(input, general.output, questions),
-        ]
-      : [];
+  const collection = assessCollection(data, input);
+  const interpretation = assessInterpretation(data, input, questions);
   const incomplete =
     repairFailures.length > 0 ||
-    general.output?.decision === "uncertain" ||
-    unfinishedFields.length > 0 ||
-    roleGaps.length > 0 ||
-    collectionChecks.some((check) => check.blocker !== null) ||
-    missingCollectionChecks.length > 0 ||
-    corpus?.sources.some(
-      (source) => source.status === "ok" && source.processing !== "complete",
-    );
+    collection.incomplete ||
+    interpretation.incomplete;
   const inputDuplicate = matchedInputDuplicate(data, input, matchedEventId);
   let researchStatus: CatalogResearchResult["researchStatus"];
   if (inputDuplicate) {
     researchStatus = "success";
-  } else if (!corpus?.evidence.length || research.status !== "success") {
+  } else if (
+    !data.corpus?.evidence.length ||
+    data.research.status !== "success"
+  ) {
     researchStatus = "failed";
   } else {
     researchStatus = incomplete ? "partial" : "success";
@@ -221,18 +196,71 @@ function assessResearch(
   return {
     researchStatus,
     inputDuplicate,
-    scopeResults: results,
+    scopeResults: interpretation.scopeResults,
     unresolved: [
       ...questions,
-      ...roleGaps.filter(
-        (gap) => !questions.some((item) => item.message === gap.message),
-      ),
-      ...(research.output
-        ? missingCollectionChecks.map(({ key }) => ({
-            message: `Collection check ${key} was not returned.`,
-          }))
-        : []),
+      ...interpretation.unresolved,
+      ...collection.unresolved,
     ],
+  };
+}
+
+function assessCollection(
+  { context, research, corpus }: Readonly<IngestionData>,
+  input: CatalogResearchInput,
+) {
+  const collectionChecks = research.output?.checks ?? [];
+  const missingCollectionChecks = context
+    ? buildAssignment(input, context).checks.filter(
+        ({ key, ...field }) =>
+          !("required" in field && field.required === false) &&
+          !collectionChecks.some((check) => check.check === key),
+      )
+    : [];
+  return {
+    incomplete:
+      collectionChecks.some((check) => check.blocker !== null) ||
+      missingCollectionChecks.length > 0 ||
+      corpus?.sources.some(
+        (source) => source.status === "ok" && source.processing !== "complete",
+      ),
+    unresolved: research.output
+      ? missingCollectionChecks.map(({ key }) => ({
+          message: `Collection check ${key} was not returned.`,
+        }))
+      : [],
+  };
+}
+
+function assessInterpretation(
+  data: Readonly<IngestionData>,
+  input: CatalogResearchInput,
+  questions: readonly ResearchQuestion[],
+) {
+  const results = scopeResults(data, input, questions);
+  const unfinishedFields = results.fields.filter(
+    (field) => field.required && field.interpretation !== "verified",
+  );
+  const roleGaps =
+    data.general.output?.decision === "targets"
+      ? [
+          ...unfinishedFields.map((field) => ({
+            message: field.explanation
+              ? `${field.path}: ${field.explanation}`
+              : `Interpretation check ${field.path} was not returned.`,
+          })),
+          ...selectionQuestions(input, data.general.output, questions),
+        ]
+      : [];
+  return {
+    scopeResults: results,
+    incomplete:
+      data.general.output?.decision === "uncertain" ||
+      unfinishedFields.length > 0 ||
+      roleGaps.length > 0,
+    unresolved: roleGaps.filter(
+      (gap) => !questions.some((item) => item.message === gap.message),
+    ),
   };
 }
 
