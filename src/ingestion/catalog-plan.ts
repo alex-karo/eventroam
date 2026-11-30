@@ -3,7 +3,11 @@ import { hasRequiredScheduleDates } from "@/catalog/domain/edition-rules";
 import type { MaterializedLocation } from "./roles/location/validate";
 import type { ApplicationPlan, AcceptedProposals } from "./proposals";
 import { createHash, randomUUID } from "node:crypto";
-import { normalizeCatalogUrl } from "@/catalog/domain/urls";
+import {
+  normalizeCatalogLinks,
+  normalizeCatalogUrl,
+  sameNormalizedCatalogLinks,
+} from "@/catalog/domain/urls";
 import type {
   CatalogOperation,
   CatalogOperationMeta,
@@ -181,21 +185,20 @@ function linksToOperations(
   const previousByKind = Map.groupBy(previous, ({ kind }): string => kind);
   const decisions: FieldDecision[] = [];
   for (const [kind, action] of proposed) {
-    const savedLinks = previousByKind.get(kind) ?? [];
-    let changed = savedLinks.length > 0;
+    const savedLinks = normalizeCatalogLinks(previousByKind.get(kind) ?? []);
+    const replacement: typeof links = [];
     if (action.action === "set") {
       const url = normalizeCatalogUrl(action.value);
-      const saved = savedLinks.find(
-        ({ url: savedUrl }) => normalizeCatalogUrl(savedUrl) === url,
-      );
-      links.push({
+      const saved = savedLinks.find((link) => link.url === url);
+      replacement.push({
         kind: kind as Event["links"][number]["kind"],
         url,
         label: saved?.label ?? null,
         official: true,
       });
-      changed = savedLinks.length !== 1 || saved?.official !== true;
     }
+    links.push(...replacement);
+    const changed = !sameNormalizedCatalogLinks(savedLinks, replacement);
     decisions.push({
       reason: action.reason,
       evidenceIds: changed ? action.evidenceIds : undefined,

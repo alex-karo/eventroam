@@ -28,7 +28,11 @@ import {
   type CatalogPrice,
   type CatalogPriceDetail,
 } from "@/catalog/operations/operation";
-import { normalizeCatalogUrl } from "@/catalog/domain/urls";
+import {
+  normalizeCatalogLinks,
+  normalizeCatalogUrl,
+  sameNormalizedCatalogLinks,
+} from "@/catalog/domain/urls";
 
 type EventRow = typeof events.$inferSelect;
 type EditionRow = typeof editions.$inferSelect;
@@ -645,16 +649,7 @@ function replaceLinks(
   assert(old.version === op.expectedVersion, "Stale subject version");
   const ownerColumn =
     op.owner.type === "event" ? externalLinks.eventId : externalLinks.editionId;
-  const normalize = (links: typeof op.links) =>
-    links
-      .map(({ kind, url, label, official }) => ({
-        kind,
-        url: normalizeCatalogUrl(url),
-        label: label ?? null,
-        official,
-      }))
-      .sort((a, b) => `${a.kind}:${a.url}`.localeCompare(`${b.kind}:${b.url}`));
-  const desired = normalize(op.links);
+  const desired = normalizeCatalogLinks(op.links);
   assert(
     new Set(desired.map((l) => `${l.kind}:${l.url}`)).size === desired.length,
     "Duplicate link",
@@ -670,9 +665,8 @@ function replaceLinks(
     .from(externalLinks)
     .where(eq(ownerColumn, op.owner.id))
     .all();
-  const previous = normalize(existingRows);
-  const changed = JSON.stringify(previous) !== JSON.stringify(desired);
-  if (!changed) {
+  const previous = normalizeCatalogLinks(existingRows);
+  if (sameNormalizedCatalogLinks(previous, desired)) {
     return { id: op.owner.id, version: op.expectedVersion, changed: false };
   }
   const wanted = new Map(desired.map((l) => [`${l.kind}:${l.url}`, l]));
