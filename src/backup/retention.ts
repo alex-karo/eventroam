@@ -41,7 +41,7 @@ async function pruneNative(root: string) {
     [
       "mastra-workflows.sqlite",
       { workflows: { workflowSnapshot: { maxAge: "90d" } } },
-      1,
+      2,
     ],
     [
       "mastra-chat.sqlite",
@@ -70,6 +70,10 @@ async function pruneNative(root: string) {
     });
     store.__setLogger(noopLogger);
     try {
+      if (name === "mastra-workflows.sqlite") {
+        // Add the native workflow tables when Studio has yet to open this file.
+        await store.stores.workflows!.init();
+      }
       checkPrune(await store.prune(), expected);
     } finally {
       await store.close();

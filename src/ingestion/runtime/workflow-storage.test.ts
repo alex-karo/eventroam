@@ -65,7 +65,9 @@ test("the pinned native adapter saves, closes and reopens only workflow tables",
         )
         .all();
       expect(tables).toEqual([
+        { name: "mastra_workflow_run_entries" },
         { name: "mastra_workflow_run_owners" },
+        { name: "mastra_workflow_runs" },
         { name: "mastra_workflow_snapshot" },
       ]);
     } finally {

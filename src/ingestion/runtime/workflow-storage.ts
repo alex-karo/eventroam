@@ -44,14 +44,6 @@ export function createWorkflowStorage(options: {
     });
     provider.__setLogger(noopLogger);
     const workflows = provider.stores.workflows!;
-    // LibSQL 1.25 captures its first logger in the write retry closure.
-    // Silence that instance too, so storage errors cannot print raw content.
-    Object.assign(Reflect.get(workflows, "logger"), {
-      debug: noopLogger.debug,
-      info: noopLogger.info,
-      warn: noopLogger.warn,
-      error: noopLogger.error,
-    });
     workflows.__setLogger(noopLogger);
     const persist = workflows.persistWorkflowSnapshot.bind(workflows);
     workflows.persistWorkflowSnapshot = async (args) => {

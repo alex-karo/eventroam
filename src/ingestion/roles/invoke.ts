@@ -199,11 +199,7 @@ async function generateMastraReply(
         errorStrategy: "warn",
         logger: noopLogger,
       },
-      maxSteps: ordinarySteps + retries,
-      stopWhen: retries
-        ? ({ steps }: { steps: unknown[] }) =>
-            steps.length - unavailableAttempts >= ordinarySteps
-        : undefined,
+      maxSteps: ordinarySteps,
       toolCallConcurrency: options.toolCallConcurrency,
       providerOptions,
       modelSettings: {
