@@ -1,6 +1,5 @@
 import { setTimeout as retryDelay } from "node:timers/promises";
 import { SpanType, type AnySpan } from "@mastra/core/observability";
-import { captureOpenRouterGeneration } from "../../runtime/observability/ai";
 import type { Diagnose } from "../../runtime/observability/diagnostics";
 import type { ResearchLogger } from "../../runtime/logging";
 import { ResearchLimitError, type ResearchBudget } from "../../runtime/budget";
@@ -39,7 +38,6 @@ export interface SearchWebOptions {
   fetch?: typeof fetch;
   now?: () => Date;
   log?: ResearchLogger;
-  ai?: { sessionId?: string; traceId?: string; parentId?: string };
   tracing?: { parent: AnySpan; diagnose: Diagnose };
   signal?: AbortSignal;
 }
@@ -275,7 +273,6 @@ export async function searchWeb(
   query: string,
   options: SearchWebOptions,
 ): Promise<SearchWebResult> {
-  const startedAt = Date.now();
   const normalized = searchQuerySchema.parse(query);
   const maxResults = Math.min(options.budget.limits.searchResults, 20);
   options.budget.assertTime();
@@ -337,15 +334,6 @@ export async function searchWeb(
     throw lastError ?? new Error("search_failed");
   }
 
-  captureOpenRouterGeneration({
-    sessionId: options.ai?.sessionId,
-    traceId: options.ai?.traceId,
-    parentId: options.ai?.parentId,
-    model: options.config.model,
-    inputTokens: nonNegativeNumber(data.usage?.prompt_tokens),
-    outputTokens: nonNegativeNumber(data.usage?.completion_tokens),
-    latencyMs: Date.now() - startedAt,
-  });
   const candidates = sourceCandidates(data, maxResults);
   return {
     query: normalized,

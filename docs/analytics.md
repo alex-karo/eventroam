@@ -16,11 +16,9 @@ The current Eventroam EU project uses stateless cookieless ingestion (`cookieles
 
 Both public hosts serve `/privacy` with links to disable analytics or choose basic or extended analytics. The policy describes website storage separately from analytics. Review provider agreements, retention, and operator contact details before release; cookieless mode alone does not establish legal compliance.
 
-Ingestion exports traces only when `CATALOG_TRACING=true` and both PostHog settings are present. Search generation events contain model, token counts, timing, and correlation IDs. They exclude prompts and model replies. Search results do not wait for remote telemetry delivery.
+For Compose, set `EVENTROAM_POSTHOG_KEY` and `EVENTROAM_POSTHOG_HOST`. These supply browser build arguments for website analytics and Studio runtime settings for [ingestion stage events](ingestion-process.md#inspect-ingestion-metrics-in-posthog). Rebuild the web image after changing them. Use [Mastra Studio](ingestion-tools.md#local-trace-inspection) to inspect local AI traces and the available token and cost metrics.
 
-For Compose, set `EVENTROAM_POSTHOG_KEY` and `EVENTROAM_POSTHOG_HOST`. These supply browser build arguments and Studio runtime settings. Rebuild the web image after changing them. Compose enables ingestion tracing by default. Set `EVENTROAM_CATALOG_TRACING=false` to disable it.
-
-The project presentation records `promo_link_clicked` for LinkedIn contact links (`destination: "linkedin"`, `placement: "hero" | "footer"`) and the catalog link (`destination: "festivals"`, `placement: "example"`). These events record clicks, not activity on LinkedIn.
+The project pages record `promo_link_clicked` for email contact links (`destination: "email"`, `placement: "hero" | "footer"`) and links to the festival catalog (`destination: "festivals"`, `placement: "example"`). Earlier contact clicks have `destination: "linkedin"`. The event counts link clicks.
 
 Use these public links to separate GitHub traffic:
 

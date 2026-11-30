@@ -122,7 +122,7 @@ A missing optional value can remain unknown without failure. An unfinished assig
 | Classification | Fixed targets, saved terms and history, vocabulary and relevant evidence. Add and full also receive saved descriptions. | Complete term lists and optional festival descriptions on add and full. Term reuse includes an earlier Edition key and a continuity reason. | None |
 | Location | Fixed targets, saved places, literal evidence, registered points and prepared reverse context. | Complete place decisions and registered point selection. | Forward `geocode` |
 | Links | Fixed public slots, saved links, permissions and link evidence. No Tickets output. | Event website/social actions and current-or-next ticket link; omitted candidates and reasons. | None |
-| Editor | Submitted proposals, eligible omissions, review paths, cited evidence, saved values, registered points and saved Markdown paths. | One decision and note per required path, plus any eligible omission it returns. | Native Mastra workspace grep |
+| Editor | Submitted proposals, eligible omissions, review paths, cited evidence, saved values, registered points and saved Markdown paths. Classification and description reviews also receive collected programme evidence. | One decision and note per required path, plus any eligible omission it returns. | Native Mastra workspace grep |
 
 See [agent code and ownership](project-structure.md#ingestion-ownership), [proposal assembly](../src/ingestion/proposals.ts), and [catalog preparation](../src/ingestion/catalog-plan.ts). Code assigns an evidence ID to each bound quotation. Editor receives one list of passages by ID. Proposed facts and repair records refer to entries in that list by `evidenceIds`.
 
@@ -157,6 +157,8 @@ General owns common Edition facts, including attendance. Record the year and cou
 Dates, each ticket block, classification and each location bundle are indivisible review groups. Identity rejection stops the item. Rejection of a temporal premise removes that target and dependent changes without reassignment. Optional rejection preserves the saved field. An accepted target can still qualify for publication when all optional proposals are rejected.
 
 Classification supplies one vocabulary slug for `eventType` and `format`, and lists of slugs for `topics`, `genres` and `cultures`. An omitted or null field keeps its saved terms. An empty list clears a field that accepts a list. Added or removed terms need source evidence. If evidence refutes a saved type or format and supports no replacement, Classification reports the conflict in `unresolved`. The application resolves slugs to term IDs and builds the complete term list for Editor. Explicit `reuseFrom: { editionKey, reason }` identifies an eligible earlier saved Edition of this Event and explains continuity. It need not be the nearest Edition. Preparation validates facets before removing redundant ancestors and records a deterministic explanation.
+
+When the selected Edition's programme is unclear, Classification can infer a topic if the Edition's official name clearly names it, an official source confirms a substantial programme for that topic at an earlier Edition of the same Event, and current sources give no evidence of a change. Cite the name and the earlier programme and explain the inference. Apply the other vocabulary requirements for the topic.
 
 On add and full, Classification also reviews both festival descriptions, including full refresh with empty target slots when a saved Edition passes the gate. Classification writes three to five sentences about the current format and atmosphere for the detailed text and one or two sentences about the current format for the short text. It uses the present tense and omits the festival name from both texts. Use the latest known format unless sources announce a change. Leave dates, lineups, prices, directions, attendance and one-time details in Edition data. Each optional field has its own proposal and Editor decision.
 
@@ -291,8 +293,7 @@ Use the [total-token query](ingestion-tools.md#local-trace-inspection) to inspec
 ## Inspect ingestion metrics in PostHog
 
 Set `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` in production
-Studio. Leave them empty for local runs. `CATALOG_TRACING` controls AI traces
-separately.
+Studio. Leave them empty for local runs.
 Use `run_id` to link stage events to the durable ingestion run. Filter by
 `mode`, `scope`, and `dry_run` to compare equivalent runs.
 
