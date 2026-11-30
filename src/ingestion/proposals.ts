@@ -33,6 +33,7 @@ type EditionFields = NonNullable<Targets["currentOrNextEdition"]>["fields"] &
 type EditionPlan = {
   editionKey: string;
   reason?: string;
+  evidenceIds?: string[];
   fields: EditionFields;
 };
 /** Host application values after proposal validation. No model result contract. */

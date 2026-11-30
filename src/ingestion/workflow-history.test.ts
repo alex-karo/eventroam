@@ -421,6 +421,32 @@ test("deleting a completed native run preserves catalog audit and reports", asyn
     const entries = (
       await domain.listWorkflowRuns({ workflowName: "catalog-ingestion" })
     ).runs;
+    const snapshot = await domain.loadWorkflowSnapshot({
+      workflowName: "catalog-ingestion",
+      runId: entries[0].runId,
+    });
+    const prepare = snapshot?.context["prepare-catalog-plan"];
+    const operation = report.operations.find(
+      ({ kind }) => kind === "updateEvent",
+    );
+    expect(operation).toBeDefined();
+    expect(prepare).toMatchObject({
+      status: "success",
+      output: {
+        value: {
+          fieldMetadata: {
+            [operation!.operationKey]: {
+              description: { evidenceIds: ["s1-e1"] },
+            },
+          },
+        },
+      },
+    });
+    expect(JSON.stringify(prepare)).not.toContain("sourceUrls");
+    const apply = snapshot?.context["apply-catalog-item"];
+    expect(apply).toMatchObject({ status: "success" });
+    expect(JSON.stringify(apply)).toContain("changedFields");
+    expect(JSON.stringify(apply)).not.toMatch(/"sourceUrls"|"runId"/);
     await domain.deleteWorkflowRunById({
       workflowName: "catalog-ingestion",
       runId: entries[0].runId,
