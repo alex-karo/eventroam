@@ -196,6 +196,44 @@ test("registered workflow returns a successful early-skip summary", async () => 
   expect(generateRole).not.toHaveBeenCalled();
 });
 
+test.each(["free", "event", "alias"])(
+  "add selects a slug when the base is %s",
+  async (base) => {
+    const { client } = fixture();
+    const fx = testFixtures(client);
+    const slug = "example-fest";
+    if (base === "event") {
+      fx.event({ canonicalName: "Other Fest", slug });
+    } else if (base === "alias") {
+      const { event } = fx.publishedEvent({
+        event: { canonicalName: "Other Fest", slug },
+      });
+      applyModule.applyCatalogOperation(client, {
+        kind: "updateEvent",
+        operationKey: "test:reserve-base-slug",
+        actor: "test",
+        id: event.id,
+        expectedVersion: event.version,
+        data: { slug: "other-fest" },
+      });
+    }
+
+    const report = await runCatalogResearch(
+      { ...input, dryRun: false },
+      { client },
+    );
+    expect(report.errors).toEqual([]);
+    expect(report.outcome).toBe("published");
+    const saved = applyModule.eventRow(client, report.eventId!);
+    expect(saved.slug).toMatch(
+      base === "free" ? /^example-fest$/ : /^example-fest-[a-z0-9]{4}$/,
+    );
+    expect(report.changes).toContainEqual(
+      expect.objectContaining({ field: "slug", newValue: saved.slug }),
+    );
+  },
+);
+
 test("an unresolved duplicate note reaches collection unchanged", async () => {
   const { client } = fixture();
   const fx = testFixtures(client);

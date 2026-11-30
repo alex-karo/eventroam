@@ -8,10 +8,11 @@ import {
   normalizeCatalogUrl,
   sameNormalizedCatalogLinks,
 } from "@/catalog/domain/urls";
-import type {
-  CatalogOperation,
-  CatalogOperationMeta,
-  CatalogPrice,
+import {
+  maxCatalogSlugLength,
+  type CatalogOperation,
+  type CatalogOperationMeta,
+  type CatalogPrice,
 } from "@/catalog/operations/operation";
 import type { ResearchCatalog } from "./research/context";
 import type { CatalogResearchInput } from "./contracts";
@@ -70,7 +71,7 @@ function slug(value: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-/, "")
-    .slice(0, 100)
+    .slice(0, maxCatalogSlugLength)
     .replace(/-$/, "");
   return (
     ascii ||
@@ -368,6 +369,7 @@ function prepareEvent(
       {
         kind: "createEvent",
         data: { slug: slug(canonicalName), canonicalName, ...data },
+        slugOnConflict: "suffix",
       },
       {
         canonical_name: [
