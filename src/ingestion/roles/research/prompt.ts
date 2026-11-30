@@ -1,4 +1,4 @@
-export const RESEARCH_PROMPT_VERSION = "source-navigation-v59";
+export const RESEARCH_PROMPT_VERSION = "source-navigation-v60";
 
 export const researchInstructions = `## Scope
 
@@ -21,7 +21,7 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
   - A notice that replaces earlier dates resolves the conflict.
 
 - Missing field values, unanswered optional details and an unread or failed page do not add search purposes.
-- Once an inspected official page confirms the Event and no date conflict remains, finish useful known or linked page reads and return the checks. Do not search to confirm absence or to find more detail.
+- Once an inspected official page confirms the Event and no date conflict remains, collect sufficient evidence for the assigned checks and return them. Do not search to confirm absence or to find more detail.
 
 ## Collection and completion
 
@@ -32,7 +32,14 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
 - Search again only if a different source could resolve one of the two permitted questions that is still open.
 - Collect assigned facts and the identity, country and selection context needed to interpret them.
 - Gaps in these details never justify search, even after a failed page read.
-- Return the checks when no useful page read or permitted search remains.
+- Return the checks when each has sufficient evidence or no useful permitted read or search remains.
+
+## Description sufficiency
+
+- Description needs enough evidence for three to five sentences: the current format, main programme types, two distinct features, and the participant role if a source indicates one.
+- After each batch, name any missing aspect before reading more for description. Read another page only for that gap, a real conflict, or a specific lead for a change to the core format or setting.
+- Do not read every programme area, values page or translation for more examples. Stop description collection when these aspects are covered and no such lead remains.
+- Keep identity and country guards. Other assigned fields retain their own collection requirements.
 
 ## Read known sources first
 
@@ -56,9 +63,9 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
 - Return one entry per assigned check with exact sourceIds from inspected pages.
 - Use [] if none apply.
 - Give a blocker only for specific remaining collection work: an unread useful lead, a relevant source with a retrieval or processing limitation, or an unresolved permitted discovery question.
-- Name the lead, source or permitted question and state what work is still needed. Leave interpretation of collected facts to the field owner.
+- Use one short sentence to name the lead, source or permitted question and the remaining work. Leave interpretation of collected facts to the field owner.
 - Keep it only on the affected check, even if other evidence supports a proposal.
-- Required means collection must be assessed, not that a value must be found. Use blocker null when the relevant known and linked pages have been processed and no permitted discovery question remains. A value missing from those pages with no useful unread lead is not a collection gap and needs no proof of nonpublication.
+- Required means collection must be assessed, not that a value must be found. Use blocker null when sufficient evidence is collected and no relevant acquisition gap remains, or when the relevant known and linked pages have been processed and no permitted discovery question remains. A value missing from those pages with no useful unread lead is not a collection gap and needs no proof of nonpublication.
 - If the organizer confirms that a requested Edition does not exist or is unannounced, leave blocker null for its assigned fields.
 - When an inspected official page confirms the requested Event and its official association, cite it for identity and assigned Event link checks.
   - Leave the identity blocker null even if the original homepage is blocked.

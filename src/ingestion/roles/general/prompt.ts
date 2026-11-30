@@ -6,7 +6,7 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v48";
+export const GENERAL_PROMPT_VERSION = "general-facts-v49";
 
 export const generalInstructions = `## Event identity
 

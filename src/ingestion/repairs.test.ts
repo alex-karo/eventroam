@@ -698,7 +698,10 @@ it.each(["instagram", "event.fields.links.socials.instagram"])(
       researchStatus: "partial",
       repairs: [{ path, owner: "links", decision: { decision: "approve" } }],
     });
-    expect(result.unresolved).toContainEqual(question);
+    expect(result.unresolved).toContainEqual({
+      ...question,
+      field: "event.fields.links.socials.instagram",
+    });
     expect(result.unresolved).toContainEqual({
       message: `event.fields.links.socials.instagram: ${question.message}`,
     });
@@ -1909,7 +1912,7 @@ it.each(["verified", "unfinished"] as const)(
     );
     const result = await run();
     expect(result.errors).toEqual([]);
-    expect(result.unresolved.some((q) => q.field === "description")).toBe(
+    expect(result.unresolved.some((q) => q.field === path)).toBe(
       latest === "unfinished",
     );
     expect(result.researchStatus).toBe(

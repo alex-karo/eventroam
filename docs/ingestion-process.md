@@ -128,6 +128,8 @@ For an existing Event, the run first reads a saved official-site link, or anothe
 
 A full programme range reported in the overview or coverage completes date collection. General uses the collected sources to select the Edition. An explicit notice from the organizer that the next Edition is unannounced or its dates will follow closes the date question. Gather ticket, programme, and other optional details from known and linked pages.
 
+Description collection stops when evidence supports three to five sentences about the current format, main programme types, two distinct features, and the participant role if a source indicates one. After each batch, read more for description only to fill a named gap, resolve a real conflict, or check a specific lead for a core format or setting change. Do not read every programme area, values page or translation for more examples. Identity, country guards and other assigned fields keep their own requirements.
+
 Use known and linked sources to determine whether a past Edition took place. Leave its outcome unresolved if those sources provide no confirmation.
 
 Collect the country, town, venue, address and coordinates from inspected pages, including useful travel and contact links. An office, hotel or parking area qualifies only if the source places the programme there. Publication requires an established country. Town, venue, address and coordinates are optional.
@@ -143,6 +145,8 @@ See the [source reader guide](source-reader.md) for extraction, Firecrawl fallba
 ### Choose facts and editions
 
 General selects identity and temporal targets from source evidence. Field specialists propose values. Models return domain decisions, check findings and unresolved questions. Code creates execution statuses, safe errors, skip reasons and report completion status. Each assigned role assesses its checks against the supplied evidence. A field can remain unknown or unchanged when no value or correction is supported. A concrete conflict or unclear candidate applicability leaves interpretation unfinished; a missing value alone does not. A missing proposal does not certify a check.
+
+Each check has one short explanation. Keep proposal reasons and lists of missing optional details out of check text. Before questions from different owners are combined, code resolves known field names to proposal paths. This keeps ticket prices separate from the ticket link.
 
 A missing optional value can remain unknown without failure. An unfinished required check makes usable research partial. A source acquisition blocker or a readable page with incomplete processing remains a separate limitation, including when no proposal cites that page. If General cannot confirm Event identity after useful collection, research remains partial, the catalog outcome is failed and no changes are prepared or written. Failed required output or no usable evidence stops writes. Source-verified values can remain useful after an unrelated retrieval failure.
 

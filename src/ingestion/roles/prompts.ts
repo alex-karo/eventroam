@@ -6,7 +6,7 @@ Research and Reader record source acquisition and processing limits separately. 
 
 Use the supplied fields and instructions without expanding permissions. Optional fields use available facts without extra research. Preserve saved values when fresh evidence does not refute them. Capacity, repeat admissions or an absent new estimate cannot disprove a saved attendance estimate; clearing it needs an explicit retraction or contradiction. Explicitly free admission without booking needs no ticket shop.
 
-Return one finding for each assigned check, with domain results and necessary questions. A missing proposal alone does not certify a check. Do not return technical execution status or errors. Write factual simple English.`;
+Return one finding for each assigned check, with domain results and necessary questions. Use one short explanation per check; do not repeat proposal reasons or list missing optional details. Cite only relevant evidence and source IDs. A missing proposal alone does not certify a check. Do not return technical execution status or errors. Write factual simple English.`;
 export const programmeDateRule =
   "Use the organizer's stated programme date range. If no range is stated, count a session that continues past midnight on the programme day it started. Use the stated programme date for a separately dated session.";
 

@@ -6,8 +6,13 @@ import {
   type ProposalGroup,
 } from "../groups";
 import type { ResearchContext } from "../research/context";
+import type { EditionScopeField, EventScopeField } from "../scope";
 
-const fieldRules: Record<string, string> = {
+type NonLinkField = Exclude<
+  EventScopeField | EditionScopeField,
+  `links.${string}`
+>;
+const fieldRules: Record<NonLinkField, string> = {
   description:
     "Assess the current festival format and announced changes for the full description.",
   shortDescription:
@@ -26,15 +31,25 @@ const fieldRules: Record<string, string> = {
     "Assess programme, setting and continuity statements. Missing fresh genre names alone does not require another source.",
   tickets:
     "Assess admission prices, mandatory fees, pass duration and conditions from relevant known and linked pages. Exclude payment plans.",
-  "links.tickets": "Assess the official ticket overview link for this Edition.",
 };
+
+function fieldRule(field: EventScopeField | EditionScopeField) {
+  if (field === "links.tickets") {
+    return "Assess the official ticket overview link for this Edition.";
+  }
+  if (field.startsWith("links.")) {
+    return "Assess this official public link slot.";
+  }
+  return fieldRules[field as NonLinkField];
+}
+
 export function fieldAssignments(groups: readonly ProposalGroup[]) {
   return groups.map((group) => ({
     key: group.path,
     field: group.field,
     target: group.target,
     required: group.required ?? true,
-    rule: fieldRules[group.field] ?? "Assess this official public link slot.",
+    rule: fieldRule(group.field),
     ...(group.instruction === undefined
       ? {}
       : { instruction: group.instruction }),
@@ -122,12 +137,16 @@ export function assignmentPermissions(scope: CatalogResearchInput["scope"]) {
     ),
   };
 }
+export const selectionCheck = {
+  currentOrNextEdition: "currentAnnouncement",
+  previousEdition: "previousCompletedEdition",
+} as const;
+
 export function selectionChecks(scope: CatalogResearchInput["scope"]) {
   const permissions = assignmentPermissions(scope);
-  return [
-    ...(permissions.currentOrNextEdition ? ["currentAnnouncement"] : []),
-    ...(permissions.previousEdition ? ["previousCompletedEdition"] : []),
-  ];
+  return (Object.keys(selectionCheck) as (keyof typeof selectionCheck)[])
+    .filter((slot) => permissions[slot])
+    .map((slot) => selectionCheck[slot]);
 }
 export function generalChecks(
   scope: CatalogResearchInput["scope"],

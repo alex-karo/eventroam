@@ -6,6 +6,7 @@ import {
 } from "./contracts";
 import {
   assignedGroups,
+  canonicalQuestions,
   proposalGroup,
   questionMatchesGroup,
   scopeGroups,
@@ -22,6 +23,7 @@ import {
   buildAssignment,
   generalChecks,
   refreshScope,
+  selectionCheck,
 } from "./roles/assignment";
 import { scopeLabel, normalizeScope } from "./scope";
 import { PROMPT_VERSIONS } from "./roles/versions";
@@ -337,9 +339,7 @@ function fieldInterpretation(
 > {
   const selected = group.target === "event" || !!targets?.[group.target];
   const selectionKey =
-    group.target === "previousEdition"
-      ? "previousCompletedEdition"
-      : "currentAnnouncement";
+    group.target === "event" ? undefined : selectionCheck[group.target];
   if (
     targets &&
     group.target !== "event" &&
@@ -373,7 +373,11 @@ function fieldInterpretation(
   const output = execution?.output as
     { checks?: CheckFinding[]; unresolved?: ResearchQuestion[] } | undefined;
   const finding = output?.checks?.find((c) => c.check === group.path);
-  const question = output?.unresolved?.find(
+  const question = canonicalQuestions(
+    output?.unresolved ?? [],
+    group.owner,
+    targets ?? undefined,
+  ).find(
     (q) =>
       questionMatchesGroup(
         q,
@@ -431,10 +435,7 @@ function scopeResults(
     if (selected) {
       return { status: "resolved", editionKey: selected.editionKey };
     }
-    const check =
-      slot === "previousEdition"
-        ? "previousCompletedEdition"
-        : "currentAnnouncement";
+    const check = selectionCheck[slot];
     return {
       status: targets.checks.some(
         (c) => c.check === check && c.finding === "verified",

@@ -1,5 +1,11 @@
 import { earlierEdition, proposedChronology } from "./research/guards";
-import { atPath, locationGroupPath, proposalGroups, setPath } from "./groups";
+import {
+  atPath,
+  canonicalQuestions,
+  locationGroupPath,
+  proposalGroups,
+  setPath,
+} from "./groups";
 import { requireSupport, type FrozenCorpus } from "./evidence/contracts";
 import { editionSlotNames } from "./research/contracts";
 import type { ClassificationOutput } from "./roles/classification/contracts";
@@ -180,11 +186,19 @@ export function assembleProposals(
   const diagnostics: PlanDiagnostics = {
     ...diagnosticsOnly(targets),
     unresolved: [
-      ...targets.unresolved,
-      ...(options.tickets?.unresolved ?? []),
-      ...(options.classification?.unresolved ?? []),
-      ...options.links.unresolved,
-      ...options.location.unresolved,
+      ...canonicalQuestions(targets.unresolved, "general", targets),
+      ...canonicalQuestions(
+        options.tickets?.unresolved ?? [],
+        "tickets",
+        targets,
+      ),
+      ...canonicalQuestions(
+        options.classification?.unresolved ?? [],
+        "classification",
+        targets,
+      ),
+      ...canonicalQuestions(options.links.unresolved, "links", targets),
+      ...canonicalQuestions(options.location.unresolved, "location", targets),
     ],
   };
   const submitted = {

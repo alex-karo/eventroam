@@ -239,6 +239,91 @@ test("an earlier withdrawal cannot settle the question after a later failed repa
   ]);
 });
 
+test("a ticket link repair leaves the ticket price question open", () => {
+  const { data, run } = reportInput();
+  const ticketsPath = "currentOrNextEdition.fields.tickets";
+  const linkPath = "currentOrNextEdition.fields.links.tickets";
+  const message = "The conflicting offers remain unclear.";
+  run.input = {
+    mode: "refresh",
+    eventId: "fest",
+    actor: "test",
+    scope: {
+      version: 1,
+      tasks: [
+        { target: "currentOrNext", fields: ["tickets", "links.tickets"] },
+      ],
+    },
+  };
+  data.general = {
+    ...data.general,
+    status: "success",
+    output: {
+      decision: "targets",
+      eventId: "fest",
+      observedEventName: "Example Fest",
+      reason: "Official identity.",
+      evidenceIds: [],
+      previousEdition: null,
+      currentOrNextEdition: {
+        editionKey: "2027",
+        reason: "Announced.",
+        evidenceIds: [],
+        fields: {},
+      },
+      checks: fixtureChecks(["identity", "currentAnnouncement"]),
+      unresolved: [],
+    },
+  };
+  for (const [owner, path] of [
+    ["tickets", ticketsPath],
+    ["links", linkPath],
+  ] as const) {
+    data.specialists[owner] = {
+      ...data.general,
+      output: {
+        checks: fixtureChecks([path]),
+        unresolved: [{ field: "tickets", editionKey: "2027", message }],
+      },
+    };
+  }
+  const priceQuestion = { field: ticketsPath, editionKey: "2027", message };
+  data.unresolved = [priceQuestion, { ...priceQuestion, field: linkPath }];
+  run.repairs = [
+    {
+      path: linkPath,
+      owner: "links",
+      target: { eventId: "fest", editionKey: "2027" },
+      trigger: "editor",
+      note: "Check the link.",
+      original: null,
+      revision: null,
+      omissionReason: message,
+      decision: {
+        path: linkPath,
+        decision: "approve",
+        note: "Preserve the saved link.",
+      },
+    },
+  ];
+  const report = buildResearchReport(data, run);
+  expect(report.unresolved).toContainEqual(priceQuestion);
+  expect(report.unresolved).not.toContainEqual({
+    ...priceQuestion,
+    field: linkPath,
+  });
+  expect(report.scopeResults.fields).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        path: ticketsPath,
+        interpretation: "unfinished",
+        explanation: message,
+      }),
+      expect.objectContaining({ path: linkPath, interpretation: "verified" }),
+    ]),
+  );
+});
+
 test("source summaries contain only nonempty Reader overviews", () => {
   const { data, run } = reportInput();
   const travel = source("travel", "Travel guide.");

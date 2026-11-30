@@ -1,6 +1,6 @@
 import type { CatalogAttempt } from "./attempt";
 import type { IngestionData } from "./contracts";
-import type { ProposalGroup } from "./groups";
+import { canonicalQuestions, type ProposalGroup } from "./groups";
 import {
   applyReview,
   assembleProposals,
@@ -15,6 +15,7 @@ import { reviewReturns, reviewScope } from "./roles/editor/review";
 import type { RoleOptions, SpecialistContext } from "./roles/options";
 import {
   specialistFailures,
+  specialistRoles,
   specialistResultsSchema,
 } from "./specialist-results";
 import { diagnosticsOnly, initialDiagnostics } from "./stage";
@@ -48,12 +49,21 @@ export async function prepareSpecialistProposals(
     data.location = results.location;
   }
   const firstQuestions = [
-    ...(data.location.materialized?.unresolved ?? []),
-    ...Object.values(results).flatMap((execution) =>
-      execution.status === "success" && "output" in execution
-        ? execution.output.unresolved
-        : [],
+    ...canonicalQuestions(
+      data.location.materialized?.unresolved ?? [],
+      "location",
+      selection.targets,
     ),
+    ...specialistRoles.flatMap((owner) => {
+      const execution = results[owner];
+      return execution.status === "success" && "output" in execution
+        ? canonicalQuestions(
+            execution.output.unresolved,
+            owner,
+            selection.targets,
+          )
+        : [];
+    }),
   ];
   const failures = specialistFailures(results, selection.specialists, (role) =>
     Boolean(owned.repairs.raw(role)),

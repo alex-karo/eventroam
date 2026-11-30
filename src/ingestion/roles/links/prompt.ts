@@ -1,6 +1,6 @@
 import { boundary, returnInstructions } from "../prompts";
 
-export const LINKS_PROMPT_VERSION = "public-links-v27";
+export const LINKS_PROMPT_VERSION = "public-links-v28";
 
 export const linksInstructions = `## Scope
 

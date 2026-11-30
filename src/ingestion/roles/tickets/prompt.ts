@@ -5,7 +5,7 @@ import {
   ticketBasePriceRule,
 } from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v40";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v41";
 
 export const ticketsInstructions = `## Scope
 

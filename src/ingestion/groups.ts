@@ -4,7 +4,7 @@ import type {
   EventScopeField,
   EditionScopeField,
 } from "./scope";
-import { editionSlotNames } from "./research/contracts";
+import { editionSlotNames, type ResearchQuestion } from "./research/contracts";
 import { generalFieldsSchema, type Targets } from "./roles/general/contracts";
 import { linksOutputSchema } from "./roles/links/contracts";
 
@@ -211,6 +211,33 @@ export function questionMatchesGroup(
     (group.target === "event" ||
       (editionKey !== undefined && question.editionKey === editionKey))
   );
+}
+
+/** Resolve role-local field names before questions from different owners meet. */
+export function canonicalQuestions(
+  questions: readonly ResearchQuestion[],
+  owner: GroupOwner,
+  targets?: Pick<Targets, EditionSlot>,
+): ResearchQuestion[] {
+  const groups = proposalGroups.filter((group) => group.owner === owner);
+  return questions.map((question) => {
+    const matches = groups.filter(
+      (group) =>
+        questionMatchesGroup(
+          question,
+          group,
+          group.target === "event"
+            ? undefined
+            : targets?.[group.target]?.editionKey,
+        ) ||
+        (question.editionKey === undefined &&
+          (question.field === group.field ||
+            question.field === group.field.split(".").at(-1))),
+    );
+    return matches.length === 1
+      ? { ...question, field: matches[0].path }
+      : question;
+  });
 }
 
 export function record(value: unknown): Record<string, unknown> | undefined {

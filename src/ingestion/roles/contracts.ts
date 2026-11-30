@@ -46,7 +46,9 @@ export const checkFindingSchema = z.strictObject({
     .describe(
       "Verified means interpretation of the supplied evidence is settled, including an unchanged or unknown value when no change is supported. Unfinished needs a concrete unresolved conflict or candidate applicability. Source acquisition limits are recorded separately.",
     ),
-  explanation: reasonSchema,
+  explanation: reasonSchema.describe(
+    "State the check result in one short sentence. Add detail only for a conflict or a required next action. Do not repeat proposal reasons or list missing optional facts.",
+  ),
   evidenceIds: supportSchema,
   sourceIds: z.array(z.string()).max(100),
 });
