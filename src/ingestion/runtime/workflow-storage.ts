@@ -44,11 +44,10 @@ export function createWorkflowStorage(options: {
     });
     provider.__setLogger(noopLogger);
     const workflows = provider.stores.workflows!;
-    workflows.__setLogger(noopLogger);
     const persist = workflows.persistWorkflowSnapshot.bind(workflows);
     workflows.persistWorkflowSnapshot = async (args) => {
       try {
-        await persist(args);
+        return await persist(args);
       } catch {
         try {
           await onFailure?.(

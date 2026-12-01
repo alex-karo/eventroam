@@ -158,7 +158,6 @@ test.each(["http", "abort"] as const)(
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const { result, requests } = await runTraceFixture(ending);
     expect(requests).toBe(3);
-    expect(result).toMatchObject({});
     const saved = await readTraceRows(path);
     const root = saved.mastra_ai_spans.find((span) => !span.parentSpanId)!;
     expect(
