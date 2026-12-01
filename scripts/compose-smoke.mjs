@@ -58,8 +58,21 @@ try {
   // Prepare the empty test catalog before starting the services.
   worker("commands/migrate.mjs");
   const sync = worker("commands/sync-taxonomy.mjs", "--apply");
-  if (!sync.includes("Taxonomy apply: 2 additions,")) {
-    throw new Error("Taxonomy sync did not add Wine and Beer: " + sync);
+  // The CLI prints the JSON plan, then one summary line.
+  const { additions } = JSON.parse(sync.slice(0, sync.lastIndexOf("\n")));
+  for (const [facet, slug, name] of [
+    ["topic", "wine", "Wine"],
+    ["topic", "beer", "Beer"],
+    ["technology", "kubernetes", "Kubernetes"],
+  ]) {
+    if (
+      !additions.some(
+        (term) =>
+          term.facet === facet && term.slug === slug && term.name === name,
+      )
+    ) {
+      throw new Error(`Taxonomy sync did not add ${facet}/${slug} (${name})`);
+    }
   }
   command(["up", "-d", "--wait", "--wait-timeout", "60", "web", "studio"]);
   execStudio(

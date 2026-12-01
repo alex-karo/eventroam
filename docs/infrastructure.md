@@ -14,7 +14,7 @@ infrastructure configuration. Use the procedures below for application container
 
 ## Public website configuration
 
-Set `PUBLIC_APEX_ORIGIN`, `PUBLIC_FESTIVALS_ORIGIN`, and `PUBLIC_IT_ORIGIN` to the public HTTPS origins. The local defaults are `http://localhost:3000`, `http://festivals.localhost:3000`, and `http://it.localhost:3000`. Compose reads the same names with the `EVENTROAM_` prefix from the Komodo stack environment. These origins select the site and set its canonical URLs.
+Set `PUBLIC_APEX_ORIGIN`, `PUBLIC_FESTIVALS_ORIGIN`, and `PUBLIC_IT_ORIGIN` to the public HTTPS origins. The local defaults are `http://localhost:3000`, `http://festivals.localhost:3000`, and `http://it.localhost:3000`. Compose reads the same names with the `EVENTROAM_` prefix from the Komodo stack environment. These origins select the site and set its canonical URLs. The privacy page adds the IT analytics link when `PUBLIC_IT_ORIGIN` is set.
 
 Before you enable IT traffic, migrate the catalog, load its vocabulary, and deploy the compatible writer and ingestion. Publish an upcoming conference with coordinates. Set `EVENTROAM_PUBLIC_IT_ORIGIN=https://it.eventroam.org` in Komodo. Add the HTTPS origin to the production Mapbox token, then point DNS and Caddy at the web service. Check the IT sitemap, open a live marker, and follow its Edition link before adding links from the project page and README. Use a [separate token for local maps](development.md).
 
@@ -161,7 +161,7 @@ needed migrations separately and check health after startup.
 
 ## Local database maintenance
 
-`pnpm run db:migrate` applies reviewed migrations to `DATABASE_PATH`, including the [starter taxonomy](proposals/festival-taxonomy-vocabulary.md). Existing terms and Edition assignments are preserved; new terms do not classify or publish records. `pnpm run db:fixtures` also loads fictional development data. Fixtures are separate from schema migrations and omit audit history. Normal catalog mutations must use the validated writer; seed loaders must use shared catalog validators.
+`pnpm run db:migrate` applies reviewed migrations to `DATABASE_PATH`, including the [starter taxonomy](proposals/festival-taxonomy-vocabulary.md). Existing terms and Edition assignments are preserved; new terms do not classify or publish records. `pnpm run db:fixtures` migrates the database, syncs the current taxonomy, and loads fictional Festivals and IT data. Fixtures omit audit history. Normal catalog mutations must use the validated writer; seed loaders must use shared catalog validators.
 
 After migration, edit the [taxonomy vocabulary](../src/catalog/taxonomy.json) in Git. Use `pnpm run taxonomy:sync` to preview the changes for the same `DATABASE_PATH`. Run `pnpm run taxonomy:sync --apply` to save new terms, names, and optional descriptions. Review any reported parent differences. The command preserves stored parents, term IDs, unmanaged terms, and Edition assignments.
 

@@ -31,7 +31,7 @@
     "test:e2e": "node scripts/run-e2e.mjs",
     "test:site": "tsx src/test/site-smoke.ts",
     "db:migrate": "tsx commands/catalog-db.ts migrate",
-    "db:fixtures": "tsx commands/catalog-db.ts fixtures && tsx src/test/seed-conferences.ts",
+    "db:fixtures": "tsx src/test/seed-development.ts",
     "taxonomy:sync": "tsx commands/sync-taxonomy.ts",
     "catalog": "tsx commands/catalog.ts",
     "catalog:eval": "tsx --env-file-if-exists=.env commands/catalog-eval.ts",

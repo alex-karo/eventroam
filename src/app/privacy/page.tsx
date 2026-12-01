@@ -15,6 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PrivacyPage() {
   const { origins } = await requestSite();
+  const itOrigin = process.env.PUBLIC_IT_ORIGIN ? origins.it : null;
   return (
     <main className="catalog privacy-page">
       <nav aria-label="Breadcrumb">
@@ -30,9 +31,8 @@ export default async function PrivacyPage() {
       <section>
         <h2>Who runs this website</h2>
         <p>
-          Aleksandr Ivanov runs Eventroam, including eventroam.org,
-          festivals.eventroam.org, and it.eventroam.org, and decides how website
-          data is used. For privacy questions or requests, email{" "}
+          Aleksandr Ivanov runs Eventroam and decides how website data is used.
+          For privacy questions or requests, email{" "}
           <a href="mailto:hello@eventroam.org">hello@eventroam.org</a>.
         </p>
       </section>
@@ -74,13 +74,18 @@ export default async function PrivacyPage() {
           <a href="/privacy?analytics=basic">use basic statistics</a>, or{" "}
           <a href="/privacy?analytics=on">allow cookies</a>. You can change your
           choice at any time. We save it in local storage, separately for{" "}
-          <a href={`${origins.apex}/privacy?analytics=off`}>eventroam.org</a>,{" "}
+          <a href={`${origins.apex}/privacy?analytics=off`}>eventroam.org</a>
+          {itOrigin ? ", " : " and "}
           <a href={`${origins.festivals}/privacy?analytics=off`}>
             festivals.eventroam.org
           </a>
-          , and{" "}
-          <a href={`${origins.it}/privacy?analytics=off`}>it.eventroam.org</a>.
-          Basic statistics removes the stored analytics identity. Disable
+          {itOrigin && (
+            <>
+              , and{" "}
+              <a href={`${itOrigin}/privacy?analytics=off`}>it.eventroam.org</a>
+            </>
+          )}
+          . Basic statistics removes the stored analytics identity. Disable
           analytics also stops new analytics events. Events collected before the
           change can finish delivery and are not deleted. If browser storage is
           blocked, your choice applies only to the current page. These controls

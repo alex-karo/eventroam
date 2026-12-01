@@ -1,11 +1,18 @@
 import type { testFixtures } from "./fixtures";
 
+export const conferenceFixtureSlugs = {
+  hybrid: "fictional-cloud-qa",
+  topicOnly: "fictional-testing-days",
+  onlineOnly: "fictional-stream",
+  draft: "fictional-draft",
+} as const;
+
 export function addConferenceFixtures(fx: ReturnType<typeof testFixtures>) {
   const qa = fx.existingTerm("topic", "testing-qa");
   const hybrid = fx.publishedEvent({
     event: {
       homeScope: "it",
-      slug: "fictional-cloud-qa",
+      slug: conferenceFixtureSlugs.hybrid,
       canonicalName: "Fictional Cloud QA",
     },
     editions: [
@@ -78,7 +85,7 @@ export function addConferenceFixtures(fx: ReturnType<typeof testFixtures>) {
   const topicOnly = fx.publishedEvent({
     event: {
       homeScope: "it",
-      slug: "fictional-testing-days",
+      slug: conferenceFixtureSlugs.topicOnly,
       canonicalName: "Fictional Testing Days",
     },
     editions: [
@@ -103,14 +110,14 @@ export function addConferenceFixtures(fx: ReturnType<typeof testFixtures>) {
   const onlineOnly = fx.publishedEvent({
     event: {
       homeScope: "it",
-      slug: "fictional-stream",
+      slug: conferenceFixtureSlugs.onlineOnly,
       canonicalName: "Fictional Stream",
     },
     editions: [{ attendanceMode: "online_only" }],
   });
   const draft = fx.event({
     homeScope: "it",
-    slug: "fictional-draft",
+    slug: conferenceFixtureSlugs.draft,
     canonicalName: "Private conference draft",
   });
   fx.edition(draft);

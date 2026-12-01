@@ -92,4 +92,4 @@ pnpm run db:fixtures
 pnpm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000) for the project presentation or [festivals.localhost:3000](http://festivals.localhost:3000) for festivals. Mapbox is optional. See the [development guide](docs/development.md) for local configuration and [Infrastructure](docs/infrastructure.md#application-containers) for Compose commands.
+Open [localhost:3000](http://localhost:3000) for the project presentation, [festivals.localhost:3000](http://festivals.localhost:3000) for festivals, or [it.localhost:3000](http://it.localhost:3000) for conferences. Mapbox is optional. See the [development guide](docs/development.md) for local configuration and [Infrastructure](docs/infrastructure.md#application-containers) for Compose commands.

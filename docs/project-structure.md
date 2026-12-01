@@ -140,7 +140,7 @@ Current behavior is implemented in the [site configuration](../src/site/site.ts)
 
 ## Database operations
 
-`commands/catalog-db.ts` runs reviewed migrations and fictional development fixtures. Release the application, writer, and schema as one compatible version. See [Infrastructure](infrastructure.md) for migration and transfer procedures.
+`commands/catalog-db.ts` runs reviewed migrations. `src/test/seed-development.ts` loads fictional development fixtures. Release the application, writer, and schema as one compatible version. See [Infrastructure](infrastructure.md) for migration and transfer procedures.
 
 Run `pnpm exec drizzle-kit generate --config tooling/drizzle.config.ts` from the project root to generate a migration from schema changes.
 

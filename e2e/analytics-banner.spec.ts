@@ -107,4 +107,8 @@ test("the IT privacy control keeps the analytics choice on its own origin", asyn
   expect(
     await page.evaluate((key) => localStorage.getItem(key), preferenceKey),
   ).toBe("0");
+  await page.goto("http://localhost:3137/privacy");
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), preferenceKey),
+  ).toBeNull();
 });

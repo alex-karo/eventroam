@@ -10,7 +10,7 @@ export function siteOrigins(
     festivals: origin.parse(
       values.PUBLIC_FESTIVALS_ORIGIN ?? "http://festivals.localhost:3000",
     ),
-    it: origin.parse(values.PUBLIC_IT_ORIGIN ?? "http://it.localhost:3000"),
+    it: origin.parse(values.PUBLIC_IT_ORIGIN || "http://it.localhost:3000"),
   };
 }
 export type Site = keyof ReturnType<typeof siteOrigins>;

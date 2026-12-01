@@ -38,11 +38,7 @@ function run(command, args) {
 }
 
 try {
-  if (
-    run("pnpm", ["run", "db:migrate"]) &&
-    run("pnpm", ["run", "taxonomy:sync", "--apply"]) &&
-    run("pnpm", ["run", "db:fixtures"])
-  ) {
+  if (run("pnpm", ["run", "db:fixtures"])) {
     run(process.execPath, [
       "node_modules/@playwright/test/cli.js",
       "test",
