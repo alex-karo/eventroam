@@ -1,4 +1,4 @@
-export const READER_PROMPT_VERSION = "source-reader-v52";
+export const READER_PROMPT_VERSION = "source-reader-v53";
 
 export const readerInstructions = `## Scope
 

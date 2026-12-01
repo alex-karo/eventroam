@@ -1,3 +1,5 @@
+import { findTaxonomyTerm } from "@/catalog/domain/taxonomy";
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { ResearchContext } from "../../research/context";
 import { editionSlotNames } from "../../research/contracts";
 import type { SavedEdition, SpecialistContext } from "../options";
@@ -11,19 +13,30 @@ import {
 
 type Terms = ResearchContext["terms"];
 
-export function classificationVocabulary(terms: Terms) {
+export function classificationVocabulary(
+  terms: Terms,
+  homeScope: HomeScope = "festivals",
+) {
   const slugsById = new Map(terms.map(({ id, slug }) => [id, slug]));
   return Object.fromEntries(
-    classificationFacets.map(([field, facet]) => [
-      field,
-      terms
-        .filter((term) => term.facet === facet)
-        .map(({ slug, parentId, description }) => ({
-          slug,
-          parentSlug: parentId ? slugsById.get(parentId) : undefined,
-          ...(description != null && { description }),
-        })),
-    ]),
+    classificationFacets
+      .filter(([, facet]) =>
+        homeScope === "it"
+          ? ["technology", "event_type", "topic"].includes(facet)
+          : facet !== "technology",
+      )
+      .map(([field, facet]) => [
+        field,
+        terms
+          .filter((term) => term.facet === facet)
+          .map(({ slug, parentId, description, aliases, name }) => ({
+            slug,
+            ...(name && { name }),
+            ...(aliases && { aliases }),
+            parentSlug: parentId ? slugsById.get(parentId) : undefined,
+            ...(description != null && { description }),
+          })),
+      ]),
   );
 }
 
@@ -43,9 +56,7 @@ export function resolveClassificationChange(
     }
     const slugs = typeof selection === "string" ? [selection] : selection;
     return slugs.flatMap((slug) => {
-      const term = terms.find(
-        (term) => term.facet === facet && term.slug === slug,
-      );
+      const term = findTaxonomyTerm(terms, facet, slug);
       if (!term) {
         unknown.push(`${field} ${JSON.stringify(slug)}`);
         return [];

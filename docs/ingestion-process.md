@@ -10,13 +10,13 @@ tags: [catalog, ingestion]
 
 The owner can use the local CLI, loopback Studio, or hosted Studio with the same preview and apply rules. Hosted Studio requires external ingress authentication and one owner for its DuckDB file. See [application containers](infrastructure.md#application-containers) for commands and settings.
 
-Ingestion finds or refreshes festival facts in the catalog. An owner starts each run through the CLI or Studio; there is no scheduled refresh.
+Ingestion adds or refreshes festivals and IT conferences. An owner starts each run through the CLI or Studio.
 
 ## Process at a glance
 
 Open the [architecture map](../README.md#architecture) for **Festival ingestion**. Select **Sequence** to see how Research uses page summaries and links to choose the next page, then compare the default preview with an explicit apply. From **Reader**, open **Evidence and editorial review** to follow the selected passages through General, the four specialists, and Editor.
 
-1. [Start a run](#start-a-run) — choose a festival or existing Event.
+1. [Start a run](#start-a-run) — choose a new Event or a saved Event ID.
 2. [Load catalog context](#load-catalog-context) — get current facts and saved links.
 3. [Research and propose facts](#research-and-propose-facts) — read pages and suggest edition-specific changes.
    - [Find and read sources](#find-and-read-sources)
@@ -103,9 +103,17 @@ Input validation rejects unknown keys or versions, empty tasks or fields, duplic
 
 The presets are task definitions. Full covers Event descriptions and public links, both Edition selectors, and current-or-next tickets and ticket link. Current covers only current-or-next Edition fields. No preset name grants extra execution permissions. A current request with no target can finish unchanged; unresolved selection remains partial. Event-only work needs no Edition and preserves publication state. See [ingestion tools](ingestion-tools.md#cli-research) for execution controls.
 
+### IT conference fields
+
+General owns `attendanceMode` and `languages`. Both fields apply to IT Editions. Full and current presets select the fields for each catalog. A custom request with an inapplicable field fails before research.
+
+Use the organizer's venue programme dates, including workshops and sprints. Skip a new online-only Edition. Update a saved Edition that moves online when the assignment includes attendance. When attendance is outside the assignment, skip an online-only Edition. Unknown attendance, talk languages or technology labels allow normal publication.
+
+Classification uses conference topics and technologies. For a main technology or dedicated track without a matching term, read the spelling, organizer URL and passage in the Edition's private classification check. After a taxonomy sync, refresh classification to apply the new term. Tickets uses the ordinary full-programme venue pass. Stream-only offers stay in source evidence. Links uses a ticket overview with venue admission or the venue registration page.
+
 ## Load catalog context
 
-`refresh` loads current facts and saved links for its selected Event. `add` checks for duplicates locally and loads taxonomy, without loading saved Events or Edition history into research context. The attempt saves the submitted request and one normalized effective scope before external work. Every stage derives its permissions from that scope. Research and the first Reader receive field assignments before collection; there is no model planning pass.
+`refresh` loads current facts and saved links for its selected Event. `add` checks for duplicates locally and loads taxonomy, without loading saved Events or Edition history into research context. The attempt saves the submitted request, home catalog and normalized field assignment before external work. Add defaults to Festivals. Refresh reads the saved Event catalog and treats a legacy draft with no catalog as Festivals. Duplicate and vocabulary lookups use this catalog. Every stage derives its permissions from that scope. Research and the first Reader receive field assignments before collection; there is no model planning pass.
 
 Before Reader or any source or model call, add checks the complete saved Event name and aliases in the note. Country and URL are optional extra signals. One name candidate with a matching known country can return `skipped` without a URL. A full official Event URL can resolve a name candidate when country is absent or unknown. A name alone or shared hostname is insufficient. Missing country keeps a candidate in consideration. Conflicting signals, conflicting saved countries, and unresolved candidates continue ordinary research.
 
@@ -241,9 +249,11 @@ When an independent source establishes the Edition place, a matching selected fo
 
 The system checks shape, fixed keys and assigned fields. Role schemas and proposal assembly reject unassigned actions and check keys. Catalog preparation checks logical groups before it builds replacement operations; saved sibling links and fields stay intact. An accepted Edition needs Location output only if its location group is assigned. Dates-only and ticket-link-only work can apply without Location. The two slots bound returned Editions; saved context has no Edition-count limit. Temporal choice, factual meaning and completeness remain model decisions assessed by evals.
 
-Conflicting saved countries fail before source or model calls (`country_baseline_conflict`). General cites the countries where sources place the festival, even when both Edition slots are empty. The system compares those countries with the saved Edition countries before Editor. A conflict stops the whole refresh (`country_conflict`). The report names the countries and links to the source. Final Location actions also fail if they replace or clear a known country. Correcting a saved country requires a separate authorized correction.
+For Festivals, conflicting saved countries fail before source or model calls (`country_baseline_conflict`). General cites the countries where sources place the festival, even when both Edition slots are empty. The system compares those countries with the saved Edition countries before Editor. A conflict stops the whole refresh (`country_conflict`). The report names the countries and links to the source. Final Location actions also fail if they replace or clear a known country. Correcting a saved country requires a separate authorized correction.
 
-The apply transaction rechecks every saved Edition ID/country; concurrent baseline changes abort all writes. The writer checks data rules, versions, and publication requirements. It can reject an invalid date, but it cannot tell whether a valid date is factually correct.
+For IT, General checks conference identity and Location uses the country of the selected Edition. A new Edition can move to another country. Each selected point must agree with its Edition country.
+
+For both catalogs the apply transaction rechecks every saved Edition ID/country; concurrent baseline changes abort all writes. The writer checks data rules, versions, and publication requirements. It can reject an invalid date, but it cannot tell whether a valid date is factually correct.
 
 When dates and schedule status are both assigned, General checks the effective saved-plus-proposed pair before Editor and after returns. Invalid pairs return together through the existing per-group limit. Editor reviews every revised group, including a related group added during correction. If a dependency is unassigned, scope is not expanded. Before writing, ingestion checks the proposed schedule status and dates together with any saved values the plan keeps. If a `scheduled` Edition would lack a start or end date, the run reports `invalid_plan` and saves no catalog changes.
 
@@ -255,9 +265,9 @@ By default, the writer previews changes. It rolls back catalog facts, versions, 
 
 ## Save changes
 
-Changes for one Event are saved together or rolled back together. If one proposed value fails validation, no other proposed change for that Event is saved. A normal update keeps a published record published. Complete accepted Editions can publish under the shared rules; incomplete ones stay drafts. Event-only work preserves Event and Edition publication states.
+Changes for one Event are saved together or rolled back together. If one proposed value fails validation, no other proposed change for that Event is saved. A normal update keeps a published record published. Complete accepted Editions can publish under their home catalog rules; incomplete ones stay drafts. Event-only work preserves Event and Edition publication states.
 
-Use the [publication rules](../src/catalog/domain/festival-edition-publication.ts) to check why an Edition can publish or must stay a draft.
+Use the [publication rules](../src/catalog/domain/edition-publication.ts) to check why an Edition can publish or must stay a draft.
 
 ## Review the report
 
@@ -279,7 +289,7 @@ Ordinary research retries only explicit OpenRouter `provider_unavailable` errors
 
 Research defaults to 15 ordinary model steps, with tools disabled on the last step to reserve a final response. Set `CATALOG_MAX_AGENT_STEPS` for Studio to change that allowance. Reader checks a configurable whole-page input allowance with a reserve. Topic packets have a bounded input size and fail explicitly on overflow. Source-size/output limits, search safeguards and deadlines still apply. Linked pages have no traversal-depth limit. Provider context-window rejection is reported as a model failure.
 
-Reports and explanations remain in private run history. Public details expose only ticket category labels and availability; amount/terms/variant URLs and research metadata remain private. Unknown category availability has no badge. Discovery and details never derive a global sold-out/closed label from variants.
+Public details show the ticket category, amount, currency, terms and availability for each saved offer. For conferences these offers include venue admission. Offer URLs, stream-only evidence and research explanations stay in private run history. Unknown category availability has no badge. Discovery and details never derive a global sold-out/closed label from variants.
 
 Reports contain no application token or cost totals and no usage-completeness flag. `report.budget` holds search, page, model-call, elapsed-time and remaining-limit counters.
 

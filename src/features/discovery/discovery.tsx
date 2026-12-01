@@ -2,6 +2,8 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import posthog from "posthog-js";
+import { SiteHeader } from "@/components/site/site-header";
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { DiscoveryCatalog } from "@/catalog/read/contracts";
 import { DiscoveryNotices } from "./components/discovery-notices";
 import {
@@ -28,7 +30,8 @@ const searchErrorId = "search-error";
 
 export function Discovery({
   apexHref,
-  festivalsHref,
+  catalogHref,
+  scope,
   initialCatalog,
   initialFilters,
   initialError,
@@ -37,7 +40,8 @@ export function Discovery({
   initialCountry,
 }: Readonly<{
   apexHref: string;
-  festivalsHref: string;
+  catalogHref: string;
+  scope: HomeScope;
   initialCatalog: DiscoveryCatalog;
   initialFilters: Filters;
   initialError: string | null;
@@ -145,18 +149,10 @@ export function Discovery({
 
   return (
     <div className="discovery">
-      <header className="discovery-header">
-        <a
-          className="discovery-brand"
-          href={festivalsHref}
-          aria-label="Eventroam festivals"
-        >
-          Eventroam<span aria-hidden="true">.</span>
-        </a>
-        <span className="discovery-scope">Festivals</span>
-      </header>
+      <SiteHeader scope={scope} catalogHref={catalogHref} />
       <div className="discovery-stage">
         <DiscoveryToolbar
+          scope={scope}
           applied={applied}
           vocabulary={catalog}
           panel={panel}
@@ -171,6 +167,7 @@ export function Discovery({
         />
         {panel && (
           <FilterPanel
+            scope={scope}
             group={panel}
             onGroupChange={filters.setPanel}
             pending={pending}
@@ -198,6 +195,7 @@ export function Discovery({
           />
         </div>
         <DiscoveryResults
+          scope={scope}
           results={results}
           initialCountry={mapCountry}
           listResults={listResults}

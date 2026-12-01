@@ -1,14 +1,7 @@
-import { defineEditionRules } from "./edition-rules";
-
-const needsDatesAndYear = "Publication needs supported dates and year";
+import { defineEditionRules, editionPublicationMinimum } from "./edition-rules";
 
 export const festivalEditionRules = defineEditionRules({
-  requiredFields: [
-    { field: "editionYear", message: needsDatesAndYear },
-    { field: "startsOn", message: needsDatesAndYear },
-    { field: "endsOn", message: needsDatesAndYear },
-    { field: "countryCode", message: "Publication needs country" },
-  ],
+  requiredFields: editionPublicationMinimum,
 
   requiredFacetGroups: [
     { anyOf: ["event_type"], message: "Festival scope requires event type" },

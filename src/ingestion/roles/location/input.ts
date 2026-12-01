@@ -1,7 +1,11 @@
 import { assignedGroups } from "../../groups";
 import { fieldAssignments } from "../assignment";
 import { z } from "zod";
-import { scheduleStatuses } from "@/catalog/domain/vocabulary";
+import {
+  scopes,
+  scheduleStatuses,
+  type HomeScope,
+} from "@/catalog/domain/vocabulary";
 import type { SpecialistContext } from "../options";
 import { editionSlotNames } from "../../research/contracts";
 import { proposedChronology } from "../../research/guards";
@@ -39,6 +43,7 @@ const targetSchema = z.strictObject({
   previousPoint: savedLocationSchema.nullable(),
 });
 export const locationInputSchema = z.strictObject({
+  homeScope: z.enum(scopes).optional(),
   festival: z.strictObject({
     name: z.string(),
     summary: z.string().nullable(),
@@ -73,7 +78,7 @@ type LocationEvidence = Pick<
   | "savedEditions"
   | "savedEvent"
   | "scope"
->;
+> & { homeScope?: HomeScope };
 
 export function buildLocationInput({
   targets,
@@ -82,6 +87,7 @@ export function buildLocationInput({
   scope,
   savedEditions,
   savedEvent: event,
+  homeScope,
 }: LocationEvidence): LocationInput {
   const history =
     event?.editions.map((edition) =>
@@ -91,16 +97,22 @@ export function buildLocationInput({
   const groups = assignedGroups(scope, targets).filter(
     (group) => group.owner === "location",
   );
+  const isConference = (homeScope ?? event?.homeScope) === "it";
   const result: LocationInput = {
+    ...(isConference && { homeScope: "it" }),
     festival: {
       name: targets.observedEventName,
       summary: event?.description ?? null,
       format: [],
     },
-    assignment: fieldAssignments(groups),
+    assignment: fieldAssignments(
+      groups,
+      homeScope ?? event?.homeScope ?? undefined,
+    ),
     currentDate,
-    countryBaseline:
-      history.find((edition) => edition.countryCode)?.countryCode ?? null,
+    countryBaseline: isConference
+      ? null
+      : (history.find((edition) => edition.countryCode)?.countryCode ?? null),
     sources: corpus.sources
       .filter((source) => source.overview)
       .map((source) => ({

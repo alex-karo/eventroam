@@ -26,7 +26,10 @@ export type ProposalValidationContext = {
   targets: Targets | null;
   currentDate: string;
   terms: ResearchContext["terms"];
-  input: Pick<CatalogResearchInput, "mode" | "scope" | "effectiveScope">;
+  input: Pick<
+    CatalogResearchInput,
+    "mode" | "scope" | "effectiveScope" | "homeScope"
+  >;
   savedEvent: SavedEvent | undefined;
   savedEditions?: SpecialistContext["savedEditions"];
   location?: LocationValidationContext;

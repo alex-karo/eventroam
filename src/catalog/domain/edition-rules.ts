@@ -4,8 +4,9 @@ import {
   longitude,
   sizeEstimate,
   editionScalarSchemas,
+  editionLanguages,
 } from "./edition-values";
-import { priceDetails, validateStoredPrice } from "./price";
+import { type price, priceDetails, validateStoredPrice } from "./price";
 import {
   publicationStates,
   dateStates,
@@ -18,6 +19,7 @@ type RecordValues = Record<string, unknown>;
 type Facet = (typeof facets)[number];
 type AssignedTerms = readonly { facet: string }[];
 type PublicationPolicy = {
+  basePrice?: typeof price;
   requiredFields: readonly {
     field: keyof typeof editionScalarSchemas;
     message: string;
@@ -27,6 +29,14 @@ type PublicationPolicy = {
     message: string;
   }[];
 };
+
+const needsDatesAndYear = "Publication needs supported dates and year";
+export const editionPublicationMinimum = [
+  { field: "editionYear", message: needsDatesAndYear },
+  { field: "startsOn", message: needsDatesAndYear },
+  { field: "endsOn", message: needsDatesAndYear },
+  { field: "countryCode", message: "Publication needs country" },
+] as const satisfies PublicationPolicy["requiredFields"];
 
 const editionStates = z.object({
   publicationState: z.enum(publicationStates).default("draft"),
@@ -95,6 +105,7 @@ export function defineEditionRules(policy: PublicationPolicy) {
       schema.parse(row[field]);
     }
     sizeEstimate.parse(row.sizeEstimate);
+    editionLanguages.parse(row.languages);
     optionalPriceDetails.parse(row.priceDetails);
     for (const condition of recordConditions) {
       if (!condition.accepts(row, states)) {
@@ -110,7 +121,7 @@ export function defineEditionRules(policy: PublicationPolicy) {
         }
       }
     }
-    validateStoredPrice(row);
+    validateStoredPrice(row, policy.basePrice);
   }
 
   function validateFacets(terms: AssignedTerms) {

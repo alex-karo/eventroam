@@ -16,7 +16,7 @@ type ReaderOptions = Omit<
   | "input"
 > & {
   input: {
-    assignment: unknown;
+    assignment: { homeScope?: string; [key: string]: unknown };
     source: { id: string; finalUrl: string; markdown?: undefined };
     page: string;
   };
@@ -82,7 +82,11 @@ export async function readSource(options: ReaderOptions) {
     config: { ...options.config, reasoningEffort: "medium" },
     role: "reader",
     version: READER_PROMPT_VERSION,
-    instructions: readerInstructions,
+    instructions:
+      options.input.assignment.homeScope === "it"
+        ? readerInstructions +
+          "\nFor conferences keep programme track headings, talk languages, venue days, remote participation and the coverage of each pass. Bind table headers, buyer tier and applicable price dates to each ticket passage. Use description or identity for attendance and talk-language evidence."
+        : readerInstructions,
     cacheInstructions: true,
     schema: readerSelectionSchema,
     validateReply: (reply) =>

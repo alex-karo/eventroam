@@ -1,6 +1,7 @@
 import { jobWorkflowInput, type IngestionJob } from "./jobs/store";
 import { addInputSchema } from "./add-input";
-import { eventIdSchema } from "./invocation";
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { eventIdSchema, homeScopeSchema } from "./invocation";
 import {
   scopeRequestSchema,
   scopeDefinitionSchema,
@@ -19,6 +20,7 @@ import {
 } from "./contracts";
 import { DEFAULT_RESEARCH_LIMITS, type ResearchLimits } from "./runtime/budget";
 import type { ResearchConfig } from "./runtime/config";
+import { LOCATION_PROMPT_VERSION } from "./roles/location/prompt";
 import { PROMPT_VERSIONS } from "./roles/versions";
 
 const nonempty = z.string().trim().min(1).max(500);
@@ -33,6 +35,7 @@ const limitsSchema = z.object(
 const invocationSchema = z.object({
   mode: z.enum(["add", "refresh"]),
   scope: scopeRequestSchema.optional(),
+  homeScope: homeScopeSchema.optional(),
   input: addInputSchema.optional(),
   eventId: eventIdSchema.optional(),
   actor: nonempty.max(200),
@@ -66,24 +69,33 @@ export function validateRunInvocation(
     throw new Error("Research cannot run inside a transaction");
   }
   const parsed = invocationSchema.parse(input);
+  let homeScope = parsed.homeScope ?? "festivals";
   if (parsed.mode === "add") {
     if (parsed.scope !== undefined || !parsed.input || parsed.eventId) {
       throw new Error("add requires input and no Event ID");
     }
   } else {
+    if (parsed.homeScope !== undefined) {
+      throw new Error("Refresh uses the saved Event catalog");
+    }
     if (parsed.input !== undefined) {
       throw new Error("refresh does not accept add input");
     }
-    if (
-      !parsed.eventId ||
-      !client.prepare("SELECT id FROM events WHERE id=?").get(parsed.eventId)
-    ) {
+    const event =
+      parsed.eventId &&
+      (client
+        .prepare("SELECT home_scope FROM events WHERE id=?")
+        .get(parsed.eventId) as { home_scope: HomeScope | null } | undefined);
+    if (!event) {
       throw new Error("Event ID not found");
     }
+    homeScope = event.home_scope ?? "festivals";
   }
   return {
     input: {
       ...parsed,
+      homeScope,
+      effectiveScope: normalizeScope(parsed.scope, homeScope),
       ...(parsed.mode === "refresh" ? { scope: parsed.scope ?? "full" } : {}),
     },
     config: configSchema.parse(config) as ResearchConfig,
@@ -92,6 +104,7 @@ export function validateRunInvocation(
 
 export type StoredRunInput = {
   mode: string;
+  homeScope?: HomeScope;
   scope?: ScopeRequest;
   effectiveScope?: NormalizedScope;
   input?: string;
@@ -105,6 +118,7 @@ export type StoredRunInput = {
   reasoningEffort: ResearchConfig["reasoningEffort"] | null;
   serviceTier: "flex" | "standard";
   promptVersion: string;
+  promptVersions?: Record<string, string>;
 };
 
 export function storedRunInput(
@@ -114,7 +128,9 @@ export function storedRunInput(
 ): StoredRunInput {
   return {
     mode: input.mode,
-    effectiveScope: input.effectiveScope ?? normalizeScope(input.scope),
+    homeScope: input.homeScope ?? "festivals",
+    effectiveScope:
+      input.effectiveScope ?? normalizeScope(input.scope, input.homeScope),
     ...(input.mode === "refresh" ? { scope: input.scope ?? "full" } : {}),
     ...(input.input !== undefined ? { input: input.input } : {}),
     ...(input.eventId ? { eventId: input.eventId } : {}),
@@ -132,6 +148,7 @@ export function storedRunInput(
     reasoningEffort: config.reasoningEffort ?? null,
     serviceTier: config.serviceTier ?? "standard",
     promptVersion: PROMPT_VERSIONS.research,
+    promptVersions: { ...PROMPT_VERSIONS, location: LOCATION_PROMPT_VERSION },
   };
 }
 
@@ -170,6 +187,7 @@ const storedInputSchema = invocationSchema.extend({
   reasoningEffort: configSchema.shape.reasoningEffort.unwrap().nullable(),
   serviceTier: z.enum(["flex", "standard"]),
   promptVersion: nonempty,
+  promptVersions: z.record(nonempty, nonempty).optional(),
 });
 
 export function startIngestionRun(
@@ -203,6 +221,9 @@ export function startIngestionRun(
             expected.mode === "refresh" ? expected.input : undefined;
           if (
             parsed.mode !== expected.mode ||
+            (expected.mode === "add" &&
+              (parsed.homeScope ?? "festivals") !==
+                (expected.homeScope ?? "festivals")) ||
             parsed.input !==
               (expected.mode === "add" ? expected.input : undefined) ||
             parsed.eventId !== refresh?.eventId ||

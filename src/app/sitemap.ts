@@ -18,7 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { client } = openReadDatabase();
   try {
     const paths = new Set(
-      publicUrlRecords(client).flatMap(({ eventSlug, editionKey }) => [
+      publicUrlRecords(client, site).flatMap(({ eventSlug, editionKey }) => [
         eventPath(eventSlug),
         editionPath(eventSlug, editionKey),
       ]),

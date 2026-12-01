@@ -65,7 +65,7 @@ test("genre picker uses eligible inventory, groups descendants, and retains sele
     build.summary({ id: "psytrance", genres: ["psytrance"] }),
     build.summary({ id: "rock", genres: ["rock"] }),
   ];
-  const slugs = inventory.flatMap((summary) => summary.genres);
+  const slugs = inventory.flatMap((summary) => summary.genres ?? []);
   const tree = termPickerTree(vocabulary, slugs);
   expect(tree.map((node) => node.term.slug)).toEqual(["electronic", "rock"]);
   expect(tree[0].children.map((node) => node.term.slug)).toEqual(["psytrance"]);
@@ -208,4 +208,69 @@ test("URL round trip, normalization, invalid bounds, unrelated and bbox", () => 
   expect(() =>
     parseFilters(new URLSearchParams("format=music"), vocabulary),
   ).toThrow("Choose a known format.");
+});
+
+test("IT topic branches and technology choices must match the same edition", () => {
+  const vocabulary = {
+    topics: [
+      { slug: "software", name: "Software", parentSlug: null },
+      { slug: "frontend", name: "Frontend", parentSlug: "software" },
+      { slug: "backend", name: "Backend", parentSlug: "software" },
+      { slug: "qa", name: "QA", parentSlug: null },
+    ],
+    technologies: ["go", "kubernetes", "rust"].map((slug) => ({
+      slug,
+      name: slug,
+      parentSlug: null,
+    })),
+  };
+  const rows = [
+    build.summary({
+      id: "series-2026",
+      eventSlug: "series",
+      topics: ["frontend"],
+      technologies: [],
+      startsOn: "2026-03-08",
+      endsOn: "2026-03-12",
+    }),
+    build.summary({
+      id: "series-2027",
+      eventSlug: "series",
+      topics: ["qa"],
+      technologies: ["kubernetes"],
+      startsOn: "2027-03-08",
+      endsOn: "2027-03-12",
+    }),
+    build.summary({ id: "server", topics: ["backend"], technologies: ["go"] }),
+  ];
+  const run = (query: string) =>
+    filterSummaries(
+      rows,
+      parseFilters(new URLSearchParams(query), vocabulary),
+      vocabulary,
+      new Date("2025-01-01"),
+    ).map(({ id }) => id);
+  expect(run("topic=software")).toEqual(["series-2026", "server"]);
+  expect(run("topic=frontend")).toEqual(["series-2026"]);
+  expect(run("topic=software&technology=kubernetes")).toEqual([]);
+  expect(
+    run("topic=backend&topic=qa&technology=go&technology=kubernetes"),
+  ).toEqual(["series-2027", "server"]);
+  expect(run("technology=rust")).toEqual([]);
+  expect(run("technology=kubernetes&from=2027-03-08&to=2027-03-12")).toEqual([
+    "series-2027",
+  ]);
+  expect(run("technology=kubernetes&from=2027-04-07&to=2027-04-09")).toEqual(
+    [],
+  );
+  expect(
+    serializeFilters(
+      parseFilters(
+        new URLSearchParams(
+          "topic=qa&technology=kubernetes&technology=go&genre=rock&format=indoor&attendanceMode=hybrid",
+        ),
+        vocabulary,
+      ),
+    ).toString(),
+  ).toBe("topic=qa&technology=go&technology=kubernetes");
 });

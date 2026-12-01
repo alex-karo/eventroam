@@ -1,14 +1,15 @@
-import { festivalEditionRules } from "@/catalog/domain/festival-edition-publication";
+import { editionRulesFor } from "@/catalog/domain/edition-publication";
+import { validateTermsInCatalog } from "@/catalog/domain/taxonomy";
 import {
   validateTaxonomyTerm,
   validateTermAssignments,
   validateTermAssignmentAncestry,
 } from "@/catalog/domain/classification";
 import type Database from "better-sqlite3";
-import { eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { z } from "zod";
-import { editionTerms, editions, taxonomyTerms } from "@/db/schema";
+import { editionTerms, editions, events, taxonomyTerms } from "@/db/schema";
 import {
   validateEventRecord,
   validateLinkRecord,
@@ -27,6 +28,87 @@ type ValidatedTable =
   | "url_aliases"
   | "taxonomy_terms"
   | "edition_terms";
+
+function eventHomeScope(client: Database.Database, eventId: string) {
+  const event = drizzle(client)
+    .select({ homeScope: events.homeScope })
+    .from(events)
+    .where(eq(events.id, eventId))
+    .get();
+  if (!event) {
+    throw new Error("events record not found");
+  }
+  return event.homeScope ?? "festivals";
+}
+
+export function validateEditionRecord(
+  client: Database.Database,
+  row: Record<string, unknown> & { eventId: string },
+) {
+  editionRulesFor(eventHomeScope(client, row.eventId)).validateRecord(row);
+}
+
+export function validateEventPublication(
+  client: Database.Database,
+  eventId: string,
+) {
+  const edition = drizzle(client)
+    .select({ id: editions.id })
+    .from(editions)
+    .where(
+      and(
+        eq(editions.eventId, eventId),
+        eq(editions.publicationState, "published"),
+      ),
+    )
+    .get();
+  if (!edition) {
+    throw new Error("Event publication needs a published edition");
+  }
+}
+
+export function editionTermIds(client: Database.Database, editionId: string) {
+  return drizzle(client)
+    .select({ id: editionTerms.termId })
+    .from(editionTerms)
+    .where(eq(editionTerms.editionId, editionId))
+    .orderBy(asc(editionTerms.termId))
+    .all()
+    .map(({ id }) => id);
+}
+
+/** Call inside the same transaction as the proposed write or preview. */
+export function validateEditionTerms(
+  client: Database.Database,
+  eventId: string,
+  ids: readonly string[],
+  publicationState?: typeof editions.$inferSelect.publicationState,
+) {
+  if (new Set(ids).size !== ids.length) {
+    throw new Error("Duplicate term ID");
+  }
+  const homeScope = eventHomeScope(client, eventId);
+  const taxonomy = new Map(
+    drizzle(client)
+      .select()
+      .from(taxonomyTerms)
+      .all()
+      .map((term) => [term.id, term]),
+  );
+  const terms = ids.map((id) => {
+    const term = taxonomy.get(id);
+    if (!term) {
+      throw new Error("Unknown taxonomy term");
+    }
+    return term;
+  });
+  validateTermsInCatalog(terms, homeScope);
+  validateTermAssignments(terms);
+  validateTermAssignmentAncestry(terms, taxonomy);
+  if (publicationState === "published") {
+    editionRulesFor(homeScope).validateFacets(terms);
+  }
+}
 
 function validateAncestry(
   client: Database.Database,
@@ -69,7 +151,10 @@ export function validateCatalogValues<T extends Record<string, unknown>>(
       validateEventRecord(values);
       break;
     case "editions":
-      festivalEditionRules.validateRecord(values);
+      validateEditionRecord(client, {
+        ...values,
+        eventId: z.string().parse(values.eventId),
+      });
       break;
     case "external_links":
       validateLinkRecord(values);
@@ -116,34 +201,18 @@ export function validateCatalogValues<T extends Record<string, unknown>>(
         .object({ editionId: z.string(), termId: z.string() })
         .parse(values);
       const db = drizzle(client);
-      const term = db
-        .select()
-        .from(taxonomyTerms)
-        .where(eq(taxonomyTerms.id, termId))
+      const owner = db
+        .select({ eventId: editions.eventId })
+        .from(editions)
+        .where(eq(editions.id, editionId))
         .get();
-      if (!term) {
-        throw new Error("Unknown taxonomy term");
+      if (!owner) {
+        throw new Error("editions record not found");
       }
-      const assigned = db
-        .select({
-          id: taxonomyTerms.id,
-          facet: taxonomyTerms.facet,
-          parentId: taxonomyTerms.parentId,
-        })
-        .from(editionTerms)
-        .innerJoin(taxonomyTerms, eq(taxonomyTerms.id, editionTerms.termId))
-        .where(eq(editionTerms.editionId, editionId))
-        .all();
-      const terms = [...assigned, term];
-      validateTermAssignments(terms);
-      const taxonomy = new Map(
-        db
-          .select()
-          .from(taxonomyTerms)
-          .all()
-          .map((row) => [row.id, row]),
-      );
-      validateTermAssignmentAncestry(terms, taxonomy);
+      validateEditionTerms(client, owner.eventId, [
+        ...editionTermIds(client, editionId),
+        termId,
+      ]);
       break;
     }
   }

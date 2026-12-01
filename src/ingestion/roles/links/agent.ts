@@ -51,7 +51,7 @@ export function runLinks(
     version: LINKS_PROMPT_VERSION,
     instructions: linksInstructions,
     input: {
-      assignment: fieldAssignments(assigned),
+      assignment: fieldAssignments(assigned, options.homeScope),
       assignedChecks: specialistChecks("links", groups),
       targets: targetContext(targets, savedEditions, currentDate, (saved) => ({
         ...editionChronology(saved),

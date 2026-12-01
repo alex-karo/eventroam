@@ -19,6 +19,7 @@ services:
       DATABASE_PATH: /data/eventroam.sqlite
       PUBLIC_APEX_ORIGIN: ${EVENTROAM_PUBLIC_APEX_ORIGIN:-http://localhost:3000}
       PUBLIC_FESTIVALS_ORIGIN: ${EVENTROAM_PUBLIC_FESTIVALS_ORIGIN:-http://festivals.localhost:3000}
+      PUBLIC_IT_ORIGIN: ${EVENTROAM_PUBLIC_IT_ORIGIN:-http://it.localhost:3000}
     volumes:
       - data:/data
     expose:

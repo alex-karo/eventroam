@@ -116,6 +116,7 @@ export async function executeCatalogCommand(
         json: {
           inputData: {
             mode: options.mode,
+            ...(options.homeScope && { homeScope: options.homeScope }),
             input: eventId ? { eventId, scope: options.scope } : options.input,
             dryRun: options.dryRun,
             republish: options.republish,

@@ -78,6 +78,13 @@
       "when": 1796003468786,
       "tag": "0010_drop_operation_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796155831339,
+      "tag": "0011_it_edition_fields",
+      "breakpoints": true
     }
   ]
 }

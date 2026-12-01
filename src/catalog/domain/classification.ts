@@ -21,6 +21,10 @@ export function validateTaxonomyTerm(
 ) {
   facetSchema.parse(term.facet);
   if (term.parentId != null) {
+    assert(
+      term.facet !== "technology",
+      "Technology terms cannot have a parent",
+    );
     assert(parent?.id === term.parentId, "Unknown taxonomy parent");
     assert(
       parent.facet === term.facet,

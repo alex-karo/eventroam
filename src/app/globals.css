@@ -532,7 +532,7 @@ a:hover {
 .filter-panel .choices label:hover {
   border-color: var(--accent);
 }
-.filter-panel:is(.filter-panel-topic, .filter-panel-genre) .filter-fields {
+.filter-panel:not(.filter-panel-more) .filter-fields {
   display: flex;
   overflow: hidden;
   padding: 6px 0 0;
@@ -591,6 +591,9 @@ a:hover {
   border-top: 1px solid var(--line);
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+.filter-panel-technology .term-list-scroll {
+  padding-inline: 14px;
 }
 .term-list-scroll > p {
   padding: 20px 8px;
@@ -1252,9 +1255,6 @@ a:focus-visible {
   color: var(--error);
   font-weight: 700;
 }
-.detail-panel .card-more:empty {
-  display: none;
-}
 .detail-panel .fact-tags {
   margin: 0 0 10px;
 }
@@ -1713,6 +1713,10 @@ body {
     top: 98px;
     left: 16px;
     bottom: 110px;
+  }
+  .filter-panel {
+    top: 98px;
+    right: 16px;
   }
   .detail-panel {
     top: 104px;

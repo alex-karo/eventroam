@@ -27,6 +27,7 @@ function workflowRoleRuntime(
   signal: AbortSignal,
 ): RoleRuntimeOptions {
   return {
+    homeScope: owned.input.homeScope,
     budget: owned.budget,
     config: owned.config,
     deps: owned.deps,
@@ -255,6 +256,7 @@ export async function runLocationBranch(
     const execution = await owned.track(
       resolveLocation(
         buildLocationInput({
+          homeScope: owned.input.homeScope,
           targets: selection.targets,
           corpus: selection.corpus,
           currentDate: selection.currentDate,

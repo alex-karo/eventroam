@@ -1,5 +1,8 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { conferenceRules } from "./conference-rules";
 import type { CatalogResearchInput } from "../contracts";
 import {
+  scopeDefinition,
   scopeGroups,
   assignedGroups,
   type GroupOwner,
@@ -13,6 +16,8 @@ type NonLinkField = Exclude<
   `links.${string}`
 >;
 const fieldRules: Record<NonLinkField, string> = {
+  attendanceMode: conferenceRules.attendanceMode,
+  languages: conferenceRules.languages,
   description:
     "Assess the current festival format and announced changes for the full description.",
   shortDescription:
@@ -33,7 +38,13 @@ const fieldRules: Record<NonLinkField, string> = {
     "Assess admission prices, mandatory fees, pass duration and conditions from relevant known and linked pages. Exclude payment plans.",
 };
 
-function fieldRule(field: EventScopeField | EditionScopeField) {
+function fieldRule(
+  field: EventScopeField | EditionScopeField,
+  homeScope?: HomeScope,
+) {
+  if (homeScope === "it" && field in conferenceRules) {
+    return conferenceRules[field as keyof typeof conferenceRules];
+  }
   if (field === "links.tickets") {
     return "Assess the official ticket overview link for this Edition.";
   }
@@ -43,13 +54,16 @@ function fieldRule(field: EventScopeField | EditionScopeField) {
   return fieldRules[field as NonLinkField];
 }
 
-export function fieldAssignments(groups: readonly ProposalGroup[]) {
+export function fieldAssignments(
+  groups: readonly ProposalGroup[],
+  homeScope?: HomeScope,
+) {
   return groups.map((group) => ({
     key: group.path,
     field: group.field,
     target: group.target,
     required: group.required ?? true,
-    rule: fieldRule(group.field),
+    rule: fieldRule(group.field, homeScope),
     ...(group.instruction === undefined
       ? {}
       : { instruction: group.instruction }),
@@ -63,8 +77,12 @@ export function buildAssignment(
   const savedEvent = context.catalog.at(0);
   const scope = refreshScope(input);
   const permissions = assignmentPermissions(scope);
-  const fields = fieldAssignments(scopeGroups(scope));
+  const fields = fieldAssignments(scopeGroups(scope), input.homeScope);
+  const isConference = input.homeScope === "it";
+  const eventType = isConference ? "conference" : "festival";
+  const eligibleEventType = isConference ? "conference at a venue" : "festival";
   return {
+    ...(isConference && { homeScope: "it" as const }),
     instructions:
       "Assess the assigned fields. Required means an assessment is needed, not that a value must be found or changed. Inspect relevant known and linked sources first. Use web search only for the questions permitted by the search rules. Retain context for identity, requested temporal selection and country guards. Do not audit unassigned facts. Optional fields use facts found during this work and cause no extra discovery. Supplied instructions add detail and grant no extra permission.",
     ...(input.mode === "add" ? { researchNote: input.input } : {}),
@@ -72,15 +90,16 @@ export function buildAssignment(
     checks: [
       {
         key: "identity",
-        instruction:
-          "Establish the official Event identity and retain observed country contradictions.",
+        instruction: isConference
+          ? "Confirm the same conference from its organizer and programme. The country can change between Editions."
+          : "Establish the official Event identity and retain observed country contradictions.",
       },
       ...selectionChecks(scope).map((key) => ({
         key,
         instruction:
           key === "currentAnnouncement"
-            ? "Collect evidence for the ongoing or nearest announced future festival, or an explicit absence. General selects the target."
-            : "Collect dated history or recap passages and their completion statements. General decides which programme is the latest completed festival; do not require its result before completing collection. Do not audit every archive year.",
+            ? `Collect evidence for the ongoing or nearest announced future ${eligibleEventType}, or an explicit absence. General selects the target.`
+            : `Collect dated history or recap passages and their completion statements. General decides which programme is the latest completed ${eventType}; do not require its result before completing collection. Do not audit every archive year.`,
       })),
       ...fields.map((field) => ({
         key: field.key,
@@ -120,10 +139,17 @@ export function buildAssignment(
 }
 
 export function refreshScope(
-  input: Pick<CatalogResearchInput, "mode" | "scope" | "effectiveScope">,
+  input: Pick<
+    CatalogResearchInput,
+    "mode" | "scope" | "effectiveScope" | "homeScope"
+  >,
 ) {
   return (
-    input.effectiveScope ?? (input.mode === "refresh" ? input.scope : undefined)
+    input.effectiveScope ??
+    scopeDefinition(
+      input.mode === "refresh" ? input.scope : undefined,
+      input.homeScope,
+    )
   );
 }
 

@@ -1,3 +1,4 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type {
   ScopeRequest,
   ScopeDefinition,
@@ -16,6 +17,7 @@ export type ProposalGroup = Readonly<
     path: string;
     rawPath: string;
     field: EventScopeField | EditionScopeField;
+    homeScope?: HomeScope;
     temporal?: boolean;
     required?: boolean;
     instruction?: string;
@@ -79,6 +81,9 @@ function editionGroups(target: EditionSlot): ProposalGroup[] {
         field: field as EditionScopeField,
         check: path,
         temporal: temporalFields.has(field),
+        ...((field === "languages" || field === "attendanceMode") && {
+          homeScope: "it",
+        }),
       };
     }),
     {
@@ -138,6 +143,7 @@ const scopeTargets = {
 /** Presets contain tasks only. All execution rules use the resulting groups. */
 export function scopeDefinition(
   scope: ScopeRequest | undefined,
+  homeScope: HomeScope = "festivals",
 ): ScopeDefinition {
   if (typeof scope === "object") {
     return scope;
@@ -151,7 +157,11 @@ export function scopeDefinition(
     tasks: targets.map((target) => ({
       target,
       fields: proposalGroups
-        .filter((g) => g.target === scopeTargets[target])
+        .filter(
+          (g) =>
+            g.target === scopeTargets[target] &&
+            (!g.homeScope || g.homeScope === homeScope),
+        )
         .map((g) => g.field),
     })) as ScopeDefinition["tasks"],
   };

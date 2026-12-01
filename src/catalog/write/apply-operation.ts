@@ -1,13 +1,14 @@
-import { festivalEditionRules } from "@/catalog/domain/festival-edition-publication";
 import {
-  validateTermAssignments,
-  validateTermAssignmentAncestry,
-} from "@/catalog/domain/classification";
-import { validateCatalogValues } from "./validate-values";
+  editionTermIds,
+  validateEditionRecord,
+  validateEditionTerms,
+  validateEventPublication,
+} from "./validate-values";
+import { reserveEditionPath, reserveEventPaths } from "./public-paths";
 import { validateEventRecord } from "@/catalog/domain/validation";
 import { createHash, randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
-import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
+import { eq, getTableColumns, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import {
   catalogChanges,
@@ -15,7 +16,6 @@ import {
   externalLinks,
   editionTerms,
   editions,
-  taxonomyTerms,
   urlAliases,
   type CatalogFieldChange,
 } from "@/db/schema";
@@ -145,7 +145,7 @@ function setEdition(
   id: string,
   values: Partial<EditionValues>,
 ) {
-  festivalEditionRules.validateRecord({ ...editionRow(client, id), ...values });
+  validateEditionRecord(client, { ...editionRow(client, id), ...values });
   const db = drizzle(client);
   db.update(editions).set(values).where(eq(editions.id, id)).run();
 }
@@ -172,15 +172,6 @@ function diff<T extends object>(
         newValue: newValue ?? null,
       };
     });
-}
-function validateScope(client: Database.Database, id: string) {
-  const terms = drizzle(client)
-    .select({ facet: taxonomyTerms.facet })
-    .from(editionTerms)
-    .innerJoin(taxonomyTerms, eq(taxonomyTerms.id, editionTerms.termId))
-    .where(eq(editionTerms.editionId, id))
-    .all();
-  festivalEditionRules.validateFacets(terms);
 }
 function writeChange(
   client: Database.Database,
@@ -215,82 +206,6 @@ function writeChange(
       note: meta.note ?? null,
     })
     .run();
-}
-function alias(
-  client: Database.Database,
-  scope: string,
-  path: string,
-  eventId: string,
-  editionId: string | null,
-  now: string,
-) {
-  validateCatalogValues(client, "url_aliases", { scope, eventId, editionId });
-  const db = drizzle(client);
-  const existing = db
-    .select({
-      eventId: urlAliases.eventId,
-      editionId: urlAliases.editionId,
-    })
-    .from(urlAliases)
-    .where(and(eq(urlAliases.scope, scope), eq(urlAliases.path, path)))
-    .get();
-  assert(
-    !existing ||
-      (existing.eventId === eventId && existing.editionId === editionId),
-    "Public URL is reserved by another identity",
-  );
-  if (!existing) {
-    db.insert(urlAliases)
-      .values({ scope, path, eventId, editionId, createdAt: now })
-      .run();
-  }
-}
-function reserveEventPaths(
-  client: Database.Database,
-  event: EventRow,
-  now: string,
-) {
-  const scope = event.homeScope as string;
-  const eventId = event.id;
-  alias(client, scope, `/events/${event.slug}`, eventId, null, now);
-  const children = drizzle(client)
-    .select({
-      id: editions.id,
-      editionKey: editions.editionKey,
-      publicationState: editions.publicationState,
-    })
-    .from(editions)
-    .where(eq(editions.eventId, eventId))
-    .all();
-  for (const child of children) {
-    if (child.publicationState === "published") {
-      alias(
-        client,
-        scope,
-        `/events/${event.slug}/${child.editionKey}`,
-        eventId,
-        child.id,
-        now,
-      );
-    }
-  }
-}
-function reserveEditionPath(
-  client: Database.Database,
-  edition: EditionRow,
-  now: string,
-) {
-  const event = eventRow(client, edition.eventId);
-  if (event.homeScope) {
-    alias(
-      client,
-      event.homeScope,
-      `/events/${event.slug}/${edition.editionKey}`,
-      event.id,
-      edition.id,
-      now,
-    );
-  }
 }
 function bumpEvent(
   client: Database.Database,
@@ -377,7 +292,7 @@ function createEvent(
     ...data,
     slug: selectEventSlug(db, op),
     aliases: data.aliases ?? [],
-    homeScope: null,
+    homeScope: data.homeScope ?? null,
     publicationState: "draft" as const,
     version: 1,
     createdAt: now,
@@ -394,7 +309,6 @@ function createEdition(
   op: Extract<WriteOperation, { kind: "createEdition" }>,
   now: string,
 ): CatalogOperationResult {
-  eventRow(client, op.eventId);
   const db = drizzle(client);
   const id = randomUUID();
   const data = editionData(op.data);
@@ -410,7 +324,7 @@ function createEdition(
     createdAt: now,
     updatedAt: now,
   } satisfies EditionValues;
-  festivalEditionRules.validateRecord(record);
+  validateEditionRecord(client, record);
   db.insert(editions).values(record).run();
   writeChange(client, op, "edition", id, 1, diff(editions, {}, record), now);
   return { id, version: 1, changed: true };
@@ -510,23 +424,7 @@ function changeEventPublication(
     "Cannot withdraw a draft",
   );
   if (target === "published") {
-    assert(
-      drizzle(client)
-        .select({ id: editions.id })
-        .from(editions)
-        .where(
-          and(
-            eq(editions.eventId, op.id),
-            eq(editions.publicationState, "published"),
-          ),
-        )
-        .get(),
-      "Event publication needs a published edition",
-    );
-    assert(
-      old.homeScope == null || old.homeScope === "festivals",
-      "Invalid home scope",
-    );
+    validateEventPublication(client, op.id);
   }
   const values: Partial<EventValues> = {
     publicationState: target,
@@ -558,11 +456,16 @@ function changeEditionPublication(
     "Cannot withdraw a draft",
   );
   if (target === "published") {
-    festivalEditionRules.validateRecord({
+    validateEditionRecord(client, {
       ...old,
       publicationState: "published",
     });
-    validateScope(client, op.id);
+    validateEditionTerms(
+      client,
+      old.eventId,
+      editionTermIds(client, op.id),
+      target,
+    );
   }
   const values: Partial<EditionValues> = { publicationState: target };
   const changes = diff(editions, old, values);
@@ -570,7 +473,12 @@ function changeEditionPublication(
     return { id: op.id, version: op.expectedVersion, changed: false };
   }
   if (target === "published") {
-    reserveEditionPath(client, old, now);
+    reserveEditionPath(
+      client,
+      eventRow(client, old.eventId),
+      { ...old, publicationState: target },
+      now,
+    );
   }
   bumpEdition(client, op.id, op.expectedVersion, values, now);
   return recordPublicationChange(client, op, "edition", changes, now);
@@ -616,39 +524,17 @@ function replaceTerms(
   assert(old.version === op.expectedVersion, "Stale subject version");
   // IDs use a locale-independent order for no-op comparisons and audit history.
   // eslint-disable-next-line sonarjs/no-alphabetical-sort
-  const ids = [...new Set(op.termIds)].sort();
-  assert(ids.length === op.termIds.length, "Duplicate term ID");
-  const knownTerms = new Map(
-    db
-      .select({
-        id: taxonomyTerms.id,
-        facet: taxonomyTerms.facet,
-        parentId: taxonomyTerms.parentId,
-      })
-      .from(taxonomyTerms)
-      .all()
-      .map((term) => [term.id, term]),
-  );
-  const terms = ids.map((id) => {
-    const term = knownTerms.get(id);
-    assert(term, "Unknown taxonomy term");
-    return term;
-  });
-  validateTermAssignments(terms);
-  validateTermAssignmentAncestry(terms, knownTerms);
-  const previous = db
-    .select({ termId: editionTerms.termId })
-    .from(editionTerms)
-    .where(eq(editionTerms.editionId, op.id))
-    .orderBy(asc(editionTerms.termId))
-    .all()
-    .map((x) => x.termId);
+  const ids = [...op.termIds].sort();
+  const previous = editionTermIds(client, op.id);
   const changed = JSON.stringify(previous) !== JSON.stringify(ids);
+  validateEditionTerms(
+    client,
+    old.eventId,
+    ids,
+    changed ? old.publicationState : undefined,
+  );
   if (!changed) {
     return { id: op.id, version: op.expectedVersion, changed: false };
-  }
-  if (old.publicationState === "published") {
-    festivalEditionRules.validateFacets(terms);
   }
   db.delete(editionTerms).where(eq(editionTerms.editionId, op.id)).run();
   for (const id of ids) {

@@ -1,3 +1,4 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type Database from "better-sqlite3";
 import {
   readResearchNames,
@@ -111,10 +112,11 @@ function inputCountries(text: string) {
 export function findInputDuplicate(
   client: Database.Database,
   input: string,
+  homeScope: HomeScope = "festivals",
 ): InputDuplicateMatch | null {
   const { candidates, urls, countryText } = findInputNameCandidates(
     input,
-    readResearchNames(client),
+    readResearchNames(client, homeScope),
   );
   if (!candidates.length) {
     return null;
@@ -144,7 +146,12 @@ export function findInputDuplicate(
     return null;
   }
 
-  const supported = findUrlSupportedDuplicate(client, urls, remaining);
+  const supported = findUrlSupportedDuplicate(
+    client,
+    urls,
+    remaining,
+    homeScope,
+  );
   if (supported !== undefined) {
     return supported;
   }
@@ -166,11 +173,12 @@ function findUrlSupportedDuplicate(
   client: Database.Database,
   urls: string[],
   candidates: (NameCandidate & { countries: string[] })[],
+  homeScope: HomeScope,
 ): InputDuplicateMatch | null | undefined {
   if (!urls.length) {
     return undefined;
   }
-  const links = readResearchOfficialLinks(client).flatMap((link) => {
+  const links = readResearchOfficialLinks(client, homeScope).flatMap((link) => {
     try {
       return [{ ...link, url: new URL(link.url).href }];
     } catch {

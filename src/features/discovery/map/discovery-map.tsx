@@ -846,7 +846,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
   }
   return (
     <div className="map-shell">
-      <div ref={container} className="map-canvas" aria-label="Festival map" />
+      <div ref={container} className="map-canvas" aria-label="Event map" />
       {!error && (
         <div className={styles.controls} role="group" aria-label="Map controls">
           <button type="button" onClick={zoomIn} aria-label="Zoom in">

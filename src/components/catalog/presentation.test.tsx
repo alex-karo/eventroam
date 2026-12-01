@@ -219,7 +219,12 @@ test("Event alternatives show facts from the selected Edition", () => {
     renderToStaticMarkup(
       <EventDetailsPage
         event={data}
-        alternatives={[{ edition, sharedGenreName: "Electronic" }]}
+        alternatives={[
+          {
+            edition: { ...edition, genres: ["electronic"] },
+            sharedGenreName: "Electronic",
+          },
+        ]}
       />,
     ),
   );
@@ -602,4 +607,56 @@ test("Event metadata does not repeat the name at the start of the preview", () =
     "https://festivals.eventroam.org",
   );
   expect(metadata.description).toBe(shortDescription);
+});
+
+test("conference previews keep a group-only rate with its terms on the edition page", () => {
+  const conference = {
+    ...event(),
+    homeScope: "it" as const,
+    slug: "fictional-testing-days",
+  };
+  const edition = {
+    ...conference.editions[0],
+    eventSlug: conference.slug,
+    ticketCategories: [
+      {
+        label: "Group pass",
+        amount: 949,
+        currency: "EUR",
+        terms:
+          "Two days, from €949 per person plus VAT. Buy at least three tickets.",
+      },
+    ],
+  };
+  const preview = load(
+    renderToStaticMarkup(
+      <SelectedPreview
+        scope="it"
+        detailState={{ status: "ready", id: edition.id, data: edition }}
+        panelRef={createRef()}
+        onClose={() => {}}
+        onRetry={() => {}}
+        now={new Date("2026-12-01")}
+      />,
+    ),
+  );
+  expect(preview(".price-amount").length).toBe(0);
+  expect(preview(".detail-panel").text()).not.toMatch(
+    /949|VAT|Hybrid|In person/,
+  );
+  expect(preview(".view-edition").attr("href")).toBe(
+    "/events/fictional-testing-days/2027",
+  );
+  const page = load(
+    renderToStaticMarkup(
+      <EditionDetailsPage event={conference} edition={edition} />,
+    ),
+  );
+  expect(page(".edition-price-missing").text()).toBe(
+    "Individual full-programme price unknown",
+  );
+  expect(page(".ticket-category-heading").text()).toContain("€949.00");
+  expect(page("#tickets").text()).toContain(
+    "Two days, from €949 per person plus VAT. Buy at least three tickets.",
+  );
 });

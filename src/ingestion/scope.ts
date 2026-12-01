@@ -1,3 +1,4 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { z } from "zod";
 import { proposalGroups, scopeDefinition } from "./groups";
 import type { generalFieldsSchema } from "./roles/general/contracts";
@@ -103,10 +104,21 @@ export const scopeRequestSchema = z
   });
 export function normalizeScope(
   request: ScopeRequest = "full",
+  homeScope: HomeScope = "festivals",
 ): NormalizedScope {
   const definition = scopeDefinitionSchema.parse(
-    scopeDefinition(scopeRequestSchema.parse(request)),
+    scopeDefinition(scopeRequestSchema.parse(request), homeScope),
   );
+  for (const task of definition.tasks) {
+    for (const field of task.fields) {
+      const group = proposalGroups.find((group) => group.field === field);
+      if (group?.homeScope && group.homeScope !== homeScope) {
+        throw new Error(
+          `Field ${field} does not apply to the ${homeScope} catalog`,
+        );
+      }
+    }
+  }
   return {
     ...definition,
     tasks: definition.tasks.map((task) => ({

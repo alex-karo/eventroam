@@ -55,7 +55,7 @@ test("fresh migration creates the current catalog structure", () => {
   ]);
   expect(
     client.prepare("SELECT * FROM __drizzle_migrations").all(),
-  ).toHaveLength(11);
+  ).toHaveLength(12);
   expect(client.pragma("foreign_keys", { simple: true })).toBe(1);
   expect(client.pragma("foreign_key_check")).toEqual([]);
   expect(client.pragma("integrity_check", { simple: true })).toBe("ok");
@@ -190,9 +190,52 @@ test("repeating migration preserves data, journal and immutable history", () => 
   ).toThrow(/immutable/);
 });
 
+function restorePreItEditionSchema(
+  client: ReturnType<typeof testDatabase>["client"],
+) {
+  client.exec(`
+    ALTER TABLE editions DROP COLUMN languages;
+    ALTER TABLE editions DROP COLUMN attendance_mode;
+    DELETE FROM __drizzle_migrations
+      WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations);
+  `);
+}
+
+test("IT Edition field migration preserves a festival and a legacy draft", () => {
+  const connection = testDatabase();
+  const { client } = connection;
+  const fx = testFixtures(client);
+  const festival = fx.publishedEvent();
+  const draft = fx.event();
+  restorePreItEditionSchema(client);
+
+  migrateCatalogConnection(connection);
+
+  expect(
+    client.prepare("SELECT home_scope FROM events WHERE id = ?").get(draft.id),
+  ).toEqual({ home_scope: null });
+  expect(
+    client
+      .prepare(
+        `
+      SELECT home_scope, editions.publication_state, attendance_mode, languages
+      FROM editions JOIN events ON events.id = editions.event_id
+      WHERE editions.id = ?
+    `,
+      )
+      .get(festival.editions[0].id),
+  ).toEqual({
+    home_scope: "festivals",
+    publication_state: "published",
+    attendance_mode: null,
+    languages: "[]",
+  });
+});
+
 function restoreOperationReceipts(
   client: ReturnType<typeof testDatabase>["client"],
 ) {
+  restorePreItEditionSchema(client);
   client.exec(`
     CREATE TABLE operation_receipts (
       operation_key text PRIMARY KEY NOT NULL,

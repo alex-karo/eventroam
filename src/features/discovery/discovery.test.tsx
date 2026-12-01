@@ -133,7 +133,8 @@ async function setup() {
   );
   const props = {
     apexHref: "/about",
-    festivalsHref: "/",
+    scope: "festivals" as const,
+    catalogHref: "/",
     initialCatalog: catalog,
     initialFilters: parseFilters(
       new URLSearchParams(window.location.search),

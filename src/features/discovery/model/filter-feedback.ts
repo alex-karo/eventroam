@@ -17,7 +17,14 @@ export const sizeLabels: Record<SizeBand, string> = {
   "gte-50000": "50,000+",
 };
 type SelectionField =
-  "q" | "date" | "duration" | "topics" | "genres" | "formats" | "sizes";
+  | "q"
+  | "date"
+  | "duration"
+  | "topics"
+  | "genres"
+  | "formats"
+  | "technologies"
+  | "sizes";
 type FilterSelection = { field: SelectionField; label: string };
 const dateLabel = (value: string) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -52,11 +59,16 @@ export function filterSelections(
   if (filters.from) {
     add("date", `${dateLabel(filters.from)} – ${dateLabel(filters.to)}`);
   }
-  for (const field of ["topics", "genres", "formats"] as const) {
+  for (const field of [
+    "topics",
+    "technologies",
+    "genres",
+    "formats",
+  ] as const) {
     for (const slug of filters[field]) {
       add(
         field,
-        vocabulary[field].find((term) => term.slug === slug)?.name ?? slug,
+        vocabulary[field]?.find((term) => term.slug === slug)?.name ?? slug,
       );
     }
   }

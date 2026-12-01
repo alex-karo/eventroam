@@ -21,6 +21,7 @@ Every substantive file under `docs/` has OKF-style `type`, `title`, `description
 - [Remaining release decisions](proposals/release-open-decisions.md) — unresolved launch-data, ingestion, and storage choices.
 - [Website routing and indexing defaults](proposals/website-routing-and-indexing.md) — remaining future-page and cross-scope proposals; current SEO is implemented in [metadata code](../src/site/server/metadata.ts).
 - [Festival taxonomy vocabulary proposal](proposals/festival-taxonomy-vocabulary.md) — starter terms loaded by catalog migrations and assignment guidance.
+- [IT event taxonomy](proposals/it-event-taxonomy.md) — proposed conference topics, technologies, talk languages, and attendance modes.
 
 ## Development and operations
 
@@ -62,6 +63,8 @@ These records explain past technology choices. Use the code, tests, and current 
 
 ## Research
 
+- [IT conference taxonomy coverage](research/2026-12-01-it-taxonomy-coverage.md) — topic and technology matches in two samples of conference programmes.
+- [IT conference directories for cross-border travel](research/2026-12-01-it-conference-directories.md) — seven directories, travel filters, and checks against organizer ticket pages.
 - [Luna and Haiku ingestion evals](research/2026-11-30-ingestion-model-output-schemas.md) — five main cases compare output schemas, models, and Haiku as Editor.
 - [Event data and managed collection competitors](research/2026-11-26-event-data-competitors.md) — six offers, customer evidence, and limits relevant to Eventroam.
 - [Geocoding service research](research/2026-10-24-geocoding-services.md) — dated provider and community findings; selection and location tests remain open.

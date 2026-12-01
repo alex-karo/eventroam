@@ -40,6 +40,7 @@ export function similarFestivals(
   const { rows, termsByEdition, genreTree } = client.transaction(() => {
     const rows = publicSummaryRows(
       client,
+      "festivals",
       and(ne(events.id, event.id), isNull(editions.soldOutSourceUrl)),
     ).filter((edition) => !isPastEdition(edition, now));
     return {
@@ -47,9 +48,10 @@ export function similarFestivals(
       termsByEdition: classificationSlugsByEdition(
         client,
         [source.id, ...rows.map((row) => row.id)],
+        "festivals",
         ["genre"],
       ),
-      genreTree: discoveryVocabulary(client, ["genre"]).genres,
+      genreTree: discoveryVocabulary(client, "festivals").genres ?? [],
     };
   })();
 

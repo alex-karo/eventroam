@@ -1,4 +1,4 @@
-export const RESEARCH_PROMPT_VERSION = "source-navigation-v60";
+export const RESEARCH_PROMPT_VERSION = "source-navigation-v61";
 
 export const researchInstructions = `## Scope
 

@@ -92,8 +92,11 @@ export function buildResearchReport(
   return {
     schemaVersion: INGESTION_REPORT_VERSION,
     ...(traceId ? { traceId } : {}),
+    homeScope: input.homeScope ?? "festivals",
+    ...(input.mode === "add" && { input: input.input }),
     scope: scopeLabel(input),
-    effectiveScope: input.effectiveScope ?? normalizeScope(input.scope),
+    effectiveScope:
+      input.effectiveScope ?? normalizeScope(input.scope, input.homeScope),
     scopeResults,
     currentDate: context?.currentDate ?? null,
     limits,
@@ -414,12 +417,23 @@ function locationInterpretation(
   };
 }
 
-function checkInterpretation(
-  group: Exclude<ProposalGroup, { owner: "location" }>,
+function fieldInterpretation(
+  group: ProposalGroup,
   targets: Targets | null,
+  targetResults: ScopeResults["targets"],
   data: Readonly<IngestionData>,
   questions: readonly ResearchQuestion[],
+  homeScope: CatalogResearchInput["homeScope"],
 ): Interpretation {
+  if (
+    group.target !== "event" &&
+    targetResults[group.target].status === "absent"
+  ) {
+    return { interpretation: "verified" };
+  }
+  if (group.owner === "location") {
+    return locationInterpretation(group.target, targets, data.location);
+  }
   const execution =
     group.owner === "general" ? data.general : data.specialists[group.owner];
   const output = execution?.output as
@@ -445,31 +459,32 @@ function checkInterpretation(
           open.message === q.message,
       ),
   );
+  let explanation = question?.message ?? finding?.explanation;
+  if (
+    homeScope === "it" &&
+    group.field === "classification" &&
+    finding &&
+    data.corpus
+  ) {
+    // Keep source passages in the private check when a repair rewrites its explanation.
+    const citations = data.corpus.evidence
+      .filter((item) => finding.evidenceIds.includes(item.id))
+      .map((item) => {
+        const url = data.corpus!.sources.find(
+          (source) => source.id === item.sourceId,
+        )!.finalUrl;
+        return `${url} — ${item.quote}`;
+      });
+    explanation = [
+      ...new Set(
+        [question?.message, finding.explanation, ...citations].filter(Boolean),
+      ),
+    ].join("\n");
+  }
   return {
     interpretation: question ? "unfinished" : (finding?.finding ?? "not_run"),
-    ...((question || finding) && {
-      explanation: question?.message ?? finding?.explanation,
-    }),
+    ...(explanation && { explanation }),
   };
-}
-
-function fieldInterpretation(
-  group: ProposalGroup,
-  targets: Targets | null,
-  targetResults: ScopeResults["targets"],
-  data: Readonly<IngestionData>,
-  questions: readonly ResearchQuestion[],
-): Interpretation {
-  if (
-    group.target !== "event" &&
-    targetResults[group.target].status === "absent"
-  ) {
-    return { interpretation: "verified" };
-  }
-  if (group.owner === "location") {
-    return locationInterpretation(group.target, targets, data.location);
-  }
-  return checkInterpretation(group, targets, data, questions);
 }
 
 function scopeResults(
@@ -495,7 +510,14 @@ function scopeResults(
       collection: collection
         ? { sourceIds: collection.sourceIds, blocker: collection.blocker }
         : null,
-      ...fieldInterpretation(group, targets, targetResults, data, questions),
+      ...fieldInterpretation(
+        group,
+        targets,
+        targetResults,
+        data,
+        questions,
+        input.homeScope,
+      ),
     };
   });
   const assigned = assignedGroups(scope, targets ?? undefined);

@@ -8,7 +8,8 @@ import type {
   CatalogEditTarget,
 } from "@/catalog/operations/direct-edit";
 import { catalogPriceBlockSchema } from "@/catalog/operations/operation";
-import { editionTerms, externalLinks } from "@/db/schema";
+import { externalLinks } from "@/db/schema";
+import { editionTermIds, validateEditionTerms } from "./validate-values";
 import {
   applyApprovedCatalogItem,
   editionRow,
@@ -92,14 +93,13 @@ function verifyEditionBefore(
     }
   }
   if (termIds) {
-    const ids = drizzle(client)
-      .select({ id: editionTerms.termId })
-      .from(editionTerms)
-      .where(eq(editionTerms.editionId, target.id))
-      .orderBy(editionTerms.termId)
-      .all()
-      .map(({ id }) => id);
-    verifyBefore({ termIds }, { termIds: ids });
+    verifyBefore({ termIds }, { termIds: editionTermIds(client, target.id) });
+    validateEditionTerms(
+      client,
+      row.eventId,
+      termIds.after,
+      row.publicationState,
+    );
   }
 }
 

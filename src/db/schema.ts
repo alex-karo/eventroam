@@ -20,6 +20,8 @@ import {
   priceKinds,
   priceCoverages,
   linkKinds,
+  scopes,
+  attendanceModes,
 } from "@/catalog/domain/vocabulary";
 
 export type CatalogFieldChange = {
@@ -50,7 +52,7 @@ export const events = sqliteTable(
       .default(sql`'[]'`),
     description: text("description"),
     shortDescription: text("short_description"),
-    homeScope: text("home_scope"),
+    homeScope: text("home_scope", { enum: scopes }),
     publicationState: text("publication_state", { enum: lifecycle })
       .notNull()
       .default("draft"),
@@ -113,6 +115,11 @@ export const editions = sqliteTable(
       .notNull()
       .default(sql`'[]'`),
     soldOutSourceUrl: text("sold_out_source_url"),
+    attendanceMode: text("attendance_mode", { enum: attendanceModes }),
+    languages: text("languages", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
     version: integer("version").notNull().default(1),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),

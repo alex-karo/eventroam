@@ -1,3 +1,4 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import {
   useEffect,
   useRef,
@@ -29,6 +30,7 @@ function toggle(values: string[], value: string) {
 }
 
 export function FilterPanel({
+  scope,
   group,
   onGroupChange,
   pending,
@@ -40,6 +42,7 @@ export function FilterPanel({
   error,
   previewCount,
 }: Readonly<{
+  scope: HomeScope;
   group: FilterGroup;
   onGroupChange: (group: FilterGroup) => void;
   pending: Filters;
@@ -103,6 +106,9 @@ export function FilterPanel({
   }
   const feedback = nativeError ?? error;
   const feedbackId = feedback ? "filter-feedback" : undefined;
+  const isIT = scope === "it";
+  const secondFacet = isIT ? "technology" : "genre";
+  const secondField = isIT ? "technologies" : "genres";
   const eventLabel = previewCount === 1 ? "event" : "events";
   const action =
     feedback || previewCount === null
@@ -169,7 +175,7 @@ export function FilterPanel({
         </button>
       </div>
       <div className="filter-groups" role="group" aria-label="Filter groups">
-        {filterGroups.map(({ id, label, icon }) => (
+        {filterGroups(scope).map(({ id, label, icon }) => (
           <button
             type="button"
             key={id}
@@ -191,36 +197,43 @@ export function FilterPanel({
           aria-describedby={feedbackId}
           className="term-field"
         >
-          <legend className="sr-only">Topic</legend>
+          <legend className="sr-only">{isIT ? "Topics" : "Topic"}</legend>
           <TermChoices
             facet="topic"
+            searchable={isIT}
             options={termPickerTree(
               vocabulary.topics,
-              vocabulary.topics.map((term) => term.slug),
+              isIT
+                ? [
+                    ...pending.topics,
+                    ...summaries.flatMap((summary) => summary.topics),
+                  ]
+                : vocabulary.topics.map((term) => term.slug),
             )}
             selected={pending.topics}
             onChange={(topics) => setPending({ ...pending, topics })}
           />
         </fieldset>
-
         <fieldset
           ref={(element) => {
-            fields.current.genre = element;
+            fields.current[secondFacet] = element;
           }}
           aria-describedby={feedbackId}
-          hidden={group !== "genre"}
-          data-filter-group="genre"
+          hidden={group !== secondFacet}
+          data-filter-group={secondFacet}
           className="term-field"
         >
-          <legend className="sr-only">Music genre</legend>
+          <legend className="sr-only">{isIT ? "Tech" : "Music genre"}</legend>
           <TermChoices
-            facet="genre"
-            options={termPickerTree(vocabulary.genres, [
-              ...pending.genres,
-              ...summaries.flatMap((summary) => summary.genres),
+            facet={secondFacet}
+            options={termPickerTree(vocabulary[secondField] ?? [], [
+              ...pending[secondField],
+              ...summaries.flatMap((summary) => summary[secondField] ?? []),
             ])}
-            selected={pending.genres}
-            onChange={(genres) => setPending({ ...pending, genres })}
+            selected={pending[secondField]}
+            onChange={(slugs) =>
+              setPending({ ...pending, [secondField]: slugs })
+            }
           />
         </fieldset>
         <div
@@ -269,26 +282,28 @@ export function FilterPanel({
               Clear dates
             </button>
           </fieldset>
-          <fieldset aria-describedby={feedbackId}>
-            <legend>Format</legend>
-            <div className="choices">
-              {vocabulary.formats.map(({ slug, name }) => (
-                <label key={slug}>
-                  <input
-                    type="checkbox"
-                    checked={pending.formats.includes(slug)}
-                    onChange={() =>
-                      setPending({
-                        ...pending,
-                        formats: toggle(pending.formats, slug),
-                      })
-                    }
-                  />
-                  {name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {vocabulary.formats && (
+            <fieldset aria-describedby={feedbackId}>
+              <legend>Format</legend>
+              <div className="choices">
+                {vocabulary.formats.map(({ slug, name }) => (
+                  <label key={slug}>
+                    <input
+                      type="checkbox"
+                      checked={pending.formats.includes(slug)}
+                      onChange={() =>
+                        setPending({
+                          ...pending,
+                          formats: toggle(pending.formats, slug),
+                        })
+                      }
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset aria-describedby={feedbackId}>
             <legend>Duration</legend>
             <div className="filter-input-pair">

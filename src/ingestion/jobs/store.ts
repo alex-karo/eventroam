@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 import { z } from "zod";
-import { scopeRequestSchema } from "../scope";
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { normalizeScope, scopeRequestSchema } from "../scope";
 import { addInputSchema } from "../add-input";
-import { eventIdSchema, ingestionTargetSchema } from "../invocation";
+import {
+  addJobNoteSchema,
+  eventIdSchema,
+  homeScopeSchema,
+  ingestionTargetSchema,
+} from "../invocation";
 
 export const refreshInputSchema = z.strictObject({
   eventIds: z
@@ -17,6 +23,7 @@ export const refreshInputSchema = z.strictObject({
   scope: scopeRequestSchema.default("full"),
 });
 export const addJobsInputSchema = z.strictObject({
+  homeScope: homeScopeSchema.optional(),
   inputs: z.array(addInputSchema).min(1).max(200),
 });
 
@@ -27,10 +34,12 @@ const storedDryRun = z.literal([0, 1]);
 export function jobWorkflowInput(
   row: Pick<IngestionJob, "mode" | "input" | "dry_run">,
 ) {
-  const target = ingestionTargetSchema.parse({
-    mode: row.mode,
-    input: JSON.parse(row.input),
-  });
+  const input = JSON.parse(row.input);
+  const target = ingestionTargetSchema.parse(
+    row.mode === "add" && input && typeof input === "object"
+      ? { ...addJobNoteSchema.parse(input), mode: row.mode }
+      : { mode: row.mode, input },
+  );
   return {
     ...target,
     dryRun: storedDryRun.parse(row.dry_run) === 1,
@@ -137,6 +146,7 @@ export function submitAddJobs(
     parsed.data.inputs.map((input) => ({
       mode: "add",
       input,
+      ...(parsed.data.homeScope && { homeScope: parsed.data.homeScope }),
     })),
     consume,
   );
@@ -149,10 +159,22 @@ function submitSelection(
 ) {
   return write(client, () => {
     probeJobCatalog(client);
-    const exists = client.prepare("SELECT id FROM events WHERE id=?");
+    const lookup = client.prepare("SELECT home_scope FROM events WHERE id=?");
     for (const target of targets) {
-      if (target.mode === "refresh" && !exists.get(target.input.eventId)) {
+      if (target.mode !== "refresh") {
+        continue;
+      }
+      const event = lookup.get(target.input.eventId) as
+        { home_scope: HomeScope | null } | undefined;
+      if (!event) {
         throw new JobStorageError("invalid_selection");
+      }
+      if (typeof target.input.scope === "object") {
+        try {
+          normalizeScope(target.input.scope, event.home_scope ?? "festivals");
+        } catch {
+          throw new JobStorageError("invalid_selection");
+        }
       }
     }
     // The host flag is acquired after validation. Rollback does not release it.
@@ -168,7 +190,11 @@ function submitSelection(
         batchId,
         position,
         target.mode,
-        JSON.stringify(target.input),
+        JSON.stringify(
+          target.mode === "add" && target.homeScope === "it"
+            ? { input: target.input, homeScope: target.homeScope }
+            : target.input,
+        ),
         0,
         createdAt,
       ),

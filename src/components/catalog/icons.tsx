@@ -23,6 +23,8 @@ const paths: Record<string, ReactNode> = {
       <circle cx="7.5" cy="7.5" r="1" />
     </>
   ),
+  "list-tree": <path d="M4 5h16M6 9v9m0-7h4m-4 7h4m4-7h6m-6 7h6" />,
+  code: <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18" />,
   reset: (
     <>
       <path d="M3 10a9 9 0 1 1 1 7M3 4v6h6" />
@@ -57,6 +59,12 @@ const paths: Record<string, ReactNode> = {
       <path d="M16 3v4M8 3v4M3 11h18" />
     </>
   ),
+  languages: (
+    <>
+      <path d="M2 5h12M7 2l1 3M5 8l6 6M4 14c4-2 7-5 8-9" />
+      <path d="m13 22 4.5-10L22 22m-7.5-4h6" />
+    </>
+  ),
   place: (
     <>
       <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" />
@@ -73,6 +81,14 @@ const paths: Record<string, ReactNode> = {
     <>
       <circle cx="9" cy="7" r="3" />
       <path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M21 21v-3a6 6 0 0 0-4-5" />
+    </>
+  ),
+  hybrid: (
+    <>
+      <rect x="10" y="3" width="12" height="10" rx="2" />
+      <path d="M16 13v5m-4 0h8" />
+      <circle cx="5.5" cy="12" r="2.5" />
+      <path d="M1.5 21v-1a4 4 0 0 1 8 0v1" />
     </>
   ),
   official_site: (

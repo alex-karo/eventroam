@@ -1,17 +1,22 @@
 import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import vocabulary from "@/catalog/taxonomy.json";
+import { findTaxonomyTerm } from "@/catalog/domain/taxonomy";
+import { readCatalogTerms } from "@/catalog/read/taxonomy";
+import { discoveryVocabulary } from "@/catalog/read/discovery";
 import { openReadDatabase } from "@/db/connection";
 import { editionTerms, taxonomyTerms } from "@/db/schema";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import { syncTaxonomy } from "./sync-taxonomy";
 
-test("the vocabulary covers the starter keys and adds two topics", () => {
+test("the festival vocabulary covers the starter keys and adds two topics", () => {
   const { db } = testDatabase();
   const terms = db.select().from(taxonomyTerms).all();
   const slugsById = new Map(terms.map(({ id, slug }) => [id, slug]));
-  expect(vocabulary).toHaveLength(terms.length + 2);
+  expect(vocabulary.filter((entry) => entry.homeScope !== "it")).toHaveLength(
+    terms.length + 2,
+  );
   for (const { facet, slug, name, parentId } of terms) {
     const entry = vocabulary.find(
       (entry) => entry.facet === facet && entry.slug === slug,
@@ -19,6 +24,54 @@ test("the vocabulary covers the starter keys and adds two topics", () => {
     expect(entry?.name).toBe(name);
     expect(entry?.parentSlug).toBe(slugsById.get(parentId ?? ""));
   }
+});
+
+test("the IT vocabulary keeps parent links, aliases and assigned broad topics", () => {
+  const connection = testDatabase();
+  const fx = testFixtures(connection.client);
+  const legacy = fx.term({ facet: "topic" });
+  syncTaxonomy(connection, vocabulary, true);
+  const it = readCatalogTerms(connection.client, "it");
+  const broad = it.find(({ slug }) => slug === "ai-machine-learning")!;
+  expect(it).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        facet: "topic",
+        slug: "machine-learning",
+        parentId: broad.id,
+      }),
+      expect.objectContaining({
+        facet: "topic",
+        slug: "applied-ai",
+        parentId: broad.id,
+      }),
+    ]),
+  );
+  expect(findTaxonomyTerm(it, "technology", " k8s ")?.slug).toBe("kubernetes");
+  expect(findTaxonomyTerm(it, "technology", "C#")?.slug).toBe("csharp");
+  expect(findTaxonomyTerm(it, "technology", "C++")?.slug).toBe("cpp");
+  expect(readCatalogTerms(connection.client)).toContainEqual(legacy);
+  expect(it.some(({ id }) => id === legacy.id)).toBe(false);
+  expect(
+    discoveryVocabulary(connection.client).topics.map(({ slug }) => slug),
+  ).not.toContain(broad.slug);
+
+  const edition = fx.edition(fx.event({ homeScope: "it" }));
+  const assignment = fx.assignTerm(edition, broad);
+  const siblingEdition = fx.edition({ id: edition.eventId });
+  const siblings = ["machine-learning", "applied-ai"].map((slug) =>
+    fx.assignTerm(siblingEdition, fx.existingTerm("topic", slug)),
+  );
+  expect(syncTaxonomy(connection, vocabulary, true)).toEqual({
+    additions: [],
+    updates: [],
+    parentDifferences: [],
+  });
+  expect(readCatalogTerms(connection.client, "it")).toEqual(it);
+  expect(connection.db.select().from(editionTerms).all()).toEqual([
+    assignment,
+    ...siblings,
+  ]);
 });
 
 test("preview and apply agree and preserve imported taxonomy and assignments", () => {

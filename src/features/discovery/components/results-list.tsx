@@ -1,11 +1,13 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { catalogLabels, editionPath } from "@/site/site";
 import { DateBlock } from "@/components/catalog/date-block";
 import { Icon } from "@/components/catalog/icons";
 import { durationDays } from "@/catalog/domain/dates";
 import { placeName, dateRangeParts } from "@/components/catalog/format";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
-import { editionPath } from "@/site/site";
 
 export function ResultsList({
+  scope = "festivals",
   results,
   selectedId,
   error,
@@ -13,6 +15,7 @@ export function ResultsList({
   onClear,
   areaEmpty = false,
 }: Readonly<{
+  scope?: HomeScope;
   results: DiscoverySummary[];
   selectedId: string | null;
   error: string | null;
@@ -20,6 +23,7 @@ export function ResultsList({
   onClear: () => void;
   areaEmpty?: boolean;
 }>) {
+  const { item } = catalogLabels[scope];
   return (
     <section className="list-region" aria-label="List results">
       {!error &&
@@ -88,7 +92,7 @@ export function ResultsList({
                     className="edition-open"
                     href={editionPath(edition.eventSlug, edition.key)}
                     aria-label={`Open page for ${detailLabel}`}
-                    title="Open festival page in a new tab"
+                    title={`Open ${item} page in a new tab`}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

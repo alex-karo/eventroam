@@ -1,28 +1,17 @@
 import { eq } from "drizzle-orm";
-import { z } from "zod";
 import {
   validateTaxonomyTerm,
   validateTermAssignmentAncestry,
 } from "@/catalog/domain/classification";
-import { facets } from "@/catalog/domain/vocabulary";
+import {
+  taxonomyEntrySchema,
+  taxonomyTermKey as termKey,
+  type TaxonomyEntry as Entry,
+} from "@/catalog/domain/taxonomy";
 import type { openDatabase } from "@/db/connection";
 import { taxonomyTerms } from "@/db/schema";
 
-const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-const entrySchema = z.strictObject({
-  facet: z.enum(facets),
-  slug,
-  name: z.string().trim().min(1),
-  parentSlug: slug.optional(),
-  description: z.string().trim().min(1).optional(),
-});
-
-type Entry = z.infer<typeof entrySchema>;
 type Term = typeof taxonomyTerms.$inferSelect;
-
-function termKey(term: Pick<Term, "facet" | "slug">) {
-  return `${term.facet}/${term.slug}`;
-}
 
 function planSync(terms: Term[], entries: Entry[]) {
   const pending = new Map<string, Entry>();
@@ -109,6 +98,14 @@ function planSync(terms: Term[], entries: Entry[]) {
     if (parentKey && !pending.has(parentKey)) {
       throw new Error(`Unknown taxonomy parent ${parentKey} for ${key}`);
     }
+    const parentEntry = parentKey ? pending.get(parentKey) : undefined;
+    if (
+      parentEntry &&
+      (parentEntry.homeScope ?? "festivals") !==
+        (entry.homeScope ?? "festivals")
+    ) {
+      throw new Error(`Taxonomy parent must be in the same catalog for ${key}`);
+    }
     const parent = parentKey ? resolve(parentKey) : undefined;
     const stored = existing.get(key);
     const values = { name: entry.name, description: entry.description ?? null };
@@ -141,7 +138,7 @@ export function syncTaxonomy(
   vocabulary: unknown,
   apply: boolean,
 ) {
-  const entries = z.array(entrySchema).parse(vocabulary);
+  const entries = taxonomyEntrySchema.array().parse(vocabulary);
   const run = client.transaction(() => {
     const plan = planSync(db.select().from(taxonomyTerms).all(), entries);
     if (apply) {

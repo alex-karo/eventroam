@@ -1,3 +1,4 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { CatalogResearchInput, ResearchDependencies } from "../contracts";
 import type { FrozenCorpus } from "../evidence/contracts";
 import type { GroupOwner, ProposalGroup } from "../groups";
@@ -11,6 +12,7 @@ import type { Role, RoleConversation } from "./invoke";
 import type { Targets } from "./general/contracts";
 
 export type RoleRuntimeOptions = {
+  homeScope?: HomeScope;
   budget: ResearchBudget;
   config: ResearchConfig;
   deps: ResearchDependencies;

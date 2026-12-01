@@ -334,7 +334,8 @@ export function createCatalogIngestionWorkflow(
       if (owned.input.mode === "refresh") {
         owned.trace?.setEventName(data.context.catalog[0].canonicalName);
         const saved = data.context.catalog[0].editions;
-        const conflicting = countryBaselineConflict(saved);
+        const conflicting =
+          owned.input.homeScope !== "it" && countryBaselineConflict(saved);
         if (conflicting) {
           data.errors = [
             {
@@ -440,7 +441,8 @@ export function createCatalogIngestionWorkflow(
         accepted.targets,
       );
       if (data.catalogPreparation.status !== "continue") {
-        data.outcome = "failed";
+        data.outcome =
+          data.catalogPreparation.status === "skip" ? "skipped" : "failed";
         data.errors.push(...data.catalogPreparation.diagnostics.errors);
       }
       return data.catalogPreparation;
@@ -488,7 +490,7 @@ export function createCatalogIngestionWorkflow(
 
   const workflow = createWorkflow({
     id: "catalog-ingestion",
-    description: "Research one festival catalog item",
+    description: "Research one Event catalog item",
     inputSchema: studioIngestionInputSchema,
     outputSchema: studioIngestionResultSchema,
     stateSchema,
@@ -639,6 +641,7 @@ export async function runCatalogResearch(
     const run = await safeStep(() => workflow.createRun());
     const inputData = studioIngestionInputSchema.parse({
       mode: requested.mode,
+      homeScope: requested.homeScope,
       input:
         requested.mode === "refresh"
           ? { eventId: requested.eventId, scope: requested.scope }

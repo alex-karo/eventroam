@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const { event } = await requestDetail(eventPath(slug));
   const { origins } = await requestSite();
-  return eventMetadata(event, origins.festivals);
+  return eventMetadata(event, origins[event.homeScope]);
 }
 
 export default async function EventPage({ params }: Props) {
@@ -24,7 +24,9 @@ export default async function EventPage({ params }: Props) {
   return (
     <EventDetailsPage
       event={event}
-      alternatives={requestSimilarFestivals(event)}
+      alternatives={
+        event.homeScope === "festivals" ? requestSimilarFestivals(event) : []
+      }
     />
   );
 }

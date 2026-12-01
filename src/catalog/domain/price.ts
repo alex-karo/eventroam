@@ -37,6 +37,11 @@ export const price = z.discriminatedUnion("kind", [
     ),
 ]);
 
+export const fullProgrammePrice = price.refine(
+  (value) => value.coverage === "full_programme",
+  "Primary price must cover the full programme",
+);
+
 const priceDetail = z
   .object({
     label: z.string().trim().min(1).max(250),
@@ -62,7 +67,10 @@ const priceDetail = z
 export const priceDetails = z.array(priceDetail).max(100);
 
 /** Validate the entire stored block, including stray fields when kind is absent. */
-export function validateStoredPrice(r: Record<string, unknown>) {
+export function validateStoredPrice(
+  r: Record<string, unknown>,
+  basePrice = price,
+) {
   const fields = [
     r.priceKind,
     r.priceCurrency,
@@ -80,7 +88,7 @@ export function validateStoredPrice(r: Record<string, unknown>) {
   if (r.priceKind === "free" && r.priceCurrency != null) {
     throw new Error("Free price cannot have currency");
   }
-  price.parse({
+  basePrice.parse({
     kind: r.priceKind,
     ...(r.priceKind === "free" ? {} : { currency: r.priceCurrency }),
     minMinor: r.priceMinMinor,

@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import {
   events,
@@ -8,11 +8,23 @@ import {
   editions,
   taxonomyTerms,
 } from "@/db/schema";
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { readCatalogTerms } from "./taxonomy";
 
 export type ResearchEvent = NonNullable<ReturnType<typeof readResearchEvent>>;
 
-/** Private name lookup for add requests; no Edition or link data. */
-export function readResearchNames(client: Database.Database) {
+function inHomeScope(homeScope: HomeScope) {
+  const explicitScope = eq(events.homeScope, homeScope);
+  return homeScope === "festivals"
+    ? or(explicitScope, isNull(events.homeScope))
+    : explicitScope;
+}
+
+/** Private name lookup for add requests. */
+export function readResearchNames(
+  client: Database.Database,
+  homeScope: HomeScope = "festivals",
+) {
   return drizzle(client)
     .select({
       id: events.id,
@@ -20,6 +32,7 @@ export function readResearchNames(client: Database.Database) {
       aliases: events.aliases,
     })
     .from(events)
+    .where(inHomeScope(homeScope))
     .orderBy(asc(events.id))
     .all();
 }
@@ -41,14 +54,16 @@ export function readResearchCountries(
     .all();
 }
 
-/** Includes other Events so that conflicting input URLs can be detected. */
-export function readResearchOfficialLinks(client: Database.Database) {
+/** Includes all Events in this catalog to detect conflicting input URLs. */
+export function readResearchOfficialLinks(
+  client: Database.Database,
+  homeScope: HomeScope = "festivals",
+) {
   return drizzle(client)
     .select({ eventId: externalLinks.eventId, url: externalLinks.url })
     .from(externalLinks)
-    .where(
-      and(eq(externalLinks.official, true), isNotNull(externalLinks.eventId)),
-    )
+    .innerJoin(events, eq(events.id, externalLinks.eventId))
+    .where(and(eq(externalLinks.official, true), inHomeScope(homeScope)))
     .all();
 }
 
@@ -129,19 +144,19 @@ export function readResearchCatalog(client: Database.Database) {
 }
 
 /** Taxonomy context for ingestion validation and ancestor normalization. */
-export function readResearchTerms(client: Database.Database) {
-  return drizzle(client)
-    .select({
-      id: taxonomyTerms.id,
-      facet: taxonomyTerms.facet,
-      slug: taxonomyTerms.slug,
-      parentId: taxonomyTerms.parentId,
-      description: taxonomyTerms.description,
-    })
-    .from(taxonomyTerms)
-    .all()
-    .map(({ description, ...term }) => ({
-      ...term,
+export function readResearchTerms(
+  client: Database.Database,
+  homeScope: HomeScope = "festivals",
+) {
+  return readCatalogTerms(client, homeScope).map(
+    ({ id, facet, slug, name, parentId, aliases, description }) => ({
+      id,
+      facet,
+      slug,
+      parentId,
       ...(description != null && { description }),
-    }));
+      ...(homeScope === "it" && { name }),
+      ...(aliases && { aliases }),
+    }),
+  );
 }

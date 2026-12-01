@@ -1,8 +1,19 @@
 import { returnInstructions } from "../prompts";
 
-export const LOCATION_PROMPT_VERSION = "catalog-location-v41";
+export const LOCATION_PROMPT_VERSION = "catalog-location-v43";
 
-export const locationInstructions = `## Scope and text fields
+const festivalNewTargets = `## New targets
+
+- If target.saved is null, all target fields start absent: set each supported text value explicitly, including countryCode. countryBaseline is the bound saved country of this same Event.
+- Once identity is confirmed, it is valid support for explicitly setting a new target country when no source contradicts that country.
+- A fresh page need not repeat the country.
+- Cite supplied identity or continuity evidence and explain the saved baseline.
+- Do not leave the country absent merely because venue/address proof is missing.
+- This does not establish a venue, address or locality: assess those separately.
+- The baseline and other Editions are not values already stored in this target.`;
+
+export function getLocationInstructions(conference = false) {
+  return `## Scope and text fields
 
 - Resolve the complete place block for each accepted Edition.
 - Return {decision:{status:"ready",previousEdition,currentOrNextEdition}} or {decision:{status:"rejected",reason}}.
@@ -93,15 +104,7 @@ export const locationInstructions = `## Scope and text fields
 - A failed reverse or address request does not disprove the saved point; keep it and record any material unresolved discrepancy.
 - Keep never copies from history.
 
-## New targets
-
-- If target.saved is null, all target fields start absent: set each supported text value explicitly, including countryCode. countryBaseline is the bound saved country of this same Event.
-- Once identity is confirmed, it is valid support for explicitly setting a new target country when no source contradicts that country.
-- A fresh page need not repeat the country.
-- Cite supplied identity or continuity evidence and explain the saved baseline.
-- Do not leave the country absent merely because venue/address proof is missing.
-- This does not establish a venue, address or locality: assess those separately.
-- The baseline and other Editions are not values already stored in this target.
+${conference ? "Use the selected Edition’s documented place and country. On a new Edition set its supported country explicitly. A historical venue or point needs evidence of continuity. Use this Edition’s country in geocoding." : festivalNewTargets}
 
 ## Venue continuity
 
@@ -180,4 +183,15 @@ Fictional examples (decisions only; complete the required schema):
 - Reject the whole item if a material identity or country conflict prevents a valid location decision.
 
 ## Return revisions
-${returnInstructions}`;
+${returnInstructions}${
+    conference
+      ? `
+
+- Return the complete revised place block. It replaces the prior proposal.
+- Use the target's saved values from the original input. A new Edition starts empty. A keep action preserves the saved value or leaves an absent field empty.
+- Repeat each supported set or select action from the prior proposal that still applies. When the Editor asks to keep a proposed town, country or point, repeat the action. Keep the point ID and locality precision when the point still represents the Edition.`
+      : ""
+  }`;
+}
+
+export const locationInstructions = getLocationInstructions();

@@ -65,7 +65,11 @@ export async function collectResearch(
   return invokeRole({
     role: "research",
     version: RESEARCH_PROMPT_VERSION,
-    instructions: researchInstructions,
+    instructions:
+      assignment.homeScope === "it"
+        ? researchInstructions +
+          "\nFind the conference organizer, in-person programme, venue and admission pages. Read useful track and ticket links within the assigned fields. A conference can change country."
+        : researchInstructions,
     input: {
       ...assignment,
       inspectedPages: options.collection.navigationPages(),

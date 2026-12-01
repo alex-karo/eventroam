@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { pageMetadata } from "@/site/server/metadata";
 import { requestSite } from "@/site/server/public-request";
+import { catalogLabels } from "@/site/site";
 import { isAssignedCountryCode } from "@/catalog/domain/country-codes";
 import {
   discoveryCatalog,
@@ -38,18 +39,20 @@ export async function generateMetadata({
   searchParams,
 }: Props): Promise<Metadata> {
   const { site, origins } = await requestSite();
-  if (site !== "festivals") {
+  if (site === "apex") {
     return pageMetadata(
       "Structured data and custom agent pipelines | Eventroam",
       "Get structured data for your product or build an agent pipeline to extract, check, and deliver updates from your sources.",
       `${origins.apex}/`,
     );
   }
+  const it = site === "it";
+  const image = it ? "eventroam" : "festivals";
   const params = paramsFromRecord(await searchParams);
   const { client } = openReadDatabase();
   let vocabulary;
   try {
-    vocabulary = discoveryVocabulary(client);
+    vocabulary = discoveryVocabulary(client, site);
   } finally {
     client.close();
   }
@@ -59,17 +62,21 @@ export async function generateMetadata({
     ).toString();
     const query = normalized ? `?${normalized}` : "";
     return pageMetadata(
-      "Festivals | Eventroam",
-      "Find festivals by date, topic, music genre, format, duration, and estimated size. Explore the map and list, with links to published editions.",
-      `${origins.festivals}/${query}`,
-      { index: !normalized, image: "festivals" },
+      `${catalogLabels[site].title} | Eventroam`,
+      it
+        ? "Find IT conferences by date, topic, and technology. Explore venues on the map and check dates and tickets."
+        : "Find festivals by date, topic, music genre, format, duration, and estimated size. Explore the map and list, with links to published editions.",
+      `${origins[site]}/${query}`,
+      { index: !normalized, image },
     );
   } catch {
     return pageMetadata(
-      "Invalid festival filters | Eventroam",
-      "Check the festival filters or clear them to return to festival discovery.",
-      `${origins.festivals}/`,
-      { index: false, image: "festivals" },
+      `Invalid ${catalogLabels[site].item} filters | Eventroam`,
+      it
+        ? "Check or clear the conference filters."
+        : "Check the festival filters or clear them to return to festival discovery.",
+      `${origins[site]}/`,
+      { index: false, image },
     );
   }
 }
@@ -81,7 +88,7 @@ export default async function HomePage({ searchParams }: Readonly<Props>) {
   const { client } = openReadDatabase();
   let catalog;
   try {
-    catalog = discoveryCatalog(client);
+    catalog = discoveryCatalog(client, site);
   } finally {
     client.close();
   }
@@ -98,7 +105,8 @@ export default async function HomePage({ searchParams }: Readonly<Props>) {
     <main className="discovery-page">
       <Discovery
         apexHref={origins.apex}
-        festivalsHref={origins.festivals}
+        catalogHref={origins[site]}
+        scope={site}
         initialCatalog={catalog}
         initialFilters={initial}
         initialError={error}

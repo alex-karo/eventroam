@@ -120,9 +120,9 @@ Studio owns the catalog connection and storage providers for direct runs and man
 
 ## Discovery
 
-Discovery loads complete public summaries for the active scope and applies the same filter rules on direct server entry and in the browser. Topic, music genre, and format filters use terms from the same edition. A parent topic or music genre selection includes its child terms.
+Discovery loads public summaries for the current catalog. The first page and the browser apply the same filters to each Edition. Festivals uses topics, music genres and formats. IT uses topics and technologies. A parent topic or genre includes its children. The Tech panel can find a technology by alias and saves its canonical slug in the URL.
 
-The map keeps all located filter results. On an unfiltered visit with no saved camera, the map can fit the festivals in the country that Cloudflare detects. If that country has no mapped festivals, the map fits all mapped results.
+The map keeps all located filter results. On an unfiltered visit with no saved camera, it fits the results in the country that Cloudflare detects. If that country has no mapped results, the map fits all mapped results.
 
 `Follow map` is on by default and limits the list and counts to the map area after user movement ends. On a flat map with north at the top, the area is the rectangle between the panels and zoom controls. The globe and rotated or tilted views use the full map bounds. Turning `Follow map` off, or an unavailable map, shows all filter results.
 
@@ -130,7 +130,7 @@ Map movement makes no catalog requests. The visit saves the follow setting and c
 
 ## Routes and scope
 
-- `app/` composes the apex presentation, Festivals discovery, Event and Edition pages, and crawler routes.
+- `app/` composes the apex presentation, festival and IT discovery, Event and Edition pages, and crawler routes.
 - `site/server/` resolves request sites and public identity. `site.ts` owns configured origins and paths. Unknown hosts do not expose a default catalog.
 - `site/discovery-context.ts` and the discovery feature preserve a visit across detail navigation.
 - `components/catalog/` owns shared fact, ticket, link and history views.

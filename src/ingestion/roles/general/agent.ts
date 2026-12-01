@@ -19,7 +19,11 @@ import {
   targetSchema,
   generalFieldsSchema,
 } from "./contracts";
-import { GENERAL_PROMPT_VERSION, generalInstructions } from "./prompt";
+import {
+  GENERAL_PROMPT_VERSION,
+  generalInstructions,
+  conferenceGeneralInstructions,
+} from "./prompt";
 
 export function runGeneral(options: RoleOptions) {
   const savedEvent = options.context.catalog.at(0);
@@ -48,9 +52,10 @@ export function runGeneral(options: RoleOptions) {
       .nullable()
       .describe(selected.shape[slot].description!);
   };
+  const it = options.input.homeScope === "it";
   const schema = z.discriminatedUnion("decision", [
-    uncertain,
-    selected.extend({
+    it ? uncertain.omit({ festivalCountries: true }) : uncertain,
+    (it ? selected.omit({ festivalCountries: true }) : selected).extend({
       previousEdition: target("previousEdition"),
       currentOrNextEdition: target("currentOrNextEdition"),
       checks: assignedChecksSchema(checks),
@@ -60,14 +65,17 @@ export function runGeneral(options: RoleOptions) {
     ...roleInvocationOptions(options, "general"),
     role: "general",
     version: GENERAL_PROMPT_VERSION,
-    instructions: generalInstructions,
+    instructions: it ? conferenceGeneralInstructions : generalInstructions,
     input: {
       assignment: {
         identityTask,
         identityContext,
         currentDate,
         permissions,
-        fields: fieldAssignments(groups.filter((g) => g.owner === "general")),
+        fields: fieldAssignments(
+          groups.filter((g) => g.owner === "general"),
+          options.input.homeScope,
+        ),
       },
       assignedChecks: checks,
       savedEvent: savedEvent && {
@@ -88,6 +96,10 @@ export function runGeneral(options: RoleOptions) {
           dateState: edition.dateState,
           timeZone: edition.timeZone,
           sizeEstimate: edition.sizeEstimate,
+          ...(it && {
+            attendanceMode: edition.attendanceMode,
+            languages: edition.languages,
+          }),
           countryCode: edition.countryCode,
           locality: edition.locality,
           venueName: edition.venueName,
@@ -95,7 +107,12 @@ export function runGeneral(options: RoleOptions) {
           publicationState: edition.publicationState,
         })),
       },
-      corpus: evidencePacket(options.corpus, roleEvidenceTopics.general),
+      corpus: evidencePacket(
+        options.corpus,
+        it
+          ? [...roleEvidenceTopics.general, "tickets"]
+          : roleEvidenceTopics.general,
+      ),
     },
     schema,
   });

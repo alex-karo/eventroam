@@ -418,5 +418,316 @@
     "slug": "hi-tech",
     "name": "Hi-Tech",
     "parentSlug": "psytrance"
+  },
+  {
+    "facet": "event_type",
+    "slug": "conference",
+    "name": "Conference",
+    "homeScope": "it",
+    "description": "The organizer presents the Edition as a conference with talks, panels, or workshops."
+  },
+  {
+    "facet": "topic",
+    "slug": "general-tech",
+    "name": "General Tech",
+    "homeScope": "it",
+    "description": "The conference brings people from several fields of the technology industry together."
+  },
+  {
+    "facet": "topic",
+    "slug": "software-engineering",
+    "name": "Software Engineering",
+    "homeScope": "it",
+    "description": "Software development and architecture."
+  },
+  {
+    "facet": "topic",
+    "slug": "frontend-development",
+    "name": "Frontend Development",
+    "homeScope": "it",
+    "parentSlug": "software-engineering",
+    "description": "Building web interfaces and browser applications."
+  },
+  {
+    "facet": "topic",
+    "slug": "backend-development",
+    "name": "Backend Development",
+    "homeScope": "it",
+    "parentSlug": "software-engineering",
+    "description": "Building server applications, services, and APIs."
+  },
+  {
+    "facet": "topic",
+    "slug": "mobile-development",
+    "name": "Mobile Development",
+    "homeScope": "it",
+    "parentSlug": "software-engineering",
+    "description": "Building apps for phones and other mobile devices."
+  },
+  {
+    "facet": "topic",
+    "slug": "embedded-software",
+    "name": "Embedded Software",
+    "homeScope": "it",
+    "parentSlug": "software-engineering",
+    "description": "Building firmware or software for embedded devices."
+  },
+  {
+    "facet": "topic",
+    "slug": "cloud-devops",
+    "name": "Cloud & DevOps",
+    "homeScope": "it",
+    "description": "Cloud infrastructure, delivery, platform operations, and reliability."
+  },
+  {
+    "facet": "topic",
+    "slug": "data-databases",
+    "name": "Data & Databases",
+    "homeScope": "it",
+    "description": "Data engineering, storage, databases, and analytics."
+  },
+  {
+    "facet": "topic",
+    "slug": "ai-machine-learning",
+    "name": "AI & Machine Learning",
+    "homeScope": "it",
+    "description": "Artificial intelligence, including machine learning and its use."
+  },
+  {
+    "facet": "topic",
+    "slug": "machine-learning",
+    "name": "Machine Learning",
+    "homeScope": "it",
+    "parentSlug": "ai-machine-learning",
+    "description": "Learning methods, training, tuning, or evaluating models."
+  },
+  {
+    "facet": "topic",
+    "slug": "applied-ai",
+    "name": "Applied AI",
+    "homeScope": "it",
+    "parentSlug": "ai-machine-learning",
+    "description": "Integrating models into products or work processes, or evaluating the resulting application."
+  },
+  {
+    "facet": "topic",
+    "slug": "security",
+    "name": "Security",
+    "homeScope": "it",
+    "description": "Protecting applications, infrastructure, and information."
+  },
+  {
+    "facet": "topic",
+    "slug": "testing-qa",
+    "name": "Testing & QA",
+    "homeScope": "it",
+    "description": "Software testing, test automation, and quality assurance."
+  },
+  {
+    "facet": "topic",
+    "slug": "product-management",
+    "name": "Product Management",
+    "homeScope": "it",
+    "description": "Product discovery, strategy, prioritization, and delivery."
+  },
+  {
+    "facet": "topic",
+    "slug": "ux-ui-design",
+    "name": "UX & UI Design",
+    "homeScope": "it",
+    "description": "User research, interaction design, interfaces, and accessibility."
+  },
+  {
+    "facet": "topic",
+    "slug": "engineering-leadership",
+    "name": "Engineering Leadership",
+    "homeScope": "it",
+    "description": "Leading engineering teams and organizations."
+  },
+  {
+    "facet": "topic",
+    "slug": "open-source",
+    "name": "Open Source",
+    "homeScope": "it",
+    "description": "Developing and maintaining open source projects, including licensing and community management."
+  },
+  {
+    "facet": "topic",
+    "slug": "networks",
+    "name": "Networks",
+    "homeScope": "it",
+    "description": "Designing and operating computer networks and internet infrastructure."
+  },
+  {
+    "facet": "topic",
+    "slug": "itsm",
+    "name": "ITSM",
+    "homeScope": "it",
+    "description": "Managing IT services, including service desks, service incidents, and changes."
+  },
+  {
+    "facet": "topic",
+    "slug": "documentation",
+    "name": "Documentation",
+    "homeScope": "it",
+    "description": "Writing and maintaining technical documentation such as API references and developer guides."
+  },
+  {
+    "facet": "topic",
+    "slug": "agile-delivery",
+    "name": "Agile & Delivery",
+    "homeScope": "it",
+    "description": "Agile practices and team processes for planning and delivering software."
+  },
+  {
+    "facet": "topic",
+    "slug": "game-dev",
+    "name": "Game Dev",
+    "homeScope": "it",
+    "description": "Video game programming, design, production, and development tools."
+  },
+  {
+    "facet": "technology",
+    "slug": "csharp",
+    "name": "C#",
+    "homeScope": "it",
+    "aliases": ["C#"]
+  },
+  {
+    "facet": "technology",
+    "slug": "cpp",
+    "name": "C++",
+    "homeScope": "it",
+    "aliases": ["C++"]
+  },
+  {
+    "facet": "technology",
+    "slug": "go",
+    "name": "Go",
+    "homeScope": "it",
+    "aliases": ["Golang"]
+  },
+  {
+    "facet": "technology",
+    "slug": "java",
+    "name": "Java",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "javascript",
+    "name": "JavaScript",
+    "homeScope": "it",
+    "aliases": ["JS"]
+  },
+  {
+    "facet": "technology",
+    "slug": "kotlin",
+    "name": "Kotlin",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "php",
+    "name": "PHP",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "python",
+    "name": "Python",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "ruby",
+    "name": "Ruby",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "rust",
+    "name": "Rust",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "sql",
+    "name": "SQL",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "typescript",
+    "name": "TypeScript",
+    "homeScope": "it",
+    "aliases": ["TS"]
+  },
+  {
+    "facet": "technology",
+    "slug": "android",
+    "name": "Android",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "aws",
+    "name": "AWS",
+    "homeScope": "it",
+    "aliases": ["Amazon Web Services"]
+  },
+  {
+    "facet": "technology",
+    "slug": "google-cloud",
+    "name": "Google Cloud",
+    "homeScope": "it",
+    "aliases": ["Google Cloud Platform", "GCP"]
+  },
+  {
+    "facet": "technology",
+    "slug": "ios",
+    "name": "iOS",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "kubernetes",
+    "name": "Kubernetes",
+    "homeScope": "it",
+    "aliases": ["K8s"]
+  },
+  {
+    "facet": "technology",
+    "slug": "microsoft-azure",
+    "name": "Microsoft Azure",
+    "homeScope": "it",
+    "aliases": ["Azure"]
+  },
+  {
+    "facet": "technology",
+    "slug": "vmware-cloud-foundation",
+    "name": "VMware Cloud Foundation",
+    "homeScope": "it",
+    "aliases": ["VCF"]
+  },
+  {
+    "facet": "technology",
+    "slug": "angular",
+    "name": "Angular",
+    "homeScope": "it"
+  },
+  {
+    "facet": "technology",
+    "slug": "postgresql",
+    "name": "PostgreSQL",
+    "homeScope": "it",
+    "aliases": ["Postgres"]
+  },
+  {
+    "facet": "technology",
+    "slug": "react",
+    "name": "React",
+    "homeScope": "it",
+    "aliases": ["React.js"]
   }
 ]

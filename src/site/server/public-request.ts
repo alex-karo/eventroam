@@ -43,8 +43,8 @@ export const requestDetail = cache(async (path: string) => {
   const current = detail.edition
     ? editionPath(detail.event.slug, detail.edition.key)
     : eventPath(detail.event.slug);
-  if (site !== "festivals" || detail.redirect) {
-    permanentRedirect(`${origins.festivals}${current}`);
+  if (site !== detail.event.homeScope || detail.redirect) {
+    permanentRedirect(`${origins[detail.event.homeScope]}${current}`);
   }
   return detail;
 });

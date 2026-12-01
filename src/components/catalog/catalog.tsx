@@ -75,6 +75,19 @@ export function Location({
     </p>
   );
 }
+export function Attendance({
+  mode,
+}: Readonly<{ mode: PublicEdition["attendanceMode"] }>) {
+  if (mode !== "in_person" && mode !== "hybrid") {
+    return null;
+  }
+  return (
+    <p className="fact">
+      <Icon name={mode === "hybrid" ? "hybrid" : "people"} />
+      <span>{mode === "hybrid" ? "Hybrid" : "In person"}</span>
+    </p>
+  );
+}
 export function Status({
   edition,
   now = new Date(),
@@ -129,13 +142,19 @@ export function TicketPrice({
   edition,
   now = new Date(),
   showLabel = true,
-}: Readonly<{ edition: PublicEdition; now?: Date; showLabel?: boolean }>) {
+  className,
+}: Readonly<{
+  edition: PublicEdition;
+  now?: Date;
+  showLabel?: boolean;
+  className?: string;
+}>) {
   const price = basePrice(edition);
   if (!price) {
     return null;
   }
   return (
-    <p className="fact">
+    <p className={className ? `fact ${className}` : "fact"}>
       <Icon name="ticket" />
       <span>
         {showLabel && (
@@ -167,7 +186,7 @@ export function Terms({
   firstFacet?: "genre" | "topic";
 }>) {
   return terms.length > 0 ? (
-    <ul className="fact-tags" aria-label="Festival classifications">
+    <ul className="fact-tags" aria-label="Classifications">
       {terms
         .toSorted(
           (a, b) =>

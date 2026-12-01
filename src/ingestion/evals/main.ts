@@ -13,7 +13,7 @@ export type MainCaseDefinition = {
   fixture: MainPipelineCaseFile;
   moduleUrl: string;
   evaluate: (context: MainContext) => Parameters<typeof evaluate>[0];
-  descriptionReference: string;
+  descriptionReference: string | null;
 };
 
 export async function evaluateMainCase(
@@ -30,7 +30,7 @@ export async function evaluateMainCase(
   }
   const context = mainContext(item, before, after, report);
   const descriptionFormat = await assessDescriptionFormat(
-    definition.descriptionReference,
+    definition.descriptionReference ?? undefined,
     context.event,
   );
   const checks = definition.evaluate(context);

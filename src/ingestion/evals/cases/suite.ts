@@ -3,6 +3,7 @@ import type { LocationCaseDefinition } from "../location";
 import type { MainCaseDefinition } from "../main";
 import type { RegressionCaseDefinition } from "../regression";
 import { wackenCase } from "./wacken/case";
+import { euroPythonCase } from "./europython/case";
 import { roskildeCase } from "./roskilde/case";
 import { szigetCase } from "./sziget/case";
 import { glastonburyCase } from "./glastonbury/case";
@@ -71,6 +72,7 @@ export const evalCases: readonly CaseDefinition[] = [
   szigetCase,
   glastonburyCase,
   riseCase,
+  euroPythonCase,
   afroNationPortugalBlockedCase,
   scopeCurrentOngoingCase,
   scopeCurrentStableKeyCase,

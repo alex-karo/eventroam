@@ -1,9 +1,13 @@
 import { parseArgs } from "node:util";
 import { addInputSchema } from "../src/ingestion/add-input";
-import { eventIdSchema, refreshScopeSchema } from "../src/ingestion/invocation";
+import {
+  eventIdSchema,
+  homeScopeSchema,
+  refreshScopeSchema,
+} from "../src/ingestion/invocation";
 
 export const catalogUsage = `Usage: pnpm run catalog <add|refresh> [options]
-  add      --input <description>
+  add      --input <description> [--home-scope festivals|it]
   refresh  --event <Event ID> ... [--scope full|current] (default full)
   --dry-run (default) | --apply
   --republish             Explicitly allow withdrawn records to publish
@@ -20,6 +24,7 @@ export function parseCatalogOptions(args: string[]) {
       help: { type: "boolean" },
       input: { type: "string", multiple: true },
       scope: { type: "string" },
+      "home-scope": { type: "string" },
       event: { type: "string", multiple: true },
       "dry-run": { type: "boolean" },
       apply: { type: "boolean" },
@@ -38,17 +43,7 @@ export function parseCatalogOptions(args: string[]) {
   if (values.apply && values["dry-run"]) {
     throw new Error("Choose either --apply or --dry-run.");
   }
-  const eventIds = [
-    ...new Set(
-      (values.event ?? []).map((value) => {
-        const parsed = eventIdSchema.safeParse(value);
-        if (!parsed.success) {
-          throw new Error("Provide a valid --event ID.");
-        }
-        return parsed.data;
-      }),
-    ),
-  ];
+  const eventIds = parseEventIds(values.event);
   if ((values.input?.length ?? 0) > 1) {
     throw new Error("Provide one --input note.");
   }
@@ -61,12 +56,16 @@ export function parseCatalogOptions(args: string[]) {
       throw new Error("add does not accept record IDs.");
     }
   } else {
-    if (values.input !== undefined) {
-      throw new Error("--input belongs to add.");
+    if (values.input !== undefined || values["home-scope"] !== undefined) {
+      throw new Error("--input and --home-scope belong to add.");
     }
     if (!eventIds.length) {
       throw new Error("Provide --event.");
     }
+  }
+  const homeScope = homeScopeSchema.optional().safeParse(values["home-scope"]);
+  if (!homeScope.success) {
+    throw new Error("--home-scope requires add and festivals or it.");
   }
   const scope = refreshScopeSchema.safeParse(values.scope ?? "full");
   if (!scope.success || (mode === "add" && values.scope !== undefined)) {
@@ -76,6 +75,7 @@ export function parseCatalogOptions(args: string[]) {
     help: false as const,
     mode,
     scope: scope.data,
+    ...(homeScope.data && { homeScope: homeScope.data }),
     input,
     eventIds,
     dryRun: !values.apply,
@@ -83,6 +83,14 @@ export function parseCatalogOptions(args: string[]) {
     url: studioOrigin(values.url),
     json: values.json ?? false,
   };
+}
+
+function parseEventIds(values: string[] = []) {
+  const ids = eventIdSchema.array().safeParse(values);
+  if (!ids.success) {
+    throw new Error("Provide a valid --event ID.");
+  }
+  return [...new Set(ids.data)];
 }
 
 function studioOrigin(value = "http://127.0.0.1:4111") {

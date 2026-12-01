@@ -1,3 +1,5 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { catalogLabels } from "@/site/site";
 import { Icon } from "@/components/catalog/icons";
 import type { RefObject } from "react";
 import type { DiscoveryVocabulary } from "@/catalog/read/contracts";
@@ -6,6 +8,7 @@ import { filterSelections } from "../model/filter-feedback";
 import { filterGroups, type FilterGroup } from "./filter-groups";
 
 export function DiscoveryToolbar({
+  scope,
   applied,
   vocabulary,
   panel,
@@ -18,6 +21,7 @@ export function DiscoveryToolbar({
   onOpenPanel,
   onClear,
 }: Readonly<{
+  scope: HomeScope;
   applied: Filters;
   vocabulary: DiscoveryVocabulary;
   panel: FilterGroup | null;
@@ -30,9 +34,11 @@ export function DiscoveryToolbar({
   onOpenPanel: (group: FilterGroup, opener: HTMLButtonElement) => void;
   onClear: () => void;
 }>) {
+  const { item } = catalogLabels[scope];
   const active = filterSelections(applied, vocabulary);
   const groupSelections = {
     topic: active.filter((item) => item.field === "topics"),
+    technology: active.filter((item) => item.field === "technologies"),
     genre: active.filter((item) => item.field === "genres"),
     more: active.filter((item) =>
       ["date", "formats", "duration", "sizes"].includes(item.field),
@@ -52,7 +58,7 @@ export function DiscoveryToolbar({
         }}
       >
         <label className="sr-only" htmlFor="name-search">
-          Search festival names
+          Search {item} names
         </label>
         <input
           id="name-search"
@@ -60,9 +66,9 @@ export function DiscoveryToolbar({
           onChange={(event) => onQueryChange(event.target.value)}
           aria-invalid={searchError ? true : undefined}
           aria-describedby={searchError ? searchErrorId : undefined}
-          placeholder="Find a festival…"
+          placeholder={`Find a ${item}…`}
         />
-        <button type="submit" aria-label="Search festival names">
+        <button type="submit" aria-label={`Search ${item} names`}>
           <Icon name="search" />
         </button>
       </form>
@@ -71,7 +77,7 @@ export function DiscoveryToolbar({
         role="group"
         aria-label="Discovery filters"
       >
-        {filterGroups.map(({ id: group, label, icon }) => {
+        {filterGroups(scope).map(({ id: group, label, icon }) => {
           const values = groupSelections[group];
           const summary = values.map((item) => item.label).join(", ");
           const name = summary ? `${label}: ${summary}` : label;

@@ -7,9 +7,9 @@ import {
   scheduleStatusLabels,
 } from "@/components/catalog/format";
 import {
-  festivalDescription,
-  festivalPreviewDescription,
-} from "@/site/festival-description";
+  eventDescription,
+  eventPreviewDescription,
+} from "@/site/event-description";
 import { editionPath, eventPath } from "@/site/site";
 
 export function pageMetadata(
@@ -46,7 +46,7 @@ export function pageMetadata(
 }
 
 export function eventMetadata(event: PublicEvent, origin: string): Metadata {
-  const text = festivalPreviewDescription(event) ?? festivalDescription(event);
+  const text = eventPreviewDescription(event) ?? eventDescription(event);
   const nameLength = event.name.length;
   const startsWithName =
     text.slice(0, nameLength).toLowerCase() === event.name.toLowerCase() &&
@@ -55,7 +55,7 @@ export function eventMetadata(event: PublicEvent, origin: string): Metadata {
     `${event.name} | Eventroam`,
     startsWithName ? text : `${event.name}. ${text}`,
     `${origin}${eventPath(event.slug)}`,
-    { image: "festivals" },
+    { image: event.homeScope === "it" ? "eventroam" : "festivals" },
   );
 }
 
@@ -77,11 +77,15 @@ export function editionMetadata(
     edition.dateState === "provisional" ? "Tentative dates. " : "";
   const postponement = edition.status === "postponed" ? " New dates TBA." : "";
   const dates = dateRange(edition.startsOn, edition.endsOn);
-  const text = festivalPreviewDescription(event) ?? `${placeName(edition)}.`;
+  const text =
+    eventPreviewDescription(event) ??
+    (event.homeScope === "it"
+      ? eventDescription(event)
+      : `${placeName(edition)}.`);
   return pageMetadata(
     `${event.name} ${edition.year} | ${status} | Eventroam`,
     `${name}, ${edition.year}. ${status}.${postponement} ${tentative}${dateLabel}: ${dates}. ${text}`,
     `${origin}${editionPath(event.slug, edition.key)}`,
-    { image: "festivals" },
+    { image: event.homeScope === "it" ? "eventroam" : "festivals" },
   );
 }
