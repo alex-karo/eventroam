@@ -141,11 +141,7 @@ export function SelectedPreview({
               <Location edition={detail} compact />
               <Attendance mode={detail.attendanceMode} />
               <Size edition={detail} showLabel={false} />
-              <TicketPrice
-                edition={detail}
-                now={now}
-                className={scope === "festivals" ? "card-more" : undefined}
-              />
+              <TicketPrice edition={detail} now={now} className="card-more" />
             </div>
             {description && <p className="preview-summary">{description}</p>}
           </>

@@ -7,7 +7,7 @@ const edition = "/events/fictional-cloud-qa/helsinki-2027";
 
 test("IT visitors find a conference by topic and technology and return to their selection", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.goto(`${it}/?${period}&view=list`);
   await openFilter(page, "Topics");
   await page.getByRole("checkbox", { name: "Testing & QA" }).check();
@@ -46,7 +46,18 @@ test("IT visitors find a conference by topic and technology and return to their 
   ).toBeVisible();
   await expect(preview.getByText("Kubernetes", { exact: true })).toBeVisible();
   await expect(preview.locator(".date-range")).toHaveText("8–12 Mar 2027");
-  await expect(preview.locator(".price-amount")).toHaveText("€240.00");
+  const price = preview.locator(".price-amount");
+  const mobile = testInfo.project.name === "mobile";
+  if (mobile) {
+    await expect(price).toBeHidden();
+    await preview.getByRole("button", { name: "Expand details" }).click();
+  }
+  await expect(price).toBeVisible();
+  await expect(price).toHaveText("€240.00");
+  if (mobile) {
+    await preview.getByRole("button", { name: "Collapse details" }).click();
+    await expect(price).toBeHidden();
+  }
   const opened = page.waitForEvent("popup");
   await preview.getByRole("link", { name: "View conference" }).click();
   const detail = await opened;
