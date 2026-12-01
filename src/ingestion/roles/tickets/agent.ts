@@ -11,7 +11,10 @@ import {
   type SavedEdition,
   type SpecialistContext,
 } from "../options";
-import { ticketsOutputSchema } from "./contracts";
+import {
+  conferenceTicketsOutputSchema,
+  ticketsOutputSchema,
+} from "./contracts";
 import {
   TICKETS_PROMPT_VERSION,
   ticketsInstructions,
@@ -31,14 +34,14 @@ export function runTickets(
   { corpus, target, saved, groups, currentDate }: TicketsInput,
 ) {
   const selected = targetEditionContext(target, saved);
+  const isConference = options.homeScope === "it";
   return invokeRole({
     ...roleInvocationOptions(options, "tickets"),
     role: "tickets",
     version: TICKETS_PROMPT_VERSION,
-    instructions:
-      options.homeScope === "it"
-        ? conferenceTicketsInstructions
-        : ticketsInstructions,
+    instructions: isConference
+      ? conferenceTicketsInstructions
+      : ticketsInstructions,
     input: {
       assignment: fieldAssignments(
         groups.filter((g) => g.owner === "tickets"),
@@ -69,7 +72,10 @@ export function runTickets(
         : null,
       corpus: evidencePacket(corpus, roleEvidenceTopics.tickets),
     },
-    schema: ticketsOutputSchema.extend({
+    schema: (isConference
+      ? conferenceTicketsOutputSchema
+      : ticketsOutputSchema
+    ).extend({
       checks: assignedChecksSchema(specialistChecks("tickets", groups)),
     }),
   });

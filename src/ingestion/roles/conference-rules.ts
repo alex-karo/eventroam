@@ -1,7 +1,7 @@
 /** The assignment gives each owner and the Editor the same conference rules. */
 export const conferenceRules = {
   dates:
-    "Use the first and last days of the in-person programme, including workshops, tutorials and sprints that belong to this Edition. Exclude stream-only days when selecting the Edition and setting its dates.",
+    "Use the first and last days of the in-person programme, including workshops, tutorials and sprints that belong to this Edition. Exclude stream-only days from a venue programme's dates.",
   attendanceMode:
     "Use hybrid when the organizer offers both venue and remote participation. Use in_person for a venue-only event and online_only for a fully remote event. An uploaded recording alone does not establish remote participation.",
   languages:
@@ -15,7 +15,7 @@ export const conferenceRules = {
   location:
     "Use the place of this Edition. Confirm the town and country separately from venue details. Another Edition can take place in a different country. Use a matching town point at locality precision when the sources confirm the town and no venue point represents the Edition.",
   tickets:
-    "List every observed pass and buyer tier that gives access to a physical venue activity. This includes shorter passes and business, group and concession rates. Keep the pass length, stated tax and purchase conditions with each offer. For the base price, choose the current ordinary individual pass for the full in-person programme. A self-funded personal pass qualifies. Compare its days with all venue days and keep its terms in basePrice.qualification. Use exact for a fixed current price. Use from only for an explicitly advertised starting price. A higher future rate, business tier or limited quantity does not change a fixed current price. Keep fully remote tickets in source evidence only, even when they include live panels, workshops or Q&A. With only remote offers, omit the ticket change and preserve the saved price.",
+    "For the base price, choose the current ordinary individual pass for the full in-person programme. A self-funded personal pass qualifies. Compare its days with all venue days. In basePrice.qualification, give the pass name, its dates and any applicable buyer eligibility, tax and sale cutoff. Spell out what the buyer tier means when the organizer defines it. Use exact for a fixed current price. Use from only for an explicitly advertised starting price. A higher future rate, business tier or limited quantity does not change a fixed current price. Keep useful, supported venue offers and their coverage and conditions. Keep fully remote tickets in source evidence only, even when they include live panels, workshops or Q&A.",
   "links.tickets":
     "Use the official ticket overview if it includes venue admission. If the pages are separate, use venue registration. Leave the slot empty if the only offer is for a stream. Replace or clear a saved stream-only link when evidence confirms its scope. Missing evidence preserves a saved link.",
 };

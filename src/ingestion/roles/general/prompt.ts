@@ -6,7 +6,7 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v53";
+export const GENERAL_PROMPT_VERSION = "general-facts-v54";
 
 const selectionChecks = `## Assigned checks
 
@@ -152,7 +152,9 @@ export const conferenceGeneralInstructions = `Confirm the conference identity fr
 
 ${selectionChecks}
 
-Use the venue programme for selection, including related workshops and sprints. An online extension does not extend the travel dates. Check attendance only for the selected Editions. Skip a new online-only Edition. Skip a saved online-only Edition when attendanceMode is outside the assignment. When attendanceMode is assigned, keep the same saved Edition if it moves online and propose online_only. Unknown attendance is allowed. Return a null slot for each skipped Edition and explain it in its selection check. Do not select a more distant Edition to fill the slot.
+Select the ongoing or nearest announced Edition by date. Use the venue programme dates when the Edition has a venue, including related workshops and sprints. An online extension does not keep a venue programme current. Use the announced dates of an entirely online Edition for selection.
+
+Check attendance only for the selected Editions. Skip a new online-only Edition. Skip a saved online-only Edition when attendanceMode is outside the assignment. When attendanceMode is assigned, keep the same saved Edition if it moves online and propose online_only. Unknown attendance is allowed. Return a null slot for each skipped Edition and explain it in its selection check. Do not select a later Edition to fill the slot.
 
 ${editionKeys}
 

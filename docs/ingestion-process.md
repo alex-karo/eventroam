@@ -107,9 +107,11 @@ The presets are task definitions. Full covers Event descriptions and public link
 
 General owns `attendanceMode` and `languages`. Both fields apply to IT Editions. Full and current presets select the fields for each catalog. A custom request with an inapplicable field fails before research.
 
-Use the organizer's venue programme dates, including workshops and sprints. Skip a new online-only Edition. Update a saved Edition that moves online when the assignment includes attendance. When attendance is outside the assignment, skip an online-only Edition. Unknown attendance, talk languages or technology labels allow normal publication.
+Select the ongoing or nearest announced Edition by date. Use the organizer's venue programme dates, including workshops and sprints, for an Edition with a venue. Use the announced dates for an entirely online Edition. Then check attendance. Skip a new online-only Edition without using a later one in its place. Update a saved Edition that moves online when the assignment includes attendance. When attendance is outside the assignment, skip an online-only Edition. Unknown attendance, talk languages or technology labels allow normal publication.
 
-Classification uses conference topics and technologies. For a main technology or dedicated track without a matching term, read the spelling, organizer URL and passage in the Edition's private classification check. After a taxonomy sync, refresh classification to apply the new term. Tickets uses the ordinary full-programme venue pass. Stream-only offers stay in source evidence. Links uses a ticket overview with venue admission or the venue registration page.
+Classification uses conference topics and technologies. For a main technology or dedicated track without a matching term, read the spelling, organizer URL and passage in the Edition's private classification check. After a taxonomy sync, refresh classification to apply the new term.
+
+Tickets uses the ordinary full-programme venue pass and its terms. Other supported venue offers are optional. A published venue price or explicit free admission to the full venue programme can replace the ticket block. Ticket conditions alone preserve it. A published price with unknown currency stays in the offer terms, and stream-only offers stay in source evidence. Links uses a ticket overview with venue admission or the venue registration page.
 
 ## Load catalog context
 

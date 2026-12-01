@@ -34,7 +34,7 @@ Use one date range for each Edition. When the organizer gives separate dates for
 
 For SmashingConf Amsterdam, the Edition range is 18–21 May 2027. It includes the workshops on the first and last days. Visitors can check the daily schedule on the organizer’s site. [Conference directory research](../research/2026-12-01-it-conference-directories.md#from-a-date-and-country-to-a-seat)
 
-The base price is the price of an ordinary ticket for one person to attend the full in-person programme. Keep the seller's currency. Give the days covered, tax terms and any purchase conditions the organizer states. Keep shorter venue passes and group rates as ticket options. Keep a stream-only offer in the source evidence. If only shorter passes, group rates or a stream price are known, the individual full-programme price is unknown.
+The base price is the price of an ordinary ticket for one person to attend the full in-person programme. Keep the seller's currency. Give the days covered, tax terms and material purchase conditions the organizer states. Supported shorter venue passes and group rates can appear as ticket options. Keep a stream-only offer in the source evidence. If only shorter passes, group rates or a stream price are known, the individual full-programme price is unknown.
 
 ## Topics
 

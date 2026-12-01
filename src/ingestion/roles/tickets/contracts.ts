@@ -49,37 +49,45 @@ const freeBase = z
   })
   .strict();
 export const researchBasePriceSchema = z.union([freeBase, paidBase]);
-export const ticketOfferSchema = z
-  .object({
-    label: z.string().trim().min(1).max(250),
-    amount: amount.optional(),
-    currency: currency.optional(),
-    terms: z.string().trim().min(1).max(1000).optional(),
-    availability: z.enum(ticketAvailabilities).optional(),
-  })
-  .strict()
-  .superRefine((value, ctx) => {
-    if (
-      value.amount !== 0 &&
-      (value.amount === undefined) !== (value.currency === undefined)
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Amount and currency must be supplied together",
-      });
-    }
-    if (
-      value.amount !== undefined &&
-      value.currency !== undefined &&
-      !monetaryAmount(value.currency, value.amount)
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["amount"],
-        message: "Invalid currency precision or amount range",
-      });
-    }
-  });
+const ticketOffer = (allowUnknownCurrency: boolean) =>
+  z
+    .object({
+      label: z.string().trim().min(1).max(250),
+      amount: amount.optional(),
+      currency: currency.optional(),
+      terms: z.string().trim().min(1).max(1000).optional(),
+      availability: z.enum(ticketAvailabilities).optional(),
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+      const priceWithUnknownCurrency =
+        allowUnknownCurrency &&
+        value.amount !== undefined &&
+        value.currency === undefined &&
+        value.terms !== undefined;
+      if (
+        value.amount !== 0 &&
+        (value.amount === undefined) !== (value.currency === undefined) &&
+        !priceWithUnknownCurrency
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Amount and currency must be supplied together",
+        });
+      }
+      if (
+        value.amount !== undefined &&
+        value.currency !== undefined &&
+        !monetaryAmount(value.currency, value.amount)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["amount"],
+          message: "Invalid currency precision or amount range",
+        });
+      }
+    });
+export const ticketOfferSchema = ticketOffer(false);
 export const ticketBlockSchema = z
   .strictObject({
     variants: z.array(ticketOfferSchema).max(100),
@@ -99,5 +107,15 @@ export const ticketsOutputSchema = z.strictObject({
   }),
   checks: checksSchema,
   unresolved: questionsSchema,
+});
+export const conferenceTicketsOutputSchema = ticketsOutputSchema.extend({
+  currentOrNextEdition: z.strictObject({
+    tickets: change(
+      ticketBlockSchema.safeExtend({
+        variants: z.array(ticketOffer(true)).max(100),
+      }),
+      false,
+    ).optional(),
+  }),
 });
 export type TicketsOutput = z.infer<typeof ticketsOutputSchema>;

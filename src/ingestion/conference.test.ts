@@ -47,6 +47,7 @@ function generalWith(
 }
 function dependencies(
   responses: Parameters<typeof fixtureDependencies>[0] = {},
+  markdown = source,
 ) {
   const defaults = fixtureDependencies(responses);
   return {
@@ -54,7 +55,7 @@ function dependencies(
     todayUtc: "2026-12-01",
     readPage: async (...args: Parameters<typeof defaults.readPage>) => ({
       ...(await defaults.readPage(...args)),
-      markdown: source,
+      markdown,
     }),
   };
 }
@@ -194,24 +195,133 @@ test("a mixed refresh batch checks all catalogs before it consumes a selection",
   ).toBe(2);
 });
 
-test("an online-only conference add creates no parent or Edition", async () => {
+test("an add skips the nearest online-only Edition without using a later venue Edition", async () => {
   const { client } = testDatabase();
+  const general = vi.fn(
+    generalWith({
+      ...fixtureTargets().currentOrNextEdition!.fields,
+      attendanceMode: set("online_only"),
+    }),
+  );
+  const deps = dependencies(
+    { general },
+    "Example Conf is online only on 1–3 July 2027. The following Edition takes place in Lisbon, Portugal on 6–8 July 2028.",
+  );
+  const generateRole = vi.fn(deps.generateRole);
   const report = await runFixtureResearch(
     { mode: "add", homeScope: "it", input: note, actor, dryRun: false },
-    {
-      client,
-      ...dependencies({
-        general: generalWith({ attendanceMode: set("online_only") }),
-      }),
-    },
+    { client, ...deps, generateRole },
   );
+  const researchPrompt = generateRole.mock.calls.find(
+    ([role]) => role === "research",
+  )?.[1];
+  expect(JSON.parse(researchPrompt!).checks).toContainEqual({
+    key: "currentAnnouncement",
+    instruction: expect.stringContaining("including an online-only Edition"),
+  });
   expect(report).toMatchObject({
     outcome: "skipped",
     operations: [],
     receipts: [],
   });
+  expect(general).toHaveBeenCalledTimes(1);
   expect(client.prepare("SELECT count(*) FROM events").pluck().get()).toBe(0);
 });
+
+const savedAdmission = { label: "Personal pass", amount: 120, currency: "EUR" };
+const updatedAdmission = [
+  { label: "Day pass", amount: 60, currency: "EUR", terms: "One day." },
+  { label: "Personal pass", amount: 150, currency: "EUR" },
+];
+
+test.each([
+  {
+    name: "conditions without a price",
+    variants: [{ label: "Group pass", terms: "Buy at least 3 tickets." }],
+    basePrice: null,
+    expected: { priceKind: "exact", priceDetails: [savedAdmission] },
+    replaces: false,
+  },
+  {
+    name: "a published price with a currency",
+    variants: updatedAdmission,
+    basePrice: {
+      kind: "exact",
+      currency: "EUR",
+      minAmount: 150,
+      maxAmount: 150,
+      coverage: "full_programme",
+    },
+    expected: {
+      priceKind: "exact",
+      priceCurrency: "EUR",
+      priceMinMinor: 15000,
+      priceDetails: updatedAdmission,
+    },
+    replaces: true,
+  },
+  {
+    name: "a published price with an unknown currency",
+    variants: [{ label: "Personal pass", amount: 230, terms: "$230." }],
+    basePrice: null,
+    expected: {
+      priceKind: null,
+      priceDetails: [{ label: "Personal pass", terms: "$230." }],
+    },
+    replaces: true,
+  },
+  {
+    name: "an explicitly free full programme",
+    variants: [],
+    basePrice: { kind: "free", coverage: "full_programme" },
+    expected: { priceKind: "free", priceDetails: [] },
+    replaces: true,
+  },
+])(
+  "conference ticket update with $name",
+  async ({ variants, basePrice, expected, replaces }) => {
+    const { client } = testDatabase();
+    const fx = testFixtures(client);
+    const event = fx.event({ homeScope: "it", canonicalName: "Example Conf" });
+    fx.edition(event, {
+      editionKey: "2027",
+      startsOn: "2027-07-01",
+      endsOn: "2027-07-03",
+      priceKind: "exact",
+      priceCurrency: "EUR",
+      priceMinMinor: 12000,
+      priceMaxMinor: 12000,
+      priceCoverage: "full_programme",
+      priceDetails: [savedAdmission],
+    });
+    const report = await runFixtureResearch(
+      {
+        mode: "refresh",
+        eventId: event.id,
+        scope: currentFields("tickets"),
+        actor,
+        dryRun: false,
+      },
+      {
+        client,
+        ...dependencies({
+          general: generalWith({}),
+          tickets: async (_role: string, prompt: string) => ({
+            currentOrNextEdition: { tickets: set({ variants, basePrice }) },
+            checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
+            unresolved: [],
+          }),
+        }),
+      },
+    );
+    expect(report.errors).toEqual([]);
+    expect(
+      report.operations.some((op) => op.kind === "replacePriceBlock"),
+    ).toBe(replaces);
+    const edition = readResearchEvent(client, event.id)?.editions[0];
+    expect(edition).toMatchObject(expected);
+  },
+);
 
 test("a saved hybrid Edition can move online and a dates refresh then leaves it alone", async () => {
   const { client } = testDatabase();

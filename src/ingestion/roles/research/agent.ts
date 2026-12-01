@@ -68,7 +68,7 @@ export async function collectResearch(
     instructions:
       assignment.homeScope === "it"
         ? researchInstructions +
-          "\nFind the conference organizer, in-person programme, venue and admission pages. Read useful track and ticket links within the assigned fields. A conference can change country."
+          "\nFor a current Edition assignment, find the organizer's ongoing or next announced Edition, even when it is online only. Read programme, venue, track and admission pages within the assigned fields. A conference can change country."
         : researchInstructions,
     input: {
       ...assignment,

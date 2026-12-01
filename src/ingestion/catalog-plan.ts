@@ -456,6 +456,53 @@ function prepareEvent(
   );
 }
 
+function addTicketOperation(
+  decision: CombinedEditionPlan["fields"]["tickets"],
+  id: string,
+  version: number,
+  homeScope: CatalogResearchInput["homeScope"],
+  add: AddOperation,
+) {
+  const tickets = valueOf(decision);
+  if (tickets === undefined) {
+    return;
+  }
+  const hasAdmissionPrice =
+    tickets?.basePrice != null ||
+    tickets?.variants.some(({ amount }) => amount !== undefined);
+  if (homeScope === "it" && !hasAdmissionPrice) {
+    return;
+  }
+  const variants = tickets?.variants ?? [];
+  add(
+    {
+      kind: "replacePriceBlock",
+      id,
+      priceDetails:
+        homeScope === "it"
+          ? variants.map(({ amount, ...offer }) =>
+              amount === 0 || offer.currency !== undefined
+                ? { ...offer, amount }
+                : offer,
+            )
+          : variants,
+      basePrice: catalogBasePrice(tickets?.basePrice ?? null),
+    },
+    Object.fromEntries(
+      [
+        "price_details",
+        "price_kind",
+        "price_currency",
+        "price_min_minor",
+        "price_max_minor",
+        "price_coverage",
+        "price_qualification",
+      ].map((field) => [field, [decision!]]),
+    ),
+    version,
+  );
+}
+
 function prepareEdition(
   edition: CombinedEditionPlan,
   index: number,
@@ -507,30 +554,7 @@ function prepareEdition(
       version,
     );
   }
-  const tickets = valueOf(edition.fields.tickets);
-  if (tickets !== undefined) {
-    const ticketDecision = [edition.fields.tickets!];
-    add(
-      {
-        kind: "replacePriceBlock",
-        id,
-        priceDetails: tickets?.variants ?? [],
-        basePrice: tickets ? catalogBasePrice(tickets.basePrice) : null,
-      },
-      Object.fromEntries(
-        [
-          "price_details",
-          "price_kind",
-          "price_currency",
-          "price_min_minor",
-          "price_max_minor",
-          "price_coverage",
-          "price_qualification",
-        ].map((field) => [field, ticketDecision]),
-      ),
-      version,
-    );
-  }
+  addTicketOperation(edition.fields.tickets, id, version, input.homeScope, add);
   linksToOperations(add, { type: "edition", id }, saved?.links ?? [], version, {
     ticketing: edition.fields.links?.tickets,
   });

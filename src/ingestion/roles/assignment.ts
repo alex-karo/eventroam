@@ -80,7 +80,9 @@ export function buildAssignment(
   const fields = fieldAssignments(scopeGroups(scope), input.homeScope);
   const isConference = input.homeScope === "it";
   const eventType = isConference ? "conference" : "festival";
-  const eligibleEventType = isConference ? "conference at a venue" : "festival";
+  const currentAnnouncement = isConference
+    ? "Collect evidence for this conference's ongoing or nearest announced future Edition, including an online-only Edition, or an explicit absence. General selects the target."
+    : "Collect evidence for the ongoing or nearest announced future festival, or an explicit absence. General selects the target.";
   return {
     ...(isConference && { homeScope: "it" as const }),
     instructions:
@@ -98,7 +100,7 @@ export function buildAssignment(
         key,
         instruction:
           key === "currentAnnouncement"
-            ? `Collect evidence for the ongoing or nearest announced future ${eligibleEventType}, or an explicit absence. General selects the target.`
+            ? currentAnnouncement
             : `Collect dated history or recap passages and their completion statements. General decides which programme is the latest completed ${eventType}; do not require its result before completing collection. Do not audit every archive year.`,
       })),
       ...fields.map((field) => ({

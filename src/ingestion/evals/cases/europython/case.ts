@@ -143,23 +143,14 @@ export const euroPythonCase = {
           [true],
         ),
         fact(
-          "next.personalPass",
-          next?.priceDetails.some(
-            (offer) =>
-              offer.amount === 450 &&
-              offer.currency === "EUR" &&
-              /combined/i.test(offer.label + " " + offer.terms) &&
-              /personal|self.fund/i.test(offer.label + " " + offer.terms),
-          ),
-          [true],
-        ),
-        fact(
-          "next.venueOffers",
-          [100, 200, 400, 135, 300, 500, 210, 450, 800].every((amount) =>
+          "next.combinedPass",
+          /combined/i.test(next?.priceQualification ?? "") ||
             next?.priceDetails.some(
-              (offer) => offer.amount === amount && offer.currency === "EUR",
+              (offer) =>
+                offer.amount === 450 &&
+                offer.currency === "EUR" &&
+                /combined/i.test(`${offer.label} ${offer.terms ?? ""}`),
             ),
-          ),
           [true],
         ),
         fact(

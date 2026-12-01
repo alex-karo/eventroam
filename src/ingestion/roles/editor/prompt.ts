@@ -8,7 +8,7 @@ import {
 } from "../prompts";
 import { classificationInstructions as classificationRules } from "../classification/rules";
 
-export const EDITOR_PROMPT_VERSION = "proposal-review-v96";
+export const EDITOR_PROMPT_VERSION = "proposal-review-v99";
 
 const commonReview = `## Scope
 
@@ -187,10 +187,16 @@ export function getEditorInstructions(targeted: boolean, conference = false) {
   const instructions = conference
     ? `${commonReview}
 
-Review the conference identity against its organizer. The next Edition can move across a border. Check the selected Edition and each proposed field against the rules in assignment. Preserve opaque Edition keys and already supported values.
+Review the conference identity against its organizer. The next Edition can move across a border. Check Edition selection by date before attendance. An earlier online-only Edition does not justify selecting a later venue Edition. Check each proposed field against the rules in assignment. Preserve opaque Edition keys and already supported values.
 ${temporalSelectionRule}
 ${scheduleStatusRule}
-A new remote-only Edition is outside intake. A saved Edition can move online. Review the venue date range and pass coverage, even when the organizer calls a shorter pass a conference ticket. Check each venue pass and buyer tier against the price list. Return missing supported venue offers and any remote-only variants, including tickets for live online sessions, panels or Q&A. Verify the base price against ordinary full-programme venue admission. Compare the long and short descriptions to the documented audience and programme format. A neutral description can use the current organizer programme without claiming that its tracks recur every year. Missing series history alone does not justify clearing a saved text. Review only assigned fields. A missing label, attendance mode or spoken language needs no return.
+A new remote-only Edition is outside intake. A saved Edition can move online. Compare the long and short descriptions to the documented audience and programme format. A neutral description can use the current organizer programme without claiming that its tracks recur every year. Missing series history alone does not justify clearing a saved text. Review only assigned fields. A missing label, attendance mode or spoken language needs no return.
+
+## Conference admission
+
+- Check the ordinary full-programme venue price, even when the organizer calls a shorter pass a conference ticket. Use the terms in effect on currentDate. Return the group if the base price is wrong or omits documented buyer eligibility, or if the evidence supports a missing base price.
+- Check the price, coverage and material conditions of each proposed venue offer. For an unknown currency, check the literal published price in terms. Accept a supported set of venue offers even if other purchase options are available.
+- Return the group if it includes a remote-only offer, including tickets for live online sessions, panels or Q&A. A ticket block needs a published venue price or explicit free full-programme venue admission. Ticket conditions alone do not justify a replacement.
 
 ## Conference location
 
