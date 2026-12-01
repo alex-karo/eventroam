@@ -11,8 +11,8 @@ afterEach(() => {
 
 test("older refresh results cannot replace the latest catalog or set an error", async () => {
   const { build } = testFixtures();
-  const initialCatalog = { summaries: [], genres: [] };
-  const latestCatalog = { summaries: [build.summary()], genres: [] };
+  const initialCatalog = { summaries: [], genres: [], topics: [], formats: [] };
+  const latestCatalog = { ...initialCatalog, summaries: [build.summary()] };
   const first = Promise.withResolvers<Response>();
   const second = Promise.withResolvers<Response>();
   const third = Promise.withResolvers<Response>();

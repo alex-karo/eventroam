@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DiscoverySummary, Genre } from "@/catalog/read/contracts";
-
-export type DiscoveryCatalog = {
-  summaries: DiscoverySummary[];
-  genres: Genre[];
-};
+import type { DiscoveryCatalog } from "@/catalog/read/contracts";
 
 export function useDiscoveryCatalog(initialCatalog: DiscoveryCatalog) {
   const [catalog, setCatalog] = useState(initialCatalog);

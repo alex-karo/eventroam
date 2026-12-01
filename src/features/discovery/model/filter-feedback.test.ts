@@ -5,10 +5,7 @@ import {
   type Filters,
 } from "@/features/discovery/model/discovery";
 import {
-  countryChoices,
-  countryName,
   filterSelections,
-  placeSuggestions,
   previewFilters,
 } from "@/features/discovery/model/filter-feedback";
 const { build } = testFixtures();
@@ -16,49 +13,52 @@ const genres = [
   { slug: "rock", name: "Rock", parentSlug: null },
   { slug: "jazz", name: "Jazz", parentSlug: null },
 ];
+const vocabulary = {
+  genres,
+  topics: [{ slug: "food-and-drink", name: "Food & drink", parentSlug: null }],
+  formats: [{ slug: "openair", name: "Open-air", parentSlug: null }],
+};
 const now = new Date("2026-10-01T12:00:00Z");
 
-test("selection labels show readable dates, countries, genres and ranges", () => {
+test("selection labels show readable dates, classifications and ranges", () => {
   const filters: Filters = {
     ...emptyFilters(),
     q: "Field",
-    place: "Lisbon",
-    countries: ["ES", "PT"],
+    topics: ["food-and-drink"],
     genres: ["rock", "jazz"],
+    formats: ["openair"],
     sizes: ["lt-1000", "gte-50000"],
     from: "2027-08-01",
     to: "2027-08-31",
     durationMin: 4,
   };
-  const chips = filterSelections(filters, genres);
+  const chips = filterSelections(filters, vocabulary);
   expect(chips.map((chip) => chip.label)).toEqual([
     "Field",
     "1 Aug 2027 – 31 Aug 2027",
-    "Spain",
-    "Portugal",
-    "Lisbon",
+    "Food & drink",
     "Rock",
     "Jazz",
+    "Open-air",
     "4 or more days",
     "Under 1,000",
     "50,000+",
   ]);
-  expect(filters.countries).toEqual(["ES", "PT"]);
   expect(
-    filterSelections({ ...emptyFilters(), durationMax: 1 }, []).map(
+    filterSelections({ ...emptyFilters(), durationMax: 1 }, vocabulary).map(
       (chip) => chip.label,
     ),
   ).toEqual(["Up to 1 day"]);
   expect(
     filterSelections(
       { ...emptyFilters(), durationMin: 1, durationMax: 1 },
-      [],
+      vocabulary,
     )[0].label,
   ).toBe("1 day");
   expect(
     filterSelections(
       { ...emptyFilters(), durationMin: 2, durationMax: 3 },
-      [],
+      vocabulary,
     )[0].label,
   ).toBe("2–3 days");
 });
@@ -92,18 +92,19 @@ test("preview counts total inventory with normalized matching, history and overl
   const pending = {
     ...emptyFilters(),
     q: " field  days ",
-    place: " lisbon ",
     from: "2025-07-02",
     to: "2025-07-02",
   };
-  expect(previewFilters(summaries, pending, [], now)).toEqual({
+  expect(previewFilters(summaries, pending, vocabulary, now)).toEqual({
     count: 2,
     error: null,
   });
   expect(
-    previewFilters(summaries, { ...pending, q: "unlisted" }, [], now),
+    previewFilters(summaries, { ...pending, q: "unlisted" }, vocabulary, now),
   ).toEqual({ count: 0, error: null });
-  expect(previewFilters(summaries, { ...pending, to: "" }, [], now)).toEqual({
+  expect(
+    previewFilters(summaries, { ...pending, to: "" }, vocabulary, now),
+  ).toEqual({
     count: null,
     error: expect.stringContaining("date range"),
   });
@@ -111,11 +112,13 @@ test("preview counts total inventory with normalized matching, history and overl
     previewFilters(
       summaries,
       { ...emptyFilters(), durationMin: 4, durationMax: 3 },
-      [],
+      vocabulary,
       now,
     ).error,
   ).toContain("duration bounds");
-  expect(previewFilters(summaries, emptyFilters(), [], now).count).toBe(1);
+  expect(previewFilters(summaries, emptyFilters(), vocabulary, now).count).toBe(
+    1,
+  );
   expect(
     previewFilters(
       [
@@ -123,95 +126,8 @@ test("preview counts total inventory with normalized matching, history and overl
         build.summary({ startsOn: "2027-07-01", endsOn: "2027-07-03" }),
       ],
       emptyFilters(),
-      [],
+      vocabulary,
       now,
     ).count,
   ).toBe(2);
-});
-
-test("country search matches names and codes and retains selected absent countries", () => {
-  expect(countryName("PT")).toBe("Portugal");
-  expect(
-    countryChoices(["PT", "ES"], ["JP", "ES"], "pOrTugAL").map(
-      (item) => item.code,
-    ),
-  ).toEqual(["JP", "ES", "PT"]);
-  expect(
-    countryChoices(["ES", "PT"], [], "pt").map((item) => item.name),
-  ).toEqual(["Portugal"]);
-  expect(countryChoices(["PT"], [], "missing")).toEqual([]);
-});
-
-test("suggestions include history, deduplicate per country, normalize and enforce search limit", () => {
-  const summaries = [
-    build.summary({
-      countryCode: "PT",
-      locality: "  Example   Valley ",
-      administrativeArea: "Example Region",
-      startsOn: "2020-01-01",
-      endsOn: "2020-01-02",
-    }),
-    build.summary({
-      countryCode: "PT",
-      locality: "Example Valley",
-      administrativeArea: null,
-    }),
-    build.summary({
-      countryCode: "ES",
-      locality: "Example Valley",
-      administrativeArea: null,
-    }),
-    build.summary({
-      countryCode: "PT",
-      locality: "E".repeat(200),
-      administrativeArea: "E".repeat(201),
-    }),
-    build.summary({ locality: null, administrativeArea: null }),
-  ];
-  expect(placeSuggestions(summaries, [], "example")).toEqual([
-    { key: "PT:example region", place: "Example Region", country: "PT" },
-    { key: "ES:example valley", place: "Example Valley", country: "ES" },
-    { key: "PT:example valley", place: "Example Valley", country: "PT" },
-  ]);
-  expect(
-    placeSuggestions(summaries, ["PT"], "  EXAMPLE   valley "),
-  ).toHaveLength(1);
-  expect(
-    placeSuggestions(summaries, [], "ee").map((item) => item.place.length),
-  ).toEqual([200]);
-  expect(placeSuggestions(summaries, [], " ")).toEqual([]);
-  expect(placeSuggestions([...summaries].reverse(), [], "example")).toEqual(
-    placeSuggestions(summaries, [], "example"),
-  );
-  expect(
-    placeSuggestions(
-      Array.from({ length: 20 }, (_, index) =>
-        build.summary({ locality: `Town ${index}`, administrativeArea: null }),
-      ),
-      [],
-      "town",
-    ),
-  ).toHaveLength(10);
-});
-
-test("choosing a normalized place suggestion retains its source edition", () => {
-  for (const field of ["locality", "administrativeArea"] as const) {
-    const summary = build.summary({
-      locality: null,
-      administrativeArea: null,
-      [field]: "  Example   Valley  ",
-      startsOn: "2027-07-01",
-      endsOn: "2027-07-03",
-    });
-    const suggestions = placeSuggestions([summary], [], "example");
-    expect(suggestions[0].place).toBe("Example Valley");
-    expect(
-      previewFilters(
-        [summary],
-        { ...emptyFilters(), place: suggestions[0].place },
-        genres,
-        now,
-      ).count,
-    ).toBe(1);
-  }
 });

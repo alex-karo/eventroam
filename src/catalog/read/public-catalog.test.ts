@@ -9,7 +9,7 @@ import {
 } from "@/catalog/read/public-catalog";
 import {
   discoveryCatalog,
-  discoveryGenres,
+  discoveryVocabulary,
   publicSummaries,
 } from "@/catalog/read/discovery";
 import {
@@ -20,8 +20,8 @@ import {
 import { siteForHost, siteOrigins } from "@/site/site";
 
 function upcoming(client: Parameters<typeof discoveryCatalog>[0], now: Date) {
-  const { summaries, genres } = discoveryCatalog(client);
-  return filterSummaries(summaries, emptyFilters(), genres, now);
+  const catalog = discoveryCatalog(client);
+  return filterSummaries(catalog.summaries, emptyFilters(), catalog, now);
 }
 
 test("upcoming list and public history use their publication rules", () => {
@@ -260,7 +260,7 @@ test("a published Event with no published edition has no public route", () => {
 test("complete compact discovery includes history and unlocated editions, excluding cancelled", () => {
   const client = testDatabase().client;
   const fx = testFixtures(client);
-  fx.publishedEvent({
+  const { editions } = fx.publishedEvent({
     editions: [
       {
         editionKey: "2025",
@@ -274,6 +274,7 @@ test("complete compact discovery includes history and unlocated editions, exclud
       {
         editionKey: "2027",
         startsOn: "2027-07-01",
+        endsOn: "2027-07-03",
         scheduleStatus: "scheduled",
         latitude: null,
         longitude: null,
@@ -285,6 +286,17 @@ test("complete compact discovery includes history and unlocated editions, exclud
       },
     ],
   });
+  const food = fx.existingTerm("topic", "food-and-drink");
+  const wine = fx.term({
+    facet: "topic",
+    slug: "wine",
+    name: "Wine",
+    parentId: food.id,
+  });
+  const jazz = fx.existingTerm("genre", "jazz");
+  fx.assignTerm(editions[0], wine);
+  fx.assignTerm(editions[0], jazz);
+  fx.assignTerm(editions[1], jazz);
   const mapped = fx.event({
     slug: "test-river-sounds",
   });
@@ -319,26 +331,60 @@ test("complete compact discovery includes history and unlocated editions, exclud
   expect(JSON.stringify(catalog)).not.toMatch(
     /price|venueAddress|description|shortDescription/,
   );
+  expect(catalog.topics).toContainEqual({
+    slug: "wine",
+    name: "Wine",
+    parentSlug: "food-and-drink",
+  });
+  expect(
+    catalog.summaries.find((row) => row.id === editions[0].id)?.topics,
+  ).toEqual(["music", "wine"]);
+  expect(catalog.formats.map((term) => term.name)).toEqual([
+    "Indoor",
+    "Mixed indoor/outdoor",
+    "Open-air",
+  ]);
+  expect(
+    catalog.summaries.find((row) => row.id === editions[0].id)?.formats,
+  ).toEqual(["openair"]);
   const filters = parseFilters(
     new URLSearchParams(
-      "from=2025-07-03&to=2025-07-03&country=PT&durationMin=3",
+      "from=2025-01-01&to=2027-12-31&topic=food-and-drink&genre=jazz&format=openair&durationMin=3",
     ),
-    catalog.genres,
+    catalog,
   );
+  const now = new Date("2026-10-01T12:00:00Z");
   const serverResults = filterSummaries(
     catalog.summaries,
     filters,
-    catalog.genres,
-    new Date("2026-10-01T12:00:00Z"),
+    catalog,
+    now,
   );
+  const browserCatalog = JSON.parse(JSON.stringify(catalog));
   const browserResults = filterSummaries(
-    JSON.parse(JSON.stringify(catalog.summaries)),
+    browserCatalog.summaries,
     filters,
-    JSON.parse(JSON.stringify(catalog.genres)),
-    new Date("2026-10-01T12:00:00Z"),
+    browserCatalog,
+    now,
   );
   expect(serverResults.map((s) => s.key)).toEqual(["2025"]);
   expect(browserResults).toEqual(serverResults);
+  expect(
+    filterSummaries(
+      catalog.summaries,
+      { ...filters, formats: ["indoor"] },
+      catalog,
+      now,
+    ),
+  ).toEqual([]);
+  expect(
+    filterSummaries(
+      catalog.summaries,
+      { ...filters, genres: ["rock"] },
+      catalog,
+      now,
+    ),
+  ).toEqual([]);
 });
 
 test("public summary and detail reads batch classification and link lookup across editions", () => {
@@ -384,7 +430,7 @@ test("public summary and detail reads batch classification and link lookup acros
       return statement;
     });
   try {
-    expect(discoveryGenres(client)).toEqual(
+    expect(discoveryVocabulary(client).genres).toEqual(
       expect.arrayContaining([
         { slug: parent.slug, name: parent.name, parentSlug: null },
         { slug: metal.slug, name: metal.name, parentSlug: null },

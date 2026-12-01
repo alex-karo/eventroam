@@ -1,24 +1,44 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
-import type { GenreOption } from "@/features/discovery/model/discovery";
+import type { TermOption } from "@/features/discovery/model/discovery";
 
-export function GenreChoices({
+const pickerLabels = {
+  genre: {
+    list: "Genre list",
+    name: "genre",
+    subterms: "subgenres",
+    empty: "No music genres listed yet.",
+  },
+  topic: {
+    list: "Topic list",
+    name: "topic",
+    subterms: "subtopics",
+    empty: "No topics listed yet.",
+  },
+} as const;
+
+export function TermChoices({
+  facet,
   options,
   selected,
   onChange,
 }: Readonly<{
-  options: GenreOption[];
+  facet: keyof typeof pickerLabels;
+  options: TermOption[];
   selected: string[];
   onChange: (slugs: string[]) => void;
 }>) {
+  const labels = pickerLabels[facet];
+  const hasSearch = facet === "genre";
   const searchId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
+  const clearButton = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState("");
   const nodes = useMemo(() => {
     const index = new Map<string, { name: string; ancestors: string[] }>();
-    function visit(items: GenreOption[], ancestors: string[]) {
-      for (const { genre, children } of items) {
-        index.set(genre.slug, { name: genre.name, ancestors });
-        visit(children, [...ancestors, genre.slug]);
+    function visit(items: TermOption[], ancestors: string[]) {
+      for (const { term, children } of items) {
+        index.set(term.slug, { name: term.name, ancestors });
+        visit(children, [...ancestors, term.slug]);
       }
     }
     visit(options, []);
@@ -44,53 +64,53 @@ export function GenreChoices({
       ),
     );
   }
-  function matches(option: GenreOption): boolean {
+  function matches(option: TermOption): boolean {
     return (
-      option.genre.name.toLocaleLowerCase("en").includes(query) ||
+      option.term.name.toLocaleLowerCase("en").includes(query) ||
       option.children.some(matches)
     );
   }
-  function renderOptions(items: GenreOption[], parentMatch = false) {
+  function renderOptions(items: TermOption[], parentMatch = false) {
     return items
       .filter((option) => parentMatch || matches(option))
-      .map(({ genre, children }) => {
+      .map(({ term, children }) => {
         const inherited = nodes
-          .get(genre.slug)
+          .get(term.slug)
           ?.ancestors.some((slug) => selected.includes(slug));
-        const checked = selected.includes(genre.slug) || Boolean(inherited);
+        const checked = selected.includes(term.slug) || Boolean(inherited);
         const count = selected.filter((slug) =>
-          nodes.get(slug)?.ancestors.includes(genre.slug),
+          nodes.get(slug)?.ancestors.includes(term.slug),
         ).length;
         const partial = !checked && count > 0;
         const hasChildren = children.length > 0;
-        const isOpen = Boolean(query) || expanded.has(genre.slug);
+        const isOpen = Boolean(query) || expanded.has(term.slug);
         let detail = "";
         if (inherited) {
           detail = "Included";
         } else if (checked && hasChildren) {
-          detail = "All subgenres";
+          detail = `All ${labels.subterms}`;
         } else if (partial) {
           detail = `${count} selected`;
         }
         return (
-          <li key={genre.slug}>
+          <li key={term.slug}>
             <div
-              className={`genre-row${checked && !inherited ? " is-selected" : ""}`}
+              className={`term-row${checked && !inherited ? " is-selected" : ""}`}
             >
               {hasChildren ? (
                 <button
                   type="button"
-                  className="genre-branch"
-                  aria-label={`${isOpen ? "Collapse" : "Expand"} ${genre.name}`}
+                  className="term-branch"
+                  aria-label={`${isOpen ? "Collapse" : "Expand"} ${term.name}`}
                   aria-expanded={isOpen}
                   disabled={Boolean(query)}
                   onClick={() =>
                     setExpanded((current) => {
                       const next = new Set(current);
-                      if (next.has(genre.slug)) {
-                        next.delete(genre.slug);
+                      if (next.has(term.slug)) {
+                        next.delete(term.slug);
                       } else {
-                        next.add(genre.slug);
+                        next.add(term.slug);
                       }
                       return next;
                     })
@@ -99,12 +119,12 @@ export function GenreChoices({
                   <span aria-hidden="true">{isOpen ? "⌄" : "›"}</span>
                 </button>
               ) : (
-                <span className="genre-branch-space" aria-hidden="true" />
+                <span className="term-branch-space" aria-hidden="true" />
               )}
               <label>
                 <input
                   type="checkbox"
-                  aria-label={genre.name}
+                  aria-label={term.name}
                   checked={checked}
                   disabled={Boolean(inherited)}
                   ref={(input) => {
@@ -114,22 +134,22 @@ export function GenreChoices({
                   }}
                   onChange={() => {
                     if (checked) {
-                      removeBranch(genre.slug);
+                      removeBranch(term.slug);
                     } else {
-                      change([...selected, genre.slug]);
+                      change([...selected, term.slug]);
                       setExpanded(
                         (current) =>
                           new Set([
                             ...current,
-                            ...(nodes.get(genre.slug)?.ancestors ?? []),
+                            ...(nodes.get(term.slug)?.ancestors ?? []),
                           ]),
                       );
                     }
                   }}
                 />
-                <span className="genre-name">{genre.name}</span>
+                <span className="term-name">{term.name}</span>
                 {detail && (
-                  <span className="genre-selection-detail">{detail}</span>
+                  <span className="term-selection-detail">{detail}</span>
                 )}
               </label>
             </div>
@@ -139,7 +159,7 @@ export function GenreChoices({
                   children,
                   parentMatch ||
                     (Boolean(query) &&
-                      genre.name.toLocaleLowerCase("en").includes(query)),
+                      term.name.toLocaleLowerCase("en").includes(query)),
                 )}
               </ul>
             )}
@@ -149,44 +169,48 @@ export function GenreChoices({
   }
   let choices: ReactNode;
   if (options.length === 0) {
-    choices = <p>No music genres listed yet.</p>;
+    choices = <p>{labels.empty}</p>;
   } else if (options.some(matches)) {
-    choices = <ul className="genre-tree">{renderOptions(options)}</ul>;
+    choices = <ul className="term-tree">{renderOptions(options)}</ul>;
   } else {
-    choices = <p role="status">No genres match your search.</p>;
+    choices = <p role="status">No {labels.name}s match your search.</p>;
   }
   return (
-    <div className="genre-picker">
-      <div className="genre-search-row">
-        <label className="sr-only" htmlFor={searchId}>
-          Search genres
-        </label>
-        <input
-          ref={searchInput}
-          id={searchId}
-          type="search"
-          placeholder="Search genres"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+    <div className="term-picker">
+      <div className="term-controls">
+        {hasSearch && (
+          <>
+            <label className="sr-only" htmlFor={searchId}>
+              Search genres
+            </label>
+            <input
+              ref={searchInput}
+              id={searchId}
+              type="search"
+              placeholder="Search genres"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </>
+        )}
         <button
+          ref={clearButton}
           type="button"
-          className="genre-clear"
+          className="term-clear"
           onClick={() => onChange([])}
         >
           Clear
         </button>
       </div>
-      <p className="genre-help">A genre includes all its subgenres.</p>
       {selected.length > 0 && (
-        <div className="genre-selected" aria-label="Selected genres">
+        <div className="term-selected" aria-label={`Selected ${labels.name}s`}>
           {selected.map((slug) => (
             <button
               key={slug}
               type="button"
               onClick={() => {
                 removeBranch(slug);
-                searchInput.current?.focus();
+                (searchInput.current ?? clearButton.current)?.focus();
               }}
               aria-label={`Remove ${nodes.get(slug)?.name ?? slug} selection`}
             >
@@ -195,7 +219,7 @@ export function GenreChoices({
           ))}
         </div>
       )}
-      <div className="genre-list-scroll" aria-label="Genre list">
+      <div className="term-list-scroll" aria-label={labels.list}>
         {choices}
       </div>
     </div>

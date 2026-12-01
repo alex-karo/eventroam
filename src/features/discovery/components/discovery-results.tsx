@@ -64,22 +64,12 @@ export function DiscoveryResults({
       <div className="results-panel">
         <div className="results-heading">
           <h1>
-            {listResults.length}{" "}
-            {listResults.length === 1 ? "festival" : "festivals"}
-            {activeArea && <span className="results-area"> in map area</span>}
+            <span className="results-total">
+              {listResults.length}{" "}
+              {listResults.length === 1 ? "festival" : "festivals"}
+            </span>
+            <span className="results-area">{activeArea && " in map area"}</span>
           </h1>
-          <button
-            ref={viewToggle}
-            type="button"
-            className="sheet-toggle"
-            aria-expanded={view === "list"}
-            aria-controls="festival-results"
-            onClick={() => visit.switchView(view === "list" ? "map" : "list")}
-          >
-            {view === "list" ? "Show map" : "Expand list"}
-            <Icon name={view === "list" ? "chevron-down" : "chevron-up"} />
-          </button>
-          <p>Select a festival to show it on the map.</p>
           <label className="follow-map">
             <input
               type="checkbox"
@@ -90,6 +80,18 @@ export function DiscoveryResults({
             />
             Follow map
           </label>
+          <button
+            ref={viewToggle}
+            type="button"
+            className="sheet-toggle"
+            aria-label={view === "list" ? "Show map" : "Expand list"}
+            aria-expanded={view === "list"}
+            aria-controls="festival-results"
+            onClick={() => visit.switchView(view === "list" ? "map" : "list")}
+          >
+            {view === "list" ? "Map" : "List"}
+            <Icon name={view === "list" ? "chevron-down" : "chevron-up"} />
+          </button>
           <span id="follow-map-help" className="sr-only">
             Limit the list to the map area. Turn off to include events without
             map locations.

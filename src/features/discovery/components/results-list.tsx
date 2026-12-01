@@ -28,7 +28,7 @@ export function ResultsList({
             {results.map((edition) => {
               const detailLabel =
                 edition.name ?? `${edition.eventName} ${edition.year}`;
-              const place = placeName(edition);
+              const place = placeName({ ...edition, venueName: null });
               const [first, last] = dateRangeParts(
                 edition.startsOn,
                 edition.endsOn,

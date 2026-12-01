@@ -429,6 +429,7 @@ test("selected preview shows compact facts, short text, and named link icons", (
     terms: [
       { facet: "genre", name: "Electronic" },
       { facet: "topic", name: "Music" },
+      { facet: "topic", name: "Wine" },
     ],
     sizeEstimate: 5000,
     priceKind: "free",
@@ -463,7 +464,12 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(card.text()).toContain("Tickets: Free");
   expect(card.text()).toContain("Test Valley, Portugal");
   expect(card.text()).not.toMatch(/Festival grounds|Test Region|Scheduled/);
-  expect(card.find(".fact-tags").text()).toBe("Electronic");
+  expect(
+    card
+      .find(".fact-tags li")
+      .map((_, tag) => $(tag).text())
+      .get(),
+  ).toEqual(["Music", "Wine", "Electronic"]);
   expect(card.find(".preview-summary").text()).toBe(edition.shortDescription);
   const external = card.find(".card-footer .external-link");
   expect(external).toHaveLength(3);

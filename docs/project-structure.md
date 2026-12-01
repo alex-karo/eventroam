@@ -120,7 +120,9 @@ Studio owns the catalog connection and storage providers for direct runs and man
 
 ## Discovery
 
-Discovery loads complete public summaries for the active scope and applies the same filter rules on direct server entry and in the browser. The map keeps all located filter results. On an unfiltered visit with no saved camera, the map can fit the festivals in the country that Cloudflare detects. If that country has no mapped festivals, the map fits all mapped results.
+Discovery loads complete public summaries for the active scope and applies the same filter rules on direct server entry and in the browser. Topic, music genre, and format filters use terms from the same edition. A parent topic or music genre selection includes its child terms.
+
+The map keeps all located filter results. On an unfiltered visit with no saved camera, the map can fit the festivals in the country that Cloudflare detects. If that country has no mapped festivals, the map fits all mapped results.
 
 `Follow map` is on by default and limits the list and counts to the map area after user movement ends. On a flat map with north at the top, the area is the rectangle between the panels and zoom controls. The globe and rotated or tilted views use the full map bounds. Turning `Follow map` off, or an unavailable map, shows all filter results.
 

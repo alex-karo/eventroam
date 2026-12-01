@@ -47,7 +47,16 @@ export type PublicEvent = {
   editions: PublicEdition[];
 };
 
-export type Genre = { slug: string; name: string; parentSlug: string | null };
+export type DiscoveryTerm = {
+  slug: string;
+  name: string;
+  parentSlug: string | null;
+};
+export type DiscoveryVocabulary = {
+  genres: DiscoveryTerm[];
+  topics: DiscoveryTerm[];
+  formats: DiscoveryTerm[];
+};
 export type DiscoverySummary = {
   id: string;
   eventSlug: string;
@@ -70,9 +79,14 @@ export type DiscoverySummary = {
   timeZone: string | null;
   sizeEstimate: number | null;
   genres: string[];
+  topics: string[];
+  formats: string[];
+};
+export type DiscoveryCatalog = DiscoveryVocabulary & {
+  summaries: DiscoverySummary[];
 };
 
 export type SimilarFestival = {
-  edition: DiscoverySummary;
+  edition: Omit<DiscoverySummary, "topics" | "formats">;
   sharedGenreName: string;
 };

@@ -4,7 +4,7 @@ import {
   serializeFilters,
   type Filters,
 } from "@/features/discovery/model/discovery";
-import type { Genre } from "@/catalog/read/contracts";
+import type { DiscoveryVocabulary } from "@/catalog/read/contracts";
 
 export type DiscoveryView = "map" | "list";
 
@@ -12,11 +12,11 @@ function discoveryView(params: URLSearchParams): DiscoveryView {
   return params.get("view") === "list" ? "list" : "map";
 }
 
-export function readDiscoveryLocation(genres: Genre[]) {
+export function readDiscoveryLocation(vocabulary: DiscoveryVocabulary) {
   const params = new URLSearchParams(window.location.search);
   const view = discoveryView(params);
   try {
-    return { view, filters: parseFilters(params, genres), error: null };
+    return { view, filters: parseFilters(params, vocabulary), error: null };
   } catch (caught) {
     return {
       view,

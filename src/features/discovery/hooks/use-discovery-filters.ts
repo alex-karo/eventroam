@@ -8,7 +8,7 @@ import {
   type Filters,
 } from "../model/discovery";
 import { filterSelections } from "../model/filter-feedback";
-import type { DiscoveryCatalog } from "./use-discovery-catalog";
+import type { DiscoveryCatalog } from "@/catalog/read/contracts";
 
 export function useDiscoveryFilters({
   initialFilters,
@@ -38,7 +38,7 @@ export function useDiscoveryFilters({
     if (button?.isConnected && button.getClientRects().length) {
       button.focus();
     } else {
-      triggers.current[panel ?? "where"]?.focus();
+      triggers.current[panel ?? "topic"]?.focus();
     }
   }
 
@@ -85,11 +85,11 @@ export function useDiscoveryFilters({
       setFormError(null);
     }
     try {
-      const valid = normalizeFilters(next, catalog.genres);
+      const valid = normalizeFilters(next, catalog);
       const resultCount = filterSummaries(
         catalog.summaries,
         valid,
-        catalog.genres,
+        catalog,
         today,
       ).length;
       posthog.capture(
@@ -97,7 +97,7 @@ export function useDiscoveryFilters({
           ? "discovery_search_submitted"
           : "discovery_filters_applied",
         {
-          active_filter_count: filterSelections(valid, catalog.genres).length,
+          active_filter_count: filterSelections(valid, catalog).length,
           has_search_query: Boolean(valid.q),
           result_count: resultCount,
         },

@@ -1,5 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
+const filterKeys = { Topic: "topic", Music: "genre", More: "more" } as const;
+type FilterLabel = keyof typeof filterKeys;
+
 export async function collapseDevBadge(page: Page) {
   const badge = page.getByRole("button", { name: "Collapse issues badge" });
   if (await badge.isVisible()) {
@@ -7,14 +10,10 @@ export async function collapseDevBadge(page: Page) {
   }
 }
 
-export async function openFilter(
-  page: Page,
-  group: "Where" | "Music" | "More",
-) {
+export async function openFilter(page: Page, group: FilterLabel) {
   const panel = page.getByRole("dialog", { name: "Filters", exact: true });
   if (!(await panel.isVisible())) {
-    const key = { Where: "where", Music: "genre", More: "more" }[group];
-    await page.locator(`.filter-trigger-${key}`).click();
+    await filterOpener(page, group).click();
     return;
   }
   await panel
@@ -23,9 +22,8 @@ export async function openFilter(
     .click();
 }
 
-export function filterOpener(page: Page, group: "Where" | "Music" | "More") {
-  const key = { Where: "where", Music: "genre", More: "more" }[group];
-  return page.locator(`.filter-trigger-${key}:visible`);
+export function filterOpener(page: Page, group: FilterLabel) {
+  return page.locator(`.filter-trigger-${filterKeys[group]}:visible`);
 }
 
 export async function clearFilters(page: Page) {

@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testFixtures } from "@/test/fixtures";
-import { emptyFilters } from "./model/discovery";
+import { parseFilters } from "./model/discovery";
 import type { DiscoveryMap } from "./map/discovery-map";
 import type { MapArea } from "./model/map-area";
 import { historyVisitToken, readVisit } from "@/site/discovery-context";
@@ -36,6 +36,7 @@ vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
 
 beforeEach(() => {
   sessionStorage.clear();
+  window.history.replaceState({}, "", "/");
   mock.props = null;
   mock.area = { west: -10, east: -9, south: 38, north: 39 };
   vi.stubGlobal(
@@ -69,12 +70,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup(countries = ["PT"]) {
-  const params = new URLSearchParams();
-  for (const country of countries) {
-    params.append("country", country);
-  }
-  window.history.replaceState({}, "", countries.length ? `/?${params}` : "/");
+async function setup() {
   const { build } = testFixtures();
   const rows = [
     build.summary({
@@ -83,6 +79,8 @@ async function setup(countries = ["PT"]) {
       countryCode: "PT",
       latitude: 38.7,
       longitude: -9.1,
+      topics: ["wine"],
+      formats: ["openair"],
     }),
     build.summary({
       id: "porto",
@@ -90,6 +88,7 @@ async function setup(countries = ["PT"]) {
       countryCode: "PT",
       latitude: 41,
       longitude: -8.6,
+      formats: ["indoor"],
     }),
     build.summary({
       id: "unlocated",
@@ -100,13 +99,30 @@ async function setup(countries = ["PT"]) {
     }),
     build.summary({
       id: "spain",
-      eventName: "Spain Festival",
+      eventName: "Spanish Gathering",
       countryCode: "ES",
       latitude: 38.7,
       longitude: -9.1,
+      formats: ["openair"],
     }),
   ];
-  const catalog = { summaries: rows, genres: [] };
+  const catalog = {
+    summaries: rows,
+    genres: [],
+    topics: [
+      { slug: "food-and-drink", name: "Food & drink", parentSlug: null },
+      { slug: "wine", name: "Wine", parentSlug: "food-and-drink" },
+    ],
+    formats: [
+      { slug: "indoor", name: "Indoor", parentSlug: null },
+      {
+        slug: "mixed-indoor-outdoor",
+        name: "Mixed indoor/outdoor",
+        parentSlug: null,
+      },
+      { slug: "openair", name: "Open-air", parentSlug: null },
+    ],
+  };
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string) =>
@@ -119,7 +135,10 @@ async function setup(countries = ["PT"]) {
     apexHref: "/about",
     festivalsHref: "/",
     initialCatalog: catalog,
-    initialFilters: { ...emptyFilters(), countries },
+    initialFilters: parseFilters(
+      new URLSearchParams(window.location.search),
+      catalog,
+    ),
     initialError: null,
     initialNow: "2026-11-17T12:00:00Z",
     initialView: "map" as const,
@@ -138,23 +157,30 @@ async function setup(countries = ["PT"]) {
 }
 
 test.each([
-  { countries: [], hint: "PT" },
-  { countries: ["PT", "ES"], hint: null },
+  { query: "", hint: "PT", count: 4 },
+  { query: "?topic=wine", hint: null, count: 1 },
 ])(
-  "country hint only guides the map without filters ($countries)",
-  async ({ countries, hint }) => {
-    const { rows } = await setup(countries);
+  "country hint only guides the map without filters ($query)",
+  async ({ query, hint, count }) => {
+    window.history.replaceState({}, "", `/${query}`);
+    const { rows } = await setup();
     expect(mock.props!.initialCountry).toBe(hint);
-    expect(new Set(mock.props!.summaries)).toEqual(new Set(rows));
+    expect(new Set(mock.props!.summaries)).toEqual(
+      new Set(rows.slice(0, count)),
+    );
   },
 );
 
 test("the default area limits rows and pending counts while the map keeps all filter results", async () => {
+  window.history.replaceState({}, "", "/?country=PT&place=Lisbon");
   const { view, rows } = await setup();
   expect(view.getByRole("heading", { level: 1 }).textContent).toBe(
-    "1 festival in map area",
+    "2 festivals in map area",
   );
-  expect(mock.props!.summaries).toEqual(rows.slice(0, 3));
+  expect(
+    view.getByRole("button", { name: /^Show on map: Spanish Gathering/ }),
+  ).toBeTruthy();
+  expect(new Set(mock.props!.summaries)).toEqual(new Set(rows));
   const checkbox = view.getByRole("checkbox", {
     name: "Follow map",
   }) as HTMLInputElement;
@@ -163,17 +189,71 @@ test("the default area limits rows and pending counts while the map keeps all fi
   expect(
     view.getByText(/Turn off to include events without map locations/),
   ).toBeTruthy();
-  fireEvent.click(view.getByRole("button", { name: /^Where:/ }));
-  expect(view.getByRole("button", { name: "Show 1 event" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "More" }));
+  expect(view.getByRole("button", { name: "Show 2 events" })).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Cancel" }));
   fireEvent.click(checkbox);
   expect(view.getByRole("heading", { level: 1 }).textContent).toBe(
-    "3 festivals",
+    "4 festivals",
   );
   expect(
     view.getByRole("button", { name: /^Select Unlocated Festival/ }),
   ).toBeTruthy();
-  expect(window.location.search).toContain("country=PT");
+  expect(window.location.search).toBe("");
+  expect(new Set(mock.props!.summaries)).toEqual(new Set(rows));
+});
+
+test("applying a parent topic previews and retains an edition with its child topic", async () => {
+  mock.area = null;
+  const { view, rows } = await setup();
+  fireEvent.click(view.getByRole("button", { name: "Topic" }));
+  const panel = within(view.getByRole("dialog", { name: "Filters" }));
+  fireEvent.click(panel.getByRole("checkbox", { name: "Food & drink" }));
+  fireEvent.click(panel.getByRole("button", { name: "Show 1 event" }));
+  expect(new URLSearchParams(window.location.search).get("topic")).toBe(
+    "food-and-drink",
+  );
+  expect(
+    view.getByRole("button", { name: "Topic: Food & drink" }),
+  ).toBeTruthy();
+  expect(view.getByRole("heading", { level: 1 }).textContent).toBe(
+    "1 festival",
+  );
+  expect(mock.props!.summaries).toEqual([rows[0]]);
+});
+
+test("More matches either selected format and keeps other filters active", async () => {
+  window.history.replaceState({}, "", "/?q=festival");
+  mock.area = null;
+  const { view, rows } = await setup();
+  fireEvent.click(view.getByRole("button", { name: "More" }));
+  const panel = within(view.getByRole("dialog", { name: "Filters" }));
+  const format = within(panel.getByRole("group", { name: "Format" }));
+  expect(
+    format.getByRole("checkbox", { name: "Mixed indoor/outdoor" }),
+  ).toBeTruthy();
+  fireEvent.click(format.getByRole("checkbox", { name: "Open-air" }));
+  fireEvent.click(format.getByRole("checkbox", { name: "Indoor" }));
+  fireEvent.click(panel.getByRole("button", { name: "Show 2 events" }));
+
+  const params = new URLSearchParams(window.location.search);
+  expect(params.getAll("format")).toEqual(["indoor", "openair"]);
+  expect(params.get("q")).toBe("festival");
+  expect(mock.props!.summaries).toEqual(rows.slice(0, 2));
+  const more = view.getByRole("button", { name: "More: Indoor, Open-air" });
+  expect(more.querySelector(".filter-trigger-count")?.textContent?.trim()).toBe(
+    "· 1",
+  );
+
+  fireEvent.click(more);
+  const reopened = within(view.getByRole("dialog", { name: "Filters" }));
+  for (const name of ["Indoor", "Open-air"]) {
+    const choice = reopened.getByRole<HTMLInputElement>("checkbox", { name });
+    expect(choice.checked).toBe(true);
+    fireEvent.click(choice);
+  }
+  fireEvent.click(reopened.getByRole("button", { name: "Show 3 events" }));
+  expect(new URLSearchParams(window.location.search).has("format")).toBe(false);
   expect(mock.props!.summaries).toEqual(rows.slice(0, 3));
 });
 
@@ -184,32 +264,32 @@ test.each(["visible", "hidden"] as const)(
     const toolbar = within(
       view.getByRole("group", { name: "Discovery filters" }),
     );
-    const where = toolbar.getByRole("button", { name: /^Where:/ });
+    const topic = toolbar.getByRole("button", { name: "Topic" });
     const music = toolbar.getByRole("button", { name: "Music" });
     const unrelated = document.createElement("button");
     unrelated.className = "filter-trigger-genre";
     view.container.prepend(unrelated);
     if (openerVisibility === "visible") {
-      vi.spyOn(where, "getClientRects").mockReturnValue({
+      vi.spyOn(topic, "getClientRects").mockReturnValue({
         length: 1,
       } as DOMRectList);
     }
 
-    fireEvent.click(where);
+    fireEvent.click(topic);
     const panel = within(view.getByRole("dialog", { name: "Filters" }));
     expect(document.activeElement).toBe(
-      panel.getByRole("combobox", { name: "City or region" }),
+      panel.getByRole("button", { name: "Clear" }),
     );
     fireEvent.click(panel.getByRole("button", { name: "Music" }));
     const genreSearch = panel.getByRole("searchbox", { name: "Search genres" });
     expect(document.activeElement).toBe(genreSearch);
-    where.hidden = openerVisibility === "hidden";
+    topic.hidden = openerVisibility === "hidden";
 
     fireEvent.keyDown(genreSearch, { key: "Escape" });
     expect(view.queryByRole("dialog", { name: "Filters" })).toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        openerVisibility === "visible" ? where : music,
+        openerVisibility === "visible" ? topic : music,
       ),
     );
   },
@@ -224,9 +304,9 @@ test("an empty area uses the heading switch for recovery and normal filter-empty
   expect(view.queryByRole("button", { name: "Clear all filters" })).toBeNull();
   fireEvent.click(view.getByRole("checkbox", { name: "Follow map" }));
   expect(view.getByRole("heading", { level: 1 }).textContent).toBe(
-    "3 festivals",
+    "4 festivals",
   );
-  expect(window.location.search).toContain("country=PT");
+  expect(window.location.search).toBe("");
   fireEvent.change(
     view.getByRole("textbox", { name: "Search festival names" }),
     { target: { value: "missing" } },
@@ -240,7 +320,7 @@ test("selection and mobile list expansion keep the area; leaving it keeps the ca
   const { view } = await setup();
   fireEvent.click(view.getByRole("button", { name: "Expand list" }));
   expect(view.getByRole("heading", { level: 1 }).textContent).toBe(
-    "1 festival in map area",
+    "2 festivals in map area",
   );
   fireEvent.click(
     view.getByRole("button", { name: /^Show on map: Lisbon Festival/ }),
@@ -286,7 +366,7 @@ test("visit restoration keeps the follow setting and uses the restored map area"
     zoom: 8,
   });
   expect(restored.getByRole("heading", { level: 1 }).textContent).toBe(
-    "3 festivals",
+    "4 festivals",
   );
   fireEvent.click(restored.getByRole("checkbox", { name: "Follow map" }));
   expect(restored.getByRole("heading", { level: 1 }).textContent).toBe(
@@ -306,7 +386,7 @@ test("an unavailable map keeps all rows and the follow preference", async () => 
   expect(checkbox.checked).toBe(true);
   expect(checkbox.disabled).toBe(true);
   expect(view.getByRole("heading", { level: 1 }).textContent).toBe(
-    "3 festivals",
+    "4 festivals",
   );
   act(() =>
     mock.props!.onAreaChange({ west: -10, east: -9, south: 38, north: 39 }),
@@ -314,7 +394,7 @@ test("an unavailable map keeps all rows and the follow preference", async () => 
   expect(checkbox.disabled).toBe(false);
   act(() => mock.props!.onAreaChange(null));
   expect(view.getByRole("heading", { level: 1 }).textContent).toBe(
-    "3 festivals",
+    "4 festivals",
   );
   expect(checkbox.checked).toBe(true);
 });

@@ -159,16 +159,27 @@ export function TicketPrice({
     </p>
   );
 }
-export function Terms({ terms }: Readonly<{ terms: PublicEdition["terms"] }>) {
+export function Terms({
+  terms,
+  firstFacet = "genre",
+}: Readonly<{
+  terms: PublicEdition["terms"];
+  firstFacet?: "genre" | "topic";
+}>) {
   return terms.length > 0 ? (
-    <ul className="fact-tags" aria-label="Festival types and music">
+    <ul className="fact-tags" aria-label="Festival classifications">
       {terms
         .toSorted(
-          (a, b) => Number(b.facet === "genre") - Number(a.facet === "genre"),
+          (a, b) =>
+            Number(b.facet === firstFacet) - Number(a.facet === firstFacet),
         )
         .map((term) => (
           <li
-            className={term.facet === "genre" ? "term-genre" : "term-general"}
+            className={
+              term.facet === "genre" || term.facet === "topic"
+                ? `term-${term.facet}`
+                : "term-general"
+            }
             key={`${term.facet}:${term.name}`}
           >
             {term.name}

@@ -2,19 +2,18 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import type { Genre } from "@/catalog/read/contracts";
-import { genrePickerTree } from "@/features/discovery/model/discovery";
-import { GenreChoices } from "./genre-choices";
+import type { DiscoveryTerm } from "@/catalog/read/contracts";
+import { termPickerTree } from "@/features/discovery/model/discovery";
+import { TermChoices } from "./term-choices";
 
-const genres: Genre[] = [
+const genres: DiscoveryTerm[] = [
   { slug: "electronic", name: "Electronic", parentSlug: null },
   { slug: "house", name: "House", parentSlug: "electronic" },
   { slug: "deep-house", name: "Deep House", parentSlug: "house" },
   { slug: "techno", name: "Techno", parentSlug: "electronic" },
   { slug: "rock", name: "Rock", parentSlug: null },
 ];
-const options = genrePickerTree(
-  [],
+const options = termPickerTree(
   genres,
   genres.map((genre) => genre.slug),
 );
@@ -25,7 +24,8 @@ function Picker({
 }) {
   const [selected, setSelected] = useState(initial);
   return (
-    <GenreChoices
+    <TermChoices
+      facet="genre"
       options={options}
       selected={selected}
       onChange={setSelected}
@@ -106,9 +106,10 @@ test("parent removal clears redundant direct URL children and Clear removes only
 });
 
 test("selected zero-result genre and its ancestry remain in the eligible tree", () => {
-  const tree = genrePickerTree([], genres, ["deep-house"]);
+  const tree = termPickerTree(genres, ["deep-house"]);
   render(
-    <GenreChoices
+    <TermChoices
+      facet="genre"
       options={tree}
       selected={["deep-house"]}
       onChange={() => {}}

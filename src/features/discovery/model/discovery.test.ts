@@ -7,14 +7,16 @@ import {
   sizeBand,
   emptyFilters,
   filterSummaries,
-  genrePickerTree,
+  termPickerTree,
   matchSummary,
   normalizeFilters,
   parseFilters,
   serializeFilters,
   validDate,
 } from "@/features/discovery/model/discovery";
-import type { Genre } from "@/catalog/read/contracts";
+import type { DiscoveryTerm } from "@/catalog/read/contracts";
+
+const emptyVocabulary = { genres: [], topics: [], formats: [] };
 
 test("date validation, inclusive overlap, leap boundaries, and duration", () => {
   const now = new Date("2026-10-01T12:00:00Z");
@@ -29,7 +31,7 @@ test("date validation, inclusive overlap, leap boundaries, and duration", () => 
     matchSummary(
       summary,
       { ...emptyFilters(), from: "2027-07-03", to: "2027-07-03" },
-      [],
+      emptyVocabulary,
       now,
     ),
   ).toBe(true);
@@ -37,17 +39,22 @@ test("date validation, inclusive overlap, leap boundaries, and duration", () => 
     matchSummary(
       summary,
       { ...emptyFilters(), from: "2027-07-04", to: "2027-07-04" },
-      [],
+      emptyVocabulary,
       now,
     ),
   ).toBe(false);
   expect(
-    matchSummary(summary, emptyFilters(), [], new Date("2028-01-01T00:00:00Z")),
+    matchSummary(
+      summary,
+      emptyFilters(),
+      emptyVocabulary,
+      new Date("2028-01-01T00:00:00Z"),
+    ),
   ).toBe(false);
 });
 
 test("genre picker uses eligible inventory, groups descendants, and retains selected zero-result terms", () => {
-  const vocabulary: Genre[] = [
+  const vocabulary: DiscoveryTerm[] = [
     { slug: "drum-and-bass", name: "Drum & bass", parentSlug: "electronic" },
     { slug: "jazz", name: "Jazz", parentSlug: null },
     { slug: "rock", name: "Rock", parentSlug: null },
@@ -58,64 +65,57 @@ test("genre picker uses eligible inventory, groups descendants, and retains sele
     build.summary({ id: "psytrance", genres: ["psytrance"] }),
     build.summary({ id: "rock", genres: ["rock"] }),
   ];
-  const tree = genrePickerTree(inventory, vocabulary, []);
-  expect(tree.map((node) => node.genre.slug)).toEqual(["electronic", "rock"]);
-  expect(tree[0].children.map((node) => node.genre.slug)).toEqual([
-    "psytrance",
-  ]);
+  const slugs = inventory.flatMap((summary) => summary.genres);
+  const tree = termPickerTree(vocabulary, slugs);
+  expect(tree.map((node) => node.term.slug)).toEqual(["electronic", "rock"]);
+  expect(tree[0].children.map((node) => node.term.slug)).toEqual(["psytrance"]);
   expect(
-    genrePickerTree(inventory, vocabulary, ["jazz"]).map(
-      (node) => node.genre.slug,
+    termPickerTree(vocabulary, [...slugs, "jazz"]).map(
+      (node) => node.term.slug,
     ),
   ).toEqual(["electronic", "jazz", "rock"]);
   expect(
-    genrePickerTree(inventory, vocabulary, ["drum-and-bass"])[0].children.map(
-      (node) => node.genre.slug,
+    termPickerTree(vocabulary, [...slugs, "drum-and-bass"])[0].children.map(
+      (node) => node.term.slug,
     ),
   ).toEqual(["drum-and-bass", "psytrance"]);
 });
 
 test("genre ancestry, aliases, AND across groups, OR within groups, unknowns", () => {
   const now = new Date("2026-10-01T12:00:00Z");
-  const genres: Genre[] = [
+  const genres: DiscoveryTerm[] = [
     { slug: "electronic", name: "Electronic", parentSlug: null },
     { slug: "trance", name: "Trance", parentSlug: "electronic" },
     { slug: "psytrance", name: "Psytrance", parentSlug: "electronic" },
   ];
+  const vocabulary = { ...emptyVocabulary, genres };
   const summary = build.summary({
     aliases: ["Old Field Name"],
     startsOn: "2027-07-01",
     endsOn: "2027-07-03",
-    countryCode: "PT",
-    locality: "Example Valley",
     sizeEstimate: 5000,
     genres: ["psytrance"],
   });
   const filters = {
     ...emptyFilters(),
     q: "old field",
-    countries: ["DE", "PT"],
-    genres: ["electronic"],
+    genres: ["trance", "electronic"],
     sizes: ["5000-19999" as const],
     durationMin: 3,
     durationMax: 3,
-    place: "valley",
   };
-  expect(matchSummary(summary, filters, genres, now)).toBe(true);
+  expect(matchSummary(summary, filters, vocabulary, now)).toBe(true);
   expect(
-    matchSummary(summary, { ...filters, genres: ["trance"] }, genres, now),
+    matchSummary(summary, { ...filters, genres: ["trance"] }, vocabulary, now),
   ).toBe(false);
   expect(
-    matchSummary(summary, { ...filters, countries: ["DE"] }, genres, now),
-  ).toBe(false);
-  expect(
-    matchSummary({ ...summary, sizeEstimate: null }, filters, genres, now),
+    matchSummary({ ...summary, sizeEstimate: null }, filters, vocabulary, now),
   ).toBe(false);
   expect(
     matchSummary(
       { ...summary, sizeEstimate: null, genres: [] },
       emptyFilters(),
-      genres,
+      vocabulary,
       now,
     ),
   ).toBe(true);
@@ -131,10 +131,11 @@ test("genre ancestry, aliases, AND across groups, OR within groups, unknowns", (
 
 test("matching stays on one edition and ordering is stable", () => {
   const now = new Date("2026-10-01T12:00:00Z");
-  const genres: Genre[] = [
+  const genres: DiscoveryTerm[] = [
     { slug: "electronic", name: "Electronic", parentSlug: null },
     { slug: "psytrance", name: "Psytrance", parentSlug: "electronic" },
   ];
+  const vocabulary = { ...emptyVocabulary, genres };
   const base = build.summary({
     id: "a",
     genres: ["psytrance"],
@@ -152,7 +153,7 @@ test("matching stays on one edition and ordering is stable", () => {
     to: "2027-08-02",
     genres: ["electronic"],
   };
-  expect(filterSummaries([base, other], filters, genres, now)).toEqual([]);
+  expect(filterSummaries([base, other], filters, vocabulary, now)).toEqual([]);
   expect(
     filterSummaries(
       [
@@ -160,34 +161,51 @@ test("matching stays on one edition and ordering is stable", () => {
         { ...base, id: "a" },
       ],
       emptyFilters(),
-      genres,
+      vocabulary,
       now,
     ).map((s) => s.id),
   ).toEqual(["a", "z"]);
 });
 
 test("URL round trip, normalization, invalid bounds, unrelated and bbox", () => {
-  const genres: Genre[] = [
-    { slug: "psytrance", name: "Psytrance", parentSlug: null },
-  ];
+  const vocabulary = {
+    genres: [{ slug: "psytrance", name: "Psytrance", parentSlug: null }],
+    topics: [
+      { slug: "music", name: "Music", parentSlug: null },
+      { slug: "arts", name: "Arts", parentSlug: null },
+    ],
+    formats: [
+      { slug: "openair", name: "Open-air", parentSlug: null },
+      { slug: "indoor", name: "Indoor", parentSlug: null },
+    ],
+  };
   const raw = new URLSearchParams(
-    "genre=psytrance&country=pt&country=PT&q=%20Field%20%20Days%20&bbox=1,2,3,4&view=map",
+    "genre=psytrance&topic=music&topic=arts&topic=arts&q=%20Field%20%20Days%20&bbox=1,2,3,4&view=map&format=openair&format=indoor&format=openair",
   );
-  const parsed = parseFilters(raw, genres);
+  const parsed = parseFilters(raw, vocabulary);
   expect(serializeFilters(parsed).toString()).toBe(
-    "q=Field+Days&country=PT&genre=psytrance",
+    "q=Field+Days&topic=arts&topic=music&genre=psytrance&format=indoor&format=openair",
   );
-  expect(parseFilters(serializeFilters(parsed), genres)).toEqual(parsed);
+  expect(parseFilters(serializeFilters(parsed), vocabulary)).toEqual(parsed);
   expect(() =>
-    parseFilters(new URLSearchParams("from=2027-02-29&to=2027-03-01"), genres),
+    parseFilters(
+      new URLSearchParams("from=2027-02-29&to=2027-03-01"),
+      vocabulary,
+    ),
   ).toThrow();
   expect(() =>
     normalizeFilters(
       { ...emptyFilters(), durationMin: 4, durationMax: 3 },
-      genres,
+      vocabulary,
     ),
   ).toThrow();
   expect(() =>
-    parseFilters(new URLSearchParams("size=unknown"), genres),
+    parseFilters(new URLSearchParams("size=unknown"), vocabulary),
   ).toThrow();
+  expect(() =>
+    parseFilters(new URLSearchParams("topic=psytrance"), vocabulary),
+  ).toThrow("Choose a known topic.");
+  expect(() =>
+    parseFilters(new URLSearchParams("format=music"), vocabulary),
+  ).toThrow("Choose a known format.");
 });

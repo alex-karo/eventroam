@@ -5,13 +5,15 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { GenreChoices } from "@/features/discovery/components/genre-choices";
-import { LocationChoices } from "@/features/discovery/components/location-choices";
+import { TermChoices } from "@/features/discovery/components/term-choices";
 import { Icon } from "@/components/catalog/icons";
 import { sizeLabels } from "@/features/discovery/model/filter-feedback";
-import type { DiscoverySummary, Genre } from "@/catalog/read/contracts";
+import type {
+  DiscoverySummary,
+  DiscoveryVocabulary,
+} from "@/catalog/read/contracts";
 import {
-  genrePickerTree,
+  termPickerTree,
   emptyFilters,
   sizeBands,
   type Filters,
@@ -31,9 +33,8 @@ export function FilterPanel({
   onGroupChange,
   pending,
   setPending,
-  countries,
   summaries,
-  genres,
+  vocabulary,
   onApply,
   onCancel,
   error,
@@ -43,9 +44,8 @@ export function FilterPanel({
   onGroupChange: (group: FilterGroup) => void;
   pending: Filters;
   setPending: Dispatch<SetStateAction<Filters>>;
-  countries: string[];
   summaries: DiscoverySummary[];
-  genres: Genre[];
+  vocabulary: DiscoveryVocabulary;
   onApply: (filters: Filters) => void;
   onCancel: () => void;
   error: string | null;
@@ -184,19 +184,22 @@ export function FilterPanel({
       <div className="filter-fields">
         <fieldset
           ref={(element) => {
-            fields.current.where = element;
+            fields.current.topic = element;
           }}
-          hidden={group !== "where"}
-          data-filter-group="where"
+          hidden={group !== "topic"}
+          data-filter-group="topic"
           aria-describedby={feedbackId}
+          className="term-field"
         >
-          <legend className="sr-only">Where</legend>
-          <LocationChoices
-            pending={pending}
-            onChange={setPending}
-            countries={countries}
-            summaries={summaries}
-            errorId={feedbackId}
+          <legend className="sr-only">Topic</legend>
+          <TermChoices
+            facet="topic"
+            options={termPickerTree(
+              vocabulary.topics,
+              vocabulary.topics.map((term) => term.slug),
+            )}
+            selected={pending.topics}
+            onChange={(topics) => setPending({ ...pending, topics })}
           />
         </fieldset>
 
@@ -207,11 +210,15 @@ export function FilterPanel({
           aria-describedby={feedbackId}
           hidden={group !== "genre"}
           data-filter-group="genre"
-          className="genre-field"
+          className="term-field"
         >
           <legend className="sr-only">Music genre</legend>
-          <GenreChoices
-            options={genrePickerTree(summaries, genres, pending.genres)}
+          <TermChoices
+            facet="genre"
+            options={termPickerTree(vocabulary.genres, [
+              ...pending.genres,
+              ...summaries.flatMap((summary) => summary.genres),
+            ])}
             selected={pending.genres}
             onChange={(genres) => setPending({ ...pending, genres })}
           />
@@ -261,6 +268,26 @@ export function FilterPanel({
             >
               Clear dates
             </button>
+          </fieldset>
+          <fieldset aria-describedby={feedbackId}>
+            <legend>Format</legend>
+            <div className="choices">
+              {vocabulary.formats.map(({ slug, name }) => (
+                <label key={slug}>
+                  <input
+                    type="checkbox"
+                    checked={pending.formats.includes(slug)}
+                    onChange={() =>
+                      setPending({
+                        ...pending,
+                        formats: toggle(pending.formats, slug),
+                      })
+                    }
+                  />
+                  {name}
+                </label>
+              ))}
+            </div>
           </fieldset>
           <fieldset aria-describedby={feedbackId}>
             <legend>Duration</legend>

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "./fixtures";
 import { collapseDevBadge, openEdition } from "./discovery-controls";
+
+const earlySummer = "/?from=2027-06-01&to=2027-07-14";
+
 test.skip(
   process.env.E2E_REAL_MAP !== "1",
   "Needs an opt-in local Mapbox token.",
@@ -67,7 +70,7 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
   page,
 }, info) => {
   test.skip(info.project.name !== "mobile", "This checks touch selection.");
-  await page.goto("/?from=2027-01-01&to=2027-12-31&country=PT");
+  await page.goto(earlySummer);
   await expect
     .poll(() => camera(page))
     .toMatchObject({ zoom: expect.any(Number) });
@@ -204,7 +207,7 @@ for (const change of ["moved", "removed"] as const) {
         },
       });
     });
-    await page.goto("/?from=2027-01-01&to=2027-12-31&country=PT");
+    await page.goto(earlySummer);
     const retry = page.getByRole("button", { name: "Retry", exact: true });
     await expect(retry).toBeVisible();
     await expect(
@@ -486,7 +489,7 @@ test("marker hover resumes after close and unlocated selection leaves the camera
 test("follow mode keeps layout changes stable and an empty area can recover with the same filters", async ({
   page,
 }, info) => {
-  await page.goto("/?from=2027-01-01&to=2027-12-31&country=PT");
+  await page.goto(earlySummer);
   const follow = page.getByRole("checkbox", { name: "Follow map" });
   await expect(follow).toBeEnabled();
   await expect(follow).toBeChecked();
@@ -530,10 +533,16 @@ test("follow mode keeps layout changes stable and an empty area can recover with
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Close details" }).click();
   await expect(page.getByText("No events in this map area.")).toBeVisible();
+  const listTop = () =>
+    page
+      .locator(".list-column")
+      .evaluate((list) => list.getBoundingClientRect().top);
+  const top = await listTop();
   await follow.uncheck();
   await expect(rows).not.toHaveCount(0);
-  await expect(page).toHaveURL(/country=PT/);
-  await expect(page).toHaveURL(/from=2027-01-01/);
+  await expect(heading).not.toContainText("in map area");
+  expect(await listTop()).toBe(top);
+  await expect(page).toHaveURL(earlySummer);
   await page.reload();
   await expect(follow).toBeEnabled();
   await expect(follow).not.toBeChecked();

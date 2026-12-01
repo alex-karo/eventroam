@@ -1,13 +1,13 @@
 import { Icon } from "@/components/catalog/icons";
 import type { RefObject } from "react";
-import type { Genre } from "@/catalog/read/contracts";
+import type { DiscoveryVocabulary } from "@/catalog/read/contracts";
 import type { Filters } from "../model/discovery";
 import { filterSelections } from "../model/filter-feedback";
 import { filterGroups, type FilterGroup } from "./filter-groups";
 
 export function DiscoveryToolbar({
   applied,
-  genres,
+  vocabulary,
   panel,
   query,
   searchError,
@@ -19,7 +19,7 @@ export function DiscoveryToolbar({
   onClear,
 }: Readonly<{
   applied: Filters;
-  genres: Genre[];
+  vocabulary: DiscoveryVocabulary;
   panel: FilterGroup | null;
   query: string;
   searchError: string | null;
@@ -30,12 +30,12 @@ export function DiscoveryToolbar({
   onOpenPanel: (group: FilterGroup, opener: HTMLButtonElement) => void;
   onClear: () => void;
 }>) {
-  const active = filterSelections(applied, genres);
+  const active = filterSelections(applied, vocabulary);
   const groupSelections = {
-    where: active.filter((item) => ["countries", "place"].includes(item.field)),
+    topic: active.filter((item) => item.field === "topics"),
     genre: active.filter((item) => item.field === "genres"),
     more: active.filter((item) =>
-      ["date", "duration", "sizes"].includes(item.field),
+      ["date", "formats", "duration", "sizes"].includes(item.field),
     ),
   };
   const secondaryGroups = new Set(
@@ -94,12 +94,16 @@ export function DiscoveryToolbar({
               <span className="filter-trigger-value">
                 {group === "more" || !values.length ? label : values[0].label}
               </span>
-              {group !== "more" &&
-                values.length > 1 &&
-                ` +${values.length - 1}`}
-              {group === "more" &&
-                secondaryGroups > 0 &&
-                ` · ${secondaryGroups}`}
+              {group !== "more" && values.length > 1 && (
+                <span className="filter-trigger-count">
+                  +{values.length - 1}
+                </span>
+              )}
+              {group === "more" && secondaryGroups > 0 && (
+                <span className="filter-trigger-count">
+                  · {secondaryGroups}
+                </span>
+              )}
               <span className="filter-chevron">
                 <Icon name="chevron-down" />
               </span>

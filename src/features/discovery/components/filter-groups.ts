@@ -1,5 +1,5 @@
 export const filterGroups = [
-  { id: "where", label: "Where", icon: "place" },
+  { id: "topic", label: "Topic", icon: "tag" },
   { id: "genre", label: "Music", icon: "music" },
   { id: "more", label: "More", icon: "sliders" },
 ] as const;

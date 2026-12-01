@@ -14,7 +14,7 @@ import {
 } from "@/features/discovery/hooks/discovery-url";
 import { emptyFilters } from "@/features/discovery/model/discovery";
 const snapshot: DiscoveryVisit = {
-  rootUrl: "/?country=PT&view=map",
+  rootUrl: "/?topic=music&view=map",
   camera: { latitude: 38, longitude: -9, zoom: 8 },
   scroll: 125,
   selectedId: "edition",
@@ -25,7 +25,7 @@ beforeEach(() => {
   window.history.replaceState(
     { __NA: true, tree: "framework" },
     "",
-    "/?country=PT&view=map",
+    "/?topic=music&view=map",
   );
 });
 test("full snapshots stay in tab storage and only tokens enter framework history", () => {
@@ -38,7 +38,7 @@ test("full snapshots stay in tab storage and only tokens enter framework history
   });
   expect(readVisit(token)).toEqual(snapshot);
   expect(beginVisit().visit).toEqual(snapshot);
-  normalizeDiscoveryLocation("country=PT");
+  normalizeDiscoveryLocation("topic=music");
   expect(historyVisitToken()).toBe(token);
   expect(window.history.state.__NA).toBe(true);
   const viewToken = pushDiscoveryView("list");
@@ -68,10 +68,10 @@ test("unrelated history entries and invalid snapshots are not restored", () => {
   window.history.replaceState(
     { eventroamDiscovery: "unrelated" },
     "",
-    "/?country=ES",
+    "/?topic=arts",
   );
   expect(beginVisit().visit).toBeNull();
-  expect(window.location.search).toBe("?country=ES");
+  expect(window.location.search).toBe("?topic=arts");
 });
 test("older visits default follow mode to on and invalid flags reject the snapshot", () => {
   const key = `eventroam:discovery:${window.location.origin}:old`;
