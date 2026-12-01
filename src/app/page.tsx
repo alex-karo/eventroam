@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { pageMetadata } from "@/site/server/metadata";
 import { requestSite } from "@/site/server/public-request";
+import { isAssignedCountryCode } from "@/catalog/domain/country-codes";
 import { discoveryCatalog, discoveryGenres } from "@/catalog/read/discovery";
 import {
   emptyFilters,
@@ -88,6 +90,7 @@ export default async function HomePage({ searchParams }: Readonly<Props>) {
   } catch (caught) {
     error = caught instanceof Error ? caught.message : "Invalid filters.";
   }
+  const country = (await headers()).get("cf-ipcountry");
   return (
     <main className="discovery-page">
       <Discovery
@@ -98,6 +101,9 @@ export default async function HomePage({ searchParams }: Readonly<Props>) {
         initialError={error}
         initialNow={new Date().toISOString()}
         initialView={raw.get("view") === "list" ? "list" : "map"}
+        initialCountry={
+          country && isAssignedCountryCode(country) ? country : null
+        }
       />
     </main>
   );

@@ -25,6 +25,7 @@ type ResultsVisit = Pick<
 
 export function DiscoveryResults({
   results,
+  initialCountry,
   listResults,
   activeArea,
   mapArea,
@@ -39,6 +40,7 @@ export function DiscoveryResults({
   today,
 }: Readonly<{
   results: DiscoverySummary[];
+  initialCountry: string | null;
   listResults: DiscoverySummary[];
   activeArea: MapArea | null;
   mapArea: MapArea | null;
@@ -114,6 +116,7 @@ export function DiscoveryResults({
         {visit.visitReady && (
           <DiscoveryMap
             summaries={results}
+            initialCountry={initialCountry}
             selectedId={selectedId}
             onSelect={(id) => onSelect(id, "map")}
             cardRef={panelRef}

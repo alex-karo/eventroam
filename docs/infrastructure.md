@@ -16,6 +16,8 @@ infrastructure configuration. Use the procedures below for application container
 
 Set `PUBLIC_APEX_ORIGIN` and `PUBLIC_FESTIVALS_ORIGIN` to the public HTTPS origins. Local defaults are `http://localhost:3000` and `http://festivals.localhost:3000`. Compose maps these from `EVENTROAM_PUBLIC_APEX_ORIGIN` and `EVENTROAM_PUBLIC_FESTIVALS_ORIGIN`. Configured hosts control site selection and absolute identity URLs.
 
+On the Cloudflare zone for the festival host, turn on **Network → IP Geolocation** so Cloudflare sends `CF-IPCountry` to the origin. The festival page uses this header to choose the first map view. The page response uses `private, no-store` cache directives. [Cloudflare IP Geolocation](https://developers.cloudflare.com/network/ip-geolocation/)
+
 Each host serves `/robots.txt` and `/sitemap.xml`. Use [routes and scope](project-structure.md#routes-and-scope) to find metadata, indexing, sitemap, and Event JSON-LD code. Use [HTTP smoke checks](testing.md) to check the built application.
 
 After deployment, verify ownership of both hosts in Google Search Console. Submit each host's sitemap and inspect representative root, Event, and Edition URLs. Check canonicals, indexing state, and structured-data reports. These account actions and real-data updates are separate from application checks.

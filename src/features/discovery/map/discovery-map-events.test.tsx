@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ComponentProps } from "react";
 import {
   act,
   cleanup,
@@ -45,6 +46,13 @@ const mock = vi.hoisted(() => {
     })),
     getCenter: vi.fn(() => ({ lng: -5, lat: 35 })),
     getZoom: vi.fn(() => 5),
+    getBearing: vi.fn(() => 0),
+    getPitch: vi.fn(() => 0),
+    getRenderWorldCopies: vi.fn(() => false),
+    project: vi.fn(),
+    unproject:
+      vi.fn<(point: [number, number]) => { lng: number; lat: number }>(),
+    triggerRepaint: vi.fn(),
     fitBounds: vi.fn(() => move()),
     jumpTo: vi.fn(() => move()),
     panTo: vi.fn(() => move()),
@@ -62,6 +70,8 @@ const mock = vi.hoisted(() => {
     remove: vi.fn(),
   };
   const overlay = {
+    setLngLat: vi.fn().mockReturnThis(),
+    addTo: vi.fn().mockReturnThis(),
     remove: vi.fn(),
   };
   return {
@@ -110,30 +120,157 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup(located = true) {
-  const row = testFixtures().build.summary({
-    latitude: located ? 35 : null,
-    longitude: located ? -5 : null,
-  });
+function renderMap() {
+  act(() => mock.handlers.render({}));
+}
+
+type MapProps = ComponentProps<typeof DiscoveryMap>;
+
+async function setup({
+  summaries = [testFixtures().build.summary({ latitude: 35, longitude: -5 })],
+  initialCountry = null,
+  restoreCamera = null,
+}: Partial<
+  Pick<MapProps, "summaries" | "initialCountry" | "restoreCamera">
+> = {}) {
   const props = {
-    summaries: [row],
+    summaries,
+    initialCountry,
     selectedId: null,
     onSelect: vi.fn(),
     cardRef: { current: null },
-    restoreCamera: null,
+    restoreCamera,
     preserveSelectionCamera: true,
     onCameraChange: vi.fn(),
     onCameraInteraction: vi.fn(),
     followMap: true,
     onAreaChange: vi.fn(),
   };
-  const view = render(<DiscoveryMap {...props} />);
+  const view = render(<DiscoveryMap {...props} />, {
+    wrapper: ({ children }) => (
+      <div className="discovery-stage">
+        <div className="results-panel" />
+        <div className="discovery-controls" />
+        <div className="discovery-months" />
+        {children}
+      </div>
+    ),
+  });
   await waitFor(() => expect(mock.Map).toHaveBeenCalledTimes(1));
+  props.onAreaChange.mockClear();
   act(() => mock.handlers.load({}));
+  expect(props.onAreaChange).not.toHaveBeenCalled();
+  renderMap();
   expect(props.onAreaChange).toHaveBeenLastCalledWith(mock.area);
   props.onAreaChange.mockClear();
   return { props, view };
 }
+
+function countrySummaries() {
+  const { build } = testFixtures();
+  return [
+    build.summary({ countryCode: "PT", longitude: -9, latitude: 38 }),
+    build.summary({ countryCode: "ES", longitude: 2, latitude: 43 }),
+    build.summary({ countryCode: "DE", longitude: null, latitude: null }),
+  ];
+}
+
+test.each([
+  {
+    initialCountry: "PT",
+    bounds: [
+      [-9, 38],
+      [-9, 38],
+    ],
+  },
+  {
+    initialCountry: "DE",
+    bounds: [
+      [-9, 38],
+      [2, 43],
+    ],
+  },
+])(
+  "initial fit uses the best available bounds for $initialCountry",
+  async ({ initialCountry, bounds }) => {
+    await setup({ summaries: countrySummaries(), initialCountry });
+    expect(mock.map.fitBounds).toHaveBeenCalledExactlyOnceWith(
+      bounds,
+      expect.anything(),
+    );
+  },
+);
+
+test("a restored camera takes priority over the detected country", async () => {
+  await setup({
+    summaries: countrySummaries(),
+    initialCountry: "PT",
+    restoreCamera: { longitude: 2, latitude: 43, zoom: 8 },
+  });
+  expect(mock.map.jumpTo).toHaveBeenCalledExactlyOnceWith({
+    center: [2, 43],
+    zoom: 8,
+  });
+  expect(mock.map.fitBounds).not.toHaveBeenCalled();
+});
+
+test.each([
+  { wide: true, northwest: [210, 70], southeast: [744, 520] },
+  { wide: false, northwest: [0, 0], southeast: [744, 600] },
+])(
+  "a rendered flat map reports the inner rectangle (wide=$wide)",
+  async ({ wide, northwest, southeast }) => {
+    const { props, view } = await setup();
+    vi.stubGlobal("matchMedia", () => ({ matches: wide }));
+    const rectangles = {
+      ".map-canvas": new DOMRect(20, 30, 800, 600),
+      ".results-panel": new DOMRect(30, 66, 200, 465),
+      ".discovery-controls": new DOMRect(237, 40, 575, 60),
+      ".discovery-months": new DOMRect(120, 550, 690, 45),
+      '[aria-label="Map controls"]': new DOMRect(764, 467, 44, 80),
+    };
+    for (const [selector, rect] of Object.entries(rectangles)) {
+      vi.spyOn(
+        view.container.querySelector(selector)!,
+        "getBoundingClientRect",
+      ).mockReturnValue(rect);
+    }
+
+    act(() => mock.handlers.moveend({ originalEvent: { type: "wheel" } }));
+    expect(props.onAreaChange).not.toHaveBeenCalled();
+    mock.map.getRenderWorldCopies.mockReturnValueOnce(true);
+    mock.map.unproject
+      .mockReturnValueOnce({ lng: 170, lat: 45 })
+      .mockReturnValueOnce({ lng: 191, lat: 30 });
+    renderMap();
+    expect(mock.map.unproject.mock.calls).toEqual([[northwest], [southeast]]);
+    expect(props.onAreaChange).toHaveBeenCalledExactlyOnceWith({
+      west: 170,
+      east: 191,
+      south: 30,
+      north: 45,
+    });
+  },
+);
+
+test.each([
+  { bearing: 25, pitch: 0 },
+  { bearing: 0, pitch: 25 },
+])(
+  "a rotated or tilted view keeps the full bounds ($bearing, $pitch)",
+  async ({ bearing, pitch }) => {
+    const { props } = await setup();
+    mock.map.getRenderWorldCopies.mockReturnValueOnce(true);
+    mock.map.getBearing.mockReturnValueOnce(bearing);
+    if (bearing === 0) {
+      mock.map.getPitch.mockReturnValueOnce(pitch);
+    }
+    act(() => mock.handlers.moveend({ originalEvent: { type: "mouseup" } }));
+    renderMap();
+    expect(mock.map.unproject).not.toHaveBeenCalled();
+    expect(props.onAreaChange).toHaveBeenCalledExactlyOnceWith(mock.area);
+  },
+);
 
 test("only completed user movement changes the area; resize and programmatic pans still save the camera", async () => {
   const { props } = await setup();
@@ -141,6 +278,7 @@ test("only completed user movement changes the area; resize and programmatic pan
   expect(props.onAreaChange).not.toHaveBeenCalled();
   Object.assign(mock.area, { west: 10, east: 20 });
   act(() => mock.handlers.moveend({ originalEvent: { type: "mouseup" } }));
+  renderMap();
   expect(props.onAreaChange).toHaveBeenCalledExactlyOnceWith(mock.area);
   props.onAreaChange.mockClear();
   for (const type of ["resize", "orientationchange", "fullscreenchange"]) {
@@ -150,6 +288,7 @@ test("only completed user movement changes the area; resize and programmatic pan
     mock.map.resize();
     mock.map.panTo();
   });
+  renderMap();
   expect(props.onAreaChange).not.toHaveBeenCalled();
   expect(props.onCameraChange).toHaveBeenLastCalledWith({
     longitude: -5,
@@ -158,11 +297,37 @@ test("only completed user movement changes the area; resize and programmatic pan
   });
 });
 
+test("the pending area is reported before a selection pans the map", async () => {
+  const { props, view } = await setup();
+  vi.spyOn(
+    view.container.querySelector(".map-canvas")!,
+    "getBoundingClientRect",
+  ).mockReturnValue(new DOMRect(0, 0, 800, 600));
+  mock.map.project.mockReturnValueOnce({ x: -50, y: 200 });
+
+  act(() => mock.handlers.moveend({ originalEvent: { type: "mouseup" } }));
+  view.rerender(
+    <DiscoveryMap
+      {...props}
+      selectedId={props.summaries[0].id}
+      preserveSelectionCamera={false}
+    />,
+  );
+  expect(mock.map.panTo).not.toHaveBeenCalled();
+
+  renderMap();
+  expect(props.onAreaChange).toHaveBeenCalledExactlyOnceWith(mock.area);
+  expect(props.onAreaChange).toHaveBeenCalledBefore(mock.map.panTo);
+});
+
 test("zoom controls and cluster expansion report their areas", async () => {
   const { props, view } = await setup();
   fireEvent.click(view.getByRole("button", { name: "Zoom in" }));
+  renderMap();
   fireEvent.click(view.getByRole("button", { name: "Zoom out" }));
+  renderMap();
   act(() => mock.handlers.click({ point: { x: 0, y: 0 } }));
+  renderMap();
   expect(props.onAreaChange).toHaveBeenCalledTimes(3);
   expect(mock.map.easeTo).toHaveBeenCalledWith(
     { center: [0, 0], zoom: 8 },
@@ -186,16 +351,22 @@ test("enabling follow and restoring a camera read fresh bounds without remountin
     />,
   );
   expect(onCameraChange).toHaveBeenCalledTimes(1);
+  renderMap();
   expect(props.onAreaChange).toHaveBeenCalledExactlyOnceWith(mock.area);
   expect(mock.Map).toHaveBeenCalledTimes(1);
 });
 
 test("initial unlocated results still report an area and map failure removes it", async () => {
-  const { props, view } = await setup(false);
+  const { props, view } = await setup({
+    summaries: [
+      testFixtures().build.summary({ latitude: null, longitude: null }),
+    ],
+  });
   act(() => mock.handlers.error({}));
   expect(props.onAreaChange).toHaveBeenLastCalledWith(null);
   expect(view.getByRole("status").textContent).toContain("Map could not load");
   act(() => mock.handlers.moveend({ originalEvent: { type: "wheel" } }));
+  renderMap();
   expect(props.onAreaChange).toHaveBeenLastCalledWith(null);
 });
 
@@ -205,6 +376,7 @@ test("missing map configuration reports an unavailable area", () => {
   render(
     <DiscoveryMap
       summaries={[]}
+      initialCountry={null}
       selectedId={null}
       onSelect={vi.fn()}
       cardRef={{ current: null }}

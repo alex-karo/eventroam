@@ -18,18 +18,28 @@ const apex = "https://eventroam.org";
 const festivals = "https://festivals.eventroam.org";
 const crawler = "Twitterbot/1.0";
 
-function httpGet(port: number, origin: string, path: string) {
+function httpGet(
+  port: number,
+  origin: string,
+  path: string,
+  headers: Record<string, string> = {},
+) {
   return new Promise<{
     status: number | undefined;
     body: string;
     contentType: string | undefined;
+    cacheControl: string | undefined;
   }>((resolve, reject) => {
     const req = request(
       {
         hostname: "127.0.0.1",
         port,
         path,
-        headers: { host: new URL(origin).host, "user-agent": crawler },
+        headers: {
+          host: new URL(origin).host,
+          "user-agent": crawler,
+          ...headers,
+        },
       },
       (res) => {
         let body = "";
@@ -42,6 +52,7 @@ function httpGet(port: number, origin: string, path: string) {
             status: res.statusCode,
             body,
             contentType: res.headers["content-type"],
+            cacheControl: res.headers["cache-control"],
           }),
         );
         res.on("error", reject);
@@ -254,8 +265,15 @@ async function main() {
       checkPromoPage(servicePage);
       assert.equal((await httpGet(port, festivals, path)).status, 404);
     }
+    const discovery = await httpGet(port, festivals, "/", {
+      "cf-ipcountry": "PT",
+    });
+    assert.equal(discovery.status, 200);
+    assert(!discovery.body.includes("PRIVATE_VALUE"));
+    assert.match(discovery.cacheControl ?? "", /\bprivate\b/);
+    assert.match(discovery.cacheControl ?? "", /\bno-store\b/);
     const discoveryPage = checkMetadata(
-      await get(festivals, "/"),
+      discovery.body,
       `${festivals}/`,
       "Festivals | Eventroam",
     );

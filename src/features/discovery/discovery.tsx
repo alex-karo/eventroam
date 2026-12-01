@@ -18,7 +18,11 @@ import {
 import { useDiscoveryFilters } from "./hooks/use-discovery-filters";
 import { useDiscoveryVisit } from "./hooks/use-discovery-visit";
 import { useSelectedEdition } from "./hooks/use-selected-edition";
-import { filterSummaries, type Filters } from "./model/discovery";
+import {
+  filterSummaries,
+  serializeFilters,
+  type Filters,
+} from "./model/discovery";
 import { previewFilters } from "./model/filter-feedback";
 import { filterMapArea, type MapArea } from "./model/map-area";
 
@@ -32,6 +36,7 @@ export function Discovery({
   initialError,
   initialNow,
   initialView,
+  initialCountry,
 }: Readonly<{
   apexHref: string;
   festivalsHref: string;
@@ -40,6 +45,7 @@ export function Discovery({
   initialError: string | null;
   initialNow: string;
   initialView: DiscoveryView;
+  initialCountry: string | null;
 }>) {
   const { catalog, loadError, retry } = useDiscoveryCatalog(initialCatalog);
   const today = useMemo(() => new Date(initialNow), [initialNow]);
@@ -51,6 +57,10 @@ export function Discovery({
   });
   const { applied, pending, panel, urlError } = filters;
   const invalidUrl = urlError !== null;
+  const mapCountry =
+    initialCountry && !invalidUrl && serializeFilters(applied).size === 0
+      ? initialCountry
+      : null;
   const viewToggle = useRef<HTMLButtonElement>(null);
   const selection = useSelectedEdition(() => viewToggle.current);
   const { selectedId } = selection;
@@ -201,6 +211,7 @@ export function Discovery({
         </div>
         <DiscoveryResults
           results={results}
+          initialCountry={mapCountry}
           listResults={listResults}
           activeArea={activeArea}
           mapArea={mapArea}
