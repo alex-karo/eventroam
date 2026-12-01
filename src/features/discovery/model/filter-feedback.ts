@@ -1,17 +1,14 @@
-import type { DiscoverySummary, Genre } from "@/catalog/read/contracts";
+import type {
+  DiscoverySummary,
+  DiscoveryVocabulary,
+} from "@/catalog/read/contracts";
 import {
   filterSummaries,
   normalizeFilters,
-  normalizeSearchText,
-  searchTextLimit,
   type Filters,
   type SizeBand,
 } from "./discovery";
 
-const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
-export function countryName(code: string): string {
-  return countryNames.of(code) ?? code;
-}
 export const sizeLabels: Record<SizeBand, string> = {
   "lt-1000": "Under 1,000",
   "1000-4999": "1,000–4,999",
@@ -20,7 +17,7 @@ export const sizeLabels: Record<SizeBand, string> = {
   "gte-50000": "50,000+",
 };
 type SelectionField =
-  "q" | "place" | "date" | "duration" | "countries" | "genres" | "sizes";
+  "q" | "date" | "duration" | "topics" | "genres" | "formats" | "sizes";
 type FilterSelection = { field: SelectionField; label: string };
 const dateLabel = (value: string) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -43,7 +40,7 @@ function durationLabel(min: number | null, max: number | null): string {
 }
 export function filterSelections(
   filters: Filters,
-  genres: Genre[],
+  vocabulary: DiscoveryVocabulary,
 ): FilterSelection[] {
   const selections: FilterSelection[] = [];
   const add = (field: SelectionField, label: string) => {
@@ -55,14 +52,13 @@ export function filterSelections(
   if (filters.from) {
     add("date", `${dateLabel(filters.from)} – ${dateLabel(filters.to)}`);
   }
-  for (const code of filters.countries) {
-    add("countries", countryName(code));
-  }
-  if (filters.place) {
-    add("place", filters.place);
-  }
-  for (const slug of filters.genres) {
-    add("genres", genres.find((genre) => genre.slug === slug)?.name ?? slug);
+  for (const field of ["topics", "genres", "formats"] as const) {
+    for (const slug of filters[field]) {
+      add(
+        field,
+        vocabulary[field].find((term) => term.slug === slug)?.name ?? slug,
+      );
+    }
   }
   if (filters.durationMin !== null || filters.durationMax !== null) {
     add("duration", durationLabel(filters.durationMin, filters.durationMax));
@@ -75,13 +71,13 @@ export function filterSelections(
 export function previewFilters(
   summaries: DiscoverySummary[],
   pending: Filters,
-  genres: Genre[],
+  vocabulary: DiscoveryVocabulary,
   now: Date,
 ): { count: number; error: null } | { count: null; error: string } {
   try {
-    const valid = normalizeFilters(pending, genres);
+    const valid = normalizeFilters(pending, vocabulary);
     return {
-      count: filterSummaries(summaries, valid, genres, now).length,
+      count: filterSummaries(summaries, valid, vocabulary, now).length,
       error: null,
     };
   } catch (caught) {
@@ -90,64 +86,4 @@ export function previewFilters(
       error: caught instanceof Error ? caught.message : "Invalid filters.",
     };
   }
-}
-export function countryChoices(
-  codes: string[],
-  selected: string[],
-  search: string,
-) {
-  const query = search.trim().toLowerCase();
-  return [...new Set([...codes, ...selected])]
-    .map((code) => ({ code, name: countryName(code) }))
-    .filter(
-      ({ code, name }) =>
-        selected.includes(code) ||
-        code.toLowerCase().includes(query) ||
-        name.toLowerCase().includes(query),
-    )
-    .sort(
-      (a, b) =>
-        Number(selected.includes(b.code)) - Number(selected.includes(a.code)) ||
-        a.name.localeCompare(b.name, "en") ||
-        a.code.localeCompare(b.code),
-    );
-}
-export type PlaceSuggestion = { key: string; place: string; country: string };
-export function placeSuggestions(
-  summaries: DiscoverySummary[],
-  countries: string[],
-  text: string,
-): PlaceSuggestion[] {
-  const query = normalizeSearchText(text).toLowerCase();
-  if (!query) {
-    return [];
-  }
-  const unique = new Map<string, PlaceSuggestion>();
-  for (const summary of summaries) {
-    if (countries.length && !countries.includes(summary.countryCode)) {
-      continue;
-    }
-    for (const raw of [summary.locality, summary.administrativeArea]) {
-      const place = normalizeSearchText(raw ?? "");
-      if (
-        !place ||
-        place.length > searchTextLimit ||
-        !place.toLowerCase().includes(query)
-      ) {
-        continue;
-      }
-      const key = `${summary.countryCode}:${place.toLowerCase()}`;
-      const existing = unique.get(key);
-      if (!existing || place.localeCompare(existing.place, "en") < 0) {
-        unique.set(key, { key, place, country: summary.countryCode });
-      }
-    }
-  }
-  return [...unique.values()]
-    .sort(
-      (a, b) =>
-        a.place.localeCompare(b.place, "en") ||
-        a.country.localeCompare(b.country),
-    )
-    .slice(0, 10);
 }

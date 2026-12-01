@@ -17,6 +17,12 @@ const paths: Record<string, ReactNode> = {
       <path d="m16 16 5 5" />
     </>
   ),
+  tag: (
+    <>
+      <path d="M3 4v7l9 9a2 2 0 0 0 2.8 0l5.2-5.2a2 2 0 0 0 0-2.8L11 3H4a1 1 0 0 0-1 1Z" />
+      <circle cx="7.5" cy="7.5" r="1" />
+    </>
+  ),
   reset: (
     <>
       <path d="M3 10a9 9 0 1 1 1 7M3 4v6h6" />

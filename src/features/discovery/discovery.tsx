@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import posthog from "posthog-js";
+import type { DiscoveryCatalog } from "@/catalog/read/contracts";
 import { DiscoveryNotices } from "./components/discovery-notices";
 import {
   DiscoveryResults,
@@ -11,10 +12,7 @@ import { DiscoveryToolbar } from "./components/discovery-toolbar";
 import { FilterPanel } from "./components/filter-panel";
 import { MonthStrip } from "./components/month-strip";
 import type { DiscoveryView } from "./hooks/discovery-url";
-import {
-  useDiscoveryCatalog,
-  type DiscoveryCatalog,
-} from "./hooks/use-discovery-catalog";
+import { useDiscoveryCatalog } from "./hooks/use-discovery-catalog";
 import { useDiscoveryFilters } from "./hooks/use-discovery-filters";
 import { useDiscoveryVisit } from "./hooks/use-discovery-visit";
 import { useSelectedEdition } from "./hooks/use-selected-edition";
@@ -67,17 +65,12 @@ export function Discovery({
   const visit = useDiscoveryVisit({
     initialView,
     applied,
-    genres: catalog.genres,
+    vocabulary: catalog,
     selectedId,
     restoreFilters: filters.restore,
     restoreSelection(id, restoredFilters) {
       const eligible = restoredFilters
-        ? filterSummaries(
-            catalog.summaries,
-            restoredFilters,
-            catalog.genres,
-            today,
-          )
+        ? filterSummaries(catalog.summaries, restoredFilters, catalog, today)
         : [];
       if (id && eligible.some((item) => item.id === id)) {
         void selection.select(id);
@@ -93,8 +86,8 @@ export function Discovery({
     () =>
       invalidUrl
         ? []
-        : filterSummaries(catalog.summaries, applied, catalog.genres, today),
-    [invalidUrl, catalog.summaries, applied, catalog.genres, today],
+        : filterSummaries(catalog.summaries, applied, catalog, today),
+    [invalidUrl, catalog, applied, today],
   );
   const listResults = activeArea ? filterMapArea(results, activeArea) : results;
   const preview = useMemo(() => {
@@ -104,12 +97,8 @@ export function Discovery({
     const summaries = activeArea
       ? filterMapArea(catalog.summaries, activeArea)
       : catalog.summaries;
-    return previewFilters(summaries, pending, catalog.genres, today);
-  }, [panel, activeArea, catalog.summaries, pending, catalog.genres, today]);
-  const countries = [...new Set(catalog.summaries.map((s) => s.countryCode))];
-  // Sort the uppercase ISO codes in code-unit order.
-  // eslint-disable-next-line sonarjs/no-alphabetical-sort
-  countries.sort();
+    return previewFilters(summaries, pending, catalog, today);
+  }, [panel, activeArea, catalog, pending, today]);
 
   const closeOnEscape = useEffectEvent(() => {
     if (panel) {
@@ -169,7 +158,7 @@ export function Discovery({
       <div className="discovery-stage">
         <DiscoveryToolbar
           applied={applied}
-          genres={catalog.genres}
+          vocabulary={catalog}
           panel={panel}
           query={filters.query}
           searchError={filters.searchError}
@@ -186,9 +175,8 @@ export function Discovery({
             onGroupChange={filters.setPanel}
             pending={pending}
             setPending={filters.setPending}
-            countries={countries}
             summaries={catalog.summaries}
-            genres={catalog.genres}
+            vocabulary={catalog}
             onApply={(next) => filters.apply(next, visit.pushFilters)}
             onCancel={filters.closePanel}
             error={preview?.error ?? filters.formError}

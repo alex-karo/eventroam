@@ -350,7 +350,16 @@ async function main() {
       "Sparse Festival 2025 | Cancelled · Past edition | Eventroam",
     );
     assert.equal(sparsePage(jsonLdSelector).length, 0);
-    const filtered = load(await get(festivals, "/?country=PT"));
+    const filtered = load(
+      await get(
+        festivals,
+        "/?country=PT&place=Lisbon&from=2027-01-01&to=2027-12-31&topic=music&topic=music&format=openair&format=indoor&format=openair&view=list",
+      ),
+    );
+    assert.equal(
+      filtered("link[rel='canonical']").attr("href"),
+      `${festivals}/?from=2027-01-01&to=2027-12-31&topic=music&format=indoor&format=openair`,
+    );
     assert.match(
       filtered("meta[name='robots']").attr("content") ?? "",
       /noindex, follow/,

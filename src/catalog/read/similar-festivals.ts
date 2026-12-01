@@ -2,18 +2,18 @@ import type Database from "better-sqlite3";
 import { and, isNull, ne } from "drizzle-orm";
 import { isPastEdition } from "@/catalog/domain/dates";
 import { editions, events } from "@/db/schema";
-import type { Genre, PublicEvent, SimilarFestival } from "./contracts";
+import type { DiscoveryTerm, PublicEvent, SimilarFestival } from "./contracts";
 import {
-  discoveryGenres,
-  genreSlugsByEdition,
+  classificationSlugsByEdition,
+  discoveryVocabulary,
   publicSummaryRows,
 } from "./discovery";
 
 function genreAncestors(
   slugs: string[],
-  genresBySlug: ReadonlyMap<string, Genre>,
-): Set<Genre> {
-  const ancestors = new Set<Genre>();
+  genresBySlug: ReadonlyMap<string, DiscoveryTerm>,
+): Set<DiscoveryTerm> {
+  const ancestors = new Set<DiscoveryTerm>();
   for (const slug of slugs) {
     let genre = genresBySlug.get(slug);
     while (genre && !ancestors.has(genre)) {
@@ -37,22 +37,23 @@ export function similarFestivals(
     return [];
   }
 
-  const { rows, genresByEdition, genreTree } = client.transaction(() => {
+  const { rows, termsByEdition, genreTree } = client.transaction(() => {
     const rows = publicSummaryRows(
       client,
       and(ne(events.id, event.id), isNull(editions.soldOutSourceUrl)),
     ).filter((edition) => !isPastEdition(edition, now));
     return {
       rows,
-      genresByEdition: genreSlugsByEdition(client, [
-        source.id,
-        ...rows.map((row) => row.id),
-      ]),
-      genreTree: discoveryGenres(client),
+      termsByEdition: classificationSlugsByEdition(
+        client,
+        [source.id, ...rows.map((row) => row.id)],
+        ["genre"],
+      ),
+      genreTree: discoveryVocabulary(client, ["genre"]).genres,
     };
   })();
 
-  const sourceSlugs = genresByEdition.get(source.id);
+  const sourceSlugs = termsByEdition.get(source.id)?.genres;
   if (!sourceSlugs?.length) {
     return [];
   }
@@ -71,7 +72,7 @@ export function similarFestivals(
     if (matches.has(row.eventSlug)) {
       continue;
     }
-    const genres = genresByEdition.get(row.id) ?? [];
+    const genres = termsByEdition.get(row.id)?.genres ?? [];
     const candidateGenres = genreAncestors(genres, genresBySlug);
     const shared = sourceGenres.find(({ genre }) => candidateGenres.has(genre));
     if (shared) {

@@ -3,7 +3,10 @@ import { headers } from "next/headers";
 import { pageMetadata } from "@/site/server/metadata";
 import { requestSite } from "@/site/server/public-request";
 import { isAssignedCountryCode } from "@/catalog/domain/country-codes";
-import { discoveryCatalog, discoveryGenres } from "@/catalog/read/discovery";
+import {
+  discoveryCatalog,
+  discoveryVocabulary,
+} from "@/catalog/read/discovery";
 import {
   emptyFilters,
   parseFilters,
@@ -44,20 +47,20 @@ export async function generateMetadata({
   }
   const params = paramsFromRecord(await searchParams);
   const { client } = openReadDatabase();
-  let genres;
+  let vocabulary;
   try {
-    genres = discoveryGenres(client);
+    vocabulary = discoveryVocabulary(client);
   } finally {
     client.close();
   }
   try {
     const normalized = serializeFilters(
-      parseFilters(params, genres),
+      parseFilters(params, vocabulary),
     ).toString();
     const query = normalized ? `?${normalized}` : "";
     return pageMetadata(
       "Festivals | Eventroam",
-      "Find festivals by date, country, music genre, duration, and estimated size. Explore the list and map, with links to published editions.",
+      "Find festivals by date, topic, music genre, format, duration, and estimated size. Explore the map and list, with links to published editions.",
       `${origins.festivals}/${query}`,
       { index: !normalized, image: "festivals" },
     );
@@ -86,7 +89,7 @@ export default async function HomePage({ searchParams }: Readonly<Props>) {
   let initial = emptyFilters();
   let error: string | null = null;
   try {
-    initial = parseFilters(raw, catalog.genres);
+    initial = parseFilters(raw, catalog);
   } catch (caught) {
     error = caught instanceof Error ? caught.message : "Invalid filters.";
   }

@@ -1,6 +1,9 @@
 import { localToday, durationDays } from "@/catalog/domain/dates";
-import { isAssignedCountryCode } from "@/catalog/domain/country-codes";
-import type { DiscoverySummary, Genre } from "@/catalog/read/contracts";
+import type {
+  DiscoverySummary,
+  DiscoveryTerm,
+  DiscoveryVocabulary,
+} from "@/catalog/read/contracts";
 
 // This module has no database or React dependencies so direct URLs and browser
 // interactions use identical validation, matching, and ordering.
@@ -12,25 +15,25 @@ export const sizeBands = [
   "gte-50000",
 ] as const;
 export type SizeBand = (typeof sizeBands)[number];
-export type GenreOption = { genre: Genre; children: GenreOption[] };
+export type TermOption = { term: DiscoveryTerm; children: TermOption[] };
 export type Filters = {
   q: string;
-  place: string;
   from: string;
   to: string;
-  countries: string[];
+  topics: string[];
   genres: string[];
+  formats: string[];
   durationMin: number | null;
   durationMax: number | null;
   sizes: SizeBand[];
 };
 export const emptyFilters = (): Filters => ({
   q: "",
-  place: "",
   from: "",
   to: "",
-  countries: [],
+  topics: [],
   genres: [],
+  formats: [],
   durationMin: null,
   durationMax: null,
   sizes: [],
@@ -57,29 +60,31 @@ export function validDate(value: string): boolean {
 const unique = (values: string[]) => [...new Set(values)].sort();
 export function normalizeFilters(
   filters: Filters,
-  knownGenres: Genre[],
+  vocabulary: DiscoveryVocabulary,
 ): Filters {
   const errors: string[] = [];
-  const genres = new Set(knownGenres.map((genre) => genre.slug));
+  const genres = new Set(vocabulary.genres.map((term) => term.slug));
+  const topics = new Set(vocabulary.topics.map((term) => term.slug));
+  const formats = new Set(vocabulary.formats.map((term) => term.slug));
   const clean = {
     ...filters,
     q: normalizeSearchText(filters.q),
-    place: normalizeSearchText(filters.place),
-    countries: unique(filters.countries.map((c) => c.toUpperCase())),
+    topics: unique(filters.topics),
     genres: unique(filters.genres),
+    formats: unique(filters.formats),
     sizes: unique(filters.sizes) as SizeBand[],
   };
-  if (
-    clean.q.length > searchTextLimit ||
-    clean.place.length > searchTextLimit
-  ) {
+  if (clean.q.length > searchTextLimit) {
     errors.push("Search text is too long.");
   }
-  if (clean.countries.some((c) => !isAssignedCountryCode(c))) {
-    errors.push("Choose a valid country code.");
+  if (clean.topics.some((slug) => !topics.has(slug))) {
+    errors.push("Choose a known topic.");
   }
   if (clean.genres.some((g) => !genres.has(g))) {
     errors.push("Choose a known music genre.");
+  }
+  if (clean.formats.some((slug) => !formats.has(slug))) {
+    errors.push("Choose a known format.");
   }
   if (clean.sizes.some((s) => !sizeBands.includes(s))) {
     errors.push("Choose a valid size band.");
@@ -108,9 +113,9 @@ export function normalizeFilters(
 }
 export function parseFilters(
   params: URLSearchParams,
-  knownGenres: Genre[],
+  vocabulary: DiscoveryVocabulary,
 ): Filters {
-  const keys = ["q", "place", "from", "to", "durationMin", "durationMax"];
+  const keys = ["q", "from", "to", "durationMin", "durationMax"];
   for (const key of keys) {
     if (params.getAll(key).length > 1) {
       throw new Error(`Repeated ${key} filter.`);
@@ -129,16 +134,16 @@ export function parseFilters(
   return normalizeFilters(
     {
       q: params.get("q") ?? "",
-      place: params.get("place") ?? "",
       from: params.get("from") ?? "",
       to: params.get("to") ?? "",
-      countries: params.getAll("country"),
+      topics: params.getAll("topic"),
       genres: params.getAll("genre"),
+      formats: params.getAll("format"),
       durationMin: number("durationMin"),
       durationMax: number("durationMax"),
       sizes: params.getAll("size") as SizeBand[],
     },
-    knownGenres,
+    vocabulary,
   );
 }
 export function serializeFilters(filters: Filters): URLSearchParams {
@@ -150,14 +155,14 @@ export function serializeFilters(filters: Filters): URLSearchParams {
     params.set("from", filters.from);
     params.set("to", filters.to);
   }
-  for (const country of filters.countries) {
-    params.append("country", country);
-  }
-  if (filters.place) {
-    params.set("place", filters.place);
+  for (const topic of filters.topics) {
+    params.append("topic", topic);
   }
   for (const genre of filters.genres) {
     params.append("genre", genre);
+  }
+  for (const format of filters.formats) {
+    params.append("format", format);
   }
   if (filters.durationMin !== null) {
     params.set("durationMin", String(filters.durationMin));
@@ -188,10 +193,35 @@ export function sizeBand(size: number | null): SizeBand | null {
   }
   return "gte-50000";
 }
+function matchesTerms(
+  assigned: string[],
+  selected: string[],
+  vocabulary: DiscoveryTerm[],
+): boolean {
+  if (selected.length === 0) {
+    return true;
+  }
+  const parents = new Map(
+    vocabulary.map(({ slug, parentSlug }) => [slug, parentSlug]),
+  );
+  return assigned.some((term) => {
+    let slug: string | null = term;
+    const seen = new Set<string>();
+    while (slug && !seen.has(slug)) {
+      if (selected.includes(slug)) {
+        return true;
+      }
+      seen.add(slug);
+      slug = parents.get(slug) ?? null;
+    }
+    return false;
+  });
+}
+
 export function matchSummary(
   summary: DiscoverySummary,
   filters: Filters,
-  genreTree: Genre[],
+  vocabulary: DiscoveryVocabulary,
   now: Date,
 ): boolean {
   const words = filters.q.toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -210,37 +240,16 @@ export function matchSummary(
     return false;
   }
   if (
-    filters.countries.length &&
-    !filters.countries.includes(summary.countryCode)
+    filters.formats.length > 0 &&
+    !summary.formats.some((slug) => filters.formats.includes(slug))
   ) {
     return false;
   }
-  const place = normalizeSearchText(
-    [summary.locality, summary.administrativeArea].filter(Boolean).join(" "),
-  ).toLocaleLowerCase();
-  if (filters.place && !place.includes(filters.place.toLocaleLowerCase())) {
+  if (
+    !matchesTerms(summary.topics, filters.topics, vocabulary.topics) ||
+    !matchesTerms(summary.genres, filters.genres, vocabulary.genres)
+  ) {
     return false;
-  }
-  if (filters.genres.length) {
-    const parent = new Map(
-      genreTree.map((genre) => [genre.slug, genre.parentSlug]),
-    );
-    if (
-      !summary.genres.some((genre) => {
-        let slug: string | null = genre;
-        const seen = new Set<string>();
-        while (slug && !seen.has(slug)) {
-          if (filters.genres.includes(slug)) {
-            return true;
-          }
-          seen.add(slug);
-          slug = parent.get(slug) ?? null;
-        }
-        return false;
-      })
-    ) {
-      return false;
-    }
   }
   const duration = durationDays(summary.startsOn, summary.endsOn);
   if (filters.durationMin !== null && duration < filters.durationMin) {
@@ -260,11 +269,11 @@ export function matchSummary(
 export function filterSummaries(
   summaries: DiscoverySummary[],
   filters: Filters,
-  genres: Genre[],
+  vocabulary: DiscoveryVocabulary,
   now: Date,
 ): DiscoverySummary[] {
   return summaries
-    .filter((s) => matchSummary(s, filters, genres, now))
+    .filter((s) => matchSummary(s, filters, vocabulary, now))
     .sort(
       (a, b) =>
         a.startsOn.localeCompare(b.startsOn) ||
@@ -273,16 +282,12 @@ export function filterSummaries(
     );
 }
 
-export function genrePickerTree(
-  summaries: DiscoverySummary[],
-  knownGenres: Genre[],
-  selected: string[],
-): GenreOption[] {
-  const bySlug = new Map(knownGenres.map((genre) => [genre.slug, genre]));
-  const included = new Set([
-    ...selected,
-    ...summaries.flatMap((summary) => summary.genres),
-  ]);
+export function termPickerTree(
+  vocabulary: DiscoveryTerm[],
+  slugs: Iterable<string>,
+): TermOption[] {
+  const bySlug = new Map(vocabulary.map((term) => [term.slug, term]));
+  const included = new Set(slugs);
   for (const slug of [...included]) {
     let current = bySlug.get(slug);
     const seen = new Set<string>();
@@ -292,27 +297,27 @@ export function genrePickerTree(
       current = bySlug.get(current.parentSlug);
     }
   }
-  const nodes = new Map<string, GenreOption>();
+  const nodes = new Map<string, TermOption>();
   for (const slug of included) {
-    const genre = bySlug.get(slug);
-    if (genre) {
-      nodes.set(slug, { genre, children: [] });
+    const term = bySlug.get(slug);
+    if (term) {
+      nodes.set(slug, { term, children: [] });
     }
   }
-  const roots: GenreOption[] = [];
+  const roots: TermOption[] = [];
   for (const node of nodes.values()) {
-    const parent = node.genre.parentSlug && nodes.get(node.genre.parentSlug);
+    const parent = node.term.parentSlug && nodes.get(node.term.parentSlug);
     if (parent) {
       parent.children.push(node);
     } else {
       roots.push(node);
     }
   }
-  const sort = (options: GenreOption[]) => {
+  const sort = (options: TermOption[]) => {
     options.sort(
       (a, b) =>
-        a.genre.name.localeCompare(b.genre.name, "en") ||
-        a.genre.slug.localeCompare(b.genre.slug),
+        a.term.name.localeCompare(b.term.name, "en") ||
+        a.term.slug.localeCompare(b.term.slug),
     );
     for (const option of options) {
       sort(option.children);

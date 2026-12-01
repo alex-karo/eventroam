@@ -7,7 +7,13 @@ import { ResultsList } from "./results-list";
 afterEach(cleanup);
 
 test("map selection and page navigation have separate targets", () => {
-  const edition = testFixtures().build.summary({ latitude: 38, longitude: -9 });
+  const edition = testFixtures().build.summary({
+    latitude: 38,
+    longitude: -9,
+    locality: "Test Valley",
+    administrativeArea: "Test Region",
+    venueName: "Long festival venue name at the old market",
+  });
   const onSelect = vi.fn();
   const props = {
     results: [edition],
@@ -18,6 +24,9 @@ test("map selection and page navigation have separate targets", () => {
   };
   const view = render(<ResultsList {...props} />);
   const selection = view.getByRole("button", { name: /^Show on map:/ });
+  expect(view.container.querySelector(".edition-place")?.textContent).toBe(
+    "Test Valley, Test Region, Portugal",
+  );
   const page = view.getByRole("link", { name: /^Open page for/ });
   fireEvent.click(selection);
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(edition.id);

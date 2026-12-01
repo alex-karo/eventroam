@@ -230,6 +230,8 @@ export function testFixtures(client?: Database.Database) {
         timeZone: null,
         sizeEstimate: null,
         genres: [],
+        topics: [],
+        formats: [],
         ...supplied(overrides),
       };
     },

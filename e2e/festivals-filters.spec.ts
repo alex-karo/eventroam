@@ -7,7 +7,11 @@ const count = (page: Page) => page.locator(".results-count");
 
 test("filter count badges fit a 320px viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  const params = new URLSearchParams({ durationMin: "1", size: "lt-1000" });
+  const params = new URLSearchParams({
+    topic: "reenactment",
+    durationMin: "1",
+    size: "lt-1000",
+  });
   for (const genre of [
     "afrobeat",
     "afrobeats",
@@ -23,6 +27,9 @@ test("filter count badges fit a 320px viewport", async ({ page }) => {
     params.append("genre", genre);
   }
   await page.goto(`/?${params}`);
+  await expect(page.locator(".filter-trigger-topic")).toHaveAccessibleName(
+    "Topic: Historical reenactment",
+  );
   await expect(page.locator(".filter-trigger-genre")).toContainText("+9");
   await expect(page.locator(".filter-trigger-more")).toContainText("2");
   const fits = await page.evaluate(() => {
@@ -41,7 +48,9 @@ test("filter count badges fit a 320px viewport", async ({ page }) => {
   });
   expect(fits).toBe(true);
   await openFilter(page, "Music");
-  await expect(page.locator(".genre-selected button")).toHaveCount(10);
+  await expect(
+    page.locator(".term-field:not([hidden]) .term-selected button"),
+  ).toHaveCount(10);
 });
 
 async function expectNames(page: Page, names: string[]) {
@@ -92,7 +101,7 @@ test("direct date ranges include overlap and history but exclude cancellations",
   await expect(list(page).getByText("Tentative dates")).toBeVisible();
 });
 
-test("combined date, country, place, and name filters survive reload and view switch", async ({
+test("combined date, genre and name filters survive reload and view switch", async ({
   page,
 }, testInfo) => {
   await page.goto(year);
@@ -106,16 +115,8 @@ test("combined date, country, place, and name filters survive reload and view sw
     "Fictional Mediterranean Nights",
   ]);
 
-  await openFilter(page, "Where");
-  await page.getByLabel("Portugal", { exact: true }).check();
-  await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  await expectNames(page, [
-    "Fictional Atlantic Sounds",
-    "Fictional Field Days",
-  ]);
-
-  await openFilter(page, "Where");
-  await page.getByRole("combobox", { name: "City or region" }).fill("lisbon");
+  await openFilter(page, "Music");
+  await page.getByRole("checkbox", { name: "Electronic", exact: true }).check();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
   await expectNames(page, ["Fictional Atlantic Sounds"]);
 
@@ -137,7 +138,7 @@ test("combined date, country, place, and name filters survive reload and view sw
     "On map: 1 · Not mapped: 0",
   );
   await expect(page).toHaveURL(
-    /from=2027-06-01.*to=2027-07-31.*country=PT.*place=lisbon/,
+    /from=2027-06-01.*to=2027-07-31.*genre=electronic/,
   );
   await expectViews(page, testInfo);
   await page.reload();
@@ -154,26 +155,30 @@ test("Cancel discards pending edits; Apply and browser history restore them", as
 }, testInfo) => {
   await page.goto(year);
   await expect(count(page)).toHaveText("4 events");
-  const where = filterOpener(page, "Where");
-  await openFilter(page, "Where");
-  await page.getByLabel("Spain", { exact: true }).check();
+  const music = filterOpener(page, "Music");
+  await openFilter(page, "Music");
+  const electronic = page.getByRole("checkbox", {
+    name: "Electronic",
+    exact: true,
+  });
+  await electronic.check();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(where).toBeFocused();
+  await expect(music).toBeFocused();
   await expect(count(page)).toHaveText("4 events");
   await expect(page).toHaveURL(/to=2027-12-31$/);
 
-  await openFilter(page, "Where");
-  await expect(page.getByLabel("Spain", { exact: true })).not.toBeChecked();
-  await page.getByLabel("Spain", { exact: true }).check();
+  await openFilter(page, "Music");
+  await expect(electronic).not.toBeChecked();
+  await electronic.check();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  await expectNames(page, ["Fictional Mediterranean Nights"]);
-  await expect(page).toHaveURL(/country=ES/);
+  await expectNames(page, ["Fictional Atlantic Sounds"]);
+  await expect(page).toHaveURL(/genre=electronic/);
 
   await page.goBack();
   await expect(count(page)).toHaveText("4 events");
-  await expect(page).not.toHaveURL(/country=ES/);
+  await expect(page).not.toHaveURL(/genre=electronic/);
   await page.goForward();
-  await expectNames(page, ["Fictional Mediterranean Nights"]);
+  await expectNames(page, ["Fictional Atlantic Sounds"]);
   await expectViews(page, testInfo);
 });
 
@@ -219,31 +224,28 @@ test("duration and unknown size produce honest empty states and Clear all resets
 test("value removal preserves other selections, view, focus and history", async ({
   page,
 }) => {
-  await page.goto(
-    `${year}&country=PT&country=ES&place=Lisbon&genre=rock&view=list`,
-  );
-  await openFilter(page, "Where");
-  await page.getByLabel("Spain", { exact: true }).uncheck();
+  await page.goto(`${year}&topic=arts&topic=music&genre=rock&view=list`);
+  await openFilter(page, "Topic");
+  const arts = page.getByRole("checkbox", { name: "Arts", exact: true });
+  const music = page.getByRole("checkbox", { name: "Music", exact: true });
+  await page.getByRole("button", { name: "Remove Arts selection" }).click();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  await expect(page).toHaveURL(/country=PT&place=Lisbon&genre=rock&view=list/);
-  await expect(page).not.toHaveURL(/country=ES/);
-  await expect(filterOpener(page, "Where")).toBeFocused();
-  await openFilter(page, "Where");
-  await expect(page.getByLabel("Portugal", { exact: true })).toBeChecked();
-  await expect(
-    page.getByRole("combobox", { name: "City or region" }),
-  ).toHaveValue("Lisbon");
+  await expect(page).toHaveURL(`${year}&topic=music&genre=rock&view=list`);
+  await expect(filterOpener(page, "Topic")).toBeFocused();
+  await openFilter(page, "Topic");
+  await expect(music).toBeChecked();
+  await expect(arts).not.toBeChecked();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.goBack();
   await page.reload();
-  await openFilter(page, "Where");
-  await expect(page.getByLabel("Spain", { exact: true })).toBeChecked();
+  await openFilter(page, "Topic");
+  await expect(arts).toBeChecked();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.goto("/?country=PT&view=list");
-  await openFilter(page, "Where");
-  await page.getByLabel("Portugal", { exact: true }).uncheck();
+  await page.goto("/?topic=music&view=list");
+  await openFilter(page, "Topic");
+  await music.uncheck();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  await expect(filterOpener(page, "Where")).toBeFocused();
+  await expect(filterOpener(page, "Topic")).toBeFocused();
   await expect(page).toHaveURL(/\?view=list$/);
 });
 
@@ -290,35 +292,53 @@ test("pending counts and validation preserve applied state and applied name quer
   ).toHaveValue("atlantic");
 });
 
-test("country search and keyboard suggestions keep location edits pending", async ({
+test("Topic has a keyboard-accessible tree, inherited choices and no search", async ({
   page,
 }) => {
-  await page.goto(`${year}&country=ES`);
-  await openFilter(page, "Where");
-  await page.getByRole("searchbox", { name: "Search countries" }).fill("pT");
-  await expect(page.getByLabel("Spain", { exact: true })).toBeChecked();
-  await page.getByLabel("Portugal", { exact: true }).check();
-  const place = page.getByRole("combobox", { name: "City or region" });
-  await place.fill("lis");
+  await page.route("**/api/discovery", async (route) => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...catalog,
+        topics: [
+          ...catalog.topics,
+          { slug: "wine", name: "Wine", parentSlug: "food-and-drink" },
+        ],
+      },
+    });
+  });
+  await page.goto(year);
+  await openFilter(page, "Topic");
+  const panel = page.getByRole("dialog", { name: "Filters" });
+  await expect(panel.getByRole("searchbox")).toHaveCount(0);
+  const food = panel.getByRole("checkbox", {
+    name: "Food & drink",
+    exact: true,
+  });
+  const wine = panel.getByRole("checkbox", { name: "Wine", exact: true });
+  const clear = panel.getByRole("button", { name: "Clear", exact: true });
+  await expect(wine).toHaveCount(0);
+  await panel
+    .getByRole("button", { name: "Expand Food & drink", exact: true })
+    .press("Space");
   await expect(
-    page.getByRole("option", { name: "Lisbon Portugal" }),
-  ).toBeVisible();
-  await place.press("Escape");
-  await expect(page.getByRole("listbox")).toHaveCount(0);
-  await expect(page.locator("#filter-panel")).toBeVisible();
-  await expect(place).toHaveValue("lis");
-  await place.press("ArrowDown");
-  await place.press("Enter");
-  await expect(place).toHaveValue("Lisbon");
-  await expect(page.locator("#filter-panel")).toBeVisible();
-  await expect(page.getByLabel("Spain", { exact: true })).toBeChecked();
-  await expect(page.getByLabel("Portugal", { exact: true })).toBeChecked();
-  await expect(count(page)).toHaveText("1 event");
-  await expect(page).not.toHaveURL(/place=/);
-  await page.getByRole("button", { name: "Show 1 event", exact: true }).click();
-  await expect(page).toHaveURL(/country=ES&country=PT&place=Lisbon/);
-  await openFilter(page, "Where");
-  await expect(place).toHaveValue("Lisbon");
+    panel.getByRole("button", { name: "Collapse Food & drink", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await wine.check();
+  await expect(food).toHaveJSProperty("indeterminate", true);
+  await panel.getByRole("button", { name: "Remove Wine selection" }).click();
+  await expect(clear).toBeFocused();
+  await expect(wine).not.toBeChecked();
+  await food.check();
+  await expect(wine).toBeChecked();
+  await expect(wine).toBeDisabled();
+  await expect(panel.getByText("All subtopics", { exact: true })).toBeVisible();
+  await clear.click();
+  await expect(food).not.toBeChecked();
+  await expect(wine).toBeEnabled();
+  await expect(page).toHaveURL(year);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
 });
 
@@ -394,28 +414,31 @@ test("native unfinished dates suppress the preview until cleared", async ({
   expect(new URL(page.url()).searchParams.has("durationMax")).toBe(false);
 });
 
-test("selected countries outside inventory and invalid direct URLs stay recoverable", async ({
+test("legacy location links retain dates and view, and invalid dates are recoverable", async ({
   page,
 }) => {
-  await page.goto(`${year}&country=JP`);
-
-  await openFilter(page, "Where");
-  await page
-    .getByRole("searchbox", { name: "Search countries" })
-    .fill("Portugal");
-  await expect(page.getByLabel("Japan", { exact: true })).toBeChecked();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.goto(`${year}&country=PT&place=Lisbon&view=list`);
+  await expect(page).toHaveURL(`${year}&view=list`);
+  await expectNames(page, [
+    "Fictional Atlantic Sounds",
+    "Fictional Field Days",
+    "Fictional Mediterranean Nights",
+    "Fictional Rhône Sessions",
+  ]);
+  await expect(
+    page.getByRole("button", { name: "Where", exact: true }),
+  ).toHaveCount(0);
   await page.goto("/?from=2027-01-01");
   await expect(count(page)).toHaveText("Invalid filters");
-  await openFilter(page, "Where");
-  await page.getByRole("combobox", { name: "City or region" }).fill("unlisted");
+  await openFilter(page, "Topic");
+  await page.getByRole("checkbox", { name: "Arts", exact: true }).check();
   await expect(
     page.getByRole("button", { name: "Show 0 events" }),
   ).toBeEnabled();
   await expect(count(page)).toHaveText("Invalid filters");
   await page.getByRole("button", { name: "Show 0 events" }).click();
   await expect(count(page)).toHaveText("0 events");
-  await expect(page).toHaveURL(/place=unlisted/);
+  await expect(page).toHaveURL("/?topic=arts");
 });
 
 test("catalog refresh recomputes an open picker preview", async ({ page }) => {
@@ -438,7 +461,7 @@ test("catalog refresh recomputes an open picker preview", async ({ page }) => {
     });
   });
   await page.goto(year);
-  await openFilter(page, "Where");
+  await openFilter(page, "Topic");
   await expect(
     page.getByRole("button", { name: "Show 4 events", exact: true }),
   ).toBeEnabled();
@@ -484,7 +507,7 @@ test("nearby months apply at once and All preserves other filters", async ({
 }) => {
   const fixedNow = new Date(2026, 11, 15, 12);
   await page.clock.install({ time: fixedNow });
-  await page.goto(`${year}&country=PT&genre=rock`);
+  await page.goto(`${year}&topic=music&genre=rock`);
   const months = page.locator(".month-buttons button");
   await expect(months).toHaveCount(12);
   await expect(page.locator('input[type="month"]')).toHaveCount(0);
@@ -503,7 +526,7 @@ test("nearby months apply at once and All preserves other filters", async ({
     const params = new URL(page.url()).searchParams;
     expect(params.get("from")).toBe(`${prefix}-01`);
     expect(params.get("to")).toBe(`${prefix}-${lastDay}`);
-    expect(params.get("country")).toBe("PT");
+    expect(params.get("topic")).toBe("music");
     expect(params.get("genre")).toBe("rock");
     await expect(months.nth(offset)).toHaveAttribute("aria-pressed", "true");
     await expect(months.nth(offset)).toBeFocused();
@@ -520,7 +543,7 @@ test("nearby months apply at once and All preserves other filters", async ({
   const params = new URL(page.url()).searchParams;
   expect(params.has("from")).toBe(false);
   expect(params.has("to")).toBe(false);
-  expect(params.get("country")).toBe("PT");
+  expect(params.get("topic")).toBe("music");
   expect(params.get("genre")).toBe("rock");
 });
 
@@ -537,8 +560,9 @@ test("filter groups share a draft and cancel restores applied values", async ({
       await page.locator(".filter-trigger-genre").click();
     }
   }
-  await openFilter(page, "Where");
-  await page.getByLabel("Portugal", { exact: true }).check();
+  const musicTopic = page.getByRole("checkbox", { name: "Music", exact: true });
+  await openFilter(page, "Topic");
+  await musicTopic.check();
   await switchToMusic();
   await page.getByLabel("Rock", { exact: true }).check();
   await expect(
@@ -546,58 +570,14 @@ test("filter groups share a draft and cancel restores applied values", async ({
   ).toBeEnabled();
   expect(page.url()).toBe(original);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await openFilter(page, "Where");
-  await expect(page.getByLabel("Portugal", { exact: true })).not.toBeChecked();
-  await page.getByLabel("Portugal", { exact: true }).check();
+  await openFilter(page, "Topic");
+  await expect(musicTopic).not.toBeChecked();
+  await musicTopic.check();
   await switchToMusic();
   await page.getByLabel("Rock", { exact: true }).check();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  expect(new URL(page.url()).searchParams.get("country")).toBe("PT");
+  expect(new URL(page.url()).searchParams.get("topic")).toBe("music");
   expect(new URL(page.url()).searchParams.get("genre")).toBe("rock");
-});
-
-test("keyboard suggestions stay visible in a short viewport", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.route("**/api/discovery", async (route) => {
-    const response = await route.fetch();
-    const catalog = await response.json();
-    const source = catalog.summaries.find(
-      (summary: { year: number }) => summary.year === 2027,
-    );
-    await route.fulfill({
-      json: {
-        ...catalog,
-        summaries: Array.from({ length: 10 }, (_, index) => ({
-          ...source,
-          id: `town-${index}`,
-          locality: `Town ${index}`,
-          administrativeArea: null,
-        })),
-      },
-    });
-  });
-  await page.goto(year);
-  await openFilter(page, "Where");
-  const input = page.getByRole("combobox", { name: "City or region" });
-  await input.fill("Town");
-  await expect(page.getByRole("option")).toHaveCount(10);
-  for (let index = 0; index < 10; index++) {
-    await input.press("ArrowDown");
-  }
-  const selected = page.getByRole("option", { selected: true });
-  await expect(selected).toContainText("Town 9");
-  await expect(selected).toBeInViewport();
-  await expect(input).toBeFocused();
-  const bounds = await selected.boundingBox();
-  const fields = await page.locator(".filter-fields").boundingBox();
-  expect(bounds!.y).toBeGreaterThanOrEqual(fields!.y);
-  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(
-    fields!.y + fields!.height + 1,
-  );
-  await input.press("Enter");
-  await expect(input).toHaveValue("Town 9");
 });
 
 test("mobile sheet keeps focus inside and backdrop discards the draft", async ({
@@ -605,8 +585,9 @@ test("mobile sheet keeps focus inside and backdrop discards the draft", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(year);
-  await openFilter(page, "Where");
-  await page.getByLabel("Portugal", { exact: true }).check();
+  await openFilter(page, "Topic");
+  const music = page.getByRole("checkbox", { name: "Music", exact: true });
+  await music.check();
   const panel = page.getByRole("dialog", { name: "Filters", exact: true });
   await expect(panel).toHaveJSProperty("open", true);
   const cancel = panel.getByRole("button", { name: "Cancel", exact: true });
@@ -633,16 +614,16 @@ test("mobile sheet keeps focus inside and backdrop discards the draft", async ({
   await expect(cancel).toBeFocused();
   await page.mouse.click(8, 8);
   await expect(panel).toHaveCount(0);
-  await expect(page.locator(".filter-trigger-where")).toBeFocused();
-  await expect(page).not.toHaveURL(/country=/);
-  await openFilter(page, "Where");
-  await expect(page.getByLabel("Portugal", { exact: true })).not.toBeChecked();
+  await expect(filterOpener(page, "Topic")).toBeFocused();
+  await expect(page).not.toHaveURL(/topic=/);
+  await openFilter(page, "Topic");
+  await expect(music).not.toBeChecked();
 });
 
 test("Clear all resets unfinished native fields and remains pending until Apply", async ({
   page,
 }) => {
-  await page.goto(`${year}&q=atlantic&country=PT`);
+  await page.goto(`${year}&q=atlantic&topic=music`);
   await openFilter(page, "More");
   await page.getByLabel("Minimum days").press("-");
   await expect(

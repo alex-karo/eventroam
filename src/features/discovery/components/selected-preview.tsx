@@ -118,7 +118,10 @@ export function SelectedPreview({
         {detail && (
           <>
             <Terms
-              terms={detail.terms.filter(({ facet }) => facet === "genre")}
+              terms={detail.terms.filter(
+                ({ facet }) => facet === "topic" || facet === "genre",
+              )}
+              firstFacet="topic"
             />
             <div className="preview-facts">
               <div className="preview-date">

@@ -1,11 +1,20 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { emptyFilters } from "@/features/discovery/model/discovery";
+import {
+  emptyFilters,
+  serializeFilters,
+} from "@/features/discovery/model/discovery";
 import {
   normalizeDiscoveryLocation,
   pushDiscoveryFilters,
   pushDiscoveryView,
   readDiscoveryLocation,
 } from "@/features/discovery/hooks/discovery-url";
+
+const vocabulary = {
+  genres: [],
+  topics: [{ slug: "arts", name: "Arts", parentSlug: null }],
+  formats: [{ slug: "openair", name: "Open-air", parentSlug: null }],
+};
 
 function browser(url: string) {
   const state = {
@@ -25,14 +34,19 @@ function browser(url: string) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("normalization replaces history and preserves explicit valid view", () => {
+test("normalization drops old location filters and keeps dates and view", () => {
   const state = browser(
-    "https://example.org/?country=pt&country=PT&view=map&bbox=ignored",
+    "https://example.org/?country=ZZ&place=Lisbon&place=Porto&from=2027-01-01&to=2027-12-31&view=list&bbox=ignored",
   );
-  normalizeDiscoveryLocation("country=PT");
-  expect(state.location.search).toBe("?country=PT&view=map");
+  const { filters, error } = readDiscoveryLocation(vocabulary);
+  expect(error).toBeNull();
+  const query = serializeFilters(filters!).toString();
+  normalizeDiscoveryLocation(query);
+  expect(state.location.search).toBe(
+    "?from=2027-01-01&to=2027-12-31&view=list",
+  );
   expect(state.history.replaceState).toHaveBeenCalledTimes(1);
-  normalizeDiscoveryLocation("country=PT");
+  normalizeDiscoveryLocation(query);
   expect(state.history.replaceState).toHaveBeenCalledTimes(1);
   expect(state.history.pushState).not.toHaveBeenCalled();
 });
@@ -42,17 +56,18 @@ test("applying filters and switching views preserve applied filters across URL r
   const filters = {
     ...emptyFilters(),
     q: "Field Days",
-    countries: ["FR", "PT"],
+    topics: ["arts"],
+    formats: ["openair"],
   };
   pushDiscoveryFilters(filters);
-  expect(readDiscoveryLocation([])).toEqual({
+  expect(readDiscoveryLocation(vocabulary)).toEqual({
     filters,
     view: "map",
     error: null,
   });
   pushDiscoveryView("list");
   expect(state.location.searchParams.get("view")).toBe("list");
-  expect(readDiscoveryLocation([])).toEqual({
+  expect(readDiscoveryLocation(vocabulary)).toEqual({
     filters,
     view: "list",
     error: null,
@@ -65,16 +80,19 @@ test("applying filters and switching views preserve applied filters across URL r
 
 test("invalid filters survive view changes and restore as errors", () => {
   const state = browser("https://example.org/?from=2026-01-01&view=map");
-  const before = readDiscoveryLocation([]);
+  const before = readDiscoveryLocation(vocabulary);
   expect(before.filters).toBeNull();
   expect(before.error).toBeTruthy();
   expect(before.view).toBe("map");
   pushDiscoveryView("list");
   expect(state.location.search).toBe("?from=2026-01-01&view=list");
-  expect(readDiscoveryLocation([])).toEqual({ ...before, view: "list" });
+  expect(readDiscoveryLocation(vocabulary)).toEqual({
+    ...before,
+    view: "list",
+  });
 });
 
 test("the map is the default view", () => {
   browser("https://example.org/");
-  expect(readDiscoveryLocation([]).view).toBe("map");
+  expect(readDiscoveryLocation(vocabulary).view).toBe("map");
 });

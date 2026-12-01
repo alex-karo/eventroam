@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 import { openEdition } from "./discovery-controls";
 
-const query = "/?from=2027-01-01&to=2027-12-31&country=PT";
+const query = "/?from=2027-06-01&to=2027-07-14";
 const field = "Fictional Field Days 2027";
 const fieldEvent = "Fictional Field Days";
 const card = (page: Page) => page.locator(".detail-panel");

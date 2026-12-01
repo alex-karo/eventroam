@@ -33,9 +33,8 @@ function Panel({ group }: { group: FilterGroup }) {
       onGroupChange={() => {}}
       pending={pending}
       setPending={setPending}
-      countries={[]}
       summaries={[]}
-      genres={[]}
+      vocabulary={{ genres: [], topics: [], formats: [] }}
       onApply={() => {}}
       onCancel={() => {}}
       error={null}

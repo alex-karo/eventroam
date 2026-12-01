@@ -12,27 +12,54 @@ import {
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { alias } from "drizzle-orm/sqlite-core";
 import { events, editionTerms, editions, taxonomyTerms } from "@/db/schema";
-import type { DiscoverySummary, Genre } from "@/catalog/read/contracts";
+import type {
+  DiscoveryCatalog,
+  DiscoverySummary,
+  DiscoveryVocabulary,
+} from "./contracts";
 
-export function discoveryGenres(client: Database.Database): Genre[] {
+const fieldsByFacet = {
+  genre: "genres",
+  topic: "topics",
+  format: "formats",
+} as const;
+type DiscoveryFacet = keyof typeof fieldsByFacet;
+const discoveryFacets = Object.keys(fieldsByFacet) as DiscoveryFacet[];
+type EditionClassifications = Pick<DiscoverySummary, keyof DiscoveryVocabulary>;
+type SummaryRow = Omit<DiscoverySummary, keyof EditionClassifications>;
+
+export function discoveryVocabulary(
+  client: Database.Database,
+  facets: readonly DiscoveryFacet[] = discoveryFacets,
+): DiscoveryVocabulary {
   const parent = alias(taxonomyTerms, "parent");
-  return drizzle(client)
+  const rows = drizzle(client)
     .select({
+      facet: taxonomyTerms.facet,
       slug: taxonomyTerms.slug,
       name: taxonomyTerms.name,
       parentSlug: parent.slug,
     })
     .from(taxonomyTerms)
     .leftJoin(parent, eq(parent.id, taxonomyTerms.parentId))
-    .where(eq(taxonomyTerms.facet, "genre"))
+    .where(inArray(taxonomyTerms.facet, facets))
     .orderBy(asc(taxonomyTerms.name), asc(taxonomyTerms.slug))
     .all();
+  const vocabulary: DiscoveryVocabulary = {
+    genres: [],
+    topics: [],
+    formats: [],
+  };
+  for (const { facet, ...term } of rows) {
+    vocabulary[fieldsByFacet[facet as DiscoveryFacet]].push(term);
+  }
+  return vocabulary;
 }
 
 export function publicSummaryRows(
   client: Database.Database,
   condition?: SQL,
-): Omit<DiscoverySummary, "genres">[] {
+): SummaryRow[] {
   return drizzle(client)
     .select({
       id: editions.id,
@@ -74,20 +101,22 @@ export function publicSummaryRows(
       asc(events.canonicalName),
       asc(editions.id),
     )
-    .all() as Omit<DiscoverySummary, "genres">[];
+    .all() as SummaryRow[];
 }
 
-export function genreSlugsByEdition(
+export function classificationSlugsByEdition(
   client: Database.Database,
   editionIds: string[],
-): Map<string, string[]> {
-  const genresByEdition = new Map<string, string[]>();
+  facets: readonly DiscoveryFacet[] = discoveryFacets,
+): Map<string, EditionClassifications> {
+  const byEdition = new Map<string, EditionClassifications>();
   if (!editionIds.length) {
-    return genresByEdition;
+    return byEdition;
   }
   const classifications = drizzle(client)
     .select({
       editionId: editionTerms.editionId,
+      facet: taxonomyTerms.facet,
       slug: taxonomyTerms.slug,
     })
     .from(editionTerms)
@@ -98,34 +127,42 @@ export function genreSlugsByEdition(
           editionTerms.editionId,
           sql`(SELECT value FROM json_each(${JSON.stringify(editionIds)}))`,
         ),
-        eq(taxonomyTerms.facet, "genre"),
+        inArray(taxonomyTerms.facet, facets),
       ),
     )
     .orderBy(asc(taxonomyTerms.slug))
     .all();
-  for (const { editionId, slug } of classifications) {
-    const genres = genresByEdition.get(editionId) ?? [];
-    genres.push(slug);
-    genresByEdition.set(editionId, genres);
+  for (const { editionId, facet, slug } of classifications) {
+    const terms = byEdition.get(editionId) ?? {
+      genres: [],
+      topics: [],
+      formats: [],
+    };
+    terms[fieldsByFacet[facet as DiscoveryFacet]].push(slug);
+    byEdition.set(editionId, terms);
   }
-  return genresByEdition;
+  return byEdition;
 }
 
 export function publicSummaries(client: Database.Database): DiscoverySummary[] {
   const rows = publicSummaryRows(client);
-  const genresByEdition = genreSlugsByEdition(
+  const termsByEdition = classificationSlugsByEdition(
     client,
     rows.map((row) => row.id),
   );
-  return rows.map((row) => ({
-    ...row,
-    genres: genresByEdition.get(row.id) ?? [],
-  }));
+  return rows.map((row) => {
+    const terms = termsByEdition.get(row.id) ?? {
+      genres: [],
+      topics: [],
+      formats: [],
+    };
+    return { ...row, ...terms };
+  });
 }
 
-export function discoveryCatalog(client: Database.Database) {
+export function discoveryCatalog(client: Database.Database): DiscoveryCatalog {
   return client.transaction(() => ({
-    genres: discoveryGenres(client),
+    ...discoveryVocabulary(client),
     summaries: publicSummaries(client),
   }))();
 }

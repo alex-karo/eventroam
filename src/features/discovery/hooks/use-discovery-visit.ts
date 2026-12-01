@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import posthog from "posthog-js";
-import type { Genre } from "@/catalog/read/contracts";
+import type { DiscoveryVocabulary } from "@/catalog/read/contracts";
 import {
   beginVisit,
   historyVisitToken,
@@ -19,14 +19,14 @@ import {
 export function useDiscoveryVisit({
   initialView,
   applied,
-  genres,
+  vocabulary,
   selectedId,
   restoreFilters,
   restoreSelection,
 }: Readonly<{
   initialView: DiscoveryView;
   applied: Filters;
-  genres: Genre[];
+  vocabulary: DiscoveryVocabulary;
   selectedId: string | null;
   restoreFilters: (filters: Filters | null, error: string | null) => void;
   restoreSelection: (id: string | null, filters: Filters | null) => void;
@@ -67,7 +67,7 @@ export function useDiscoveryVisit({
     const { token, visit } = beginVisit();
     setVisitToken(token);
     setVisitReady(true);
-    const location = readDiscoveryLocation(genres);
+    const location = readDiscoveryLocation(vocabulary);
     setView(location.view);
     restoreFilters(location.filters, location.error);
     if (location.filters && !location.error) {
