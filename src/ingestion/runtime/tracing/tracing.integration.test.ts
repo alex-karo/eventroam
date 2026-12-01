@@ -7,7 +7,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Mastra } from "@mastra/core/mastra";
 import { Observability } from "@mastra/observability";
 import { LOCATION_PROMPT_VERSION } from "../../roles/location/prompt";
+import { readSource } from "../../roles/reader/agent";
 import { PROMPT_VERSIONS } from "../../roles/versions";
+import { createResearchBudget } from "../budget";
+import {
+  createRunObservability,
+  finishRunObservability,
+} from "../observability/runtime";
+import { modelReply, providerPrompt } from "@/test/ingestion-provider";
 import {
   readTraceRows,
   runTraceFixture as executeTraceFixture,
@@ -75,6 +82,72 @@ async function spansAt(path: string) {
   expect(rows.mastra_logs).toEqual([]);
   return spans;
 }
+
+test("reads two different sources in one traced run", async () => {
+  const path = tracePath();
+  enable(path);
+  vi.stubEnv("CATALOG_LOGGING", "false");
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (_url, init) => {
+      const { source } = providerPrompt(JSON.parse(String(init?.body)));
+      return modelReply(
+        JSON.stringify({
+          overview: source.id,
+          coverage: { found: [], notPublished: [] },
+          topics: [],
+          statedYears: [],
+          limitations: [],
+          evidence: [],
+        }),
+      );
+    });
+  const budget = createResearchBudget();
+  const config = {
+    apiKey: "fixture",
+    model: "fixture/model",
+    limits: budget.limits,
+  };
+  const tracing = (await createRunObservability(
+    { mode: "add", input: "Fixture", dryRun: true, actor: "fixture" },
+    config.model,
+    "two-source-run",
+  ))!;
+  try {
+    const results = await Promise.all(
+      ["first", "second"].map((id) =>
+        readSource({
+          input: {
+            assignment: {},
+            source: { id, finalUrl: `https://example.test/${id}` },
+            page: `# ${id} source`,
+          },
+          budget,
+          config,
+          tracing,
+        }),
+      ),
+    );
+    expect(results).toMatchObject([
+      { status: "success", output: { overview: "first" } },
+      { status: "success", output: { overview: "second" } },
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    await finishRunObservability(tracing);
+  }
+  const spans = await spansAt(path);
+  const root = spans.find((span) => span.entityId === "catalog-ingestion")!;
+  expect(
+    spans.filter(
+      (span) =>
+        span.entityId === "festival-reader" && span.spanType === "agent_run",
+    ),
+  ).toMatchObject([
+    { parentSpanId: root.spanId },
+    { parentSpanId: root.spanId },
+  ]);
+});
 
 test("offline real agent persists native model/tool relationships and run metadata", async () => {
   const path = tracePath();

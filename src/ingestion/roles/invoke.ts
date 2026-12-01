@@ -135,7 +135,6 @@ type RoleInvocation<T> = RoleModelOptions<T> & {
 type MastraReplyOptions = RoleModelOptions<unknown> & {
   prompt: string;
   signal: AbortSignal;
-  agentKey?: string;
   parentSpan?: AnySpan;
   log?: ResearchLogger;
   retryUnavailable: boolean;
@@ -166,6 +165,8 @@ async function generateMastraReply(
   const agent = new Agent({
     id: `festival-${role}`,
     name: `Festival ${role}`,
+    // Each call has its own agent. Calls with the same role share a runtime.
+    mastra: runtime,
     instructions,
     model,
     tools: options.tools,
@@ -184,7 +185,6 @@ async function generateMastraReply(
         ]
       : undefined,
   });
-  runtime.addAgent(agent, options.agentKey);
   tracing?.observability.setLogger({ logger: tracing.logger });
   const generated = await agent.generate(
     messages ? [...messages, { role: "user", content: prompt }] : prompt,
@@ -279,7 +279,6 @@ async function generateReply<T>(
   signal: AbortSignal,
   execution: RoleExecution<T>,
   history: FullOutput["messages"] | undefined,
-  correction: boolean,
 ): Promise<FullOutput["messages"] | undefined> {
   const { role, budget, tracing } = options;
   if (options.generate) {
@@ -302,7 +301,6 @@ async function generateReply<T>(
     prompt,
     signal,
     messages: history,
-    agentKey: correction ? `festival-${role}-correction` : undefined,
     parentSpan: tracing?.root,
     log: tracing?.log,
     retryUnavailable: true,
@@ -427,7 +425,6 @@ export async function invokeRole<T>(
         signal,
         execution,
         history,
-        correcting,
       );
       signal.throwIfAborted();
       const result = validateCompletedReply(options, execution, messages);

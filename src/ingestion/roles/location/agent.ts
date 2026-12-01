@@ -248,7 +248,6 @@ export async function resolveLocation(
     } else {
       const output = await runner.generate({
         role: "location",
-        agentKey: "festivalLocation",
         instructions: locationInstructions,
         prompt,
         signal: session.signal,
