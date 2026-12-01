@@ -3,7 +3,11 @@ import { segmentPage } from "../../evidence/segments";
 import { invokeRole, type RoleExecution } from "../invoke";
 import { validateSchema } from "../validation";
 import { readerSelectionSchema, type ReaderSelectionOutput } from "./contracts";
-import { READER_PROMPT_VERSION, readerInstructions } from "./prompt";
+import {
+  READER_PROMPT_VERSION,
+  conferenceReaderInstructions,
+  readerInstructions,
+} from "./prompt";
 
 type ReaderOptions = Omit<
   Parameters<typeof invokeRole>[0],
@@ -84,8 +88,7 @@ export async function readSource(options: ReaderOptions) {
     version: READER_PROMPT_VERSION,
     instructions:
       options.input.assignment.homeScope === "it"
-        ? readerInstructions +
-          "\nFor conferences keep programme track headings, talk languages, venue days, remote participation and the coverage of each pass. Bind table headers, buyer tier and applicable price dates to each ticket passage. Use description or identity for attendance and talk-language evidence."
+        ? conferenceReaderInstructions
         : readerInstructions,
     cacheInstructions: true,
     schema: readerSelectionSchema,

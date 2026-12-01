@@ -1,6 +1,6 @@
 import { returnInstructions } from "../prompts";
 
-export const LOCATION_PROMPT_VERSION = "catalog-location-v43";
+export const LOCATION_PROMPT_VERSION = "catalog-location-v44";
 
 const festivalNewTargets = `## New targets
 
@@ -98,13 +98,13 @@ export function getLocationInstructions(conference = false) {
 
 ## Saved points
 
-- Otherwise prefer an applicable saved target point, then its default historical previousPoint unless evidence contradicts continuity or supports a better correction.
+${conference ? "- Otherwise prefer an applicable point saved for this Edition. Reuse a historical venue or previousPoint only when source evidence confirms that it still applies to this Edition." : "- Otherwise prefer an applicable saved target point, then its default historical previousPoint unless evidence contradicts continuity or supports a better correction."}
 - A new geocoding result with the same venue name alone does not justify replacing an applicable saved point.
 - Except for official source coordinates above or the several-venues exception below, require concrete evidence of a move, wrong object or mapping error before replacement.
 - A failed reverse or address request does not disprove the saved point; keep it and record any material unresolved discrepancy.
 - Keep never copies from history.
 
-${conference ? "Use the selected Edition’s documented place and country. On a new Edition set its supported country explicitly. A historical venue or point needs evidence of continuity. Use this Edition’s country in geocoding." : festivalNewTargets}
+${conference ? "Use the selected Edition’s documented place and country. On a new Edition set its supported country explicitly. Use this Edition’s country in geocoding." : festivalNewTargets}
 
 ## Venue continuity
 
@@ -193,5 +193,3 @@ ${returnInstructions}${
       : ""
   }`;
 }
-
-export const locationInstructions = getLocationInstructions();

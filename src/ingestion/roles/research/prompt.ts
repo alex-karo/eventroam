@@ -77,3 +77,6 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
 
 - Return only checks and unresolved entries shaped as {message} for distinct owner decisions.
 - Do not repeat blockers in unresolved.`;
+
+export const conferenceResearchInstructions = `${researchInstructions}
+For a current Edition assignment, find the organizer's ongoing or next announced Edition, even when it is online only. Read programme, venue, track and admission pages within the assigned fields. A conference can change country.`;

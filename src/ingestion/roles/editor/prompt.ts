@@ -183,9 +183,7 @@ ${classificationRules}
 - Treat dates, tickets, classification and each location bundle as whole groups.
 - Use only the supplied review paths, targets and sources.`;
 
-export function getEditorInstructions(targeted: boolean, conference = false) {
-  const instructions = conference
-    ? `${commonReview}
+const conferenceEditorInstructions = `${commonReview}
 
 Review the conference identity against its organizer. The next Edition can move across a border. Check Edition selection by date before attendance. An earlier online-only Edition does not justify selecting a later venue Edition. Check each proposed field against the rules in assignment. Preserve opaque Edition keys and already supported values.
 ${temporalSelectionRule}
@@ -202,14 +200,18 @@ A new remote-only Edition is outside intake. A saved Edition can move online. Co
 
 - Review town, country, venue details and point separately. If several venues share a documented town, accept a matching point at locality precision when no venue point represents the Edition.
 - Compare actions with the target's saved values. A new Edition starts empty. A keep action leaves an absent value empty, even if an earlier proposal supplied it.
-- If venue details need a return, tell Location to repeat supported set and select actions for the town, country and point. Check that the revised group still proposes each supported value missing from the saved Edition.`
-    : editorInstructions;
-  return targeted
-    ? `${instructions}\n\n## Targeted review
+- If venue details need a return, tell Location to repeat supported set and select actions for the town, country and point. Check that the revised group still proposes each supported value missing from the saved Edition.`;
+
+const targetedReview = `## Targeted review
 
 - This is a targeted review.
 - The proposals are in returnedGroups.
 - Use fixedEditions only as context.
-- Do not review any other group or target.`
-    : instructions;
+- Do not review any other group or target.`;
+
+export function getEditorInstructions(targeted: boolean, conference = false) {
+  const instructions = conference
+    ? conferenceEditorInstructions
+    : editorInstructions;
+  return targeted ? `${instructions}\n\n${targetedReview}` : instructions;
 }

@@ -10,7 +10,11 @@ import type { buildAssignment } from "../assignment";
 import { invokeRole } from "../invoke";
 import type { RoleOptions } from "../options";
 import { buildCollectionOutputSchema } from "./contracts";
-import { RESEARCH_PROMPT_VERSION, researchInstructions } from "./prompt";
+import {
+  RESEARCH_PROMPT_VERSION,
+  conferenceResearchInstructions,
+  researchInstructions,
+} from "./prompt";
 
 export async function collectResearch(
   options: Pick<RoleOptions, "budget" | "config" | "deps" | "tracing"> & {
@@ -67,8 +71,7 @@ export async function collectResearch(
     version: RESEARCH_PROMPT_VERSION,
     instructions:
       assignment.homeScope === "it"
-        ? researchInstructions +
-          "\nFor a current Edition assignment, find the organizer's ongoing or next announced Edition, even when it is online only. Read programme, venue, track and admission pages within the assigned fields. A conference can change country."
+        ? conferenceResearchInstructions
         : researchInstructions,
     input: {
       ...assignment,
