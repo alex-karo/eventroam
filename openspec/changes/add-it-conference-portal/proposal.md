@@ -8,7 +8,7 @@ A visitor who can travel to a nearby country needs a way to find an IT conferenc
 
 - Launch an English IT conference catalog at `it.eventroam.org` with worldwide coverage.
 - Use the existing discovery page and detail pages. Give IT separate **Topics** and **Tech** panels. Put **Tech** in the position that **Music** has on Festivals.
-- Publish conference URLs and the IT sitemap on the new host. The portal uses the [catalog contract](../add-it-conference-catalog/proposal.md). The [ingestion change](../add-it-conference-ingestion/proposal.md) supplies conference records for launch.
+- Publish conference URLs and the IT sitemap on the new host. The portal uses the [IT catalog](../../../docs/it-event-taxonomy.md). [Conference ingestion](../../../docs/ingestion-process.md#it-conference-fields) supplies records for launch.
 
 ## Requirements
 
@@ -32,4 +32,4 @@ A visitor who can travel to a nearby country needs a way to find an IT conferenc
 
 ## Impact
 
-The change affects the public website, discovery API, search indexing, and host configuration. The [IT taxonomy](../../../docs/proposals/it-event-taxonomy.md) supplies the terms for conference discovery.
+The change affects the public website, discovery API, search indexing, and host configuration. The [IT taxonomy](../../../docs/it-event-taxonomy.md) supplies the terms for conference discovery.

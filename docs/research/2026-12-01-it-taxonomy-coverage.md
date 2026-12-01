@@ -38,7 +38,7 @@ We also took the first eight different conferences with a venue on the unfiltere
 
 The nine topics covered all eight conferences. Two had a named technology focus. The initial list covered one of them. The other six had a general programme on the pages we checked. These small samples identify missing terms. Market coverage and visitor demand would require different data.
 
-The starter technologies now match 13 of the 14 technology-focused Editions in the first sample, and both in the directory sample. RoboCon is the remaining technology gap. Its Testing & QA topic still describes it. [Starter terms](../proposals/it-event-taxonomy.md#technologies-and-search)
+The starter technologies now match 13 of the 14 technology-focused Editions in the first sample, and both in the directory sample. RoboCon is the remaining technology gap. Its Testing & QA topic still describes it. [Starter terms](../it-event-taxonomy.md#technologies-and-search)
 
 ## Event type and technology
 
@@ -64,7 +64,7 @@ Chaos Communication Camp 2023 was an outdoor camp in Mildenberg, Germany. The or
 
 ## Five-series check
 
-These are examples for the starter vocabulary. Each entry points to organizer evidence for a main subject or a dedicated track at an in-person or hybrid conference. Each row counts a series once across years and cities. A series can support more than one term. [Vocabulary rule](../proposals/it-event-taxonomy.md#vocabulary-updates)
+These are examples for the starter vocabulary. Each entry points to organizer evidence for a main subject or a dedicated track at an in-person or hybrid conference. Each row counts a series once across years and cities. A series can support more than one term. [Vocabulary rule](../it-event-taxonomy.md#vocabulary-updates)
 
 ### Topics
 

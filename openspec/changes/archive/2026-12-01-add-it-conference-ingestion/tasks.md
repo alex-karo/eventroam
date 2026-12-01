@@ -1,6 +1,6 @@
 # Tasks
 
-Complete the [catalog change](../add-it-conference-catalog/proposal.md) first. Use its operations and vocabulary throughout these stages.
+Complete the [catalog change](../2026-12-01-add-it-conference-catalog/proposal.md) first. Use its operations and vocabulary throughout these stages.
 
 ## 1. Add and refresh one conference through the CLI
 
@@ -12,11 +12,11 @@ Complete the [catalog change](../add-it-conference-catalog/proposal.md) first. U
 
 ## 2. Other inputs and conference rules
 
-- [x] 2.1 Check direct Studio submission and carry the same add input through the existing batch add tool. After a worker restart, verify that a queued conference creates an IT Event and its run report identifies the submitted note and catalog. Check separately that the existing job reader treats an old string note as a festival submission and that the batch query still shows the note for both formats. Use an IT draft and a legacy festival draft for the [mixed batch checks](proposal.md#acceptance-criteria). Update [ingestion tools](../../../docs/ingestion-tools.md).
+- [x] 2.1 Check direct Studio submission and carry the same add input through the existing batch add tool. After a worker restart, verify that a queued conference creates an IT Event and its run report identifies the submitted note and catalog. Check separately that the existing job reader treats an old string note as a festival submission and that the batch query still shows the note for both formats. Use an IT draft and a legacy festival draft for the [mixed batch checks](proposal.md#acceptance-criteria). Update [ingestion tools](../../../../docs/ingestion-tools.md).
 - [x] 2.2 Check catalog selection in the existing early duplicate lookup. Run the same-name festival and conference check from the [acceptance criteria](proposal.md#acceptance-criteria).
 - [x] 2.3 Use the catalog vocabulary in IT role replies. Resolve aliases, assign supported topics and record an unlisted technology in the private report. Check that a classification-only refresh can use a newly synced term and preserves the saved attendance mode.
 - [x] 2.4 Apply the conference intake rule in General and before create. Check that a known online-only candidate creates no Event or Edition, including when review changes the proposed mode. Check that a normal refresh updates the saved next Edition from `hybrid` to `online_only` when the organizer moves it online. A dates-only refresh skips a saved online-only Edition and leaves its mode unchanged. Unknown attendance and missing labels allow normal publication.
-- [x] 2.5 Select the festival-only country checks at context load, in General and in Location. Check that geocoding uses the IT Edition’s country. Run the existing festival conflict and concurrent-update checks. Describe the catalog-specific checks in the [ingestion process](../../../docs/ingestion-process.md).
+- [x] 2.5 Select the festival-only country checks at context load, in General and in Location. Check that geocoding uses the IT Edition’s country. Run the existing festival conflict and concurrent-update checks. Describe the catalog-specific checks in the [ingestion process](../../../../docs/ingestion-process.md).
 - [x] 2.6 Use venue dates for Edition selection and storage when the Edition has a venue. Check the saved travel dates against the programme in the main case.
 - [x] 2.7 Use the venue admission rules in Tickets, Links, Editor and repair. Check the full-programme pass, ticket terms and venue registration link against the ticket page in the main case.
 

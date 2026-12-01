@@ -81,7 +81,7 @@ Edition validation uses three inputs as data moves through the pipeline.
 | Input | Owner and decision |
 | --- | --- |
 | Proposed term IDs | [Classification validation](../src/ingestion/roles/classification/validate.ts) checks evidence and reuse. [Classification rules](../src/catalog/domain/classification.ts) validate the selection and remove redundant ancestors before Editor review. |
-| Saved Edition with proposed changes | The [catalog planner](../src/ingestion/catalog-plan.ts) uses the [festival publication policy](../src/catalog/domain/festival-edition-publication.ts) to decide whether to add a publish operation. [Edition rules](../src/catalog/domain/edition-rules.ts) apply common record checks and the selected policy. |
+| Saved Edition with proposed changes | The [catalog planner](../src/ingestion/catalog-plan.ts) checks the [publication policy for the Event's home catalog](../src/catalog/domain/edition-publication.ts) before adding a publish operation. [Edition rules](../src/catalog/domain/edition-rules.ts) apply common record checks and the selected policy. |
 | Stored Edition or proposed replacement terms | The [writer](../src/catalog/write/apply-operation.ts) checks the affected rules inside the transaction. A direct assignment with a redundant ancestor fails. |
 
 Paths below are relative to `src/ingestion/` unless stated otherwise. Read code for internal algorithms and current limits.
@@ -122,6 +122,8 @@ Studio owns the catalog connection and storage providers for direct runs and man
 
 Discovery loads public summaries for the current catalog. The first page and the browser apply the same filters to each Edition. Festivals uses topics, music genres and formats. IT uses topics and technologies. A parent topic or genre includes its children. The Tech panel can find a technology by alias and saves its canonical slug in the URL.
 
+An IT topic and technology must match the same Edition. A saved URL can keep a known technology that gives zero matches. IT uses the Edition's venue programme dates in discovery. Attendance has no filter. An Edition without coordinates can appear in the full list and has no marker. See the [conference taxonomy](it-event-taxonomy.md) for term assignment.
+
 The map keeps all located filter results. On an unfiltered visit with no saved camera, it fits the results in the country that Cloudflare detects. If that country has no mapped results, the map fits all mapped results.
 
 `Follow map` is on by default and limits the list and counts to the map area after user movement ends. On a flat map with north at the top, the area is the rectangle between the panels and zoom controls. The globe and rotated or tilted views use the full map bounds. Turning `Follow map` off, or an unavailable map, shows all filter results.
@@ -135,6 +137,8 @@ Map movement makes no catalog requests. The visit saves the follow setting and c
 - `site/discovery-context.ts` and the discovery feature preserve a visit across detail navigation.
 - `components/catalog/` owns shared fact, ticket, link and history views.
 - `site/server/metadata.ts` and `structured-data.ts` build metadata and optional Event JSON-LD. `app/robots.ts` and `app/sitemap.ts` serve current crawler output.
+
+Each catalog serves its own discovery, public pages, and sitemap. A visible Event or Edition has one canonical URL on its home origin. A known old path or a request for the same public path on another supported host redirects permanently to that URL. IT omits online-only Editions from discovery, preview, history, details, and sitemap. Their old paths also return 404. A series with no visible Editions is absent. An unknown attendance mode does not hide an otherwise public Edition.
 
 Current behavior is implemented in the [site configuration](../src/site/site.ts), [detail pages](../src/features/event-details), [project presentation](../src/features/project-presentation), and [metadata code](../src/site/server/metadata.ts). Use [Testing](testing.md) for built-site HTTP checks.
 

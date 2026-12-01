@@ -6,9 +6,9 @@ An operator can submit a candidate to Eventroam today. The workflow asks festiva
 
 ## What Changes
 
-- Use the [IT catalog contract](../add-it-conference-catalog/design.md#contracts) to select the catalog on add and use the saved catalog on refresh.
+- Use the [IT catalog contract](../2026-12-01-add-it-conference-catalog/design.md#contracts) to select the catalog on add and use the saved catalog on refresh.
 - Use the conference vocabulary and evidence from the organizer to describe an IT Edition. Keep the existing workflow for research, review, preview and write.
-- Start with a supplied conference candidate. Candidate discovery is a separate decision. The [IT portal](../add-it-conference-portal/proposal.md) owns public display.
+- Start with a supplied conference candidate. Candidate discovery is a separate decision. The [IT portal](../../add-it-conference-portal/proposal.md) owns public display.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ An operator can submit a candidate to Eventroam today. The workflow asks festiva
 - A refresh with only ticket conditions preserves the saved price. A newly confirmed venue price with no identifiable currency can be saved as literal text. Explicit free admission for the full in-person programme can also replace a saved price.
 - A QA, product or design conference with the usual public dates, year and country can publish with unknown attendance mode and no technology or language.
 - A programme with dedicated frontend and backend tracks gets both topics. Separate tracks on model training and AI applications qualify for Machine Learning and Applied AI. An Edition can keep a broad topic when the programme supports only that topic.
-- The first dedicated track in an unlisted technology gives the operator a private finding with the Edition, the name and the source. The Edition can publish with its known terms. Once the operator approves a new term under the [five-series rule](../../../docs/proposals/it-event-taxonomy.md#vocabulary-updates) or adds an alias for an existing term, a classification refresh can tag the current or next Edition or the most recently completed Edition. For older Editions the operator can use the [catalog direct edit](../add-it-conference-catalog/design.md#vocabulary-and-publication).
+- The first dedicated track in an unlisted technology gives the operator a private finding with the Edition, the name and the source. The Edition can publish with its known terms. Once the operator approves a new term under the [five-series rule](../../../../docs/it-event-taxonomy.md#vocabulary-updates) or adds an alias for an existing term, a classification refresh can tag the current or next Edition or the most recently completed Edition. For older Editions the operator can use the [catalog direct edit](../2026-12-01-add-it-conference-catalog/design.md#vocabulary-and-publication).
 - Refreshing a QA conference can add its next Edition in Portugal after an Edition in Spain. Both Editions keep their own country. A festival refresh still reports a conflict between Edition countries.
 - With a same-name festival and IT conference in the catalog, an IT add that matches the saved conference under the existing rules returns its Event ID as skipped. A matching festival alone allows IT research to proceed.
 - If the nearest announced Edition is online only, intake skips it without substituting a later Edition at a venue. If the organizer moves the saved next Edition online, a normal refresh records the change on that Edition.
@@ -40,4 +40,4 @@ An operator can submit a candidate to Eventroam today. The workflow asks festiva
 
 ## Impact
 
-The change affects add and refresh inputs, queued jobs and research assignments. It depends on the [IT catalog](../add-it-conference-catalog/proposal.md). The [IT taxonomy](../../../docs/proposals/it-event-taxonomy.md) defines the terms.
+The change affects add and refresh inputs, queued jobs and research assignments. It depends on the [IT catalog](../2026-12-01-add-it-conference-catalog/proposal.md). The [IT taxonomy](../../../../docs/it-event-taxonomy.md) defines the terms.

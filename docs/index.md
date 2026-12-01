@@ -15,13 +15,16 @@ Every substantive file under `docs/` has OKF-style `type`, `title`, `description
 - [Signal design](design.md) — selected visual direction for the public website; shared visual rules for the catalog and project presentation.
 - [Promo copy template](promo-copy-template.md) — English copy for the homepage and case pages.
 
+## Catalog reference
+
+- [IT event taxonomy](it-event-taxonomy.md) — conference fields, publication rules, topics, technologies, and vocabulary updates.
+
 ## Draft proposals
 
 - [Ingestion workflow refactoring plan](proposals/ingestion-workflow-refactor.md) — implemented changes and open choices for proposal repairs.
 - [Remaining release decisions](proposals/release-open-decisions.md) — unresolved launch-data, ingestion, and storage choices.
 - [Website routing and indexing defaults](proposals/website-routing-and-indexing.md) — remaining future-page and cross-scope proposals; current SEO is implemented in [metadata code](../src/site/server/metadata.ts).
 - [Festival taxonomy vocabulary proposal](proposals/festival-taxonomy-vocabulary.md) — starter terms loaded by catalog migrations and assignment guidance.
-- [IT event taxonomy](proposals/it-event-taxonomy.md) — proposed conference topics, technologies, talk languages, and attendance modes.
 
 ## Development and operations
 
@@ -33,7 +36,7 @@ Every substantive file under `docs/` has OKF-style `type`, `title`, `description
 - [Source reader](source-reader.md) — page extraction, map evidence, fallback, and checks for `readPage`.
 - [Infrastructure](infrastructure.md) — application containers, deployment inputs, and database maintenance and transfers.
 - [Backups and retention](backups.md) — daily S3 snapshots at 09:00 UTC, local cleanup, activation, and recovery.
-- [Ingestion process](ingestion-process.md) — plain-language steps for festival research and catalog updates, including [location rules](ingestion-process.md#resolve-location).
+- [Ingestion process](ingestion-process.md) — research and catalog updates for festivals and IT conferences, including [location rules](ingestion-process.md#resolve-location).
 - [Ingestion evals](ingestion-evals.md) — commands, Studio experiments, case design, scoring, fixtures, and model comparison.
 - [Project structure](project-structure.md) — directories and dependency boundaries.
 

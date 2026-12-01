@@ -3,7 +3,7 @@
 ## 1. Host and public reads
 
 - [x] 1.1 Add the IT origin to the website and local test configuration. Check host selection for IT, Festivals, the apex, and an unknown host.
-- [x] 1.2 Use the home scope, Edition fields, and vocabulary from the [catalog design](../add-it-conference-catalog/design.md) in the public read models. Check that festival and IT responses contain only their catalog's display fields and terms.
+- [x] 1.2 Use the home scope, Edition fields, and vocabulary from the [catalog reference](../../../docs/it-event-taxonomy.md) in the public read models. Check that festival and IT responses contain only their catalog's display fields and terms.
 - [x] 1.3 Extend `publicEditionConditions` and use it in the public and discovery queries. Test against a mixed catalog with a hidden Edition, a series with only hidden Editions, and a public Edition with a null attendance mode. Check initial results, API list and preview, history, details, aliases and sitemap. A preview ID on the wrong host returns 404. Keep the existing discovery rules for cancelled and postponed Editions.
 
 ## 2. Discovery and detail pages

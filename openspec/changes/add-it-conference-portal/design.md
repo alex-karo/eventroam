@@ -6,7 +6,7 @@ The request host selects the catalog in the existing web application. The same l
 
 ## Contracts
 
-The [catalog design](../add-it-conference-catalog/design.md) owns the Event home scope, Edition fields, vocabulary and publication rules. After the catalog change, portal development can use fixtures while ingestion work proceeds. The portal filters known online-only Editions on public reads. The [taxonomy](../../../docs/proposals/it-event-taxonomy.md) defines the terms.
+The [IT catalog reference](../../../docs/it-event-taxonomy.md) describes the home catalog, Edition fields, vocabulary and publication rules. Use local fixtures before public launch. The portal filters known online-only Editions on public reads.
 
 Proposed IT response for `GET /api/discovery`, alongside the existing [festival response and summary](../../../src/catalog/read/contracts.ts).
 
@@ -57,6 +57,6 @@ Use the normal token-free setup. Run the discovery scenario on desktop and mobil
 
 ## Release
 
-Roll out a compatible catalog schema, vocabulary, and writer before the web version that reads the new fields. Deploy compatible [IT ingestion](../add-it-conference-ingestion/proposal.md) and publish one upcoming IT conference with a known venue and coordinates before enabling public routing.
+Roll out a compatible catalog schema, vocabulary, and writer before the web version that reads the new fields. Deploy compatible [IT ingestion](../../../docs/ingestion-process.md#it-conference-fields) and publish one upcoming IT conference with a known venue and coordinates before enabling public routing.
 
 Set the IT origin in Compose and Komodo for the [existing web service](../../../docs/infrastructure.md#public-website-configuration). Configure the production and local Mapbox token origins under the [map token policy](../../../docs/decisions/002-runtime-and-tooling.md). Point DNS and Caddy at the web service. Open the conference marker over HTTPS, check the map tiles, and check robots and the IT sitemap. Serve the shared privacy page and its per-origin analytics choice. Link the new host from the project site after these checks.

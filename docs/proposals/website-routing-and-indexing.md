@@ -12,12 +12,7 @@ Use [routes and scope](../project-structure.md#routes-and-scope) to find the cur
 
 ## Site hierarchy and later scopes
 
-Proposed pages and scopes
-
-| Host and path | Purpose | Release |
-| --- | --- | --- |
-| `eventroam.org/about` | Shared explanation of the catalog, coverage, and uncertainty labels | Separate future work |
-| `it.eventroam.org/` | Map and list for [IT conferences](it-event-taxonomy.md) | Planned in `add-it-conference-portal` |
+The proposed `eventroam.org/about` page would explain the catalog, coverage, and uncertainty labels. The IT catalog is implemented. Its public launch follows the [deployment checks](../infrastructure.md#public-website-configuration).
 
 A future catalog switcher could show the current catalog and link to other launched catalogs and the apex. Each public host serves its own privacy page and analytics controls. The IT portal follows the same rule. [Website analytics](../analytics.md)
 
@@ -27,7 +22,7 @@ An explicit home-scope migration preserves the same IDs and redirects the old UR
 
 ## Cross-scope links, canonical URLs, and redirects
 
-The current [website source map](../project-structure.md#routes-and-scope) identifies the two-host routing and first-launch metadata code. These proposals extend that baseline to future scopes, identity merges, and home-scope moves; they are not additional requirements for `public-site-launch`.
+The [website source map](../project-structure.md#routes-and-scope) describes current routing and metadata. The proposals below cover future scopes, identity merges, and home-scope moves.
 
 Each public Event and Edition has exactly one canonical absolute URL on its Event's home scope. An eligible result discovered on another scope links directly to that canonical address; the destination visibly identifies its home scope. A known public record requested at the equivalent path on another launched scope redirects permanently to its canonical host. The apex can likewise redirect a recognized detail path rather than serve another copy; unknown paths return `404`.
 

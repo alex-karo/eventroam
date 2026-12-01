@@ -13,7 +13,7 @@ Conference research and the IT website need the same answer to three questions. 
 ## Requirements
 
 - An operator can create an IT Event, then edit and publish its Editions. Existing festival records keep their catalog and publication rules.
-- An operator can record the attendance mode and talk languages of an Edition. An operator can assign broad or narrow topics and technologies from the [IT vocabulary](../../../docs/proposals/it-event-taxonomy.md).
+- An operator can record the attendance mode and talk languages of an Edition. An operator can assign broad or narrow topics and technologies from the [IT vocabulary](../../../../docs/it-event-taxonomy.md).
 - An IT Edition can publish with the usual public year, date range and country. Attendance, languages and IT terms are optional.
 - The public path of an Edition uses the series slug at first publication. Previously reserved public paths remain valid.
 
@@ -27,4 +27,4 @@ Conference research and the IT website need the same answer to three questions. 
 
 ## Impact
 
-The [ingestion workflow](../add-it-conference-ingestion/proposal.md) writes these records. The [portal](../add-it-conference-portal/proposal.md) reads them. Both can start implementation against this contract once the catalog change is complete.
+The [ingestion workflow](../2026-12-01-add-it-conference-ingestion/proposal.md) writes these records. The [portal](../../add-it-conference-portal/proposal.md) reads them. Both can start implementation against this contract once the catalog change is complete.

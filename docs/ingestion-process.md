@@ -109,9 +109,9 @@ General owns `attendanceMode` and `languages`. Both fields apply to IT Editions.
 
 Select the ongoing or nearest announced Edition by date. Use the organizer's venue programme dates, including workshops and sprints, for an Edition with a venue. Use the announced dates for an entirely online Edition. Then check attendance. Skip a new online-only Edition without using a later one in its place. Update a saved Edition that moves online when the assignment includes attendance. When attendance is outside the assignment, skip an online-only Edition. Unknown attendance, talk languages or technology labels allow normal publication.
 
-Classification uses conference topics and technologies. For a main technology or dedicated track without a matching term, read the spelling, organizer URL and passage in the Edition's private classification check. After a taxonomy sync, refresh classification to apply the new term.
+Classification uses [conference topics and technologies](it-event-taxonomy.md). For a main technology or dedicated track without a matching term, read the spelling, organizer URL and passage in the Edition's private classification check. After a taxonomy sync, refresh classification to apply the new term.
 
-Tickets uses the ordinary full-programme venue pass and its terms. Other supported venue offers are optional. A published venue price or explicit free admission to the full venue programme can replace the ticket block. Ticket conditions alone preserve it. A published price with unknown currency stays in the offer terms, and stream-only offers stay in source evidence. Links uses a ticket overview with venue admission or the venue registration page.
+Tickets uses the ordinary individual pass for the full venue programme. A self-funded personal pass can qualify. Keep the seller's currency, coverage dates, buyer eligibility, tax terms and sale cutoff when known. Other supported venue offers are optional. A published venue price or explicit free admission to the full venue programme can replace the ticket block. Ticket conditions alone preserve it. A published price with unknown currency stays in the offer terms. Stream-only offers stay in source evidence. Links uses a ticket overview with venue admission or the venue registration page.
 
 ## Load catalog context
 
@@ -253,7 +253,7 @@ The system checks shape, fixed keys and assigned fields. Role schemas and propos
 
 For Festivals, conflicting saved countries fail before source or model calls (`country_baseline_conflict`). General cites the countries where sources place the festival, even when both Edition slots are empty. The system compares those countries with the saved Edition countries before Editor. A conflict stops the whole refresh (`country_conflict`). The report names the countries and links to the source. Final Location actions also fail if they replace or clear a known country. Correcting a saved country requires a separate authorized correction.
 
-For IT, General checks conference identity and Location uses the country of the selected Edition. A new Edition can move to another country. Each selected point must agree with its Edition country.
+For IT, General checks conference identity and Location uses the country of the selected Edition. A new Edition can move to another country. Location requires source evidence that a past venue or point still applies before reusing it for the selected Edition. Each selected point must agree with its Edition country.
 
 For both catalogs the apply transaction rechecks every saved Edition ID/country; concurrent baseline changes abort all writes. The writer checks data rules, versions, and publication requirements. It can reject an invalid date, but it cannot tell whether a valid date is factually correct.
 
