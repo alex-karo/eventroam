@@ -1,7 +1,10 @@
 import { expect, test, vi } from "vitest";
+import { Mastra } from "@mastra/core/mastra";
 import { MastraCompositeStore } from "@mastra/core/storage";
+import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { LibSQLStore } from "@mastra/libsql";
 import type { DuckDBStore } from "@mastra/duckdb";
+import { z } from "zod";
 import { dirname, join } from "node:path";
 import { linkSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import Database from "better-sqlite3";
@@ -65,7 +68,9 @@ test("the pinned native adapter saves, closes and reopens only workflow tables",
         )
         .all();
       expect(tables).toEqual([
+        { name: "mastra_workflow_run_entries" },
         { name: "mastra_workflow_run_owners" },
+        { name: "mastra_workflow_runs" },
         { name: "mastra_workflow_snapshot" },
       ]);
     } finally {
@@ -73,6 +78,65 @@ test("the pinned native adapter saves, closes and reopens only workflow tables",
     }
   } finally {
     await storage.close();
+  }
+});
+
+test("a stored cancellation stops a workflow before its next step starts", async () => {
+  const storage = createWorkflowStorage({ path: ":memory:" });
+  const inputSchema = z.object({});
+  const execute = vi.fn(async () => ({}));
+  const workflow = createWorkflow({
+    id: "cancel-before-step",
+    inputSchema,
+    outputSchema: inputSchema,
+    options: { storageVersion: 1 },
+  })
+    .then(
+      createStep({
+        id: "work",
+        inputSchema,
+        outputSchema: inputSchema,
+        execute,
+      }),
+    )
+    .commit();
+  const host = new Mastra({
+    storage,
+    workflows: { [workflow.id]: workflow },
+    logger: false,
+  });
+  try {
+    await storage.init();
+    const workflows = (await storage.getStore("workflows"))!;
+    const persist = workflows.persistWorkflowSnapshot.bind(workflows);
+    let guardedWrite: boolean | void = undefined;
+    let canceled = false;
+    vi.spyOn(workflows, "persistWorkflowSnapshot").mockImplementation(
+      async (args) => {
+        if (!canceled && args.snapshot.context.work?.status === "running") {
+          canceled = true;
+          // Save the cancellation after the engine checks the run, before the step starts.
+          await workflows.updateWorkflowState({
+            workflowName: args.workflowName,
+            runId: args.runId,
+            storageVersion: 1,
+            opts: { status: "canceled" },
+          });
+          guardedWrite = await persist(args);
+          return guardedWrite;
+        }
+        return persist(args);
+      },
+    );
+
+    const run = await workflow.createRun();
+    const result = await run.start({ inputData: {} });
+
+    expect(guardedWrite).toBe(false);
+    expect(result.status).toBe("canceled");
+    expect(execute).not.toHaveBeenCalled();
+  } finally {
+    await host.shutdown();
   }
 });
 

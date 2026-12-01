@@ -45,9 +45,46 @@ export function createPinoLogger(
   return new PinoLogger({
     name: "eventroam-research",
     level,
+    formatters: { log: omitProviderLogErrors },
     overrideDefaultTransports: true,
     transports: { default: new StderrTransport(failed) },
   });
+}
+
+export function omitProviderLogErrors(fields: Record<string, unknown>) {
+  const omitError = containsProviderError(fields.error);
+  const omitErr = containsProviderError(fields.err);
+  if (!omitError && !omitErr) {
+    return fields;
+  }
+  const safeFields = { ...fields };
+  if (omitError) {
+    delete safeFields.error;
+  }
+  if (omitErr) {
+    delete safeFields.err;
+  }
+  return safeFields;
+}
+
+function containsProviderError(value: unknown) {
+  for (
+    let depth = 0;
+    depth < 6 && value && typeof value === "object";
+    depth++
+  ) {
+    const error = value as { name?: unknown; cause?: unknown };
+    if (
+      error.name === "AI_APICallError" ||
+      error.name === "APICallError" ||
+      error.name === "AI_RetryError" ||
+      error.name === "RetryError"
+    ) {
+      return true;
+    }
+    value = error.cause;
+  }
+  return false;
 }
 
 /** Pass bound fields as call data so native Pino export retains them. */

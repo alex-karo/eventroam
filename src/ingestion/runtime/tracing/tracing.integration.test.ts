@@ -154,9 +154,10 @@ test.each(["http", "abort"] as const)(
   async (ending) => {
     const path = tracePath();
     enable(path);
+    vi.stubEnv("CATALOG_LOGGING", "true");
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const { result, requests } = await runTraceFixture(ending);
     expect(requests).toBe(3);
-    expect(result).toMatchObject({});
     const saved = await readTraceRows(path);
     const root = saved.mastra_ai_spans.find((span) => !span.parentSpanId)!;
     expect(
@@ -180,6 +181,13 @@ test.each(["http", "abort"] as const)(
       ...(ending === "http" ? { httpStatus: 503 } : { limit: "time" }),
     });
     if (ending === "http") {
+      const logs = JSON.stringify(saved.mastra_logs);
+      const output = stderr.mock.calls.map(([chunk]) => String(chunk)).join("");
+      for (const logOutput of [logs, output]) {
+        expect(logOutput).toContain("Upstream LLM API error");
+        expect(logOutput).not.toContain(TRACE_TRANSPORT);
+        expect(logOutput).not.toContain("requestBodyValues");
+      }
       expect(error.message).toContain(TRACE_TRANSPORT);
       expect(error.details).toMatchObject({
         statusCode: 503,

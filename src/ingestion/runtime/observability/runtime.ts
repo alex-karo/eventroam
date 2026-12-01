@@ -10,6 +10,7 @@ import type { CatalogResearchInput } from "../../contracts";
 import { PROMPT_VERSIONS } from "../../roles/versions";
 import {
   createPinoLogger,
+  omitProviderLogErrors,
   researchLogLevel,
   createApplicationLogger,
   type ResearchLogLevel,
@@ -18,10 +19,25 @@ import { traceText } from "../tracing/labels";
 import { createDiagnostics, type Diagnose } from "./diagnostics";
 import { createObservabilityStore } from "./storage";
 
-/** Keep metrics disabled when tracing is disabled. */
 export class ResearchObservabilityExporter extends MastraStorageExporter {
   constructor(private readonly metricsEnabled = false) {
     super({ maxRetries: 0, strategy: "event-sourced" });
+  }
+  override async onLogEvent(
+    event: Parameters<MastraStorageExporter["onLogEvent"]>[0],
+  ) {
+    // Pino exports the original fields independently of its stderr formatter.
+    const data = event.log.data;
+    if (data) {
+      const safeData = omitProviderLogErrors(data);
+      if (safeData !== data) {
+        return super.onLogEvent({
+          ...event,
+          log: { ...event.log, data: safeData },
+        });
+      }
+    }
+    return super.onLogEvent(event);
   }
   override async onMetricEvent(
     event: Parameters<MastraStorageExporter["onMetricEvent"]>[0],

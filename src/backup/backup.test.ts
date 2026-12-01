@@ -72,6 +72,9 @@ test("Mastra and file-age retention preserve recent and durable data", async ({
     await observations.close();
   }
   const workflows = new Database(join(root, "mastra-workflows.sqlite"));
+  workflows.exec(
+    "DROP TABLE mastra_workflow_run_entries; DROP TABLE mastra_workflow_runs",
+  );
   for (const [id, status, days] of [
     ["finished", "success", 91],
     ["recent", "success", 2],

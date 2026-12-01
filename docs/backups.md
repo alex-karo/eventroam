@@ -24,15 +24,16 @@ for the application containers and database transfers.
 | S3 snapshots | Every daily snapshot within six calendar months of the latest snapshot. |
 | Local trace events | Seven days. |
 | Local Mastra logs, metrics, scores, and feedback | 90 days. |
-| Workflow snapshots, chat threads and messages, and eval results | 90 days. |
+| Workflow history, chat threads and messages, and eval results | 90 days. |
 | Source Markdown and evidence | 30 days after the last file write. |
 | Docker stdout and stderr | Five files of at most `20m` per application container. |
 | Catalog, audit history, and authored eval datasets | No automatic age deletion. |
 
 Age cleanup runs only after a complete backup. Mastra applies its standard
-retention rules: workflow snapshots use `updatedAt`; chat threads and messages
-each use `createdAt`. Workflow status and new messages in an old thread do not
-extend these ages. Eval experiments use `completedAt`, so running experiments remain.
+retention rules. Workflow snapshots and run records use `updatedAt`.
+Chat threads and messages each use `createdAt`. Workflow status and new
+messages in an old thread do not extend these ages. Eval experiments use
+`completedAt`, so running experiments remain.
 Docker rotation is a size buffer; it does not guarantee 90 days of history.
 The 90-day log policy applies to Mastra logs. Recreate containers to apply the
 Docker logging options. No log collection service is required.
@@ -142,7 +143,7 @@ The job follows this sequence:
    all local cleanup. Only restic exit code `0` permits local cleanup. Restic
    writes its report and snapshot ID directly to the Komodo output.
 5. After a complete current backup, prune local data. Mastra prunes
-   observation signals independently, workflow snapshots, chat threads
+   observation signals independently, workflow history, chat threads
    and messages, eval experiments with their results, and saved scores. Delete
    source files whose last write was more than 30 days ago, then remove empty
    source folders. Checkpoint and check the databases after cleanup.

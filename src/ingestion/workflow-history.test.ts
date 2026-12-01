@@ -534,13 +534,14 @@ test.each(["first later snapshot", "start acknowledgment"] as const)(
         await workflow.historyControl.recoverHistory(args.runId);
         throw new WorkflowHistoryError(args.runId);
       }
-      await persist(args);
+      const saved = await persist(args);
       if (
         boundary === "start acknowledgment" &&
         args.snapshot.status === "running"
       ) {
         throw new WorkflowHistoryError(args.runId);
       }
+      return saved;
     };
     let host = new Mastra({
       workflows: { "catalog-ingestion": workflow },
