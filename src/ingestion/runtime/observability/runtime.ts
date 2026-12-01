@@ -20,24 +20,29 @@ import { createDiagnostics, type Diagnose } from "./diagnostics";
 import { createObservabilityStore } from "./storage";
 
 export class ResearchObservabilityExporter extends MastraStorageExporter {
-  constructor(private readonly metricsEnabled = false) {
+  constructor(
+    private readonly metricsEnabled = false,
+    private readonly workflowRunId?: string,
+  ) {
     super({ maxRetries: 0, strategy: "event-sourced" });
   }
   override async onLogEvent(
     event: Parameters<MastraStorageExporter["onLogEvent"]>[0],
   ) {
     // Pino exports the original fields independently of its stderr formatter.
-    const data = event.log.data;
-    if (data) {
-      const safeData = omitProviderLogErrors(data);
-      if (safeData !== data) {
-        return super.onLogEvent({
-          ...event,
-          log: { ...event.log, data: safeData },
-        });
-      }
-    }
-    return super.onLogEvent(event);
+    const { data, correlationContext } = event.log;
+    // Internal SDK steps can emit logs before their spans reach output processors.
+    return super.onLogEvent({
+      ...event,
+      log: {
+        ...event.log,
+        data: data && omitProviderLogErrors(data),
+        correlationContext:
+          this.workflowRunId && event.log.traceId && correlationContext?.runId
+            ? { ...correlationContext, runId: this.workflowRunId }
+            : correlationContext,
+      },
+    });
   }
   override async onMetricEvent(
     event: Parameters<MastraStorageExporter["onMetricEvent"]>[0],
@@ -53,18 +58,39 @@ export function createCatalogObservability(options: {
   traceEnabled: boolean;
   loggingEnabled: boolean;
   level: ResearchLogLevel;
+  workflowRunId?: string;
 }) {
   return new Observability({
     configs: {
       catalog: {
         serviceName: "eventroam-research",
+        spanOutputProcessors: options.workflowRunId
+          ? [
+              {
+                name: "ingestion-workflow-run-id",
+                process(span) {
+                  // Model and tool spans can receive the child execution ID.
+                  if (span?.metadata?.runId) {
+                    span.metadata.runId = options.workflowRunId;
+                  }
+                  return span;
+                },
+                async shutdown() {},
+              },
+            ]
+          : [],
         sampling: {
           type: options.traceEnabled
             ? SamplingStrategyType.ALWAYS
             : SamplingStrategyType.NEVER,
         },
         logging: { enabled: options.loggingEnabled, level: options.level },
-        exporters: [new ResearchObservabilityExporter(options.traceEnabled)],
+        exporters: [
+          new ResearchObservabilityExporter(
+            options.traceEnabled,
+            options.workflowRunId,
+          ),
+        ],
       },
     },
   });
@@ -77,6 +103,7 @@ export async function createResearchObservability(
   protectedPaths: string[] = [],
   sharedStore?: DuckDBStore | null,
   experimentId?: string,
+  workflowRunId = runId,
 ) {
   const traceEnabled = process.env.CATALOG_TRACING === "true";
   const loggingEnabled = process.env.CATALOG_LOGGING === "true";
@@ -99,7 +126,9 @@ export async function createResearchObservability(
       throw new Error("Trace storage unavailable");
     }
     const metadata = {
-      ...(runId ? { runId, sessionId: runId } : {}),
+      ...(runId
+        ? { runId: workflowRunId, sessionId: runId, ingestionRunId: runId }
+        : {}),
       ...(experimentId ? { experimentId } : {}),
       mode: input.mode,
       ...(input.eventId ? { eventId: traceText(input.eventId, 160) } : {}),
@@ -110,6 +139,7 @@ export async function createResearchObservability(
       traceEnabled,
       loggingEnabled,
       level,
+      workflowRunId,
     });
     return {
       traceEnabled,
@@ -179,18 +209,11 @@ export async function createRunObservability(
     protectedPaths,
     sharedStore,
     experimentId,
+    sharedStore ? (engineRunId ?? runId) : runId,
   );
   if (!tracing) {
     return undefined;
   }
-  const options = {
-    ...tracing.options,
-    metadata: {
-      ...tracing.options.metadata,
-      runId: sharedStore ? (engineRunId ?? runId) : runId,
-      ingestionRunId: runId,
-    },
-  };
   let mastra: Mastra | undefined;
   try {
     const native = tracing.loggingEnabled
@@ -215,7 +238,7 @@ export async function createRunObservability(
           entityName: "catalog-ingestion",
           name: "catalog-ingestion",
           entityId: "catalog-ingestion",
-          tracingOptions: options,
+          tracingOptions: tracing.options,
         })
       : undefined;
     const log = native
@@ -239,7 +262,7 @@ export async function createRunObservability(
         }
       }
     };
-    return { ...tracing, options, mastra, root, log, setEventId };
+    return { ...tracing, mastra, root, log, setEventId };
   } catch {
     tracing.diagnose("trace_initialization_failed");
     if (mastra) {
