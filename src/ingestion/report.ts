@@ -417,6 +417,30 @@ function locationInterpretation(
   };
 }
 
+function findingExplanation(
+  homeScope: CatalogResearchInput["homeScope"],
+  field: ProposalGroup["field"],
+  corpus: IngestionData["corpus"],
+  finding: CheckFinding | undefined,
+  question: ResearchQuestion | undefined,
+) {
+  if (homeScope !== "it" || field !== "classification" || !finding || !corpus) {
+    return question?.message ?? finding?.explanation;
+  }
+  // Keep source passages in the private check when a repair rewrites its explanation.
+  const citations = corpus.evidence
+    .filter((item) => finding.evidenceIds.includes(item.id))
+    .map((item) => {
+      const source = corpus.sources.find(({ id }) => id === item.sourceId)!;
+      return `${source.finalUrl} — ${item.quote}`;
+    });
+  return [
+    ...new Set(
+      [question?.message, finding.explanation, ...citations].filter(Boolean),
+    ),
+  ].join("\n");
+}
+
 function fieldInterpretation(
   group: ProposalGroup,
   targets: Targets | null,
@@ -459,28 +483,13 @@ function fieldInterpretation(
           open.message === q.message,
       ),
   );
-  let explanation = question?.message ?? finding?.explanation;
-  if (
-    homeScope === "it" &&
-    group.field === "classification" &&
-    finding &&
-    data.corpus
-  ) {
-    // Keep source passages in the private check when a repair rewrites its explanation.
-    const citations = data.corpus.evidence
-      .filter((item) => finding.evidenceIds.includes(item.id))
-      .map((item) => {
-        const url = data.corpus!.sources.find(
-          (source) => source.id === item.sourceId,
-        )!.finalUrl;
-        return `${url} — ${item.quote}`;
-      });
-    explanation = [
-      ...new Set(
-        [question?.message, finding.explanation, ...citations].filter(Boolean),
-      ),
-    ].join("\n");
-  }
+  const explanation = findingExplanation(
+    homeScope,
+    group.field,
+    data.corpus,
+    finding,
+    question,
+  );
   return {
     interpretation: question ? "unfinished" : (finding?.finding ?? "not_run"),
     ...(explanation && { explanation }),
