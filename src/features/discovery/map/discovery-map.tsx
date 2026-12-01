@@ -20,6 +20,7 @@ import styles from "./discovery-map.module.css";
 
 type Props = {
   summaries: DiscoverySummary[];
+  initialCountry: string | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
   cardRef: RefObject<HTMLElement | null>;
@@ -157,7 +158,7 @@ function selectionViewport(
   rect: DOMRect,
   wide: boolean,
 ) {
-  const workspace = element.closest(".discovery-stage");
+  const workspace = wide ? element.closest(".discovery-stage") : null;
   const resultsRect = workspace
     ?.querySelector(".results-panel")
     ?.getBoundingClientRect();
@@ -168,14 +169,17 @@ function selectionViewport(
     ?.querySelector(".discovery-months")
     ?.getBoundingClientRect();
   return {
-    left:
-      wide && resultsRect ? Math.max(rect.left, resultsRect.right) : rect.left,
+    left: resultsRect ? Math.max(rect.left, resultsRect.right) : rect.left,
     right: rect.right,
-    top:
-      wide && controlsRect ? Math.max(rect.top, controlsRect.bottom) : rect.top,
-    bottom:
-      wide && monthsRect ? Math.min(rect.bottom, monthsRect.top) : rect.bottom,
+    top: controlsRect ? Math.max(rect.top, controlsRect.bottom) : rect.top,
+    bottom: monthsRect ? Math.min(rect.bottom, monthsRect.top) : rect.bottom,
   };
+}
+
+function zoomControlsRect(element: HTMLElement) {
+  return element.parentElement
+    ?.querySelector('[aria-label="Map controls"]')
+    ?.getBoundingClientRect();
 }
 
 function panSelectionIntoView(
@@ -197,11 +201,7 @@ function panSelectionIntoView(
   const cardRect = card?.getClientRects().length
     ? card.getBoundingClientRect()
     : null;
-  const obstruction = wide
-    ? cardRect
-    : element.parentElement
-        ?.querySelector('[aria-label="Map controls"]')
-        ?.getBoundingClientRect();
+  const obstruction = wide ? cardRect : zoomControlsRect(element);
   const offset = selectionOffset(
     { x: projected.x + rect.left, y: projected.y + rect.top },
     viewport,
@@ -233,11 +233,45 @@ function editionLocationChanged(
   );
 }
 
-function readMapArea(instance: mapboxgl.Map | null): MapArea | null {
-  const bounds = instance?.getSource("editions") ? instance.getBounds() : null;
-  if (!bounds) {
+function readMapArea(
+  instance: mapboxgl.Map | null,
+  element: HTMLDivElement | null,
+): MapArea | null {
+  if (!instance?.getSource("editions")) {
     return null;
   }
+  if (
+    element &&
+    instance.getRenderWorldCopies() &&
+    instance.getBearing() === 0 &&
+    instance.getPitch() === 0
+  ) {
+    const canvas = element.getBoundingClientRect();
+    const wide = window.matchMedia("(min-width: 741px)").matches;
+    const viewport = selectionViewport(element, canvas, wide);
+    const { left, top, bottom } = viewport;
+    const right = Math.min(
+      viewport.right,
+      zoomControlsRect(element)?.left ?? viewport.right,
+    );
+    if (left < right && top < bottom) {
+      const northwest = instance.unproject([
+        left - canvas.left,
+        top - canvas.top,
+      ]);
+      const southeast = instance.unproject([
+        right - canvas.left,
+        bottom - canvas.top,
+      ]);
+      return {
+        west: northwest.lng,
+        east: southeast.lng,
+        south: southeast.lat,
+        north: northwest.lat,
+      };
+    }
+  }
+  const bounds = instance.getBounds();
   return {
     west: bounds.getWest(),
     east: bounds.getEast(),
@@ -292,19 +326,27 @@ function useMapCamera(
   container: RefObject<HTMLDivElement | null>,
   latestSummaries: RefObject<DiscoverySummary[]>,
   {
+    initialCountry,
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,
   }: Pick<
     Props,
-    "restoreCamera" | "preserveSelectionCamera" | "onCameraInteraction"
+    | "initialCountry"
+    | "restoreCamera"
+    | "preserveSelectionCamera"
+    | "onCameraInteraction"
   >,
 ) {
   const initialFitPending = useRef(true);
+  const countryForFirstFit = useRef(initialCountry);
   const cameraToRestore = useRef(restoreCamera);
   const cameraInteracted = useRef(onCameraInteraction);
   const preserveCamera = useRef(preserveSelectionCamera);
 
+  useEffect(() => {
+    countryForFirstFit.current = initialCountry;
+  }, [initialCountry]);
   useEffect(() => {
     preserveCamera.current = preserveSelectionCamera;
   }, [preserveSelectionCamera]);
@@ -331,11 +373,21 @@ function useMapCamera(
     }
 
     const camera = cameraToRestore.current;
-    const bounds = camera ? null : mapBounds(latestSummaries.current);
     initialFitPending.current = false;
     if (camera) {
       jumpToCamera(instance, camera);
-    } else if (bounds) {
+      return true;
+    }
+
+    const summaries = latestSummaries.current;
+    const country = countryForFirstFit.current;
+    const countryBounds = country
+      ? mapBounds(
+          summaries.filter((summary) => summary.countryCode === country),
+        )
+      : null;
+    const bounds = countryBounds ?? mapBounds(summaries);
+    if (bounds) {
       fitMapToResults(instance, element, bounds);
     }
     return true;
@@ -514,6 +566,7 @@ function bindEditionInteractions(
 
 function useDiscoveryMap({
   summaries,
+  initialCountry,
   selectedId,
   onSelect,
   cardRef,
@@ -531,6 +584,7 @@ function useDiscoveryMap({
   const latestSummaries = useRef(summaries);
   const latestSelected = useRef(selectedId);
   const selectedMarker = useRef<mapboxgl.Marker | null>(null);
+  const pendingAreaReport = useRef<{ revealSelection: boolean } | null>(null);
   const cameraChanged = useEffectEvent(onCameraChange);
   const {
     isInitialFitPending,
@@ -539,6 +593,7 @@ function useDiscoveryMap({
     fitInitially,
     restoreIfReady,
   } = useMapCamera(map, container, latestSummaries, {
+    initialCountry,
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,
@@ -551,15 +606,32 @@ function useDiscoveryMap({
     return placeSelectedMarker(instance, selectedMarker.current, summary);
   }, []);
   const revealSelection = useCallback(() => {
+    if (pendingAreaReport.current) {
+      pendingAreaReport.current.revealSelection = true;
+      return;
+    }
     const coords = updateSelectedMarker();
     if (!shouldPreserveCamera()) {
       panSelectionIntoView(map.current, container.current, coords, cardRef);
     }
   }, [cardRef, shouldPreserveCamera, updateSelectedMarker]);
+  const reportAreaOnRender = useCallback(() => {
+    const instance = map.current;
+    if (!instance || pendingAreaReport.current) {
+      return;
+    }
+    pendingAreaReport.current = { revealSelection: false };
+    instance.triggerRepaint();
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const reportArea = useEffectEvent(() => {
+    if (pendingAreaReport.current && !error) {
+      return;
+    }
     onAreaChange(
-      error || isInitialFitPending() ? null : readMapArea(map.current),
+      error || isInitialFitPending()
+        ? null
+        : readMapArea(map.current, container.current),
     );
   });
   useEffect(() => {
@@ -639,7 +711,19 @@ function useDiscoveryMap({
             zoom: instance.getZoom(),
           });
           if (isAreaMovement(event)) {
-            reportArea();
+            reportAreaOnRender();
+          }
+        });
+        instance.on("render", () => {
+          const pending = pendingAreaReport.current;
+          if (!pending) {
+            return;
+          }
+          // Mapbox changes between globe and flat projections during rendering.
+          pendingAreaReport.current = null;
+          reportArea();
+          if (pending.revealSelection) {
+            revealSelection();
           }
         });
         popup.current = new gl.Popup({
@@ -651,7 +735,7 @@ function useDiscoveryMap({
         observer = new ResizeObserver(() => {
           instance?.resize();
           if (fitInitially()) {
-            reportArea();
+            reportAreaOnRender();
           }
           revealSelection();
         });
@@ -670,7 +754,7 @@ function useDiscoveryMap({
           );
           bindEditionInteractions(instance, (id) => select(id), showPreview);
           fitInitially();
-          reportArea();
+          reportAreaOnRender();
           showPreview(null);
           revealSelection();
           setError(null);
@@ -682,6 +766,7 @@ function useDiscoveryMap({
     void start();
     return () => {
       disposed = true;
+      pendingAreaReport.current = null;
       observer?.disconnect();
       popup.current?.remove();
       popup.current = null;
@@ -698,17 +783,18 @@ function useDiscoveryMap({
     isInitialFitPending,
     revealSelection,
     preserveCurrentCamera,
+    reportAreaOnRender,
   ]);
 
   useEffect(() => {
     const source = map.current?.getSource<mapboxgl.GeoJSONSource>("editions");
     source?.setData(mapFeatures(summaries));
     if (fitInitially()) {
-      reportArea();
+      reportAreaOnRender();
     }
     showPreview(null);
     updateSelectedMarker();
-  }, [summaries, fitInitially, updateSelectedMarker]);
+  }, [summaries, fitInitially, reportAreaOnRender, updateSelectedMarker]);
   useEffect(() => {
     const instance = map.current;
     if (instance?.getLayer("points")) {
@@ -728,9 +814,9 @@ function useDiscoveryMap({
   }, [selectedId, preserveSelectionCamera, cardRef, revealSelection]);
   useEffect(() => {
     if (restoreIfReady(restoreCamera)) {
-      reportArea();
+      reportAreaOnRender();
     }
-  }, [restoreCamera, restoreIfReady]);
+  }, [restoreCamera, restoreIfReady, reportAreaOnRender]);
 
   return {
     container,

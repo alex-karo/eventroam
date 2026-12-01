@@ -36,7 +36,6 @@ vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
 
 beforeEach(() => {
   sessionStorage.clear();
-  window.history.replaceState({}, "", "/?country=PT");
   mock.props = null;
   mock.area = { west: -10, east: -9, south: 38, north: 39 };
   vi.stubGlobal(
@@ -70,7 +69,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup() {
+async function setup(countries = ["PT"]) {
+  const params = new URLSearchParams();
+  for (const country of countries) {
+    params.append("country", country);
+  }
+  window.history.replaceState({}, "", countries.length ? `/?${params}` : "/");
   const { build } = testFixtures();
   const rows = [
     build.summary({
@@ -115,10 +119,11 @@ async function setup() {
     apexHref: "/about",
     festivalsHref: "/",
     initialCatalog: catalog,
-    initialFilters: { ...emptyFilters(), countries: ["PT"] },
+    initialFilters: { ...emptyFilters(), countries },
     initialError: null,
     initialNow: "2026-11-17T12:00:00Z",
     initialView: "map" as const,
+    initialCountry: "PT",
   };
   const view = render(<Discovery {...props} />);
   await waitFor(() => expect(mock.props).not.toBeNull());
@@ -131,6 +136,18 @@ async function setup() {
   );
   return { view, rows, props };
 }
+
+test.each([
+  { countries: [], hint: "PT" },
+  { countries: ["PT", "ES"], hint: null },
+])(
+  "country hint only guides the map without filters ($countries)",
+  async ({ countries, hint }) => {
+    const { rows } = await setup(countries);
+    expect(mock.props!.initialCountry).toBe(hint);
+    expect(new Set(mock.props!.summaries)).toEqual(new Set(rows));
+  },
+);
 
 test("the default area limits rows and pending counts while the map keeps all filter results", async () => {
   const { view, rows } = await setup();

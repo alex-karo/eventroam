@@ -21,7 +21,7 @@ export default async function PrivacyPage() {
         <Link href="/">Back to Eventroam</Link>
       </nav>
       <h1>Privacy policy</h1>
-      <p>Last updated: 28 October 2026</p>
+      <p>Last updated: 1 December 2026</p>
       <p className="privacy-summary">
         We use basic statistics to improve Eventroam. Allow cookies enables
         return-visit analysis. You can also disable analytics. We do not create
@@ -39,10 +39,14 @@ export default async function PrivacyPage() {
       <section>
         <h2>Why we use data</h2>
         <p>
-          We use request data to deliver and protect the website. We use basic
-          usage statistics to understand which pages and features are useful and
-          to improve the catalog. We use a persistent analytics identifier only
-          with your consent.
+          We use request data to deliver and protect the website. On the
+          festival site, we use the country that Cloudflare estimates from your
+          IP address to choose the first map view.
+        </p>
+        <p>
+          We use basic usage statistics to understand which pages and features
+          are useful and to improve the catalog. We use a persistent analytics
+          identifier only with your consent.
         </p>
       </section>
       <section>
@@ -140,8 +144,8 @@ export default async function PrivacyPage() {
                     Cloudflare
                   </a>
                 </th>
-                <td>Content delivery and protection</td>
-                <td>IP address and web request data</td>
+                <td>Content delivery, protection, and country detection</td>
+                <td>IP address, web request data, and estimated country</td>
               </tr>
               <tr>
                 <th scope="row">

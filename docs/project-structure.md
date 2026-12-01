@@ -120,7 +120,11 @@ Studio owns the catalog connection and storage providers for direct runs and man
 
 ## Discovery
 
-Discovery loads complete public summaries for the active scope and applies the same filter rules on direct server entry and in the browser. The map keeps all located filter results. `Follow map` is on by default and limits the list and displayed counts to the map area after user movement ends. Turning it off, or an unavailable map, shows all filter results. Map movement makes no catalog requests. The visit saves the follow setting and camera; the restored map supplies a fresh area. Full details load on selection. See the [discovery rules](../src/features/discovery/model/discovery.ts), [area filter](../src/features/discovery/model/map-area.ts), and [catalog contracts](../src/catalog/read/contracts.ts).
+Discovery loads complete public summaries for the active scope and applies the same filter rules on direct server entry and in the browser. The map keeps all located filter results. On an unfiltered visit with no saved camera, the map can fit the festivals in the country that Cloudflare detects. If that country has no mapped festivals, the map fits all mapped results.
+
+`Follow map` is on by default and limits the list and counts to the map area after user movement ends. On a flat map with north at the top, the area is the rectangle between the panels and zoom controls. The globe and rotated or tilted views use the full map bounds. Turning `Follow map` off, or an unavailable map, shows all filter results.
+
+Map movement makes no catalog requests. The visit saves the follow setting and camera. The restored map supplies a fresh area. Full details load on selection. See the [discovery rules](../src/features/discovery/model/discovery.ts), [area filter](../src/features/discovery/model/map-area.ts), and [catalog contracts](../src/catalog/read/contracts.ts).
 
 ## Routes and scope
 
