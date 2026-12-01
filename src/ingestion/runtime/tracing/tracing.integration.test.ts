@@ -83,14 +83,20 @@ async function spansAt(path: string) {
   return spans;
 }
 
-test("reads two different sources in one traced run", async () => {
+test("starts a second Reader while the first is active in the same trace", async () => {
   const path = tracePath();
   enable(path);
   vi.stubEnv("CATALOG_LOGGING", "false");
+  const firstStarted = Promise.withResolvers<void>();
+  const releaseFirst = Promise.withResolvers<void>();
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (_url, init) => {
       const { source } = providerPrompt(JSON.parse(String(init?.body)));
+      if (source.id === "first") {
+        firstStarted.resolve();
+        await releaseFirst.promise;
+      }
       return modelReply(
         JSON.stringify({
           overview: source.id,
@@ -113,27 +119,39 @@ test("reads two different sources in one traced run", async () => {
     config.model,
     "two-source-run",
   ))!;
+  const read = (id: string) =>
+    readSource({
+      input: {
+        assignment: {},
+        source: { id, finalUrl: `https://example.test/${id}` },
+        page: `# ${id} source`,
+      },
+      budget,
+      config,
+      tracing,
+    });
+  const first = read("first");
   try {
-    const results = await Promise.all(
-      ["first", "second"].map((id) =>
-        readSource({
-          input: {
-            assignment: {},
-            source: { id, finalUrl: `https://example.test/${id}` },
-            page: `# ${id} source`,
-          },
-          budget,
-          config,
-          tracing,
-        }),
-      ),
-    );
-    expect(results).toMatchObject([
-      { status: "success", output: { overview: "first" } },
-      { status: "success", output: { overview: "second" } },
+    await Promise.race([
+      firstStarted.promise,
+      first.then(() => {
+        throw new Error("First Reader finished before the provider request");
+      }),
     ]);
+    const second = await read("second");
+    expect(second).toMatchObject({
+      status: "success",
+      output: { overview: "second" },
+    });
+    releaseFirst.resolve();
+    expect(await first).toMatchObject({
+      status: "success",
+      output: { overview: "first" },
+    });
     expect(fetch).toHaveBeenCalledTimes(2);
   } finally {
+    releaseFirst.resolve();
+    await first;
     await finishRunObservability(tracing);
   }
   const spans = await spansAt(path);
@@ -175,6 +193,9 @@ test("offline real agent persists native model/tool relationships and run metada
   );
   const root = spans.find((span) => !span.parentSpanId)!;
   expect(spans.filter((span) => !span.parentSpanId)).toHaveLength(1);
+  expect(new Set(spans.map((span) => span.runId))).toEqual(
+    new Set([result.result.runId]),
+  );
   expect(new Set(spans.map((span) => span.traceId))).toEqual(
     new Set([root.traceId]),
   );

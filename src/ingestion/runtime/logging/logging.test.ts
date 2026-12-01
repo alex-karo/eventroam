@@ -251,6 +251,13 @@ test("real research retains selected model/tool logs", async () => {
   expect(
     rows.mastra_logs.some((row) => row.message === "Tool call finished"),
   ).toBe(true);
+  const modelStart = rows.mastra_logs.find(
+    (row) => row.message === "Model step started",
+  );
+  expect(modelStart).toMatchObject({
+    runId: result.result.runId,
+    traceId: result.result.traceId,
+  });
   const commentary = rows.mastra_logs.find(
     (row) =>
       row.message === "Model commentary observed at step completion" &&

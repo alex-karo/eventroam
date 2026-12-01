@@ -189,7 +189,6 @@ async function generateMastraReply(
   const generated = await agent.generate(
     messages ? [...messages, { role: "user", content: prompt }] : prompt,
     {
-      runId: tracing?.options.metadata.runId,
       tracingOptions: tracing?.options,
       tracingContext: options.parentSpan
         ? { currentSpan: options.parentSpan }
