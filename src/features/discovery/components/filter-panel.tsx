@@ -106,9 +106,7 @@ export function FilterPanel({
   }
   const feedback = nativeError ?? error;
   const feedbackId = feedback ? "filter-feedback" : undefined;
-  const isIT = scope === "it";
-  const secondFacet = isIT ? "technology" : "genre";
-  const secondField = isIT ? "technologies" : "genres";
+  const groups = filterGroups(scope);
   const eventLabel = previewCount === 1 ? "event" : "events";
   const action =
     feedback || previewCount === null
@@ -175,7 +173,7 @@ export function FilterPanel({
         </button>
       </div>
       <div className="filter-groups" role="group" aria-label="Filter groups">
-        {filterGroups(scope).map(({ id, label, icon }) => (
+        {groups.map(({ id, label, icon }) => (
           <button
             type="button"
             key={id}
@@ -188,54 +186,41 @@ export function FilterPanel({
         ))}
       </div>
       <div className="filter-fields">
-        <fieldset
-          ref={(element) => {
-            fields.current.topic = element;
-          }}
-          hidden={group !== "topic"}
-          data-filter-group="topic"
-          aria-describedby={feedbackId}
-          className="term-field"
-        >
-          <legend className="sr-only">{isIT ? "Topics" : "Topic"}</legend>
-          <TermChoices
-            facet="topic"
-            searchable={isIT}
-            options={termPickerTree(
-              vocabulary.topics,
-              isIT
-                ? [
-                    ...pending.topics,
-                    ...summaries.flatMap((summary) => summary.topics),
-                  ]
-                : vocabulary.topics.map((term) => term.slug),
-            )}
-            selected={pending.topics}
-            onChange={(topics) => setPending({ ...pending, topics })}
-          />
-        </fieldset>
-        <fieldset
-          ref={(element) => {
-            fields.current[secondFacet] = element;
-          }}
-          aria-describedby={feedbackId}
-          hidden={group !== secondFacet}
-          data-filter-group={secondFacet}
-          className="term-field"
-        >
-          <legend className="sr-only">{isIT ? "Tech" : "Music genre"}</legend>
-          <TermChoices
-            facet={secondFacet}
-            options={termPickerTree(vocabulary[secondField] ?? [], [
-              ...pending[secondField],
-              ...summaries.flatMap((summary) => summary[secondField] ?? []),
-            ])}
-            selected={pending[secondField]}
-            onChange={(slugs) =>
-              setPending({ ...pending, [secondField]: slugs })
-            }
-          />
-        </fieldset>
+        {groups
+          .filter((entry) => entry.id !== "more")
+          .map((entry) => {
+            const { id, label, field, searchable, showAllTerms } = entry;
+            const legend = "legend" in entry ? entry.legend : label;
+            const terms = vocabulary[field] ?? [];
+            const selected = pending[field];
+            const slugs = showAllTerms
+              ? terms.map((term) => term.slug)
+              : [
+                  ...selected,
+                  ...summaries.flatMap((summary) => summary[field] ?? []),
+                ];
+            return (
+              <fieldset
+                key={id}
+                ref={(element) => {
+                  fields.current[id] = element;
+                }}
+                hidden={group !== id}
+                data-filter-group={id}
+                aria-describedby={feedbackId}
+                className="term-field"
+              >
+                <legend className="sr-only">{legend}</legend>
+                <TermChoices
+                  facet={id}
+                  searchable={searchable}
+                  options={termPickerTree(terms, slugs)}
+                  selected={selected}
+                  onChange={(next) => setPending({ ...pending, [field]: next })}
+                />
+              </fieldset>
+            );
+          })}
         <div
           ref={(element) => {
             fields.current.more = element;

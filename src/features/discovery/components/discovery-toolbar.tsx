@@ -36,17 +36,6 @@ export function DiscoveryToolbar({
 }>) {
   const { item } = catalogLabels[scope];
   const active = filterSelections(applied, vocabulary);
-  const groupSelections = {
-    topic: active.filter((item) => item.field === "topics"),
-    technology: active.filter((item) => item.field === "technologies"),
-    genre: active.filter((item) => item.field === "genres"),
-    more: active.filter((item) =>
-      ["date", "formats", "duration", "sizes"].includes(item.field),
-    ),
-  };
-  const secondaryGroups = new Set(
-    groupSelections.more.map((item) => item.field),
-  ).size;
   return (
     <div className="discovery-controls">
       <form
@@ -77,37 +66,41 @@ export function DiscoveryToolbar({
         role="group"
         aria-label="Discovery filters"
       >
-        {filterGroups(scope).map(({ id: group, label, icon }) => {
-          const values = groupSelections[group];
+        {filterGroups(scope).map((group) => {
+          const { id, label, icon } = group;
+          const isMore = id === "more";
+          const values = active.filter(({ field }) =>
+            isMore
+              ? group.fields.some((groupField) => groupField === field)
+              : group.field === field,
+          );
           const summary = values.map((item) => item.label).join(", ");
           const name = summary ? `${label}: ${summary}` : label;
+          const count = isMore
+            ? new Set(values.map((item) => item.field)).size
+            : values.length - 1;
           return (
             <button
-              key={group}
+              key={id}
               ref={(button) => {
-                triggers.current[group] = button;
+                triggers.current[id] = button;
               }}
-              className={`filter-trigger filter-trigger-${group}`}
+              className={`filter-trigger filter-trigger-${id}`}
               type="button"
-              aria-expanded={panel === group}
+              aria-expanded={panel === id}
               aria-controls="filter-panel"
               aria-label={name}
               title={name}
               data-active={values.length > 0}
-              onClick={(event) => onOpenPanel(group, event.currentTarget)}
+              onClick={(event) => onOpenPanel(id, event.currentTarget)}
             >
               <Icon name={icon} />
               <span className="filter-trigger-value">
-                {group === "more" || !values.length ? label : values[0].label}
+                {isMore ? label : (values[0]?.label ?? label)}
               </span>
-              {group !== "more" && values.length > 1 && (
+              {count > 0 && (
                 <span className="filter-trigger-count">
-                  +{values.length - 1}
-                </span>
-              )}
-              {group === "more" && secondaryGroups > 0 && (
-                <span className="filter-trigger-count">
-                  · {secondaryGroups}
+                  {`${isMore ? "· " : "+"}${count}`}
                 </span>
               )}
               <span className="filter-chevron">

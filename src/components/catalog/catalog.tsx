@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import { durationDays, isPastEdition } from "@/catalog/domain/dates";
 import { Icon } from "./icons";
@@ -143,15 +144,17 @@ export function TicketPrice({
   now = new Date(),
   showLabel = true,
   className,
+  fallback = null,
 }: Readonly<{
   edition: PublicEdition;
   now?: Date;
   showLabel?: boolean;
   className?: string;
+  fallback?: ReactElement | null;
 }>) {
   const price = basePrice(edition);
   if (!price) {
-    return null;
+    return fallback;
   }
   return (
     <p className={className ? `fact ${className}` : "fact"}>
