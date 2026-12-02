@@ -99,7 +99,6 @@ function fixture(returnedPaths?: ReadonlySet<string>) {
       savedEditions: resolveSavedEditions(savedEvent, checked.value),
       terms: context.terms,
       groups: assignedGroups(scope, checked.value),
-      scope,
     };
   };
   const assemble = (

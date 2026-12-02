@@ -1,4 +1,3 @@
-import { assignedGroups } from "../../groups";
 import { fieldAssignments } from "../assignment";
 import { z } from "zod";
 import {
@@ -77,14 +76,14 @@ type LocationEvidence = Pick<
   | "currentDate"
   | "savedEditions"
   | "savedEvent"
-  | "scope"
+  | "groups"
 > & { homeScope?: HomeScope };
 
 export function buildLocationInput({
   targets,
   corpus,
   currentDate,
-  scope,
+  groups,
   savedEditions,
   savedEvent: event,
   homeScope,
@@ -94,9 +93,7 @@ export function buildLocationInput({
       savedLocationSchema.strip().parse(edition),
     ) ?? [];
   const packet = evidencePacket(corpus, locationEvidenceTopics);
-  const groups = assignedGroups(scope, targets).filter(
-    (group) => group.owner === "location",
-  );
+  const locationGroups = groups.filter((group) => group.owner === "location");
   const isConference = (homeScope ?? event?.homeScope) === "it";
   const result: LocationInput = {
     ...(isConference && { homeScope: "it" }),
@@ -106,7 +103,7 @@ export function buildLocationInput({
       format: [],
     },
     assignment: fieldAssignments(
-      groups,
+      locationGroups,
       homeScope ?? event?.homeScope ?? undefined,
     ),
     currentDate,
@@ -143,7 +140,7 @@ export function buildLocationInput({
   };
   for (const slot of editionSlotNames) {
     const selected = targets[slot];
-    if (!selected || !groups.some((group) => group.target === slot)) {
+    if (!selected || !locationGroups.some((group) => group.target === slot)) {
       continue;
     }
     const edition = savedEditions[slot];

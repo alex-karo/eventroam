@@ -160,13 +160,7 @@ export function assembleProposals(
   options: SpecialistOutputs & {
     selection: Pick<
       SpecialistContext,
-      | "targets"
-      | "corpus"
-      | "savedEvent"
-      | "savedEditions"
-      | "terms"
-      | "groups"
-      | "scope"
+      "targets" | "corpus" | "savedEvent" | "savedEditions" | "terms" | "groups"
     >;
     revisedTargets?: Targets & PlanDiagnostics;
     location: MaterializedLocation;

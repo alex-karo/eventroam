@@ -62,7 +62,6 @@ export function resolveSavedEditions(
 }
 
 export type SpecialistContext = {
-  scope: CatalogResearchInput["scope"];
   targets: Targets & PlanDiagnostics;
   savedEvent: SavedEvent | undefined;
   savedEditions: ReturnType<typeof resolveSavedEditions>;
