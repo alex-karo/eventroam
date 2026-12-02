@@ -366,6 +366,27 @@ test("keep never reuses a point and clear requires a saved target", () => {
     "Cannot clear absent",
   );
 });
+test("a country change clears the saved point even if Location asks to keep it", () => {
+  const data = pointInput();
+  data.homeScope = "it";
+  data.countryBaseline = null;
+  const reason = "The organizer confirmed the move to Madrid, Spain.";
+  data.evidence = [{ id: "e1", quote: reason, topics: ["location"] }];
+
+  const raw = output();
+  const { fields } = raw.decision.currentOrNextEdition;
+  Object.assign(fields.countryCode, { action: "set", value: "ES", reason });
+  Object.assign(fields.locality, { action: "set", value: "Madrid", reason });
+  const session = createGeocodingSession(data, createResearchBudget());
+
+  expect(
+    validateLocation(raw, data, session).slots.currentOrNextEdition,
+  ).toMatchObject({
+    countryCode: { action: "set", value: "ES" },
+    locality: { action: "set", value: "Madrid" },
+    coordinates: { action: "clear" },
+  });
+});
 test("literal source points retain evidence support and malformed pairs are absent", () => {
   const data = input();
   data.evidence = [
