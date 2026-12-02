@@ -77,7 +77,7 @@ async function boundedJson(
 }
 
 function searchPrompt(query: string) {
-  return `Find official festival/organizer pages and edition ticket links for: ${query}. Return only a short list of candidate links.`;
+  return `Find official organizer pages and Edition ticket links for: ${query}. Return only a short list of candidate links.`;
 }
 
 function requestSearch(

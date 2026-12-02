@@ -1,3 +1,4 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { z } from "zod";
 
 const origin = z.url().transform((s) => new URL(s).origin);
@@ -9,9 +10,10 @@ export function siteOrigins(
     festivals: origin.parse(
       values.PUBLIC_FESTIVALS_ORIGIN ?? "http://festivals.localhost:3000",
     ),
+    it: origin.parse(values.PUBLIC_IT_ORIGIN || "http://it.localhost:3000"),
   };
 }
-export type Site = "apex" | "festivals";
+export type Site = keyof ReturnType<typeof siteOrigins>;
 export function siteForHost(
   host: string | null,
   origins = siteOrigins(),
@@ -20,14 +22,27 @@ export function siteForHost(
     return null;
   }
   const normalized = host.toLowerCase();
-  if (normalized === new URL(origins.apex).host) {
-    return "apex";
-  }
-  if (normalized === new URL(origins.festivals).host) {
-    return "festivals";
-  }
-  return null;
+  const sites = Object.keys(origins) as Site[];
+  return (
+    sites.find((site) => new URL(origins[site]).host === normalized) ?? null
+  );
 }
 export const eventPath = (slug: string) => `/events/${slug}`;
 export const editionPath = (slug: string, key: string) =>
   `${eventPath(slug)}/${key}`;
+
+export const catalogLabels = {
+  it: {
+    title: "IT conferences",
+    item: "conference",
+    overview: "Conference overview",
+  },
+  festivals: {
+    title: "Festivals",
+    item: "festival",
+    overview: "Festival overview",
+  },
+} as const satisfies Record<
+  HomeScope,
+  { title: string; item: string; overview: string }
+>;

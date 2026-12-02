@@ -3,7 +3,11 @@ import { segmentPage } from "../../evidence/segments";
 import { invokeRole, type RoleExecution } from "../invoke";
 import { validateSchema } from "../validation";
 import { readerSelectionSchema, type ReaderSelectionOutput } from "./contracts";
-import { READER_PROMPT_VERSION, readerInstructions } from "./prompt";
+import {
+  READER_PROMPT_VERSION,
+  conferenceReaderInstructions,
+  readerInstructions,
+} from "./prompt";
 
 type ReaderOptions = Omit<
   Parameters<typeof invokeRole>[0],
@@ -16,7 +20,7 @@ type ReaderOptions = Omit<
   | "input"
 > & {
   input: {
-    assignment: unknown;
+    assignment: { homeScope?: string; [key: string]: unknown };
     source: { id: string; finalUrl: string; markdown?: undefined };
     page: string;
   };
@@ -82,7 +86,10 @@ export async function readSource(options: ReaderOptions) {
     config: { ...options.config, reasoningEffort: "medium" },
     role: "reader",
     version: READER_PROMPT_VERSION,
-    instructions: readerInstructions,
+    instructions:
+      options.input.assignment.homeScope === "it"
+        ? conferenceReaderInstructions
+        : readerInstructions,
     cacheInstructions: true,
     schema: readerSelectionSchema,
     validateReply: (reply) =>

@@ -14,7 +14,7 @@ export function loadResearchContext(
 ): ResearchContext {
   const inputDuplicate =
     input.mode === "add" && input.input
-      ? findInputDuplicate(client, input.input)
+      ? findInputDuplicate(client, input.input, input.homeScope)
       : null;
   if (inputDuplicate) {
     return {
@@ -32,7 +32,7 @@ export function loadResearchContext(
     throw new Error("Event not found");
   }
   const catalog = target ? [target] : [];
-  const terms = readResearchTerms(client);
+  const terms = readResearchTerms(client, input.homeScope);
   const knownLinks: KnownSourceLink[] = [
     ...(target?.links.map(({ url, kind, official }) => ({
       url,

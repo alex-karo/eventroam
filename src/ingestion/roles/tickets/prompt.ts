@@ -5,7 +5,17 @@ import {
   ticketBasePriceRule,
 } from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v41";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v49";
+
+const currencyRules = `## Currency
+
+- Use the seller's currency for each price.
+- A code, name, unambiguous symbol or applicable price-list label can identify it.
+- When notation is missing or shared by several currencies, such as $, use the local currency only if the cited sale market identifies it and the notation fits.
+- Keep published amounts in their own currencies and use ISO codes.
+- In reason, explain inferred or corrected currencies and cite the supporting evidence in evidenceIds.
+- If the currency stays unknown, keep the literal published price in terms and omit amount and currency for that offer.
+- For an explicitly free offer, set amount to 0. Currency is optional for a free offer.`;
 
 export const ticketsInstructions = `## Scope
 
@@ -42,15 +52,7 @@ ${observedTicketOfferRule}
 - Closed sales are not sold out.
 - Do not copy unchecked old offers.
 
-## Currency
-
-- Use the seller's currency for each price.
-- A code, name, unambiguous symbol or applicable price-list label can identify it.
-- When notation is missing or shared by several currencies, such as $, use the local currency only if the cited sale market identifies it and the notation fits.
-- Keep published amounts in their own currencies and use ISO codes.
-- In reason, explain inferred or corrected currencies and cite the supporting evidence in evidenceIds.
-- If the currency stays unknown, keep the literal published price in terms and omit amount and currency for that offer.
-- For an explicitly free offer, set amount to 0. Currency is optional for a free offer.
+${currencyRules}
 
 ## Base price
 
@@ -85,4 +87,16 @@ Fictional examples (decisions only; complete the required schema):
 ${boundary}
 
 ## Return revisions
+${returnInstructions}`;
+
+export const conferenceTicketsInstructions = `Assess only the selected current Edition. Use the organizer's sale terms in effect on currentDate and the assigned admission rule to choose the ordinary full-programme venue price. Include its offer in variants. Other supported venue options are optional. Keep the published price, coverage and material conditions together for each offer. Keep the buyer eligibility and applicable sale cutoff even when a separate note or table heading defines them. Keep supported offers when you revise a block. Omit deposits, payment plans and remote-only offers.
+
+Replace the ticket block only when sources give a published price for at least one venue offer or confirm free full-programme venue admission. A published numeric price with unknown currency qualifies. Use a null basePrice if there is no supported ordinary full-programme price in a known currency. An update with only ticket conditions would remove the saved prices. Omit the ticket change in that case.
+
+${observedTicketOfferRule}
+
+${currencyRules}
+
+${boundary}
+
 ${returnInstructions}`;

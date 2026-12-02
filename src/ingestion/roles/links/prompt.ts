@@ -1,6 +1,6 @@
 import { boundary, returnInstructions } from "../prompts";
 
-export const LINKS_PROMPT_VERSION = "public-links-v28";
+export const LINKS_PROMPT_VERSION = "public-links-v29";
 
 export const linksInstructions = `## Scope
 
@@ -19,7 +19,7 @@ export const linksInstructions = `## Scope
 
 ## Ticket links
 
-- Use the current official ticket overview when it lists admission options. Copy its inspected finalUrl even if all purchase links lead to product checkouts.
+- Apply the assigned admission scope when selecting a ticket link. Use the current official ticket overview when it lists applicable admission options. Copy its inspected finalUrl even if all purchase links lead to product checkouts.
 - When a language variant is archived for another year, prefer the official current-year destination that the page identifies. Use it even if the current checkout does not load.
 - If there is no supported overview, one distinct supported product destination may be the Edition ticket link. Count each destination once, even if several anchors point to it.
 - An official link can support a checkout URL even when you cannot read the checkout. An unread checkout cannot support ticket prices.

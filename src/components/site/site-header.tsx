@@ -1,16 +1,24 @@
 import Link from "next/link";
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { catalogLabels } from "@/site/site";
 
-export function SiteHeader() {
+export function SiteHeader({
+  scope,
+  catalogHref,
+}: Readonly<{ scope: HomeScope; catalogHref?: string }>) {
+  const { title } = catalogLabels[scope];
+  // Reload the discovery page to clear its active filters and map selection.
+  const HomeLink = catalogHref ? "a" : Link;
   return (
     <header className="discovery-header">
-      <Link
+      <HomeLink
         className="discovery-brand"
-        href="/"
-        aria-label="Eventroam festivals"
+        href={catalogHref ?? "/"}
+        aria-label={`Eventroam ${scope === "it" ? title : "festivals"}`}
       >
         Eventroam<span aria-hidden="true">.</span>
-      </Link>
-      <span className="discovery-scope">Festivals</span>
+      </HomeLink>
+      <span className="discovery-scope">{title}</span>
     </header>
   );
 }

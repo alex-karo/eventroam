@@ -139,7 +139,7 @@ export function seedDatabase(
     migrateCatalogConnection(connection);
     db.transaction(() => {
       db.delete(taxonomyTerms).run();
-      for (const term of suite.terms) {
+      for (const term of item.initial.terms ?? suite.terms) {
         db.insert(taxonomyTerms)
           .values(validateCatalogValues(client, "taxonomy_terms", term))
           .run();

@@ -1,4 +1,14 @@
-import { validateCatalogValues } from "@/catalog/write/validate-values";
+import {
+  editionTermIds,
+  validateCatalogValues,
+  validateEditionTerms,
+  validateEventPublication,
+} from "@/catalog/write/validate-values";
+import { eventRow } from "@/catalog/write/apply-operation";
+import {
+  reserveEditionPath,
+  reserveEventPaths,
+} from "@/catalog/write/public-paths";
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -191,7 +201,7 @@ export function testFixtures(client?: Database.Database) {
       const { edition, ...values } = overrides;
       const editionSuffix = edition ? `/${edition.editionKey}` : "";
       return {
-        scope: "festivals",
+        scope: event.homeScope ?? "festivals",
         path: `/events/${event.slug}${editionSuffix}`,
         eventId: event.id,
         editionId: edition?.id,
@@ -364,79 +374,51 @@ export function testFixtures(client?: Database.Database) {
     overrides: PublishedEditionInput = {},
   ) {
     return db().transaction(() => {
+      const client = connectionClient();
+      const event = eventRow(client, parent.id);
       const published = edition(parent, {
         ...overrides,
         publicationState: "published",
       });
-      for (const classification of festivalTerms()) {
-        assignTerm(published, classification);
+      if (event.homeScope !== "it") {
+        for (const classification of festivalTerms()) {
+          assignTerm(published, classification);
+        }
       }
-      const publishedParent = db()
-        .select()
-        .from(events)
-        .where(eq(events.id, parent.id))
-        .get();
-      if (publishedParent?.homeScope) {
-        alias(publishedParent, {
-          edition: published,
-          scope: publishedParent.homeScope,
-        });
-      }
+      validateEditionTerms(
+        client,
+        event.id,
+        editionTermIds(client, published.id),
+        "published",
+      );
+      reserveEditionPath(client, event, published, timestamp);
       return published;
     });
   }
 
   function publishEvent(parent: Pick<EventRow, "id">) {
     return db().transaction(() => {
-      const connection = db();
-      const published = connection
+      const client = connectionClient();
+      const event = eventRow(client, parent.id);
+      validateEventPublication(client, event.id);
+      const published = db()
         .update(events)
-        .set({ publicationState: "published", homeScope: "festivals" })
+        .set({
+          publicationState: "published",
+          homeScope: event.homeScope ?? "festivals",
+        })
         .where(eq(events.id, parent.id))
         .returning()
         .get();
-      if (!published) {
-        throw new Error(`Missing test event: ${parent.id}`);
-      }
-      validateCatalogValues(connectionClient(), "events", published);
-      connection
-        .insert(urlAliases)
-        .values(
-          validateCatalogValues(
-            connectionClient(),
-            "url_aliases",
-            build.alias(published),
-          ),
-        )
-        .onConflictDoNothing()
-        .run();
-      for (const edition of connection
-        .select()
-        .from(editions)
-        .where(eq(editions.eventId, parent.id))
-        .all()) {
-        if (edition.publicationState !== "published") {
-          continue;
-        }
-        connection
-          .insert(urlAliases)
-          .values(
-            validateCatalogValues(
-              connectionClient(),
-              "url_aliases",
-              build.alias(published, { edition: edition }),
-            ),
-          )
-          .onConflictDoNothing()
-          .run();
-      }
+      validateCatalogValues(client, "events", published);
+      reserveEventPaths(client, published, timestamp);
       return published;
     });
   }
 
   function publishedEvent(
     data: {
-      event?: Omit<EventInput, "publicationState" | "homeScope">;
+      event?: Omit<EventInput, "publicationState">;
       editions?: PublishedEditionInput[];
     } = {},
   ) {

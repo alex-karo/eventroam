@@ -79,3 +79,36 @@ test("catalog retry stays usable with the banner and a selected map card", async
   await details.close();
   await expect(selected).toHaveAttribute("aria-pressed", "true");
 });
+
+test("the IT privacy control keeps the analytics choice on its own origin", async ({
+  page,
+}) => {
+  await page.goto("/privacy?analytics=basic");
+  await expect
+    .poll(() =>
+      page.evaluate((key) => localStorage.getItem(key), preferenceKey),
+    )
+    .toBe("0");
+  const link = page.getByRole("link", {
+    name: "it.eventroam.org",
+    exact: true,
+  });
+  await expect(link).toHaveAttribute(
+    "href",
+    "http://it.localhost:3137/privacy?analytics=off",
+  );
+  await link.click();
+  await expect
+    .poll(() =>
+      page.evaluate((key) => localStorage.getItem(key), preferenceKey),
+    )
+    .toBe("disabled");
+  await page.goto("http://festivals.localhost:3137/privacy");
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), preferenceKey),
+  ).toBe("0");
+  await page.goto("http://localhost:3137/privacy");
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), preferenceKey),
+  ).toBeNull();
+});

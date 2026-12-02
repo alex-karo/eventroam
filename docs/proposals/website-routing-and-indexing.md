@@ -12,25 +12,21 @@ Use [routes and scope](../project-structure.md#routes-and-scope) to find the cur
 
 ## Site hierarchy and later scopes
 
-Proposed pages and scopes beyond the current fixture-backed routes:
+The proposed `eventroam.org/about` page would explain the catalog, coverage, and uncertainty labels. The IT catalog is implemented. Its public launch follows the [deployment checks](../infrastructure.md#public-website-configuration).
 
-| Host and path | Purpose | Release |
-| --- | --- | --- |
-| `eventroam.org/about` | Shared explanation of the catalog, coverage, and uncertainty labels | Separate future work |
-| `eventroam.org/privacy` | Shared privacy information reflecting the implemented site | Separate future work |
-| `it.eventroam.org/` | Discovery for a future, separately specified IT scope | Deferred |
+A future catalog switcher could show the current catalog and link to other launched catalogs and the apex. Each public host serves its own privacy page and analytics controls. The IT portal follows the same rule. [Website analytics](../analytics.md)
 
-Scope navigation identifies the current scope and offers links to launched alternatives plus the apex. Shared informational pages live on the apex and are linked from each scope footer. Define each future scope's membership rules and filters before launching it; choose an initial home scope for overlapping records without changing existing IDs.
+Define each future scope's membership rules and filters before launch. Keep the existing IDs when choosing a home scope for an overlapping record.
 
 An explicit home-scope migration preserves the same IDs and redirects the old URLs. A deleted or merged public identity redirects only when a confirmed replacement exists; unrelated missing pages must not redirect to the homepage.
 
 ## Cross-scope links, canonical URLs, and redirects
 
-The current [website source map](../project-structure.md#routes-and-scope) identifies the two-host routing and first-launch metadata code. These proposals extend that baseline to future scopes, identity merges, and home-scope moves; they are not additional requirements for `public-site-launch`.
+The [website source map](../project-structure.md#routes-and-scope) describes current routing and metadata. The proposals below cover future scopes, identity merges, and home-scope moves.
 
 Each public Event and Edition has exactly one canonical absolute URL on its Event's home scope. An eligible result discovered on another scope links directly to that canonical address; the destination visibly identifies its home scope. A known public record requested at the equivalent path on another launched scope redirects permanently to its canonical host. The apex can likewise redirect a recognized detail path rather than serve another copy; unknown paths return `404`.
 
-Scope roots are distinct discovery experiences and have their own canonical URLs. Do not canonicalize all scope roots to the apex or to Festivals. Shared about/privacy content is served only from the apex; scope navigation links directly to it.
+Each catalog root has its own canonical URL. A future shared About page can live on the apex. Moving privacy information to one page would require links to the analytics controls on each host.
 
 Use permanent server redirects for old published slugs/keys, confirmed duplicate merges, explicit home-scope moves, HTTPS normalization, and configured host aliases such as `www.eventroam.org` to `eventroam.org`. Resolve aliases to the final current route in one redirect where practical; prevent loops. Preserve old published aliases indefinitely and never reuse them for another identity.
 

@@ -1,3 +1,4 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { Targets } from "./roles/general/contracts";
 import type { CollectionOutput } from "./roles/research/contracts";
 import type { PlanDiagnostics } from "./stage";
@@ -44,6 +45,7 @@ import type {
 
 export type CatalogResearchInput = {
   mode: "add" | "refresh";
+  homeScope?: HomeScope;
   scope?: import("./scope").ScopeRequest;
   effectiveScope?: import("./scope").NormalizedScope;
   input?: string;
@@ -61,6 +63,8 @@ type ReportModelResponse = { text?: string | null; object: unknown } | null;
 
 export type CatalogResearchResult = {
   schemaVersion: typeof INGESTION_REPORT_VERSION;
+  homeScope: HomeScope;
+  input?: string;
   scope: import("./scope").ScopeLabel;
   effectiveScope: import("./scope").NormalizedScope;
   scopeResults: {

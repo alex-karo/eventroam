@@ -14,6 +14,7 @@ export const classificationFacets = [
   ["topics", "topic"],
   ["genres", "genre"],
   ["cultures", "culture"],
+  ["technologies", "technology"],
 ] as const;
 
 export const maxClassificationTerms = 50;
@@ -36,7 +37,7 @@ export const classificationOutputSchema = z.strictObject({
       .min(1)
       .max(2000)
       .describe(
-        "Current format and atmosphere in three to five sentences. Omit the festival name.",
+        "Current format and atmosphere in three to five sentences. Omit the Event name.",
       ),
   ).optional(),
   shortDescription: change(
@@ -45,9 +46,7 @@ export const classificationOutputSchema = z.strictObject({
       .trim()
       .min(1)
       .max(2000)
-      .describe(
-        "Current format in one or two sentences. Omit the festival name.",
-      ),
+      .describe("Current format in one or two sentences. Omit the Event name."),
   ).optional(),
   previousEdition: classificationSlot,
   currentOrNextEdition: classificationSlot,
@@ -58,23 +57,49 @@ export type ClassificationOutput = z.infer<typeof classificationOutputSchema>;
 
 const slug = z.string().min(1);
 const slugs = z.array(slug).max(maxClassificationTerms).nullish();
+const classificationReplyValues = z.strictObject({
+  eventType: slug.nullish(),
+  format: slug.nullish(),
+  topics: slugs,
+  technologies: slugs,
+  genres: slugs,
+  cultures: slugs,
+});
 const classificationReplyChange = classificationChange.extend({
-  value: z.strictObject({
-    eventType: slug.nullish(),
-    format: slug.nullish(),
-    topics: slugs,
-    genres: slugs,
-    cultures: slugs,
+  value: classificationReplyValues,
+});
+export const classificationReplyValuesByScope = {
+  it: classificationReplyValues.pick({
+    eventType: true,
+    topics: true,
+    technologies: true,
   }),
-});
-const classificationReplySlot = z
-  .strictObject({ classification: classificationReplyChange.optional() })
-  .nullable();
+  festivals: classificationReplyValues.omit({ technologies: true }),
+};
+
+export function classificationSlotFor(conference: boolean) {
+  const change = conference
+    ? classificationReplyChange.omit({ reuseFrom: true }).extend({
+        value: classificationReplyValuesByScope.it,
+      })
+    : classificationReplyChange.extend({
+        value: classificationReplyValuesByScope.festivals,
+      });
+  return z.strictObject({ classification: change.optional() }).nullable();
+}
+
 export const classificationReplySchema = classificationOutputSchema.extend({
-  previousEdition: classificationReplySlot,
-  currentOrNextEdition: classificationReplySlot,
+  previousEdition: classificationSlotFor(false),
+  currentOrNextEdition: classificationSlotFor(false),
 });
-export type ClassificationReply = z.infer<typeof classificationReplySchema>;
+export type ClassificationReply = Omit<
+  ClassificationOutput,
+  "previousEdition" | "currentOrNextEdition"
+> &
+  Record<
+    "previousEdition" | "currentOrNextEdition",
+    { classification?: ClassificationReplyChange } | null
+  >;
 export type ClassificationReplyChange = z.infer<
   typeof classificationReplyChange
 >;

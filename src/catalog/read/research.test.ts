@@ -5,11 +5,15 @@ import { applyCatalogOperation } from "@/catalog/write/apply-operation";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { catalogChanges } from "@/db/schema";
+import vocabulary from "@/catalog/taxonomy.json";
+import { syncTaxonomy } from "@/catalog/write/sync-taxonomy";
 import {
   readResearchCatalog,
   readResearchEvent,
   readResearchCountryBaseline,
   readResearchNames,
+  readResearchOfficialLinks,
+  readResearchTerms,
 } from "@/catalog/read/research";
 
 test("name lookup includes aliases and Events without Editions or links", () => {
@@ -21,6 +25,44 @@ test("name lookup includes aliases and Events without Editions or links", () => 
   expect(readResearchNames(client)).toEqual([
     { id: event.id, canonicalName: "Example Fest", aliases: ["Sample Party"] },
   ]);
+});
+
+test("private lookup defaults to Festivals and accepts IT explicitly", () => {
+  const connection = testDatabase();
+  const { client } = connection;
+  const fx = testFixtures(client);
+  syncTaxonomy(connection, vocabulary, true);
+  const festival = fx.event({ canonicalName: "Example Conference" });
+  const conference = fx.event({
+    canonicalName: festival.canonicalName,
+    homeScope: "it",
+  });
+  const festivalLink = fx.eventLink(festival);
+  const conferenceLink = fx.eventLink(conference);
+
+  expect(readResearchNames(client).map(({ id }) => id)).toEqual([festival.id]);
+  expect(readResearchNames(client, "it").map(({ id }) => id)).toEqual([
+    conference.id,
+  ]);
+  expect(readResearchOfficialLinks(client)).toEqual([
+    { eventId: festival.id, url: festivalLink.url },
+  ]);
+  expect(readResearchOfficialLinks(client, "it")).toEqual([
+    { eventId: conference.id, url: conferenceLink.url },
+  ]);
+
+  const festivalSlugs = readResearchTerms(client).map(({ slug }) => slug);
+  expect(festivalSlugs).toContain("festival");
+  expect(festivalSlugs).not.toContain("conference");
+  const it = readResearchTerms(client, "it");
+  expect(it.map(({ slug }) => slug)).not.toContain("festival");
+  expect(it).toContainEqual(
+    expect.objectContaining({
+      facet: "technology",
+      slug: "kubernetes",
+      aliases: ["K8s"],
+    }),
+  );
 });
 
 test("country baseline distinguishes missing Events from empty ones and scopes saved countries to the target", () => {

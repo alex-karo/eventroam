@@ -1949,3 +1949,59 @@ it.each(["verified", "unfinished"] as const)(
     ).toBe(latest);
   },
 );
+
+it("skips a new conference when General confirms it is online after an Editor return", async () => {
+  const f = fixture("Example Conf 2027 will run online. There is no venue.");
+  const path = "currentOrNextEdition.fields.attendanceMode";
+  const { deps, requests } = f.model(
+    "general",
+    (body, index, prompt) => {
+      const targets = fixtureTargets();
+      targets.observedEventName = "Example Conf";
+      targets.currentOrNextEdition!.fields = {
+        attendanceMode: set(index === 0 ? "hybrid" : "online_only"),
+      };
+      targets.checks = fixtureChecks(
+        index === 0 ? prompt.assignedChecks : [path],
+      );
+      return reply(body, { result: targets });
+    },
+    {
+      editor: editorReply((prompt, index) =>
+        index === 0
+          ? review(prompt, {
+              path,
+              decision: "return",
+              note: "Use the organizer's confirmed online-only mode.",
+            })
+          : review(prompt),
+      ),
+    },
+  );
+  const report = await runFixtureResearch(
+    {
+      mode: "add",
+      homeScope: "it",
+      input: "Example Conf https://example.org/",
+      actor: "test",
+      dryRun: false,
+    },
+    deps,
+  );
+  expect(report.errors).toEqual([]);
+  expect(requests.map(providerRole)).toEqual(["general", "general"]);
+  expect(report.repairs).toMatchObject([
+    { path, decision: { decision: "approve" } },
+  ]);
+  expect(report).toMatchObject({
+    outcome: "skipped",
+    operations: [],
+    receipts: [],
+  });
+  expect(
+    f.client
+      .prepare("SELECT COUNT(*) FROM events WHERE home_scope='it'")
+      .pluck()
+      .get(),
+  ).toBe(0);
+});

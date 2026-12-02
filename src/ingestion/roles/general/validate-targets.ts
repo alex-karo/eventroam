@@ -20,6 +20,7 @@ export function checkRefreshCountries(
 ) {
   if (
     mode !== "refresh" ||
+    event?.homeScope === "it" ||
     !("festivalCountries" in output) ||
     !output.festivalCountries?.length
   ) {

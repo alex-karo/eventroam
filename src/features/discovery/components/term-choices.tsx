@@ -5,12 +5,21 @@ const pickerLabels = {
   genre: {
     list: "Genre list",
     name: "genre",
+    plural: "genres",
     subterms: "subgenres",
     empty: "No music genres listed yet.",
+  },
+  technology: {
+    list: "Technology list",
+    name: "technology",
+    plural: "technologies",
+    subterms: "technologies",
+    empty: "No technologies listed yet.",
   },
   topic: {
     list: "Topic list",
     name: "topic",
+    plural: "topics",
     subterms: "subtopics",
     empty: "No topics listed yet.",
   },
@@ -19,16 +28,22 @@ const pickerLabels = {
 export function TermChoices({
   facet,
   options,
+  searchable = facet !== "topic",
   selected,
   onChange,
 }: Readonly<{
   facet: keyof typeof pickerLabels;
   options: TermOption[];
+  searchable?: boolean;
   selected: string[];
   onChange: (slugs: string[]) => void;
 }>) {
   const labels = pickerLabels[facet];
-  const hasSearch = facet === "genre";
+  const searchLabel = `Search ${labels.plural}`;
+  const branchSpacer =
+    facet === "technology" ? null : (
+      <span className="term-branch-space" aria-hidden="true" />
+    );
   const searchId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -67,6 +82,9 @@ export function TermChoices({
   function matches(option: TermOption): boolean {
     return (
       option.term.name.toLocaleLowerCase("en").includes(query) ||
+      option.term.aliases?.some((alias) =>
+        alias.toLocaleLowerCase("en").includes(query),
+      ) ||
       option.children.some(matches)
     );
   }
@@ -119,7 +137,7 @@ export function TermChoices({
                   <span aria-hidden="true">{isOpen ? "⌄" : "›"}</span>
                 </button>
               ) : (
-                <span className="term-branch-space" aria-hidden="true" />
+                branchSpacer
               )}
               <label>
                 <input
@@ -173,21 +191,21 @@ export function TermChoices({
   } else if (options.some(matches)) {
     choices = <ul className="term-tree">{renderOptions(options)}</ul>;
   } else {
-    choices = <p role="status">No {labels.name}s match your search.</p>;
+    choices = <p role="status">No {labels.plural} match your search.</p>;
   }
   return (
     <div className="term-picker">
       <div className="term-controls">
-        {hasSearch && (
+        {searchable && (
           <>
             <label className="sr-only" htmlFor={searchId}>
-              Search genres
+              {searchLabel}
             </label>
             <input
               ref={searchInput}
               id={searchId}
               type="search"
-              placeholder="Search genres"
+              placeholder={searchLabel}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -203,7 +221,7 @@ export function TermChoices({
         </button>
       </div>
       {selected.length > 0 && (
-        <div className="term-selected" aria-label={`Selected ${labels.name}s`}>
+        <div className="term-selected" aria-label={`Selected ${labels.plural}`}>
           {selected.map((slug) => (
             <button
               key={slug}

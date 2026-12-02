@@ -18,7 +18,7 @@ Run `pnpm run build` then `pnpm run test:site` for the public-site HTTP smoke ch
 
 Use the built-in Browser for local UI checks. On macOS, obtain approved execution outside the command sandbox before a shell runner starts full Chrome, including headless Chrome. Do not retry a sandboxed launch after an `_RegisterApplication` or `SIGABRT` startup crash. Stop other local Next.js servers before an E2E run because they share the build directory.
 
-Install the test browser if needed with `pnpm exec playwright install chromium`. Run `pnpm run test:e2e` for desktop and mobile discovery and detail journeys. The runner starts a development server on port 3137 with a temporary fixture database. The default mode disables Mapbox and checks list and map fallbacks. Pass Playwright options after the script name, for example `pnpm run test:e2e --project=mobile`.
+Install the test browser if needed with `pnpm exec playwright install chromium`. Run `pnpm run test:e2e` for desktop and mobile discovery and detail journeys. The runner uses `pnpm run db:fixtures` to prepare a temporary database and starts a development server on port 3137. The default mode disables Mapbox and checks list and map fallbacks. Pass Playwright options after the script name, for example `pnpm run test:e2e --project=mobile`.
 
 For a small real-map check, set `E2E_REAL_MAP=1` and supply `NEXT_PUBLIC_MAPBOX_TOKEN`. The runner and Playwright server forward that token only in this mode. This command loads the local token from `.env` without printing it:
 

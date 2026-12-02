@@ -5,6 +5,7 @@ import {
   applyCatalogItem,
   applyCatalogOperation,
   editionRow,
+  eventRow,
 } from "@/catalog/write/apply-operation";
 import type { CatalogOperation } from "@/catalog/operations/operation";
 
@@ -472,13 +473,82 @@ test("publication gates dates, country and facets; withdrawal retains URL reserv
   ).toMatchObject({ path: "/events/test-field-days/2028" });
 });
 
+test("an IT Edition can preview and publish with dates, year and country alone", () => {
+  const { client } = testDatabase();
+  const actor = "operator";
+  const operations: CatalogOperation[] = [
+    {
+      kind: "createEvent",
+      tempKey: "conference",
+      operationKey: "conference:event",
+      actor,
+      data: {
+        slug: "quality-days",
+        canonicalName: "Quality Days",
+        homeScope: "it",
+      },
+    },
+    {
+      kind: "createEdition",
+      tempKey: "edition",
+      operationKey: "conference:edition",
+      actor,
+      eventId: "$conference",
+      data: { editionKey: "2027" },
+    },
+    {
+      kind: "updateEdition",
+      operationKey: "conference:dates",
+      actor,
+      id: "$edition",
+      expectedVersion: 1,
+      data: {
+        editionYear: 2027,
+        startsOn: "2027-05-01",
+        endsOn: "2027-05-02",
+        dateState: "confirmed",
+        countryCode: "PT",
+      },
+    },
+    {
+      kind: "publishEdition",
+      operationKey: "conference:publish-edition",
+      actor,
+      id: "$edition",
+      expectedVersion: 2,
+    },
+    {
+      kind: "publishEvent",
+      operationKey: "conference:publish-event",
+      actor,
+      id: "$conference",
+      expectedVersion: 1,
+    },
+  ];
+  expect(
+    applyCatalogItem(client, operations, { dryRun: true }).changes,
+  ).toHaveLength(5);
+  expect(count(client, "editions")).toBe(0);
+  const { references } = applyCatalogItem(client, operations);
+  expect(eventRow(client, references.conference)).toMatchObject({
+    homeScope: "it",
+    publicationState: "published",
+  });
+  expect(editionRow(client, references.edition)).toMatchObject({
+    publicationState: "published",
+    attendanceMode: null,
+    languages: [],
+  });
+  expect(count(client, "edition_terms")).toBe(0);
+});
+
 test("publication accepts unknown format with complete required facts and saved links", () => {
   const client = testDatabase().client;
   const fx = testFixtures(client);
   const event = fx.event();
   const edition = fx.edition(event, { locality: null });
   for (const term of [
-    fx.term({ facet: "event_type", slug: "conference" }),
+    fx.term({ facet: "event_type", slug: "local-celebration" }),
     fx.term({ facet: "culture", slug: "participatory" }),
   ]) {
     fx.assignTerm(edition, term);
@@ -535,6 +605,61 @@ test.each(["topic", "culture"] as const)(
     expect(snapshot()).toEqual(before);
   },
 );
+
+test("first publication reserves IT paths under the current Event slug", () => {
+  const { client } = testDatabase();
+  const fx = testFixtures(client);
+  const event = fx.event({ homeScope: "it", slug: "working-title" });
+  const edition = fx.edition(event, { editionKey: "2027" });
+  const actor = "operator";
+  applyCatalogOperation(client, {
+    kind: "publishEdition",
+    actor,
+    operationKey: "paths:edition",
+    id: edition.id,
+    expectedVersion: edition.version,
+  });
+  expect(count(client, "url_aliases")).toBe(0);
+  const renamed = applyCatalogOperation(client, {
+    kind: "updateEvent",
+    actor,
+    operationKey: "paths:rename",
+    id: event.id,
+    expectedVersion: event.version,
+    data: { slug: "published-title" },
+  });
+  applyCatalogOperation(client, {
+    kind: "publishEvent",
+    actor,
+    operationKey: "paths:event",
+    id: event.id,
+    expectedVersion: renamed.version,
+  });
+  expect(
+    client
+      .prepare("SELECT scope, path, edition_id FROM url_aliases ORDER BY path")
+      .all(),
+  ).toEqual([
+    { scope: "it", path: "/events/published-title", edition_id: null },
+    {
+      scope: "it",
+      path: "/events/published-title/2027",
+      edition_id: edition.id,
+    },
+  ]);
+
+  const other = applyCatalogOperation(client, {
+    kind: "createEvent",
+    actor,
+    operationKey: "paths:reuse-draft-slug",
+    data: {
+      canonicalName: "Another Conference",
+      slug: event.slug,
+      homeScope: "it",
+    },
+  });
+  expect(eventRow(client, other.id).slug).toBe(event.slug);
+});
 
 test("published event rename reserves old and new paths, including editions", () => {
   const client = testDatabase().client;

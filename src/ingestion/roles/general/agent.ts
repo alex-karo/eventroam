@@ -1,13 +1,12 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { scopeGroups } from "../../groups";
 import { z } from "zod";
 import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
 import { invokeRole } from "../invoke";
 import {
-  buildAssignment,
-  generalChecks,
-  refreshScope,
+  assignmentIdentity,
   fieldAssignments,
+  generalScopeAssignment,
+  refreshScope,
 } from "../assignment";
 import {
   editionChronology,
@@ -19,22 +18,24 @@ import {
   targetSchema,
   generalFieldsSchema,
 } from "./contracts";
-import { GENERAL_PROMPT_VERSION, generalInstructions } from "./prompt";
+import {
+  GENERAL_PROMPT_VERSION,
+  generalInstructions,
+  conferenceGeneralInstructions,
+} from "./prompt";
 
 export function runGeneral(options: RoleOptions) {
   const savedEvent = options.context.catalog.at(0);
-  const { identityTask, identityContext, currentDate, permissions } =
-    buildAssignment(options.input, options.context);
-  const scope = refreshScope(options.input);
-  const groups = scopeGroups(scope);
-  const checks = generalChecks(scope);
+  const { generalGroups, permissions, checks } = generalScopeAssignment(
+    refreshScope(options.input),
+  );
   const [uncertain, selected] = generalOutputSchema.options;
   const target = (slot: "previousEdition" | "currentOrNextEdition") => {
     if (!permissions[slot]) {
       return z.null();
     }
-    const fields = groups
-      .filter((g) => g.target === slot && g.owner === "general")
+    const fields = generalGroups
+      .filter((g) => g.target === slot)
       .map((g) => g.field);
     return targetSchema
       .extend({
@@ -48,9 +49,10 @@ export function runGeneral(options: RoleOptions) {
       .nullable()
       .describe(selected.shape[slot].description!);
   };
+  const it = options.input.homeScope === "it";
   const schema = z.discriminatedUnion("decision", [
-    uncertain,
-    selected.extend({
+    it ? uncertain.omit({ festivalCountries: true }) : uncertain,
+    (it ? selected.omit({ festivalCountries: true }) : selected).extend({
       previousEdition: target("previousEdition"),
       currentOrNextEdition: target("currentOrNextEdition"),
       checks: assignedChecksSchema(checks),
@@ -60,14 +62,13 @@ export function runGeneral(options: RoleOptions) {
     ...roleInvocationOptions(options, "general"),
     role: "general",
     version: GENERAL_PROMPT_VERSION,
-    instructions: generalInstructions,
+    instructions: it ? conferenceGeneralInstructions : generalInstructions,
     input: {
       assignment: {
-        identityTask,
-        identityContext,
-        currentDate,
+        ...assignmentIdentity(options.input, savedEvent),
+        currentDate: options.context.currentDate,
         permissions,
-        fields: fieldAssignments(groups.filter((g) => g.owner === "general")),
+        fields: fieldAssignments(generalGroups, options.input.homeScope),
       },
       assignedChecks: checks,
       savedEvent: savedEvent && {
@@ -88,6 +89,10 @@ export function runGeneral(options: RoleOptions) {
           dateState: edition.dateState,
           timeZone: edition.timeZone,
           sizeEstimate: edition.sizeEstimate,
+          ...(it && {
+            attendanceMode: edition.attendanceMode,
+            languages: edition.languages,
+          }),
           countryCode: edition.countryCode,
           locality: edition.locality,
           venueName: edition.venueName,
@@ -95,7 +100,12 @@ export function runGeneral(options: RoleOptions) {
           publicationState: edition.publicationState,
         })),
       },
-      corpus: evidencePacket(options.corpus, roleEvidenceTopics.general),
+      corpus: evidencePacket(
+        options.corpus,
+        it
+          ? [...roleEvidenceTopics.general, "tickets"]
+          : roleEvidenceTopics.general,
+      ),
     },
     schema,
   });

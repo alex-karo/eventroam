@@ -89,11 +89,15 @@ export async function runEditor(
     ...roleInvocationOptions(options, "editor"),
     role: "editor",
     version: EDITOR_PROMPT_VERSION,
-    instructions: getEditorInstructions(Boolean(targetedGroups)),
+    instructions: getEditorInstructions(
+      Boolean(targetedGroups),
+      options.input.homeScope === "it",
+    ),
     input: {
       currentDate: options.context.currentDate,
       assignment: fieldAssignments(
         assignedGroups(refreshScope(options.input), prepared.targets),
+        options.input.homeScope,
       ),
       permissions: assignmentPermissions(refreshScope(options.input)),
       sourceFiles,

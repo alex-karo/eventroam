@@ -1,9 +1,11 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { catalogLabels, editionPath } from "@/site/site";
 import { useState, type RefObject } from "react";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import type { DetailState } from "@/features/discovery/hooks/use-selected-edition";
-import { editionPath } from "@/site/site";
 import { isPastEdition } from "@/catalog/domain/dates";
 import {
+  Attendance,
   Dates,
   Location,
   Status,
@@ -40,18 +42,21 @@ function previewLinks(links: PublicEdition["links"]) {
 }
 
 export function SelectedPreview({
+  scope = "festivals",
   detailState,
   panelRef,
   onClose,
   onRetry,
   now,
 }: Readonly<{
+  scope?: HomeScope;
   detailState: DetailState;
   panelRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onRetry: (id: string) => void;
   now: Date;
 }>) {
+  const { item } = catalogLabels[scope];
   const [expanded, setExpanded] = useState(false);
   if (detailState.status === "idle") {
     return null;
@@ -75,7 +80,7 @@ export function SelectedPreview({
               href={path}
               target="_blank"
               rel="noopener noreferrer"
-              title="Open festival page in a new tab"
+              title={`Open ${item} page in a new tab`}
             >
               {detail.eventName}
             </a>
@@ -119,7 +124,9 @@ export function SelectedPreview({
           <>
             <Terms
               terms={detail.terms.filter(
-                ({ facet }) => facet === "topic" || facet === "genre",
+                ({ facet }) =>
+                  facet === "topic" ||
+                  facet === (scope === "it" ? "technology" : "genre"),
               )}
               firstFacet="topic"
             />
@@ -132,10 +139,9 @@ export function SelectedPreview({
                 )}
               </div>
               <Location edition={detail} compact />
+              <Attendance mode={detail.attendanceMode} />
               <Size edition={detail} showLabel={false} />
-              <div className="card-more">
-                <TicketPrice edition={detail} now={now} />
-              </div>
+              <TicketPrice edition={detail} now={now} className="card-more" />
             </div>
             {description && <p className="preview-summary">{description}</p>}
           </>
@@ -148,9 +154,9 @@ export function SelectedPreview({
             href={path}
             target="_blank"
             rel="noopener noreferrer"
-            title="Open festival page in a new tab"
+            title={`Open ${item} page in a new tab`}
           >
-            View festival <Icon name="new-page" />
+            View {item} <Icon name="new-page" />
           </a>
           <ExternalLinks
             links={previewLinks(detail.links)}

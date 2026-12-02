@@ -10,7 +10,11 @@ import type { buildAssignment } from "../assignment";
 import { invokeRole } from "../invoke";
 import type { RoleOptions } from "../options";
 import { buildCollectionOutputSchema } from "./contracts";
-import { RESEARCH_PROMPT_VERSION, researchInstructions } from "./prompt";
+import {
+  RESEARCH_PROMPT_VERSION,
+  conferenceResearchInstructions,
+  researchInstructions,
+} from "./prompt";
 
 export async function collectResearch(
   options: Pick<RoleOptions, "budget" | "config" | "deps" | "tracing"> & {
@@ -65,7 +69,10 @@ export async function collectResearch(
   return invokeRole({
     role: "research",
     version: RESEARCH_PROMPT_VERSION,
-    instructions: researchInstructions,
+    instructions:
+      assignment.homeScope === "it"
+        ? conferenceResearchInstructions
+        : researchInstructions,
     input: {
       ...assignment,
       inspectedPages: options.collection.navigationPages(),

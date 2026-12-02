@@ -14,13 +14,15 @@ infrastructure configuration. Use the procedures below for application container
 
 ## Public website configuration
 
-Set `PUBLIC_APEX_ORIGIN` and `PUBLIC_FESTIVALS_ORIGIN` to the public HTTPS origins. Local defaults are `http://localhost:3000` and `http://festivals.localhost:3000`. Compose maps these from `EVENTROAM_PUBLIC_APEX_ORIGIN` and `EVENTROAM_PUBLIC_FESTIVALS_ORIGIN`. Configured hosts control site selection and absolute identity URLs.
+Set `PUBLIC_APEX_ORIGIN`, `PUBLIC_FESTIVALS_ORIGIN`, and `PUBLIC_IT_ORIGIN` to the public HTTPS origins. The local defaults are `http://localhost:3000`, `http://festivals.localhost:3000`, and `http://it.localhost:3000`. Compose reads the same names with the `EVENTROAM_` prefix from the Komodo stack environment. These origins select the site and set its canonical URLs. The privacy page adds the IT analytics link when `PUBLIC_IT_ORIGIN` is set.
 
-On the Cloudflare zone for the festival host, turn on **Network → IP Geolocation** so Cloudflare sends `CF-IPCountry` to the origin. The festival page uses this header to choose the first map view. The page response uses `private, no-store` cache directives. [Cloudflare IP Geolocation](https://developers.cloudflare.com/network/ip-geolocation/)
+Before you enable IT traffic, migrate the catalog, load its vocabulary, and deploy the compatible writer and ingestion. Publish an upcoming conference with coordinates. Set `EVENTROAM_PUBLIC_IT_ORIGIN=https://it.eventroam.org` in Komodo. Add the HTTPS origin to the production Mapbox token, then point DNS and Caddy at the web service. Check the IT sitemap, open a live marker, and follow its Edition link before adding links from the project page and README. Use a [separate token for local maps](development.md).
+
+On the Cloudflare zone for each catalog, turn on **Network → IP Geolocation** so Cloudflare sends `CF-IPCountry` to the origin. The catalog uses this header to choose the first map view. The page response uses `private, no-store` cache directives. [Cloudflare IP Geolocation](https://developers.cloudflare.com/network/ip-geolocation/)
 
 Each host serves `/robots.txt` and `/sitemap.xml`. Use [routes and scope](project-structure.md#routes-and-scope) to find metadata, indexing, sitemap, and Event JSON-LD code. Use [HTTP smoke checks](testing.md) to check the built application.
 
-After deployment, verify ownership of both hosts in Google Search Console. Submit each host's sitemap and inspect representative root, Event, and Edition URLs. Check canonicals, indexing state, and structured-data reports. These account actions and real-data updates are separate from application checks.
+After deployment, verify ownership of each public host in Google Search Console. Submit each host's sitemap and inspect representative root, Event, and Edition URLs. Check canonicals, indexing state, and structured-data reports. These account actions and real-data updates are separate from application checks.
 
 ## Application containers
 
@@ -159,9 +161,11 @@ needed migrations separately and check health after startup.
 
 ## Local database maintenance
 
-`pnpm run db:migrate` applies reviewed migrations to `DATABASE_PATH`, including the [starter taxonomy](proposals/festival-taxonomy-vocabulary.md). Existing terms and Edition assignments are preserved; new terms do not classify or publish records. `pnpm run db:fixtures` also loads fictional development data. Fixtures are separate from schema migrations and omit audit history. Normal catalog mutations must use the validated writer; seed loaders must use shared catalog validators.
+`pnpm run db:migrate` applies reviewed migrations to `DATABASE_PATH`, including the [starter taxonomy](proposals/festival-taxonomy-vocabulary.md). Existing terms and Edition assignments are preserved; new terms do not classify or publish records. `pnpm run db:fixtures` migrates the database, syncs the current taxonomy, and loads fictional Festivals and IT data. Fixtures omit audit history. Normal catalog mutations must use the validated writer; seed loaders must use shared catalog validators.
 
 After migration, edit the [taxonomy vocabulary](../src/catalog/taxonomy.json) in Git. Use `pnpm run taxonomy:sync` to preview the changes for the same `DATABASE_PATH`. Run `pnpm run taxonomy:sync --apply` to save new terms, names, and optional descriptions. Review any reported parent differences. The command preserves stored parents, term IDs, unmanaged terms, and Edition assignments.
+
+Run this sync after the schema migration to load the IT terms before you assign them to Editions. The application reads catalog membership and aliases from the vocabulary file.
 
 Migration files live in `src/db/migrations/`. A database from the earlier nine-migration history must be recreated; `db:migrate` does not upgrade it.
 

@@ -1,3 +1,4 @@
+import { generalFieldsSchema } from "./general/contracts";
 import type { Role } from "./invoke";
 
 type RecordValue = Record<string, unknown>;
@@ -44,13 +45,7 @@ function normalizeGeneral(value: RecordValue) {
       if (!record(slot) || !record(slot.fields)) {
         continue;
       }
-      omitNull(slot.fields, [
-        "year",
-        "dates",
-        "scheduleStatus",
-        "displayName",
-        "sizeEstimate",
-      ]);
+      omitNull(slot.fields, Object.keys(generalFieldsSchema.shape));
     }
   }
 }

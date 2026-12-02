@@ -5,8 +5,12 @@ export const facets = [
   "topic",
   "genre",
   "culture",
+  "technology",
 ] as const;
-export const scopes = ["festivals"] as const;
+export const scopes = ["festivals", "it"] as const;
+export type HomeScope = (typeof scopes)[number];
+export const attendanceModes = ["in_person", "hybrid", "online_only"] as const;
+export type AttendanceMode = (typeof attendanceModes)[number];
 export const dateStates = ["unknown", "provisional", "confirmed"] as const;
 export const scheduleStatuses = [
   "announced",

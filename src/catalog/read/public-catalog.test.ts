@@ -188,10 +188,13 @@ test("renamed addresses redirect by stored identity and hidden targets fail", ()
 test("scope hosts are allowlisted and canonical origins are configured", () => {
   const origins = siteOrigins({
     PUBLIC_APEX_ORIGIN: "https://eventroam.example",
+    PUBLIC_IT_ORIGIN: "https://it.eventroam.example",
     PUBLIC_FESTIVALS_ORIGIN: "https://festivals.eventroam.example",
   });
   expect(siteForHost("festivals.eventroam.example", origins)).toBe("festivals");
   expect(siteForHost("eventroam.example", origins)).toBe("apex");
+  expect(siteForHost("IT.eventroam.example", origins)).toBe("it");
+  expect(siteForHost("it.localhost:3000", siteOrigins({}))).toBe("it");
   expect(siteForHost("unconfigured.example", origins)).toBeNull();
 });
 
@@ -339,7 +342,7 @@ test("complete compact discovery includes history and unlocated editions, exclud
   expect(
     catalog.summaries.find((row) => row.id === editions[0].id)?.topics,
   ).toEqual(["music", "wine"]);
-  expect(catalog.formats.map((term) => term.name)).toEqual([
+  expect(catalog.formats?.map((term) => term.name)).toEqual([
     "Indoor",
     "Mixed indoor/outdoor",
     "Open-air",

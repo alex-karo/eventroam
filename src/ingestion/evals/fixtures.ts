@@ -123,9 +123,19 @@ const commonCaseSchema = z.strictObject({
     )
     .optional(),
 });
+const term = z.object({
+  id: z.string(),
+  facet: z.enum(facets),
+  slug: z.string(),
+  name: z.string(),
+  parentId: z.string().optional(),
+  description: z.string().optional(),
+});
+
 const initialSchema = z.object({
   event,
   relatedEvents: z.array(event).optional(),
+  terms: z.array(term).optional(),
 });
 const pipelineCaseFields = {
   location: z.undefined().optional(),
@@ -162,16 +172,7 @@ const evalSuiteSchema = z.object({
     kind: z.string(),
     note: z.string().optional(),
   }),
-  terms: z.array(
-    z.object({
-      id: z.string(),
-      facet: z.enum(facets),
-      slug: z.string(),
-      name: z.string(),
-      parentId: z.string().optional(),
-      description: z.string().optional(),
-    }),
-  ),
+  terms: z.array(term),
   cases: z.array(evalCaseSchema).min(1),
 });
 export type EvalCase = z.infer<typeof evalCaseSchema>;

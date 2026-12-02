@@ -137,8 +137,21 @@ function materializePoint(
   previousPoints: RegisteredPoint[],
 ): CoordinatesAction {
   const coords = plan.coordinates;
+  const saved = target.saved;
+  if (
+    coords.action === "keep" &&
+    saved?.latitude != null &&
+    saved.countryCode &&
+    country &&
+    country !== saved.countryCode
+  ) {
+    return {
+      action: "clear",
+      reason: "The saved point belongs to the previous country.",
+    };
+  }
   if (coords.action === "keep" || coords.action === "clear") {
-    if (coords.action === "clear" && target.saved?.latitude == null) {
+    if (coords.action === "clear" && saved?.latitude == null) {
       throw new LocationValidationError(
         `${slot}: Cannot clear absent coordinates`,
       );

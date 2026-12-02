@@ -1,7 +1,7 @@
 import { boundary, descriptionScopeRule, returnInstructions } from "../prompts";
 import { classificationInstructions as classificationRules } from "./rules";
 
-export const CLASSIFICATION_PROMPT_VERSION = "edition-classification-v45";
+export const CLASSIFICATION_PROMPT_VERSION = "edition-classification-v47";
 
 export const classificationInstructions = `## Edition terms
 
@@ -91,7 +91,21 @@ ${descriptionScopeRule}
 export function getClassificationInstructions(
   describeFestival: boolean,
   classifyEditions = true,
+  conference = false,
 ) {
+  if (conference) {
+    return [
+      boundary,
+      describeFestival &&
+        "Write each assigned description from the organizer’s stated audience and documented programme format. Describe what participants do. Use the current programme as an example without claiming that every year has the same tracks or schedule. Omit a field when no useful description is supported. Clear a saved text only when affirmative evidence makes it misleading and no accurate replacement is available.",
+      classifyEditions &&
+        `Match the supplied eventType, topics and technologies. Preserve punctuation in names such as C# and C++. A null facet preserves its saved terms. Include supported saved terms when replacing that facet. Use current Edition evidence for new terms.
+For each main technology or dedicated track without a matching term or alias, write its exact source spelling, the organizer's full page URL and a short literal excerpt in the explanation of that Edition's classification check. For example, "Unlisted technology: ExampleLang (https://organizer.example/programme), ‘ExampleLang developers track’." Evidence IDs alone do not show the operator the source and passage. The check can be verified. Leave that technology out of the term selection.`,
+      returnInstructions,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
   if (!classifyEditions) {
     return `${descriptionInstructions}\n\n## Shared evidence and finding rules\n${boundary}\n\n${returnInstructions}`;
   }

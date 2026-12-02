@@ -1,4 +1,4 @@
-import { festivalEditionRules } from "@/catalog/domain/festival-edition-publication";
+import { editionRulesFor } from "@/catalog/domain/edition-publication";
 import { hasRequiredScheduleDates } from "@/catalog/domain/edition-rules";
 import type { MaterializedLocation } from "./roles/location/validate";
 import {
@@ -246,6 +246,14 @@ function fieldsToValues({ fields, locationEvidence }: CombinedEditionPlan) {
   if (fields.scheduleStatus?.action === "set") {
     set("scheduleStatus", fields.scheduleStatus.value, fields.scheduleStatus);
   }
+  const attendance = valueOf(fields.attendanceMode);
+  if (attendance !== undefined) {
+    set("attendanceMode", attendance, fields.attendanceMode!);
+  }
+  const languages = valueOf(fields.languages);
+  if (languages !== undefined) {
+    set("languages", languages ?? [], fields.languages!);
+  }
   const size = valueOf(fields.sizeEstimate);
   if (size !== undefined) {
     set("sizeEstimate", size, fields.sizeEstimate!);
@@ -272,6 +280,31 @@ function fieldsToValues({ fields, locationEvidence }: CombinedEditionPlan) {
   }
   return { values, decisions };
 }
+function omitOnlineConferenceEditions(
+  plan: CombinedPlan,
+  event: Event | undefined,
+  groups: ReturnType<typeof assignedGroups>,
+) {
+  for (const slot of editionSlotNames) {
+    const proposed = plan[slot];
+    if (!proposed) {
+      continue;
+    }
+    const saved = event?.editions.find(
+      (edition) => edition.editionKey === proposed.editionKey,
+    );
+    const assigned = groups.some(
+      (group) => group.target === slot && group.field === "attendanceMode",
+    );
+    if (
+      (!saved && valueOf(proposed.fields.attendanceMode) === "online_only") ||
+      (!assigned && saved?.attendanceMode === "online_only")
+    ) {
+      plan[slot] = null;
+    }
+  }
+}
+
 /** Prepare one combined plan after both agents have completed validation. */
 export function prepareCatalogPlan(
   validated: AcceptedProposals,
@@ -307,6 +340,12 @@ export function prepareCatalogPlan(
     }
   }
   const event = catalog.find((item) => item.id === result.matchedEventId);
+  if (input.homeScope === "it") {
+    omitOnlineConferenceEditions(plan, event, groups);
+    if (!event && !plan.previousEdition && !plan.currentOrNextEdition) {
+      return { status: "skip", diagnostics: diagnosticsOnly(result) };
+    }
+  }
   const add = adder(result, input);
 
   const eventRef = event?.id ?? "$event";
@@ -315,6 +354,7 @@ export function prepareCatalogPlan(
     event,
     result.eventName,
     result.targets.evidenceIds,
+    input.homeScope,
     add,
   );
   let willPublishEdition = false;
@@ -361,6 +401,7 @@ function prepareEvent(
   event: Event | undefined,
   canonicalName: string,
   identityEvidence: string[],
+  homeScope: CatalogResearchInput["homeScope"],
   add: AddOperation,
 ) {
   const eventRef = event?.id ?? "$event";
@@ -383,7 +424,12 @@ function prepareEvent(
     add(
       {
         kind: "createEvent",
-        data: { slug: slug(canonicalName), canonicalName, ...data },
+        data: {
+          slug: slug(canonicalName),
+          canonicalName,
+          ...(homeScope === "it" && { homeScope }),
+          ...data,
+        },
         slugOnConflict: "suffix",
       },
       {
@@ -407,6 +453,38 @@ function prepareEvent(
       official_site: plan.fields.links?.website,
       ...plan.fields.links?.socials,
     },
+  );
+}
+
+function addTicketOperation(
+  decision: CombinedEditionPlan["fields"]["tickets"],
+  id: string,
+  version: number,
+  add: AddOperation,
+) {
+  const tickets = valueOf(decision);
+  if (tickets === undefined) {
+    return;
+  }
+  add(
+    {
+      kind: "replacePriceBlock",
+      id,
+      priceDetails: tickets?.variants ?? [],
+      basePrice: catalogBasePrice(tickets?.basePrice ?? null),
+    },
+    Object.fromEntries(
+      [
+        "price_details",
+        "price_kind",
+        "price_currency",
+        "price_min_minor",
+        "price_max_minor",
+        "price_coverage",
+        "price_qualification",
+      ].map((field) => [field, [decision!]]),
+    ),
+    version,
   );
 }
 
@@ -461,36 +539,13 @@ function prepareEdition(
       version,
     );
   }
-  const tickets = valueOf(edition.fields.tickets);
-  if (tickets !== undefined) {
-    const ticketDecision = [edition.fields.tickets!];
-    add(
-      {
-        kind: "replacePriceBlock",
-        id,
-        priceDetails: tickets?.variants ?? [],
-        basePrice: tickets ? catalogBasePrice(tickets.basePrice) : null,
-      },
-      Object.fromEntries(
-        [
-          "price_details",
-          "price_kind",
-          "price_currency",
-          "price_min_minor",
-          "price_max_minor",
-          "price_coverage",
-          "price_qualification",
-        ].map((field) => [field, ticketDecision]),
-      ),
-      version,
-    );
-  }
+  addTicketOperation(edition.fields.tickets, id, version, add);
   linksToOperations(add, { type: "edition", id }, saved?.links ?? [], version, {
     ticketing: edition.fields.links?.tickets,
   });
   if (
     mayPublish(saved, input.republish) &&
-    festivalEditionRules.isPublishable(
+    editionRulesFor(input.homeScope ?? event?.homeScope ?? null).isPublishable(
       next,
       terms.filter((term) => nextTerms.includes(term.id)),
     )

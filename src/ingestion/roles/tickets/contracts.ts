@@ -50,14 +50,13 @@ const freeBase = z
   .strict();
 export const researchBasePriceSchema = z.union([freeBase, paidBase]);
 export const ticketOfferSchema = z
-  .object({
+  .strictObject({
     label: z.string().trim().min(1).max(250),
     amount: amount.optional(),
     currency: currency.optional(),
     terms: z.string().trim().min(1).max(1000).optional(),
     availability: z.enum(ticketAvailabilities).optional(),
   })
-  .strict()
   .superRefine((value, ctx) => {
     if (
       value.amount !== 0 &&

@@ -14,7 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PrivacyPage() {
-  await requestSite();
+  const { origins } = await requestSite();
+  const itOrigin = process.env.PUBLIC_IT_ORIGIN ? origins.it : null;
   return (
     <main className="catalog privacy-page">
       <nav aria-label="Breadcrumb">
@@ -30,9 +31,8 @@ export default async function PrivacyPage() {
       <section>
         <h2>Who runs this website</h2>
         <p>
-          Aleksandr Ivanov runs Eventroam, including eventroam.org and
-          festivals.eventroam.org, and decides how website data is used. For
-          privacy questions or requests, email{" "}
+          Aleksandr Ivanov runs Eventroam and decides how website data is used.
+          For privacy questions or requests, email{" "}
           <a href="mailto:hello@eventroam.org">hello@eventroam.org</a>.
         </p>
       </section>
@@ -40,8 +40,8 @@ export default async function PrivacyPage() {
         <h2>Why we use data</h2>
         <p>
           We use request data to deliver and protect the website. On the
-          festival site, we use the country that Cloudflare estimates from your
-          IP address to choose the first map view.
+          festival and conference sites, we use the country that Cloudflare
+          estimates from your IP address to choose the first map view.
         </p>
         <p>
           We use basic usage statistics to understand which pages and features
@@ -74,13 +74,17 @@ export default async function PrivacyPage() {
           <a href="/privacy?analytics=basic">use basic statistics</a>, or{" "}
           <a href="/privacy?analytics=on">allow cookies</a>. You can change your
           choice at any time. We save it in local storage, separately for{" "}
-          <a href="https://eventroam.org/privacy?analytics=off">
-            eventroam.org
-          </a>{" "}
-          and{" "}
-          <a href="https://festivals.eventroam.org/privacy?analytics=off">
+          <a href={`${origins.apex}/privacy?analytics=off`}>eventroam.org</a>
+          {itOrigin ? ", " : " and "}
+          <a href={`${origins.festivals}/privacy?analytics=off`}>
             festivals.eventroam.org
           </a>
+          {itOrigin && (
+            <>
+              , and{" "}
+              <a href={`${itOrigin}/privacy?analytics=off`}>it.eventroam.org</a>
+            </>
+          )}
           . Basic statistics removes the stored analytics identity. Disable
           analytics also stops new analytics events. Events collected before the
           change can finish delivery and are not deleted. If browser storage is

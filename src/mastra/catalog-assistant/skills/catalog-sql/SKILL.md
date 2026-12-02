@@ -12,7 +12,7 @@ Use query_catalog for current facts. Load this skill before catalog reads or rep
 SQLite column names:
 
 - events: id, slug, canonical_name, aliases (JSON array), description, short_description, home_scope, publication_state, version, created_at, updated_at.
-- editions: id, event_id -> events.id, edition_key, display_name, edition_year, starts_on, ends_on, date_state, schedule_status, publication_state, size_estimate, version.
+- editions: id, event_id -> events.id, edition_key, display_name, edition_year, starts_on, ends_on, date_state, schedule_status, publication_state, size_estimate, attendance_mode, languages (JSON array), version.
   Location: venue_name, venue_address, locality, administrative_area, country_code, latitude, longitude, coordinate_precision, time_zone.
   Prices: price_kind, price_currency, price_min_minor, price_max_minor, price_coverage, price_qualification, price_details (JSON).
   Sell-out confirmation: sold_out_source_url.
@@ -32,6 +32,7 @@ Join `catalog_changes.run_id` to `ingestion_runs.id` to find the attempt that ma
 ## Saved reports
 
 Use ingestion_runs.id as ingestionRunId. Read input_json.dryRun for preview (true) or apply (false). Report versions 7, 8 and 9 include outcome, researchStatus, changes[{subject,field,oldValue,newValue,explanations}], sources[{attemptedUrl,finalUrl,retrievedAt,outcome,reason?}], errors, unresolved, sourceSummaries, operations, receipts, and response objects. In version 8, sourceSummaries contain Reader overviews. Reply text is available for response errors when the provider returned it. The optional inputDuplicate field records an early add skip from the request and saved catalog. Its support is either countryCode or officialUrl.
+Current attempts record homeScope and the submitted add note in input and report JSON. Older attempts can omit homeScope and belong to Festivals.
 Version 9 adds effectiveScope, selector outcomes and per-field collection/interpretation in scopeResults. Scope is a scalar full/current/custom for refresh and null for add. Input scope can be a preset string or a custom object. Read effectiveScope or task instructions only when needed for the question; do not put them in default summaries. Older reports remain unchanged.
 Use skill_read to read references/inspect-run.sql. Run that query with the ingestion run ID as its bound parameter.
 No row means unknown only if output is not truncated. A null report means no saved final report. Check schemaVersion before interpreting outcome, researchStatus, or other report fields. Interpret report fields for versions 7, 8 and 9. For other versions, inspect row state and JSON validity.

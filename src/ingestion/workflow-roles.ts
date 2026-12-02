@@ -27,6 +27,7 @@ function workflowRoleRuntime(
   signal: AbortSignal,
 ): RoleRuntimeOptions {
   return {
+    homeScope: owned.input.homeScope,
     budget: owned.budget,
     config: owned.config,
     deps: owned.deps,
@@ -141,7 +142,6 @@ function assignSpecialistWork(
       return;
     }
     owned.specialistContext = {
-      scope: refreshScope(input),
       targets,
       savedEvent,
       savedEditions: resolveSavedEditions(savedEvent, targets),
@@ -255,10 +255,11 @@ export async function runLocationBranch(
     const execution = await owned.track(
       resolveLocation(
         buildLocationInput({
+          homeScope: owned.input.homeScope,
           targets: selection.targets,
           corpus: selection.corpus,
           currentDate: selection.currentDate,
-          scope: selection.scope,
+          groups: selection.groups,
           savedEditions: selection.savedEditions,
           savedEvent: selection.savedEvent,
         }),

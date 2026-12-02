@@ -1,16 +1,22 @@
 import { z } from "zod";
-import { price, priceDetails } from "@/catalog/domain/price";
+import {
+  fullProgrammePrice,
+  price,
+  priceDetails,
+} from "@/catalog/domain/price";
 import {
   dateStates,
   scheduleStatuses,
   coordinatePrecisions,
   linkKinds,
+  scopes,
 } from "@/catalog/domain/vocabulary";
 import {
   latitude,
   longitude,
   sizeEstimate,
   editionScalarSchemas,
+  editionLanguages,
 } from "@/catalog/domain/edition-values";
 
 export const maxCatalogSlugLength = 100;
@@ -45,6 +51,8 @@ const editionData = z
     editionKey: slug,
     displayName: z.string().trim().min(1).max(250).nullable().optional(),
     editionYear: editionScalarSchemas.editionYear,
+    attendanceMode: editionScalarSchemas.attendanceMode,
+    languages: editionLanguages,
     startsOn: editionScalarSchemas.startsOn,
     endsOn: editionScalarSchemas.endsOn,
     dateState: z.enum(dateStates).optional(),
@@ -65,14 +73,7 @@ const editionData = z
 export const catalogPriceBlockSchema = z
   .object({
     priceDetails,
-    basePrice: price
-      .nullable()
-      .refine(
-        (value) => value === null || value.coverage === "full_programme",
-        {
-          message: "Primary price must cover the full programme",
-        },
-      ),
+    basePrice: fullProgrammePrice.nullable(),
   })
   .strict();
 export const eventUpdateSchema = eventData.partial();
@@ -93,7 +94,7 @@ export const termIdsSchema = z.array(z.string().min(1)).max(50);
 export const catalogOperationSchema = z.discriminatedUnion("kind", [
   common.extend({
     kind: z.literal("createEvent"),
-    data: eventData,
+    data: eventData.extend({ homeScope: z.enum(scopes).optional() }),
     slugOnConflict: z.literal("suffix").optional(),
   }),
   common.extend({

@@ -77,6 +77,7 @@ export async function readInitialSource(
     config: owned.config,
     deps: owned.deps,
     assignment: {
+      ...(assignment.homeScope && { homeScope: assignment.homeScope }),
       requestedName: assignment.identityContext.requestedName,
       currentDate: assignment.currentDate,
       fields: assignment.fields,

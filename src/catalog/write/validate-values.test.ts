@@ -147,6 +147,51 @@ test("fixtures and operations reject the same invalid Edition scalars without wr
   }
 });
 
+test("IT Edition creation and fixture loading reject a day pass as the base price", () => {
+  const { client } = testDatabase();
+  const fx = testFixtures(client);
+  const event = fx.event({ homeScope: "it" });
+  const dayPass = {
+    kind: "exact",
+    minMinor: 8000,
+    maxMinor: 8000,
+    currency: "EUR",
+    coverage: "day",
+  } as const;
+  expect(() =>
+    applyCatalogOperation(client, {
+      kind: "createEdition",
+      actor: "test",
+      operationKey: "create-with-day-pass",
+      eventId: event.id,
+      data: { editionKey: "2027", price: dayPass },
+    }),
+  ).toThrow(/full programme/);
+  expect(() =>
+    fx.edition(event, {
+      priceKind: dayPass.kind,
+      priceMinMinor: dayPass.minMinor,
+      priceMaxMinor: dayPass.maxMinor,
+      priceCurrency: dayPass.currency,
+      priceCoverage: dayPass.coverage,
+    }),
+  ).toThrow(/full programme/);
+  expect(client.prepare("SELECT count(*) FROM editions").pluck().get()).toBe(0);
+
+  const edition = fx.edition(event);
+  expect(() =>
+    applyCatalogOperation(client, {
+      kind: "replacePriceBlock",
+      actor: "test",
+      operationKey: "replace-with-day-pass",
+      id: edition.id,
+      expectedVersion: edition.version,
+      basePrice: dayPass,
+      priceDetails: [],
+    }),
+  ).toThrow(/full programme/);
+});
+
 test("fixture assignments reject ancestors through unassigned terms in either order", () => {
   const { client } = testDatabase();
   const fx = testFixtures(client);

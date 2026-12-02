@@ -1,5 +1,5 @@
 import type { PublicEdition, PublicEvent } from "@/catalog/read/contracts";
-import { festivalDescription } from "@/site/festival-description";
+import { eventDescription } from "@/site/event-description";
 import { editionPath } from "@/site/site";
 
 const eventStatuses = {
@@ -30,7 +30,7 @@ export function editionStructuredData(
     "@id": url,
     url,
     name,
-    description: festivalDescription(event),
+    description: eventDescription(event),
     startDate: edition.startsOn,
     endDate: edition.endsOn,
     eventStatus: `https://schema.org/${eventStatuses[edition.status]}`,

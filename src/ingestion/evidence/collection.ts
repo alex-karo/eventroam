@@ -81,7 +81,7 @@ export function createCollection(options: {
     ResearchDependencies,
     "generateRole" | "generateRoles" | "readSource"
   >;
-  assignment: unknown;
+  assignment: { homeScope?: string; [key: string]: unknown };
   signal?: AbortSignal;
   tracing?: RunObservability;
   captureMetric?: CaptureStageMetric;

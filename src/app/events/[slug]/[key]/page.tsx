@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { event, edition } = await requestDetail(editionPath(slug, key));
   const { origins } = await requestSite();
   return edition
-    ? editionMetadata(event, edition, origins.festivals, requestNow())
+    ? editionMetadata(event, edition, origins[event.homeScope], requestNow())
     : {};
 }
 
@@ -35,7 +35,7 @@ export default async function EditionPage({ params }: Props) {
   const structuredData = editionStructuredData(
     event,
     edition,
-    origins.festivals,
+    origins[event.homeScope],
   );
   return (
     <>

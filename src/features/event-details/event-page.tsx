@@ -4,7 +4,7 @@ import { Dates } from "@/components/catalog/catalog";
 import { EditionHistory } from "@/components/catalog/edition-history";
 import { placeName } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
-import { festivalDescription } from "@/site/festival-description";
+import { eventDescription } from "@/site/event-description";
 import { editionPath } from "@/site/site";
 
 export function EventDetailsPage({
@@ -13,10 +13,10 @@ export function EventDetailsPage({
 }: Readonly<{ event: PublicEvent; alternatives: SimilarFestival[] }>) {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader scope={event.homeScope} />
       <main className="catalog festival-details">
         <h1>{event.name}</h1>
-        <p>{festivalDescription(event)}</p>
+        <p>{eventDescription(event)}</p>
         {alternatives.length > 0 && (
           <section aria-labelledby="similar-festivals-heading">
             <h2 id="similar-festivals-heading">Festivals like {event.name}</h2>

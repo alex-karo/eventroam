@@ -15,7 +15,7 @@ import { createGeocodingSession } from "../../tools/geocode/tool";
 import { locationOutputSchema } from "./contracts";
 import type { LocationInput } from "./input";
 import { prepareInitialGeocoding } from "./initial";
-import { LOCATION_PROMPT_VERSION, locationInstructions } from "./prompt";
+import { LOCATION_PROMPT_VERSION, getLocationInstructions } from "./prompt";
 import {
   LocationCountryConflictError,
   LocationValidationError,
@@ -219,6 +219,7 @@ export async function resolveLocation(
     await prepareInitialGeocoding(input, session);
     session.signal.throwIfAborted();
     budget.assertTime();
+    const instructions = getLocationInstructions(input.homeScope === "it");
     const prompt = JSON.stringify({
       ...input,
       prepared: session.observations,
@@ -248,7 +249,7 @@ export async function resolveLocation(
     } else {
       const output = await runner.generate({
         role: "location",
-        instructions: locationInstructions,
+        instructions,
         prompt,
         signal: session.signal,
         schema: locationOutputSchema,
@@ -275,12 +276,7 @@ export async function resolveLocation(
       messages,
       input,
       session,
-      {
-        instructions: locationInstructions,
-        budget,
-        config,
-        tracing,
-      },
+      { instructions, budget, config, tracing },
     );
     const validated = validateLocationReply(
       execution.modelResponse.object,

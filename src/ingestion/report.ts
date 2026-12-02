@@ -20,8 +20,9 @@ import type { CheckFinding } from "./roles/contracts";
 import type { RepairRecord } from "./repairs";
 import { preparationDiagnostics, readyCatalogPlan } from "./pipeline";
 import {
+  assignmentPermissions,
   buildAssignment,
-  generalChecks,
+  identityAndSelectionChecks,
   refreshScope,
   selectionCheck,
 } from "./roles/assignment";
@@ -92,8 +93,11 @@ export function buildResearchReport(
   return {
     schemaVersion: INGESTION_REPORT_VERSION,
     ...(traceId ? { traceId } : {}),
+    homeScope: input.homeScope ?? "festivals",
+    ...(input.mode === "add" && { input: input.input }),
     scope: scopeLabel(input),
-    effectiveScope: input.effectiveScope ?? normalizeScope(input.scope),
+    effectiveScope:
+      input.effectiveScope ?? normalizeScope(input.scope, input.homeScope),
     scopeResults,
     currentDate: context?.currentDate ?? null,
     limits,
@@ -322,26 +326,23 @@ function selectionQuestions(
   targets: Targets,
   unresolved: readonly ResearchQuestion[],
 ) {
-  const scope = refreshScope(input);
-  const fields = new Set(scopeGroups(scope).map((g) => g.path));
-  return generalChecks(scope, targets)
-    .filter((key) => !fields.has(key))
-    .flatMap((key) => {
-      const question = unresolved.find(({ field }) => field === key);
-      if (question) {
-        return [{ message: `${key}: ${question.message}` }];
-      }
-      const finding = targets.checks.find((check) => check.check === key);
-      return finding?.finding === "verified"
-        ? []
-        : [
-            {
-              message: finding?.explanation
-                ? `${key}: ${finding.explanation}`
-                : `Interpretation check ${key} was not returned.`,
-            },
-          ];
-    });
+  const permissions = assignmentPermissions(refreshScope(input));
+  return identityAndSelectionChecks(permissions).flatMap((key) => {
+    const question = unresolved.find(({ field }) => field === key);
+    if (question) {
+      return [{ message: `${key}: ${question.message}` }];
+    }
+    const finding = targets.checks.find((check) => check.check === key);
+    return finding?.finding === "verified"
+      ? []
+      : [
+          {
+            message: finding?.explanation
+              ? `${key}: ${finding.explanation}`
+              : `Interpretation check ${key} was not returned.`,
+          },
+        ];
+  });
 }
 
 function safeSource(read: SourceReadMetadata) {
@@ -414,12 +415,47 @@ function locationInterpretation(
   };
 }
 
-function checkInterpretation(
-  group: Exclude<ProposalGroup, { owner: "location" }>,
+function findingExplanation(
+  homeScope: CatalogResearchInput["homeScope"],
+  field: ProposalGroup["field"],
+  corpus: IngestionData["corpus"],
+  finding: CheckFinding | undefined,
+  question: ResearchQuestion | undefined,
+) {
+  if (homeScope !== "it" || field !== "classification" || !finding || !corpus) {
+    return question?.message ?? finding?.explanation;
+  }
+  // Keep source passages in the private check when a repair rewrites its explanation.
+  const citations = corpus.evidence
+    .filter((item) => finding.evidenceIds.includes(item.id))
+    .map((item) => {
+      const source = corpus.sources.find(({ id }) => id === item.sourceId)!;
+      return `${source.finalUrl} — ${item.quote}`;
+    });
+  return [
+    ...new Set(
+      [question?.message, finding.explanation, ...citations].filter(Boolean),
+    ),
+  ].join("\n");
+}
+
+function fieldInterpretation(
+  group: ProposalGroup,
   targets: Targets | null,
+  targetResults: ScopeResults["targets"],
   data: Readonly<IngestionData>,
   questions: readonly ResearchQuestion[],
+  homeScope: CatalogResearchInput["homeScope"],
 ): Interpretation {
+  if (
+    group.target !== "event" &&
+    targetResults[group.target].status === "absent"
+  ) {
+    return { interpretation: "verified" };
+  }
+  if (group.owner === "location") {
+    return locationInterpretation(group.target, targets, data.location);
+  }
   const execution =
     group.owner === "general" ? data.general : data.specialists[group.owner];
   const output = execution?.output as
@@ -445,31 +481,17 @@ function checkInterpretation(
           open.message === q.message,
       ),
   );
+  const explanation = findingExplanation(
+    homeScope,
+    group.field,
+    data.corpus,
+    finding,
+    question,
+  );
   return {
     interpretation: question ? "unfinished" : (finding?.finding ?? "not_run"),
-    ...((question || finding) && {
-      explanation: question?.message ?? finding?.explanation,
-    }),
+    ...(explanation && { explanation }),
   };
-}
-
-function fieldInterpretation(
-  group: ProposalGroup,
-  targets: Targets | null,
-  targetResults: ScopeResults["targets"],
-  data: Readonly<IngestionData>,
-  questions: readonly ResearchQuestion[],
-): Interpretation {
-  if (
-    group.target !== "event" &&
-    targetResults[group.target].status === "absent"
-  ) {
-    return { interpretation: "verified" };
-  }
-  if (group.owner === "location") {
-    return locationInterpretation(group.target, targets, data.location);
-  }
-  return checkInterpretation(group, targets, data, questions);
 }
 
 function scopeResults(
@@ -495,7 +517,14 @@ function scopeResults(
       collection: collection
         ? { sourceIds: collection.sourceIds, blocker: collection.blocker }
         : null,
-      ...fieldInterpretation(group, targets, targetResults, data, questions),
+      ...fieldInterpretation(
+        group,
+        targets,
+        targetResults,
+        data,
+        questions,
+        input.homeScope,
+      ),
     };
   });
   const assigned = assignedGroups(scope, targets ?? undefined);

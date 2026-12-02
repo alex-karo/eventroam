@@ -14,6 +14,7 @@ import {
 } from "../options";
 import {
   classificationReplySchema,
+  classificationSlotFor,
   type ClassificationOutput,
 } from "./contracts";
 import {
@@ -56,6 +57,8 @@ export async function runClassification(
   const describeFestival =
     has("event.fields.description") || has("event.fields.shortDescription");
   const classifiesEditions = assigned.some((g) => g.target !== "event");
+  const conference = options.homeScope === "it";
+  const slot = classificationSlotFor(conference);
   const output = classificationReplySchema.omit({
     ...(!has("event.fields.description") && { description: true as const }),
     ...(!has("event.fields.shortDescription") && {
@@ -69,9 +72,10 @@ export async function runClassification(
     instructions: getClassificationInstructions(
       describeFestival,
       classifiesEditions,
+      conference,
     ),
     input: {
-      assignment: fieldAssignments(assigned),
+      assignment: fieldAssignments(assigned, options.homeScope),
       assignedChecks: specialistChecks("classification", groups),
       ...(classifiesEditions && {
         targets: targetContext(
@@ -89,17 +93,17 @@ export async function runClassification(
         },
       }),
       ...(classifiesEditions && {
-        vocabulary: classificationVocabulary(terms),
+        vocabulary: classificationVocabulary(terms, options.homeScope),
       }),
       corpus: evidencePacket(corpus, classificationEvidenceTopics(assigned)),
     },
     schema: output.extend({
       checks: assignedChecksSchema(specialistChecks("classification", groups)),
       previousEdition: has("previousEdition.fields.classification")
-        ? classificationReplySchema.shape.previousEdition
+        ? slot
         : z.null(),
       currentOrNextEdition: has("currentOrNextEdition.fields.classification")
-        ? classificationReplySchema.shape.currentOrNextEdition
+        ? slot
         : z.null(),
     }),
   });

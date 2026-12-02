@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
+import vocabulary from "@/catalog/taxonomy.json";
+import { syncTaxonomy } from "@/catalog/write/sync-taxonomy";
 
 test("builders preserve explicit null and do not insert data", () => {
   const client = testDatabase().client;
@@ -72,6 +74,39 @@ test("scenario publication reuses migrated terms without changing vocabulary", (
       .get(editions[0].id, festival.id),
   ).toMatchObject({ term_id: festival.id });
   expect(client.prepare("SELECT * FROM taxonomy_terms").all()).toEqual(before);
+});
+
+test("scenario publication keeps IT scope and terms and waits for both records", () => {
+  const connection = testDatabase();
+  const { client } = connection;
+  const fx = testFixtures(client);
+  syncTaxonomy(connection, vocabulary, true);
+  const topic = fx.existingTerm("topic", "testing-qa");
+
+  const draft = fx.event({ homeScope: "it", slug: "quality-days" });
+  const edition = fx.publishedEdition(draft, { editionKey: "2027" });
+  fx.assignTerm(edition, topic);
+  const paths = client.prepare(
+    "SELECT scope, path FROM url_aliases ORDER BY path",
+  );
+  expect(paths.all()).toEqual([]);
+
+  const published = fx.publishEvent(draft);
+  expect(published.homeScope).toBe("it");
+  expect(
+    client
+      .prepare("SELECT term_id FROM edition_terms WHERE edition_id = ?")
+      .all(edition.id),
+  ).toEqual([{ term_id: topic.id }]);
+  expect(paths.all()).toEqual([
+    { scope: "it", path: "/events/quality-days" },
+    { scope: "it", path: "/events/quality-days/2027" },
+  ]);
+  fx.publishedEdition(published, { editionKey: "2028" });
+  expect(paths.all()).toContainEqual({
+    scope: "it",
+    path: "/events/quality-days/2028",
+  });
 });
 
 test("generated URLs skip values explicitly supplied in the same fixture", () => {

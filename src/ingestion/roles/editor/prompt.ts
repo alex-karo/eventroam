@@ -8,9 +8,9 @@ import {
 } from "../prompts";
 import { classificationInstructions as classificationRules } from "../classification/rules";
 
-export const EDITOR_PROMPT_VERSION = "proposal-review-v90";
+export const EDITOR_PROMPT_VERSION = "proposal-review-v101";
 
-export const editorInstructions = `## Scope
+const commonReview = `## Scope
 
 Review the proposed catalog changes. An assignment with required: true requires an assessment, not a published or changed value. Leave an unknown field unchanged when inspected sources support no correction.
 
@@ -57,7 +57,9 @@ Review the proposed catalog changes. An assignment with required: true requires 
 - Use mastra_workspace_grep only when the result can change a decision and there is a conflict over the Edition, year or programme days, a concrete missing ticket offer or price likely on a named saved page, or competing ticket links with unclear scope or destination.
 - Search an exact file in sourceFiles with a focused regex and enough context.
 - In targeted review, search again only for a new source fact or remaining conflict.
-- Missing or shortened matches do not prove absence.
+- Missing or shortened matches do not prove absence.`;
+
+export const editorInstructions = `${commonReview}
 
 ## Identity and targets
 
@@ -181,13 +183,35 @@ ${classificationRules}
 - Treat dates, tickets, classification and each location bundle as whole groups.
 - Use only the supplied review paths, targets and sources.`;
 
-export function getEditorInstructions(targeted: boolean) {
-  return targeted
-    ? `${editorInstructions}\n\n## Targeted review
+const conferenceEditorInstructions = `${commonReview}
+
+Review the conference identity against its organizer. The next Edition can move across a border. Check Edition selection by date before attendance. An earlier online-only Edition does not justify selecting a later venue Edition. Check each proposed field against the rules in assignment. Preserve opaque Edition keys and already supported values.
+${temporalSelectionRule}
+${scheduleStatusRule}
+A new remote-only Edition is outside intake. A saved Edition can move online. Compare the long and short descriptions to the documented audience and programme format. A neutral description can use the current organizer programme without claiming that its tracks recur every year. Missing series history alone does not justify clearing a saved text. Review only assigned fields. A missing label, attendance mode or spoken language needs no return.
+
+## Conference admission
+
+- Check the ordinary full-programme venue price, even when the organizer calls a shorter pass a conference ticket. Use the terms in effect on currentDate. Return the group if the base price is wrong or omits documented buyer eligibility, or if the evidence supports a missing base price.
+- Check the price, coverage and material conditions of each proposed venue offer. For an unknown currency, check that terms contain the literal price shown in the source. Accept a supported set of venue offers even if other purchase options are available.
+- Return the group if it includes a remote-only offer, including tickets for live online sessions, panels or Q&A. A ticket block needs a published venue price or explicit free full-programme venue admission. Ticket conditions alone do not justify a replacement.
+
+## Conference location
+
+- Review town, country, venue details and point separately. If several venues share a documented town, accept a matching point at locality precision when no venue point represents the Edition.
+- Compare actions with the target's saved values. A new Edition starts empty. A keep action leaves an absent value empty, even if an earlier proposal supplied it.
+- If venue details need a return, tell Location to repeat supported set and select actions for the town, country and point. Check that the revised group still proposes each supported value missing from the saved Edition.`;
+
+const targetedReview = `## Targeted review
 
 - This is a targeted review.
 - The proposals are in returnedGroups.
 - Use fixedEditions only as context.
-- Do not review any other group or target.`
+- Do not review any other group or target.`;
+
+export function getEditorInstructions(targeted: boolean, conference = false) {
+  const instructions = conference
+    ? conferenceEditorInstructions
     : editorInstructions;
+  return targeted ? `${instructions}\n\n${targetedReview}` : instructions;
 }

@@ -23,6 +23,7 @@ export type Filters = {
   topics: string[];
   genres: string[];
   formats: string[];
+  technologies: string[];
   durationMin: number | null;
   durationMax: number | null;
   sizes: SizeBand[];
@@ -34,6 +35,7 @@ export const emptyFilters = (): Filters => ({
   topics: [],
   genres: [],
   formats: [],
+  technologies: [],
   durationMin: null,
   durationMax: null,
   sizes: [],
@@ -63,15 +65,19 @@ export function normalizeFilters(
   vocabulary: DiscoveryVocabulary,
 ): Filters {
   const errors: string[] = [];
-  const genres = new Set(vocabulary.genres.map((term) => term.slug));
+  const genres = new Set(vocabulary.genres?.map((term) => term.slug));
   const topics = new Set(vocabulary.topics.map((term) => term.slug));
-  const formats = new Set(vocabulary.formats.map((term) => term.slug));
+  const formats = new Set(vocabulary.formats?.map((term) => term.slug));
+  const technologies = new Set(
+    vocabulary.technologies?.map((term) => term.slug),
+  );
   const clean = {
     ...filters,
     q: normalizeSearchText(filters.q),
     topics: unique(filters.topics),
     genres: unique(filters.genres),
     formats: unique(filters.formats),
+    technologies: unique(filters.technologies),
     sizes: unique(filters.sizes) as SizeBand[],
   };
   if (clean.q.length > searchTextLimit) {
@@ -85,6 +91,9 @@ export function normalizeFilters(
   }
   if (clean.formats.some((slug) => !formats.has(slug))) {
     errors.push("Choose a known format.");
+  }
+  if (clean.technologies.some((slug) => !technologies.has(slug))) {
+    errors.push("Choose a known technology.");
   }
   if (clean.sizes.some((s) => !sizeBands.includes(s))) {
     errors.push("Choose a valid size band.");
@@ -137,8 +146,9 @@ export function parseFilters(
       from: params.get("from") ?? "",
       to: params.get("to") ?? "",
       topics: params.getAll("topic"),
-      genres: params.getAll("genre"),
-      formats: params.getAll("format"),
+      genres: vocabulary.genres ? params.getAll("genre") : [],
+      formats: vocabulary.formats ? params.getAll("format") : [],
+      technologies: vocabulary.technologies ? params.getAll("technology") : [],
       durationMin: number("durationMin"),
       durationMax: number("durationMax"),
       sizes: params.getAll("size") as SizeBand[],
@@ -157,6 +167,9 @@ export function serializeFilters(filters: Filters): URLSearchParams {
   }
   for (const topic of filters.topics) {
     params.append("topic", topic);
+  }
+  for (const technology of filters.technologies) {
+    params.append("technology", technology);
   }
   for (const genre of filters.genres) {
     params.append("genre", genre);
@@ -241,13 +254,21 @@ export function matchSummary(
   }
   if (
     filters.formats.length > 0 &&
-    !summary.formats.some((slug) => filters.formats.includes(slug))
+    !summary.formats?.some((slug) => filters.formats.includes(slug))
   ) {
     return false;
   }
   if (
     !matchesTerms(summary.topics, filters.topics, vocabulary.topics) ||
-    !matchesTerms(summary.genres, filters.genres, vocabulary.genres)
+    !matchesTerms(
+      summary.genres ?? [],
+      filters.genres,
+      vocabulary.genres ?? [],
+    ) ||
+    (filters.technologies.length > 0 &&
+      !summary.technologies?.some((slug) =>
+        filters.technologies.includes(slug),
+      ))
   ) {
     return false;
   }

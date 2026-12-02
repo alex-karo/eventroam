@@ -1,3 +1,5 @@
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { catalogLabels } from "@/site/site";
 import type { ReactNode, RefObject } from "react";
 import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
@@ -24,6 +26,7 @@ type ResultsVisit = Pick<
 >;
 
 export function DiscoveryResults({
+  scope,
   results,
   initialCountry,
   listResults,
@@ -39,6 +42,7 @@ export function DiscoveryResults({
   notices,
   today,
 }: Readonly<{
+  scope: HomeScope;
   results: DiscoverySummary[];
   initialCountry: string | null;
   listResults: DiscoverySummary[];
@@ -54,6 +58,7 @@ export function DiscoveryResults({
   notices: ReactNode;
   today: Date;
 }>) {
+  const { item } = catalogLabels[scope];
   const { view, followMap, listColumn } = visit;
   const { selectedId, panelRef } = selection;
   return (
@@ -66,7 +71,7 @@ export function DiscoveryResults({
           <h1>
             <span className="results-total">
               {listResults.length}{" "}
-              {listResults.length === 1 ? "festival" : "festivals"}
+              {listResults.length === 1 ? item : `${item}s`}
             </span>
             <span className="results-area">{activeArea && " in map area"}</span>
           </h1>
@@ -86,7 +91,7 @@ export function DiscoveryResults({
             className="sheet-toggle"
             aria-label={view === "list" ? "Show map" : "Expand list"}
             aria-expanded={view === "list"}
-            aria-controls="festival-results"
+            aria-controls="edition-results"
             onClick={() => visit.switchView(view === "list" ? "map" : "list")}
           >
             {view === "list" ? "Map" : "List"}
@@ -98,13 +103,14 @@ export function DiscoveryResults({
           </span>
         </div>
         <div
-          id="festival-results"
+          id="edition-results"
           className="list-column"
           ref={listColumn}
           onScroll={visit.saveContext}
         >
           {notices}
           <ResultsList
+            scope={scope}
             results={listResults}
             areaEmpty={Boolean(activeArea) && results.length > 0}
             selectedId={selectedId}
@@ -132,6 +138,7 @@ export function DiscoveryResults({
         )}
       </section>
       <SelectedPreview
+        scope={scope}
         key={selectedId}
         detailState={selection.state}
         panelRef={panelRef}

@@ -1,13 +1,184 @@
 import { expect, test } from "vitest";
 import { catalogEditSchema } from "@/catalog/operations/direct-edit";
+import { catalogOperationSchema } from "@/catalog/operations/operation";
+import vocabulary from "@/catalog/taxonomy.json";
 import {
   publicEditionById,
   resolvePublicPath,
 } from "@/catalog/read/public-catalog";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
+import { catalogChanges } from "@/db/schema";
 import { applyCatalogEdit, verifyEditPreview } from "./direct-edit";
-import { editionRow, eventRow } from "./apply-operation";
+import { applyCatalogOperation, editionRow, eventRow } from "./apply-operation";
+import { syncTaxonomy } from "./sync-taxonomy";
+import { editionTermIds } from "./validate-values";
+
+test("an IT draft keeps its home scope and audits edits to conference fields", () => {
+  const { db, client } = testDatabase();
+  const actor = "operator";
+  const event = applyCatalogOperation(client, {
+    kind: "createEvent",
+    operationKey: "create-conference",
+    actor,
+    data: {
+      slug: "test-conference",
+      canonicalName: "Test Conference",
+      homeScope: "it",
+    },
+  });
+  expect(eventRow(client, event.id).homeScope).toBe("it");
+  expect(db.select().from(catalogChanges).get()).toMatchObject({
+    eventId: event.id,
+    changedFields: expect.arrayContaining([
+      {
+        field: "home_scope",
+        oldPresent: false,
+        oldValue: null,
+        newValue: "it",
+      },
+    ]),
+  });
+  expect(
+    catalogOperationSchema.safeParse({
+      kind: "updateEvent",
+      operationKey: "change-catalog",
+      actor,
+      id: event.id,
+      expectedVersion: event.version,
+      data: { homeScope: "festivals" },
+    }).success,
+  ).toBe(false);
+  const edition = applyCatalogOperation(client, {
+    kind: "createEdition",
+    operationKey: "create-conference-edition",
+    actor,
+    eventId: event.id,
+    data: {
+      editionKey: "2027",
+      attendanceMode: "in_person",
+      languages: ["en"],
+    },
+  });
+  const initial = { attendanceMode: "in_person", languages: ["en"] };
+  const hybrid = { attendanceMode: "hybrid", languages: ["pt", "en"] };
+  const cleared = { attendanceMode: null, languages: [] };
+  for (const [before, after] of [
+    [initial, hybrid],
+    [hybrid, cleared],
+  ] as const) {
+    const edit = catalogEditSchema.parse({
+      auditMode: "record",
+      targets: [
+        {
+          kind: "edition",
+          id: edition.id,
+          changes: {
+            attendanceMode: {
+              before: before.attendanceMode,
+              after: after.attendanceMode,
+            },
+            languages: { before: before.languages, after: after.languages },
+          },
+        },
+      ],
+    });
+    verifyEditPreview(client, edit);
+    expect(editionRow(client, edition.id)).toMatchObject(before);
+    expect(
+      applyCatalogEdit(client, edit, {
+        runId: "conference-edit",
+        toolCallId: after.attendanceMode ?? "clear",
+      })[0].status,
+    ).toBe("changed");
+    const updated = editionRow(client, edition.id);
+    expect(updated).toMatchObject(after);
+    const audit = db
+      .select()
+      .from(catalogChanges)
+      .all()
+      .find(
+        (row) =>
+          row.editionId === edition.id &&
+          row.subjectVersion === updated.version,
+      );
+    expect(audit?.changedFields).toEqual([
+      {
+        field: "attendance_mode",
+        oldPresent: true,
+        oldValue: before.attendanceMode,
+        newValue: after.attendanceMode,
+      },
+      {
+        field: "languages",
+        oldPresent: true,
+        oldValue: before.languages,
+        newValue: after.languages,
+      },
+    ]);
+  }
+});
+
+test("a direct term edit applies the owning Event's catalog in preview and write", () => {
+  const connection = testDatabase();
+  const { client } = connection;
+  const fx = testFixtures(client);
+  syncTaxonomy(
+    connection,
+    vocabulary.filter(({ slug }) => slug !== "kubernetes"),
+    true,
+  );
+  const qa = fx.existingTerm("topic", "testing-qa");
+  const itsEvent = fx.event({ homeScope: "it" });
+  const older = fx.edition(itsEvent, {
+    startsOn: "2025-03-01",
+    publicationState: "published",
+  });
+  fx.assignTerm(older, qa);
+  const {
+    editions: [festival],
+  } = fx.publishedEvent();
+
+  const edit = (id: string, addedId: string) => {
+    const before = editionTermIds(client, id);
+    return catalogEditSchema.parse({
+      auditMode: "record",
+      targets: [
+        {
+          kind: "edition",
+          id,
+          changes: { termIds: { before, after: [...before, addedId] } },
+        },
+      ],
+    });
+  };
+  const festivalEdit = edit(festival.id, qa.id);
+  expect(() => verifyEditPreview(client, festivalEdit)).toThrow(
+    /festivals catalog/,
+  );
+  expect(
+    applyCatalogEdit(client, festivalEdit, {
+      runId: "terms",
+      toolCallId: "wrong-catalog",
+    })[0],
+  ).toMatchObject({
+    status: "failed",
+    reason: expect.stringMatching(/festivals catalog/),
+  });
+  expect(() => fx.assignTerm(festival, qa)).toThrow(/festivals catalog/);
+
+  syncTaxonomy(connection, vocabulary, true);
+  const kubernetes = fx.existingTerm("technology", "kubernetes");
+  const conferenceEdit = edit(older.id, kubernetes.id);
+  verifyEditPreview(client, conferenceEdit);
+  expect(
+    applyCatalogEdit(client, conferenceEdit, {
+      runId: "terms",
+      toolCallId: "add-approved-term",
+    })[0].status,
+  ).toBe("changed");
+  expect(editionTermIds(client, older.id)).toEqual([kubernetes.id, qa.id]);
+});
 
 test("an approved Edition edit records and clears a sell-out confirmation", () => {
   const { client } = testDatabase();

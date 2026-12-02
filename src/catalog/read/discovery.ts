@@ -1,20 +1,16 @@
 import type Database from "better-sqlite3";
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNotNull,
-  notInArray,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { alias } from "drizzle-orm/sqlite-core";
+import { readCatalogTerms } from "./taxonomy";
+import { publicEditionConditions } from "./public-catalog";
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { taxonomyTermMetadata } from "@/catalog/domain/taxonomy";
 import { events, editionTerms, editions, taxonomyTerms } from "@/db/schema";
 import type {
   DiscoveryCatalog,
+  DiscoveryFacets,
   DiscoverySummary,
+  DiscoveryTerm,
   DiscoveryVocabulary,
 } from "./contracts";
 
@@ -22,42 +18,52 @@ const fieldsByFacet = {
   genre: "genres",
   topic: "topics",
   format: "formats",
+  technology: "technologies",
 } as const;
 type DiscoveryFacet = keyof typeof fieldsByFacet;
-const discoveryFacets = Object.keys(fieldsByFacet) as DiscoveryFacet[];
-type EditionClassifications = Pick<DiscoverySummary, keyof DiscoveryVocabulary>;
-type SummaryRow = Omit<DiscoverySummary, keyof EditionClassifications>;
+const discoveryFacets = {
+  festivals: ["genre", "topic", "format"],
+  it: ["topic", "technology"],
+} as const;
+type SummaryRow = Omit<DiscoverySummary, keyof DiscoveryVocabulary>;
+
+function catalogFacets<T>(homeScope: HomeScope): DiscoveryFacets<T> {
+  return homeScope === "it"
+    ? { topics: [], technologies: [] }
+    : { genres: [], topics: [], formats: [] };
+}
 
 export function discoveryVocabulary(
   client: Database.Database,
-  facets: readonly DiscoveryFacet[] = discoveryFacets,
+  homeScope: HomeScope = "festivals",
 ): DiscoveryVocabulary {
-  const parent = alias(taxonomyTerms, "parent");
-  const rows = drizzle(client)
-    .select({
-      facet: taxonomyTerms.facet,
-      slug: taxonomyTerms.slug,
-      name: taxonomyTerms.name,
-      parentSlug: parent.slug,
-    })
-    .from(taxonomyTerms)
-    .leftJoin(parent, eq(parent.id, taxonomyTerms.parentId))
-    .where(inArray(taxonomyTerms.facet, facets))
-    .orderBy(asc(taxonomyTerms.name), asc(taxonomyTerms.slug))
-    .all();
-  const vocabulary: DiscoveryVocabulary = {
-    genres: [],
-    topics: [],
-    formats: [],
-  };
-  for (const { facet, ...term } of rows) {
-    vocabulary[fieldsByFacet[facet as DiscoveryFacet]].push(term);
+  const rows = readCatalogTerms(client, homeScope);
+  const slugs = new Map(rows.map((term) => [term.id, term.slug]));
+  const vocabulary = catalogFacets<DiscoveryTerm>(homeScope);
+  for (const { facet, slug, name, parentId, aliases } of rows) {
+    const field = fieldsByFacet[facet as DiscoveryFacet];
+    vocabulary[field]?.push({
+      slug,
+      name,
+      ...(facet !== "technology" && {
+        parentSlug: parentId ? (slugs.get(parentId) ?? null) : null,
+      }),
+      ...(aliases && { aliases }),
+    });
+  }
+  for (const terms of Object.values(vocabulary)) {
+    terms.sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, "en") ||
+        a.slug.localeCompare(b.slug, "en"),
+    );
   }
   return vocabulary;
 }
 
 export function publicSummaryRows(
   client: Database.Database,
+  homeScope: HomeScope,
   condition?: SQL,
 ): SummaryRow[] {
   return drizzle(client)
@@ -87,11 +93,7 @@ export function publicSummaryRows(
     .innerJoin(events, eq(events.id, editions.eventId))
     .where(
       and(
-        eq(events.publicationState, "published"),
-        eq(events.homeScope, "festivals"),
-        eq(editions.publicationState, "published"),
-        isNotNull(editions.startsOn),
-        isNotNull(editions.endsOn),
+        publicEditionConditions(homeScope),
         notInArray(editions.scheduleStatus, ["cancelled", "postponed"]),
         condition,
       ),
@@ -107,9 +109,10 @@ export function publicSummaryRows(
 export function classificationSlugsByEdition(
   client: Database.Database,
   editionIds: string[],
-  facets: readonly DiscoveryFacet[] = discoveryFacets,
-): Map<string, EditionClassifications> {
-  const byEdition = new Map<string, EditionClassifications>();
+  homeScope: HomeScope,
+  facets: readonly DiscoveryFacet[] = discoveryFacets[homeScope],
+) {
+  const byEdition = new Map<string, DiscoveryFacets<string>>();
   if (!editionIds.length) {
     return byEdition;
   }
@@ -133,36 +136,38 @@ export function classificationSlugsByEdition(
     .orderBy(asc(taxonomyTerms.slug))
     .all();
   for (const { editionId, facet, slug } of classifications) {
-    const terms = byEdition.get(editionId) ?? {
-      genres: [],
-      topics: [],
-      formats: [],
-    };
-    terms[fieldsByFacet[facet as DiscoveryFacet]].push(slug);
+    if (taxonomyTermMetadata({ facet, slug }).homeScope !== homeScope) {
+      continue;
+    }
+    const terms = byEdition.get(editionId) ?? catalogFacets<string>(homeScope);
+    terms[fieldsByFacet[facet as DiscoveryFacet]]?.push(slug);
     byEdition.set(editionId, terms);
   }
   return byEdition;
 }
 
-export function publicSummaries(client: Database.Database): DiscoverySummary[] {
-  const rows = publicSummaryRows(client);
+export function publicSummaries(
+  client: Database.Database,
+  homeScope: HomeScope = "festivals",
+): DiscoverySummary[] {
+  const rows = publicSummaryRows(client, homeScope);
   const termsByEdition = classificationSlugsByEdition(
     client,
     rows.map((row) => row.id),
+    homeScope,
   );
-  return rows.map((row) => {
-    const terms = termsByEdition.get(row.id) ?? {
-      genres: [],
-      topics: [],
-      formats: [],
-    };
-    return { ...row, ...terms };
-  });
+  return rows.map((row) => ({
+    ...row,
+    ...(termsByEdition.get(row.id) ?? catalogFacets<string>(homeScope)),
+  }));
 }
 
-export function discoveryCatalog(client: Database.Database): DiscoveryCatalog {
+export function discoveryCatalog(
+  client: Database.Database,
+  homeScope: HomeScope = "festivals",
+): DiscoveryCatalog {
   return client.transaction(() => ({
-    ...discoveryVocabulary(client),
-    summaries: publicSummaries(client),
+    ...discoveryVocabulary(client, homeScope),
+    summaries: publicSummaries(client, homeScope),
   }))();
 }

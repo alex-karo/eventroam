@@ -14,7 +14,7 @@ For each target project, enable **Settings > Project > Web analytics > Enable co
 
 The current Eventroam EU project uses stateless cookieless ingestion (`cookieless_server_hash_mode: 1`). This account setting is separate from the code and does not require deployment.
 
-Both public hosts serve `/privacy` with links to disable analytics or choose basic or extended analytics. The policy describes website storage separately from analytics. Review provider agreements, retention, and operator contact details before release; cookieless mode alone does not establish legal compliance.
+Each host serves `/privacy` with links to disable analytics or choose basic or extended analytics. The policy describes website storage separately from analytics. Review provider agreements, retention, and operator contact details before release; cookieless mode alone does not establish legal compliance.
 
 For Compose, set `EVENTROAM_POSTHOG_KEY` and `EVENTROAM_POSTHOG_HOST`. These supply browser build arguments for website analytics and Studio runtime settings for [ingestion stage events](ingestion-process.md#inspect-ingestion-metrics-in-posthog). Rebuild the web image after changing them. Use [Mastra Studio](ingestion-tools.md#local-trace-inspection) to inspect local AI traces and the available token and cost metrics.
 
@@ -27,10 +27,11 @@ Use these public links to separate GitHub traffic:
 
 PostHog captures the UTM parameters on page views. Use the UTM event properties to compare campaign traffic. Basic cookieless analytics does not use a permanent browser ID. Advertising click IDs and search terms from referrers are removed.
 
-To disable all new browser analytics after deployment, open both links once:
+To disable all new browser analytics, open the link once on each deployed host.
 
 - https://eventroam.org/?analytics=off
 - https://festivals.eventroam.org/?analytics=off
+- https://it.eventroam.org/?analytics=off (after the IT launch)
 
 Set the choice on each origin. Use `?analytics=on` to allow cookies or `?analytics=basic` to restore basic capture. Clearing site storage returns to basic mode and shows the banner. If storage is blocked, the banner choice applies to the current page only. Events collected before opt-out can finish delivery and remain in PostHog.
 

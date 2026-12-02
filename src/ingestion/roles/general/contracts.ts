@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { editionScalarSchemas } from "@/catalog/domain/edition-values";
-import { scheduleStatuses } from "@/catalog/domain/vocabulary";
+import {
+  editionScalarSchemas,
+  editionLanguages,
+} from "@/catalog/domain/edition-values";
+import { attendanceModes, scheduleStatuses } from "@/catalog/domain/vocabulary";
 import { editionKeySchema } from "../../research/contracts";
 import {
   change,
@@ -24,6 +27,15 @@ export const dateBlockSchema = z
 export const generalFieldsSchema = z.strictObject({
   year: change(z.number().int().min(1).max(9999), false).optional(),
   dates: change(dateBlockSchema).optional(),
+  attendanceMode: change(z.enum(attendanceModes)).optional(),
+  languages: change(
+    z.array(
+      editionLanguages
+        .unwrap()
+        .element.regex(/^[a-z]{2}$/, "Use a two-letter lowercase language code")
+        .describe("Use a two-letter lowercase language code such as en or pt."),
+    ),
+  ).optional(),
   scheduleStatus: change(z.enum(scheduleStatuses), false).optional(),
   displayName: change(z.string().min(1).max(250)).optional(),
   sizeEstimate: change(z.number().int().positive())

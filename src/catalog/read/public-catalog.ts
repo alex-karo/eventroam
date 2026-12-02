@@ -6,6 +6,9 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
+  or,
+  ne,
   notExists,
   notInArray,
   sql,
@@ -22,30 +25,42 @@ import {
   urlAliases,
 } from "@/db/schema";
 
+import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { taxonomyTermMetadata } from "@/catalog/domain/taxonomy";
 import type { PublicEvent, PublicEdition } from "@/catalog/read/contracts";
 
-function publicEditionConditions() {
+export function publicEditionConditions(homeScope: HomeScope) {
   return and(
     eq(events.publicationState, "published"),
-    eq(events.homeScope, "festivals"),
+    eq(events.homeScope, homeScope),
     eq(editions.publicationState, "published"),
     isNotNull(editions.startsOn),
     isNotNull(editions.endsOn),
+    homeScope === "it"
+      ? or(
+          isNull(editions.attendanceMode),
+          ne(editions.attendanceMode, "online_only"),
+        )
+      : undefined,
   );
 }
 
-export function publicUrlRecords(client: Database.Database) {
+export function publicUrlRecords(
+  client: Database.Database,
+  homeScope: HomeScope = "festivals",
+) {
   return drizzle(client)
     .select({ eventSlug: events.slug, editionKey: editions.editionKey })
     .from(editions)
     .innerJoin(events, eq(events.id, editions.eventId))
-    .where(publicEditionConditions())
+    .where(publicEditionConditions(homeScope))
     .orderBy(asc(events.slug), asc(editions.editionKey))
     .all();
 }
 
 function publicRows(
   client: Database.Database,
+  homeScope: HomeScope,
   condition: SQL | undefined,
   newestFirst = false,
 ) {
@@ -66,6 +81,8 @@ function publicRows(
       soldOut: sql<boolean>`${editions.soldOutSourceUrl} is not null`.mapWith(
         Boolean,
       ),
+      attendanceMode: editions.attendanceMode,
+      languages: editions.languages,
       priceDetails: editions.priceDetails,
       venueName: editions.venueName,
       venueAddress: editions.venueAddress,
@@ -86,7 +103,7 @@ function publicRows(
     })
     .from(editions)
     .innerJoin(events, eq(events.id, editions.eventId))
-    .where(and(publicEditionConditions(), condition))
+    .where(and(publicEditionConditions(homeScope), condition))
     .orderBy(
       newestFirst ? desc(editions.startsOn) : asc(editions.startsOn),
       asc(editions.id),
@@ -96,7 +113,11 @@ function publicRows(
 
 type Row = ReturnType<typeof publicRows>[number];
 
-function enrich(client: Database.Database, rows: Row[]): PublicEdition[] {
+function enrich(
+  client: Database.Database,
+  rows: Row[],
+  homeScope: HomeScope,
+): PublicEdition[] {
   if (!rows.length) {
     return [];
   }
@@ -106,6 +127,7 @@ function enrich(client: Database.Database, rows: Row[]): PublicEdition[] {
     .select({
       editionId: editionTerms.editionId,
       facet: taxonomyTerms.facet,
+      slug: taxonomyTerms.slug,
       name: taxonomyTerms.name,
     })
     .from(editionTerms)
@@ -123,9 +145,12 @@ function enrich(client: Database.Database, rows: Row[]): PublicEdition[] {
     )
     .all();
   const termsByEdition = new Map<string, PublicEdition["terms"]>();
-  for (const { editionId, ...term } of terms) {
+  for (const { editionId, facet, name, slug } of terms) {
+    if (taxonomyTermMetadata({ facet, slug }).homeScope !== homeScope) {
+      continue;
+    }
     const assigned = termsByEdition.get(editionId) ?? [];
-    assigned.push(term);
+    assigned.push({ facet, name });
     termsByEdition.set(editionId, assigned);
   }
   const selected = db
@@ -183,40 +208,49 @@ function enrich(client: Database.Database, rows: Row[]): PublicEdition[] {
     assigned.push(link);
     linksByEdition.set(editionId, assigned);
   }
-  return rows.map(({ editionKey, priceDetails, ...fields }) => ({
-    ...fields,
-    key: editionKey,
-    year: fields.year!,
-    startsOn: fields.startsOn!,
-    endsOn: fields.endsOn!,
-    dateState: fields.dateState as PublicEdition["dateState"],
-    countryCode: fields.countryCode!,
-    ticketCategories: priceDetails.map(
-      ({ label, amount, currency, terms, availability }) => ({
-        label,
-        ...(amount !== undefined ? { amount } : {}),
-        ...(currency ? { currency } : {}),
-        ...(terms ? { terms } : {}),
-        ...(availability ? { availability } : {}),
-      }),
-    ),
-    terms: termsByEdition.get(fields.id) ?? [],
-    links: linksByEdition.get(fields.id) ?? [],
-  }));
+  return rows.map(
+    ({ editionKey, priceDetails, attendanceMode, languages, ...fields }) => ({
+      ...fields,
+      ...(homeScope === "it" && { attendanceMode, languages }),
+      key: editionKey,
+      year: fields.year!,
+      startsOn: fields.startsOn!,
+      endsOn: fields.endsOn!,
+      dateState: fields.dateState as PublicEdition["dateState"],
+      countryCode: fields.countryCode!,
+      ticketCategories: priceDetails.map(
+        ({ label, amount, currency, terms, availability }) => ({
+          label,
+          ...(amount !== undefined ? { amount } : {}),
+          ...(currency ? { currency } : {}),
+          ...(terms ? { terms } : {}),
+          ...(availability ? { availability } : {}),
+        }),
+      ),
+      terms: termsByEdition.get(fields.id) ?? [],
+      links: linksByEdition.get(fields.id) ?? [],
+    }),
+  );
 }
 
 export function publicEditions(
   client: Database.Database,
   eventId: string,
+  homeScope: HomeScope = "festivals",
 ): PublicEdition[] {
   return client.transaction(() =>
-    enrich(client, publicRows(client, eq(events.id, eventId), true)),
+    enrich(
+      client,
+      publicRows(client, homeScope, eq(events.id, eventId), true),
+      homeScope,
+    ),
   )();
 }
 
 export function publicEvent(
   client: Database.Database,
   eventId: string,
+  homeScope: HomeScope = "festivals",
 ): PublicEvent | null {
   return client.transaction(() => {
     const event = drizzle(client)
@@ -232,31 +266,33 @@ export function publicEvent(
         and(
           eq(events.id, eventId),
           eq(events.publicationState, "published"),
-          eq(events.homeScope, "festivals"),
+          eq(events.homeScope, homeScope),
         ),
       )
       .get();
     if (!event) {
       return null;
     }
-    const editions = publicEditions(client, eventId);
-    return editions.length ? { ...event, editions } : null;
+    const editions = publicEditions(client, eventId, homeScope);
+    return editions.length ? { ...event, homeScope, editions } : null;
   })();
 }
 
 export function publicEditionById(
   client: Database.Database,
   id: string,
+  homeScope: HomeScope = "festivals",
 ): PublicEdition | null {
   return client.transaction(() => {
     const row = publicRows(
       client,
+      homeScope,
       and(
         eq(editions.id, id),
         notInArray(editions.scheduleStatus, ["cancelled", "postponed"]),
       ),
     )[0];
-    return row ? enrich(client, [row])[0] : null;
+    return row ? enrich(client, [row], homeScope)[0] : null;
   })();
 }
 
@@ -278,17 +314,21 @@ export function resolvePublicPath(
   return client.transaction(() => {
     const stored = drizzle(client)
       .select({
+        homeScope: events.homeScope,
         eventId: urlAliases.eventId,
         editionId: urlAliases.editionId,
       })
       .from(urlAliases)
-      .where(and(eq(urlAliases.scope, "festivals"), eq(urlAliases.path, path)))
+      .innerJoin(events, eq(events.id, urlAliases.eventId))
+      .where(
+        and(eq(urlAliases.scope, events.homeScope), eq(urlAliases.path, path)),
+      )
       .get();
     // Only stored public addresses are routable. The identity is checked again below.
-    if (!stored) {
+    if (!stored?.homeScope) {
       return null;
     }
-    const event = publicEvent(client, stored.eventId);
+    const event = publicEvent(client, stored.eventId, stored.homeScope);
     if (!event) {
       return null;
     }

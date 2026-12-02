@@ -1,4 +1,4 @@
-export const READER_PROMPT_VERSION = "source-reader-v52";
+export const READER_PROMPT_VERSION = "source-reader-v53";
 
 export const readerInstructions = `## Scope
 
@@ -143,3 +143,6 @@ Fictional examples (decisions only):
 - Before returning, check that every selected fact keeps its local scope and qualifications, every ID and range matches the intended passage, and no link destination was added twice.
 - Bounds: at most 150 evidence items, 24 context selections per item, 20 editionClues and 100 statedYears.
 - Return evidence, not technical status or errors.`;
+
+export const conferenceReaderInstructions = `${readerInstructions}
+For conferences keep programme track headings, talk languages, venue days, remote participation and the coverage of each pass. Bind table headers, buyer tier and applicable price dates to each ticket passage. Use description or identity for attendance and talk-language evidence.`;

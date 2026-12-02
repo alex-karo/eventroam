@@ -1,6 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 
-const filterKeys = { Topic: "topic", Music: "genre", More: "more" } as const;
+const filterKeys = {
+  Topic: "topic",
+  Topics: "topic",
+  Music: "genre",
+  Tech: "technology",
+  More: "more",
+} as const;
 type FilterLabel = keyof typeof filterKeys;
 
 export async function collapseDevBadge(page: Page) {

@@ -11,11 +11,17 @@ import {
   endTestDatabase,
   testDatabase,
 } from "@/test/database";
+import { isPastEdition } from "@/catalog/domain/dates";
+import { syncTaxonomy } from "@/catalog/write/sync-taxonomy";
+import vocabulary from "@/catalog/taxonomy.json";
+import { addConferenceFixtures } from "@/test/conference-site-fixtures";
 import { testFixtures } from "@/test/fixtures";
 import { applyCatalogOperation } from "@/catalog/write/apply-operation";
 
 const apex = "https://eventroam.org";
 const festivals = "https://festivals.eventroam.org";
+const it = "https://it.eventroam.org";
+const jsonLdSelector = "script[type='application/ld+json']";
 const crawler = "Twitterbot/1.0";
 
 function httpGet(
@@ -29,6 +35,7 @@ function httpGet(
     body: string;
     contentType: string | undefined;
     cacheControl: string | undefined;
+    location: string | undefined;
   }>((resolve, reject) => {
     const req = request(
       {
@@ -53,6 +60,7 @@ function httpGet(
             body,
             contentType: res.headers["content-type"],
             cacheControl: res.headers["cache-control"],
+            location: res.headers.location,
           }),
         );
         res.on("error", reject);
@@ -125,10 +133,176 @@ function checkMetadata(html: string, url: string, title: string) {
   return $;
 }
 
+const locations = (xml: string) =>
+  load(xml, { xml: true })("loc")
+    .map((_, node) => load(node).text())
+    .get();
+
+async function checkITPortal(
+  port: number,
+  get: (origin: string, path: string) => Promise<string>,
+  conferences: ReturnType<typeof addConferenceFixtures>,
+  festivalEditionId: string,
+) {
+  const seriesPath = "/events/fictional-cloud-qa";
+  const venuePath = seriesPath + "/helsinki-2027";
+  const [venue, online] = conferences.hybrid.editions;
+  const topicOnly = conferences.topicOnly.editions[0];
+  const conferenceRoot = checkMetadata(
+    await get(it, "/"),
+    it + "/",
+    "IT conferences | Eventroam",
+  );
+  assert(conferenceRoot("a[href='/privacy']").length);
+  const conferenceList = load(await get(it, "/?from=2027-03-01&to=2027-03-31"));
+  assert.deepEqual(
+    conferenceList(".edition-name")
+      .map((_, row) => conferenceList(row).text())
+      .get(),
+    ["Fictional Cloud QA", "Fictional Testing Days"],
+  );
+  const selected = load(
+    await get(
+      it,
+      "/?technology=kubernetes&topic=testing-qa&technology=kubernetes",
+    ),
+  );
+  assert.equal(
+    selected("link[rel=canonical]").attr("href"),
+    it + "/?topic=testing-qa&technology=kubernetes",
+  );
+  assert.match(
+    selected("meta[name=robots]").attr("content") ?? "",
+    /noindex, follow/,
+  );
+  const catalog = JSON.parse(await get(it, "/api/discovery"));
+  assert.deepEqual(
+    Object.keys(catalog).sort((a, b) => a.localeCompare(b)),
+    ["summaries", "technologies", "topics"],
+  );
+  assert.deepEqual(
+    catalog.summaries.map((row: { id: string }) => row.id),
+    [venue.id, topicOnly.id],
+  );
+  assert.deepEqual(catalog.summaries[0].technologies, ["kubernetes"]);
+  assert.deepEqual(catalog.summaries[1].technologies, []);
+  for (const row of catalog.summaries) {
+    assert(!("genres" in row || "formats" in row));
+  }
+  const festivalInventory = JSON.parse(await get(festivals, "/api/discovery"));
+  assert(!("technologies" in festivalInventory));
+  assert.deepEqual(
+    festivalInventory.summaries.map((row: { id: string }) => row.id),
+    [festivalEditionId],
+  );
+  const preview = JSON.parse(await get(it, "/api/discovery/" + venue.id));
+  assert.equal(preview.attendanceMode, "hybrid");
+  assert.deepEqual(preview.languages, ["en", "fi"]);
+  assert.equal(
+    JSON.parse(await get(it, "/api/discovery/" + topicOnly.id)).attendanceMode,
+    null,
+  );
+  const festivalPreview = JSON.parse(
+    await get(festivals, "/api/discovery/" + festivalEditionId),
+  );
+  assert(
+    !("attendanceMode" in festivalPreview || "languages" in festivalPreview),
+  );
+  for (const [origin, id] of [
+    [it, festivalEditionId],
+    [festivals, venue.id],
+    [it, online.id],
+  ]) {
+    assert.equal(
+      (await httpGet(port, origin, "/api/discovery/" + id)).status,
+      404,
+    );
+  }
+  const conferenceHistory = checkMetadata(
+    await get(it, seriesPath),
+    it + seriesPath,
+    "Fictional Cloud QA | Eventroam",
+  );
+  assert.equal(conferenceHistory("#similar-festivals-heading").length, 0);
+  assert.equal(
+    conferenceHistory(`a[href="${seriesPath}/online-2026"]`).length,
+    0,
+  );
+  assert(conferenceHistory(`a[href="${venuePath}"]`).length > 0);
+  const conference = checkMetadata(
+    await get(it, venuePath),
+    it + venuePath,
+    "Fictional Cloud QA 2027 | Scheduled" +
+      (isPastEdition(
+        { endsOn: venue.endsOn!, timeZone: venue.timeZone },
+        new Date(),
+      )
+        ? " · Past edition"
+        : "") +
+      " | Eventroam",
+  );
+  const fallback =
+    "Fictional Cloud QA is a conference listed in the Eventroam catalog.";
+  for (const page of [conferenceHistory, conference]) {
+    assert(page("main").text().includes(fallback));
+    assert(page("meta[name=description]").attr("content")?.includes(fallback));
+  }
+  const structured = JSON.parse(conference(jsonLdSelector).text());
+  assert.equal(structured.description, fallback);
+  assert.equal(structured.url, it + venuePath);
+  assert.deepEqual(locations(await get(it, "/sitemap.xml")), [
+    it + "/",
+    it + "/privacy",
+    it + seriesPath,
+    it + venuePath,
+    it + "/events/fictional-testing-days",
+    it + "/events/fictional-testing-days/2027",
+  ]);
+  for (const origin of [apex, festivals, it]) {
+    for (const path of [
+      seriesPath + "/online-2026",
+      "/events/fictional-cloud-days/online",
+      "/events/fictional-stream",
+      "/events/fictional-stream/2027",
+      "/events/fictional-draft",
+    ]) {
+      const hidden = await httpGet(port, origin, path);
+      assert.equal(hidden.status, 404, origin + path);
+      assert.equal(hidden.location, undefined);
+    }
+    for (const [path, destination] of [
+      ["/events/fictional-cloud-days/spring", venuePath],
+      ["/events/fictional-cloud-days", seriesPath],
+      ...(origin === it
+        ? []
+        : [
+            [venuePath, venuePath],
+            [seriesPath, seriesPath],
+          ]),
+    ]) {
+      const redirected = await httpGet(port, origin, path);
+      assert.equal(redirected.status, 308, origin + path);
+      assert.equal(redirected.location, it + destination);
+    }
+  }
+  const festivalRedirect = await httpGet(
+    port,
+    it,
+    "/events/smoke-festival/summer",
+  );
+  assert.equal(festivalRedirect.status, 308);
+  assert.equal(
+    festivalRedirect.location,
+    festivals + "/events/smoke-festival/summer",
+  );
+}
+
 async function main() {
   beginTestDatabase();
   const database = testDatabase();
   const fx = testFixtures(database.client);
+  syncTaxonomy(database, vocabulary, true);
+  const conferences = addConferenceFixtures(fx);
   const futureYear = new Date().getUTCFullYear() + 1;
   const published = fx.publishedEvent({
     event: { slug: "smoke-festival", canonicalName: "Smoke Festival" },
@@ -178,6 +352,7 @@ async function main() {
       DATABASE_PATH: database.path,
       PUBLIC_APEX_ORIGIN: apex,
       PUBLIC_FESTIVALS_ORIGIN: festivals,
+      PUBLIC_IT_ORIGIN: it,
       HOSTNAME: "127.0.0.1",
       PORT: String(port),
     },
@@ -305,7 +480,7 @@ async function main() {
       `${festivals}/events/smoke-festival/summer`,
       `Smoke Festival ${futureYear} | Scheduled | Eventroam`,
     );
-    for (const origin of [apex, festivals]) {
+    for (const origin of [apex, festivals, it]) {
       for (const [path, contentType] of [
         ["/favicon.ico", "image/x-icon"],
         ["/icon.svg", "image/svg+xml"],
@@ -328,6 +503,7 @@ async function main() {
       assert.equal(privacy("h1").text(), "Privacy policy");
       assert(privacy("a[href='/privacy?analytics=off']").length > 0);
       assert(privacy("a[href='/privacy?analytics=basic']").length > 0);
+      assert(privacy(`a[href="${it}/privacy?analytics=off"]`).length > 0);
     }
     for (const page of [apexPage, discoveryPage, eventPage, editionPage]) {
       assert.equal(page("a[href='/privacy']").length, 1);
@@ -336,7 +512,6 @@ async function main() {
       (await httpGet(port, "https://unknown.example", "/privacy")).status,
       404,
     );
-    const jsonLdSelector = "script[type='application/ld+json']";
     for (const page of [apexPage, discoveryPage, eventPage]) {
       assert.equal(page(jsonLdSelector).length, 0);
     }
@@ -364,7 +539,7 @@ async function main() {
       filtered("meta[name='robots']").attr("content") ?? "",
       /noindex, follow/,
     );
-    for (const origin of [apex, festivals]) {
+    for (const origin of [apex, festivals, it]) {
       const robots = await get(origin, "/robots.txt");
       assert.match(robots, /User-Agent: \*/i);
       assert.match(robots, /Allow: \//);
@@ -374,10 +549,6 @@ async function main() {
         [`Sitemap: ${origin}/sitemap.xml`],
       );
     }
-    const locations = (xml: string) =>
-      load(xml, { xml: true })("loc")
-        .map((_, node) => load(node).text())
-        .get();
     assert.deepEqual(locations(await get(apex, "/sitemap.xml")), [
       `${apex}/`,
       `${apex}/data`,
@@ -399,6 +570,7 @@ async function main() {
     );
     assert.equal(unknown.status, 404);
     assert(!unknown.body.includes("<urlset"));
+    await checkITPortal(port, get, conferences, published.editions[0].id);
     applyCatalogOperation(database.client, {
       kind: "withdrawEdition",
       operationKey: "smoke:withdraw",

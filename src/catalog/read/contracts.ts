@@ -1,6 +1,10 @@
+import type { AttendanceMode, HomeScope } from "@/catalog/domain/vocabulary";
+
 export type PublicEdition = {
   id: string;
   eventId: string;
+  attendanceMode?: AttendanceMode | null;
+  languages?: string[];
   key: string;
   eventSlug: string;
   eventName: string;
@@ -39,6 +43,7 @@ export type PublicEdition = {
   links: { kind: string; url: string; label: string | null }[];
 };
 export type PublicEvent = {
+  homeScope: HomeScope;
   id: string;
   slug: string;
   name: string;
@@ -50,14 +55,17 @@ export type PublicEvent = {
 export type DiscoveryTerm = {
   slug: string;
   name: string;
-  parentSlug: string | null;
+  parentSlug?: string | null;
+  aliases?: string[];
 };
-export type DiscoveryVocabulary = {
-  genres: DiscoveryTerm[];
-  topics: DiscoveryTerm[];
-  formats: DiscoveryTerm[];
+export type DiscoveryFacets<T> = {
+  genres?: T[];
+  technologies?: T[];
+  topics: T[];
+  formats?: T[];
 };
-export type DiscoverySummary = {
+export type DiscoveryVocabulary = DiscoveryFacets<DiscoveryTerm>;
+export type DiscoverySummary = DiscoveryFacets<string> & {
   id: string;
   eventSlug: string;
   eventName: string;
@@ -78,15 +86,14 @@ export type DiscoverySummary = {
   coordinatePrecision: string;
   timeZone: string | null;
   sizeEstimate: number | null;
-  genres: string[];
-  topics: string[];
-  formats: string[];
 };
 export type DiscoveryCatalog = DiscoveryVocabulary & {
   summaries: DiscoverySummary[];
 };
 
 export type SimilarFestival = {
-  edition: Omit<DiscoverySummary, "topics" | "formats">;
+  edition: Omit<DiscoverySummary, keyof DiscoveryVocabulary> & {
+    genres: string[];
+  };
   sharedGenreName: string;
 };
