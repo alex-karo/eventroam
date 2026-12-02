@@ -5,21 +5,17 @@ import {
   ticketBasePriceRule,
 } from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v47";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v49";
 
-function currencyRules(
-  unknownCurrency = "If the currency stays unknown, keep the literal published price in terms and omit amount and currency for that offer.",
-) {
-  return `## Currency
+const currencyRules = `## Currency
 
 - Use the seller's currency for each price.
 - A code, name, unambiguous symbol or applicable price-list label can identify it.
 - When notation is missing or shared by several currencies, such as $, use the local currency only if the cited sale market identifies it and the notation fits.
 - Keep published amounts in their own currencies and use ISO codes.
 - In reason, explain inferred or corrected currencies and cite the supporting evidence in evidenceIds.
-- ${unknownCurrency}
+- If the currency stays unknown, keep the literal published price in terms and omit amount and currency for that offer.
 - For an explicitly free offer, set amount to 0. Currency is optional for a free offer.`;
-}
 
 export const ticketsInstructions = `## Scope
 
@@ -56,7 +52,7 @@ ${observedTicketOfferRule}
 - Closed sales are not sold out.
 - Do not copy unchecked old offers.
 
-${currencyRules()}
+${currencyRules}
 
 ## Base price
 
@@ -99,7 +95,7 @@ Replace the ticket block only when sources give a published price for at least o
 
 ${observedTicketOfferRule}
 
-${currencyRules("If the currency stays unknown, give the published numeric amount in amount, leave currency blank and keep the literal published price in terms.")}
+${currencyRules}
 
 ${boundary}
 

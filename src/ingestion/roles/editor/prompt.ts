@@ -8,7 +8,7 @@ import {
 } from "../prompts";
 import { classificationInstructions as classificationRules } from "../classification/rules";
 
-export const EDITOR_PROMPT_VERSION = "proposal-review-v99";
+export const EDITOR_PROMPT_VERSION = "proposal-review-v101";
 
 const commonReview = `## Scope
 
@@ -193,7 +193,7 @@ A new remote-only Edition is outside intake. A saved Edition can move online. Co
 ## Conference admission
 
 - Check the ordinary full-programme venue price, even when the organizer calls a shorter pass a conference ticket. Use the terms in effect on currentDate. Return the group if the base price is wrong or omits documented buyer eligibility, or if the evidence supports a missing base price.
-- Check the price, coverage and material conditions of each proposed venue offer. For an unknown currency, check the literal published price in terms. Accept a supported set of venue offers even if other purchase options are available.
+- Check the price, coverage and material conditions of each proposed venue offer. For an unknown currency, check that terms contain the literal price shown in the source. Accept a supported set of venue offers even if other purchase options are available.
 - Return the group if it includes a remote-only offer, including tickets for live online sessions, panels or Q&A. A ticket block needs a published venue price or explicit free full-programme venue admission. Ticket conditions alone do not justify a replacement.
 
 ## Conference location

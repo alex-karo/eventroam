@@ -9,6 +9,7 @@ import {
   fixtureChecks,
   fixtureDependencies,
   fixtureLocationPlan,
+  fixtureReview,
   fixtureTargets,
   runFixtureResearch,
   set,
@@ -229,6 +230,7 @@ test("an add skips the nearest online-only Edition without using a later venue E
 });
 
 const savedAdmission = { label: "Personal pass", amount: 120, currency: "EUR" };
+const ticketsPath = "currentOrNextEdition.fields.tickets";
 const updatedAdmission = [
   { label: "Day pass", amount: 60, currency: "EUR", terms: "One day." },
   { label: "Personal pass", amount: 150, currency: "EUR" },
@@ -236,11 +238,26 @@ const updatedAdmission = [
 
 test.each([
   {
-    name: "conditions without a price",
+    name: "conditions without a price rejected by Editor",
     variants: [{ label: "Group pass", terms: "Buy at least 3 tickets." }],
     basePrice: null,
     expected: { priceKind: "exact", priceDetails: [savedAdmission] },
     replaces: false,
+    review: [
+      {
+        path: ticketsPath,
+        decision: "reject" as const,
+        note: "The source gives a group condition without a price.",
+      },
+    ],
+  },
+  {
+    name: "a structured amount without a currency",
+    variants: [{ label: "Day pass", amount: 230, terms: "At the door." }],
+    basePrice: null,
+    expected: { priceKind: "exact", priceDetails: [savedAdmission] },
+    replaces: false,
+    invalid: "Amount and currency",
   },
   {
     name: "a published price with a currency",
@@ -262,11 +279,15 @@ test.each([
   },
   {
     name: "a published price with an unknown currency",
-    variants: [{ label: "Personal pass", amount: 230, terms: "$230." }],
+    variants: [
+      { label: "Personal pass", terms: "1\u202f200,50\nAt the door." },
+    ],
     basePrice: null,
     expected: {
       priceKind: null,
-      priceDetails: [{ label: "Personal pass", terms: "$230." }],
+      priceDetails: [
+        { label: "Personal pass", terms: "1\u202f200,50\nAt the door." },
+      ],
     },
     replaces: true,
   },
@@ -279,7 +300,7 @@ test.each([
   },
 ])(
   "conference ticket update with $name",
-  async ({ variants, basePrice, expected, replaces }) => {
+  async ({ variants, basePrice, expected, replaces, invalid, review = [] }) => {
     const { client } = testDatabase();
     const fx = testFixtures(client);
     const event = fx.event({ homeScope: "it", canonicalName: "Example Conf" });
@@ -311,10 +332,22 @@ test.each([
             checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
             unresolved: [],
           }),
+          editor: async (_role: string, prompt: string) =>
+            fixtureReview(JSON.parse(prompt), ...review),
         }),
       },
     );
-    expect(report.errors).toEqual([]);
+    if (invalid) {
+      expect(report.repairs).toContainEqual(
+        expect.objectContaining({
+          path: ticketsPath,
+          trigger: "validation",
+          note: expect.stringContaining(invalid),
+        }),
+      );
+    } else {
+      expect(report.errors).toEqual([]);
+    }
     expect(
       report.operations.some((op) => op.kind === "replacePriceBlock"),
     ).toBe(replaces);

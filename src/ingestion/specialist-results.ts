@@ -1,7 +1,7 @@
 import type { ProposalGroup } from "./groups";
 import { researchErrorSchema, type ResearchError } from "./research/contracts";
 import { z } from "zod";
-import { conferenceTicketsOutputSchema } from "./roles/tickets/contracts";
+import { ticketsOutputSchema } from "./roles/tickets/contracts";
 import { classificationOutputSchema } from "./roles/classification/contracts";
 import { linksOutputSchema } from "./roles/links/contracts";
 import { locationExecutionSchema } from "./roles/location/execution";
@@ -41,8 +41,7 @@ export function roleExecutionSchema<T extends z.ZodType>(output: T) {
   ]);
 }
 export const specialistResultsSchema = z.object({
-  // The Tickets role validates by catalog. The workflow retains replies from both catalogs.
-  tickets: roleExecutionSchema(conferenceTicketsOutputSchema),
+  tickets: roleExecutionSchema(ticketsOutputSchema),
   classification: roleExecutionSchema(classificationOutputSchema),
   links: roleExecutionSchema(linksOutputSchema),
   location: locationExecutionSchema,

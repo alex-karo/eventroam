@@ -460,32 +460,17 @@ function addTicketOperation(
   decision: CombinedEditionPlan["fields"]["tickets"],
   id: string,
   version: number,
-  homeScope: CatalogResearchInput["homeScope"],
   add: AddOperation,
 ) {
   const tickets = valueOf(decision);
   if (tickets === undefined) {
     return;
   }
-  const hasAdmissionPrice =
-    tickets?.basePrice != null ||
-    tickets?.variants.some(({ amount }) => amount !== undefined);
-  if (homeScope === "it" && !hasAdmissionPrice) {
-    return;
-  }
-  const variants = tickets?.variants ?? [];
   add(
     {
       kind: "replacePriceBlock",
       id,
-      priceDetails:
-        homeScope === "it"
-          ? variants.map(({ amount, ...offer }) =>
-              amount === 0 || offer.currency !== undefined
-                ? { ...offer, amount }
-                : offer,
-            )
-          : variants,
+      priceDetails: tickets?.variants ?? [],
       basePrice: catalogBasePrice(tickets?.basePrice ?? null),
     },
     Object.fromEntries(
@@ -554,7 +539,7 @@ function prepareEdition(
       version,
     );
   }
-  addTicketOperation(edition.fields.tickets, id, version, input.homeScope, add);
+  addTicketOperation(edition.fields.tickets, id, version, add);
   linksToOperations(add, { type: "edition", id }, saved?.links ?? [], version, {
     ticketing: edition.fields.links?.tickets,
   });

@@ -11,10 +11,7 @@ import {
   type SavedEdition,
   type SpecialistContext,
 } from "../options";
-import {
-  conferenceTicketsOutputSchema,
-  ticketsOutputSchema,
-} from "./contracts";
+import { ticketsOutputSchema } from "./contracts";
 import {
   TICKETS_PROMPT_VERSION,
   ticketsInstructions,
@@ -72,10 +69,7 @@ export function runTickets(
         : null,
       corpus: evidencePacket(corpus, roleEvidenceTopics.tickets),
     },
-    schema: (isConference
-      ? conferenceTicketsOutputSchema
-      : ticketsOutputSchema
-    ).extend({
+    schema: ticketsOutputSchema.extend({
       checks: assignedChecksSchema(specialistChecks("tickets", groups)),
     }),
   });
