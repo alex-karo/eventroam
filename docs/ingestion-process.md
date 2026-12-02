@@ -105,7 +105,7 @@ The presets are task definitions. Full covers Event descriptions and public link
 
 ### IT conference fields
 
-General owns `attendanceMode` and `languages`. Both fields apply to IT Editions. Full and current presets select the fields for each catalog. A custom request with an inapplicable field fails before research.
+General owns `attendanceMode` and `languages`. Both fields apply to IT Editions. General returns two-letter lowercase codes for the languages of talks. Full and current presets select the fields for each catalog. A custom request with an inapplicable field fails before research.
 
 Select the ongoing or nearest announced Edition by date. Use the organizer's venue programme dates, including workshops and sprints, for an Edition with a venue. Use the announced dates for an entirely online Edition. Then check attendance. Skip a new online-only Edition without using a later one in its place. Update a saved Edition that moves online when the assignment includes attendance. When attendance is outside the assignment, skip an online-only Edition. Unknown attendance, talk languages or technology labels allow normal publication.
 

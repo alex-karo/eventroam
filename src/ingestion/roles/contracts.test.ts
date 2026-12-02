@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { editionLanguages } from "@/catalog/domain/edition-values";
+import { set } from "@/test/ingestion";
 import { collectionOutputSchema } from "./research/contracts";
 import { generalOutputSchema } from "./general/contracts";
 import { ticketBlockSchema } from "./tickets/contracts";
@@ -170,6 +172,16 @@ it("exposes key syntax to the model and retains strict local validation", () => 
   expect(editionKeySchema.safeParse("edition:2027").success).toBe(false);
   expect(editionKeySchema.parse("2027-weekend-2")).toBe("2027-weekend-2");
 });
+it("accepts only canonical two-letter talk languages in General replies", () => {
+  const parse = (languages: string[]) =>
+    generalFieldsSchema.safeParse({ languages: set(languages) });
+  expect(parse(["en", "pt"]).success).toBe(true);
+  for (const tag of ["en-US", "en-x-custom", "yue", "EN", "iw"]) {
+    expect(parse([tag]).success).toBe(false);
+  }
+  expect(editionLanguages.safeParse(["pt-BR"]).success).toBe(true);
+});
+
 it("keeps set-only actions in inferred role types", () => {
   type Fields = z.infer<typeof generalFieldsSchema>;
   type Tickets = z.infer<typeof ticketsOutputSchema>;
