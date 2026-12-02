@@ -1,13 +1,12 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { scopeGroups } from "../../groups";
 import { z } from "zod";
 import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
 import { invokeRole } from "../invoke";
 import {
-  buildAssignment,
-  generalChecks,
-  refreshScope,
+  assignmentIdentity,
   fieldAssignments,
+  generalScopeAssignment,
+  refreshScope,
 } from "../assignment";
 import {
   editionChronology,
@@ -27,18 +26,16 @@ import {
 
 export function runGeneral(options: RoleOptions) {
   const savedEvent = options.context.catalog.at(0);
-  const { identityTask, identityContext, currentDate, permissions } =
-    buildAssignment(options.input, options.context);
-  const scope = refreshScope(options.input);
-  const groups = scopeGroups(scope);
-  const checks = generalChecks(scope);
+  const { generalGroups, permissions, checks } = generalScopeAssignment(
+    refreshScope(options.input),
+  );
   const [uncertain, selected] = generalOutputSchema.options;
   const target = (slot: "previousEdition" | "currentOrNextEdition") => {
     if (!permissions[slot]) {
       return z.null();
     }
-    const fields = groups
-      .filter((g) => g.target === slot && g.owner === "general")
+    const fields = generalGroups
+      .filter((g) => g.target === slot)
       .map((g) => g.field);
     return targetSchema
       .extend({
@@ -68,14 +65,10 @@ export function runGeneral(options: RoleOptions) {
     instructions: it ? conferenceGeneralInstructions : generalInstructions,
     input: {
       assignment: {
-        identityTask,
-        identityContext,
-        currentDate,
+        ...assignmentIdentity(options.input, savedEvent),
+        currentDate: options.context.currentDate,
         permissions,
-        fields: fieldAssignments(
-          groups.filter((g) => g.owner === "general"),
-          options.input.homeScope,
-        ),
+        fields: fieldAssignments(generalGroups, options.input.homeScope),
       },
       assignedChecks: checks,
       savedEvent: savedEvent && {

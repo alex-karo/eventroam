@@ -20,8 +20,9 @@ import type { CheckFinding } from "./roles/contracts";
 import type { RepairRecord } from "./repairs";
 import { preparationDiagnostics, readyCatalogPlan } from "./pipeline";
 import {
+  assignmentPermissions,
   buildAssignment,
-  generalChecks,
+  identityAndSelectionChecks,
   refreshScope,
   selectionCheck,
 } from "./roles/assignment";
@@ -325,26 +326,23 @@ function selectionQuestions(
   targets: Targets,
   unresolved: readonly ResearchQuestion[],
 ) {
-  const scope = refreshScope(input);
-  const fields = new Set(scopeGroups(scope).map((g) => g.path));
-  return generalChecks(scope, targets)
-    .filter((key) => !fields.has(key))
-    .flatMap((key) => {
-      const question = unresolved.find(({ field }) => field === key);
-      if (question) {
-        return [{ message: `${key}: ${question.message}` }];
-      }
-      const finding = targets.checks.find((check) => check.check === key);
-      return finding?.finding === "verified"
-        ? []
-        : [
-            {
-              message: finding?.explanation
-                ? `${key}: ${finding.explanation}`
-                : `Interpretation check ${key} was not returned.`,
-            },
-          ];
-    });
+  const permissions = assignmentPermissions(refreshScope(input));
+  return identityAndSelectionChecks(permissions).flatMap((key) => {
+    const question = unresolved.find(({ field }) => field === key);
+    if (question) {
+      return [{ message: `${key}: ${question.message}` }];
+    }
+    const finding = targets.checks.find((check) => check.check === key);
+    return finding?.finding === "verified"
+      ? []
+      : [
+          {
+            message: finding?.explanation
+              ? `${key}: ${finding.explanation}`
+              : `Interpretation check ${key} was not returned.`,
+          },
+        ];
+  });
 }
 
 function safeSource(read: SourceReadMetadata) {

@@ -57,28 +57,33 @@ export type ClassificationOutput = z.infer<typeof classificationOutputSchema>;
 
 const slug = z.string().min(1);
 const slugs = z.array(slug).max(maxClassificationTerms).nullish();
-const classificationReplyChange = classificationChange.extend({
-  value: z.strictObject({
-    eventType: slug.nullish(),
-    format: slug.nullish(),
-    topics: slugs,
-    technologies: slugs,
-    genres: slugs,
-    cultures: slugs,
-  }),
+const classificationReplyValues = z.strictObject({
+  eventType: slug.nullish(),
+  format: slug.nullish(),
+  topics: slugs,
+  technologies: slugs,
+  genres: slugs,
+  cultures: slugs,
 });
+const classificationReplyChange = classificationChange.extend({
+  value: classificationReplyValues,
+});
+export const classificationReplyValuesByScope = {
+  it: classificationReplyValues.pick({
+    eventType: true,
+    topics: true,
+    technologies: true,
+  }),
+  festivals: classificationReplyValues.omit({ technologies: true }),
+};
+
 export function classificationSlotFor(conference: boolean) {
-  const values = classificationReplyChange.shape.value;
   const change = conference
     ? classificationReplyChange.omit({ reuseFrom: true }).extend({
-        value: values.pick({
-          eventType: true,
-          topics: true,
-          technologies: true,
-        }),
+        value: classificationReplyValuesByScope.it,
       })
     : classificationReplyChange.extend({
-        value: values.omit({ technologies: true }),
+        value: classificationReplyValuesByScope.festivals,
       });
   return z.strictObject({ classification: change.optional() }).nullable();
 }

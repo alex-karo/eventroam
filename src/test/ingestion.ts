@@ -1,4 +1,4 @@
-import { generalChecks } from "@/ingestion/roles/assignment";
+import { generalScopeAssignment } from "@/ingestion/roles/assignment";
 import type { ScopeRequest } from "@/ingestion/scope";
 import { Mastra } from "@mastra/core/mastra";
 import { createWorkflowStorage } from "@/ingestion/runtime/workflow-storage";
@@ -59,7 +59,7 @@ export function fixtureTargets(
         }),
       },
     },
-    checks: fixtureChecks(generalChecks(scope)),
+    checks: fixtureChecks(generalScopeAssignment(scope).checks),
     unresolved: [],
   };
 }

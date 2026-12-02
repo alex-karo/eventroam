@@ -5,6 +5,7 @@ import { editionSlotNames } from "../../research/contracts";
 import type { SavedEdition, SpecialistContext } from "../options";
 import {
   classificationFacets,
+  classificationReplyValuesByScope,
   maxClassificationTerms,
   type ClassificationOutput,
   type ClassificationReply,
@@ -17,14 +18,11 @@ export function classificationVocabulary(
   terms: Terms,
   homeScope: HomeScope = "festivals",
 ) {
+  const { shape } = classificationReplyValuesByScope[homeScope];
   const slugsById = new Map(terms.map(({ id, slug }) => [id, slug]));
   return Object.fromEntries(
     classificationFacets
-      .filter(([, facet]) =>
-        homeScope === "it"
-          ? ["technology", "event_type", "topic"].includes(facet)
-          : facet !== "technology",
-      )
+      .filter(([field]) => Object.hasOwn(shape, field))
       .map(([field, facet]) => [
         field,
         terms

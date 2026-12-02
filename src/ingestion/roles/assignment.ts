@@ -4,7 +4,6 @@ import type { CatalogResearchInput } from "../contracts";
 import {
   scopeDefinition,
   scopeGroups,
-  assignedGroups,
   type GroupOwner,
   type ProposalGroup,
 } from "../groups";
@@ -70,48 +69,11 @@ export function fieldAssignments(
   }));
 }
 
-export function buildAssignment(
-  input: CatalogResearchInput,
-  context: ResearchContext,
+export function assignmentIdentity(
+  input: Pick<CatalogResearchInput, "mode" | "eventId">,
+  savedEvent: ResearchContext["catalog"][number] | undefined,
 ) {
-  const savedEvent = context.catalog.at(0);
-  const scope = refreshScope(input);
-  const permissions = assignmentPermissions(scope);
-  const fields = fieldAssignments(scopeGroups(scope), input.homeScope);
-  const isConference = input.homeScope === "it";
-  const eventType = isConference ? "conference" : "festival";
-  const currentAnnouncement = isConference
-    ? "Collect evidence for this conference's ongoing or nearest announced future Edition, including an online-only Edition, or an explicit absence. General selects the target."
-    : "Collect evidence for the ongoing or nearest announced future festival, or an explicit absence. General selects the target.";
   return {
-    ...(isConference && { homeScope: "it" as const }),
-    instructions:
-      "Assess the assigned fields. Required means an assessment is needed, not that a value must be found or changed. Inspect relevant known and linked sources first. Use web search only for the questions permitted by the search rules. Retain context for identity, requested temporal selection and country guards. Do not audit unassigned facts. Optional fields use facts found during this work and cause no extra discovery. Supplied instructions add detail and grant no extra permission.",
-    ...(input.mode === "add" ? { researchNote: input.input } : {}),
-    fields,
-    checks: [
-      {
-        key: "identity",
-        instruction: isConference
-          ? "Confirm the same conference from its organizer and programme. The country can change between Editions."
-          : "Establish the official Event identity and retain observed country contradictions.",
-      },
-      ...selectionChecks(scope).map((key) => ({
-        key,
-        instruction:
-          key === "currentAnnouncement"
-            ? currentAnnouncement
-            : `Collect dated history or recap passages and their completion statements. General decides which programme is the latest completed ${eventType}; do not require its result before completing collection. Do not audit every archive year.`,
-      })),
-      ...fields.map((field) => ({
-        key: field.key,
-        required: field.required,
-      })),
-    ],
-    sourcePolicy: {
-      discoveryAllowed: true,
-      historicalTickets: false,
-    },
     identityTask:
       input.mode === "refresh"
         ? "Confirm the supplied Event and select targets, or return uncertain if identity cannot be established. A match with this Event is expected and is not a duplicate add."
@@ -134,6 +96,51 @@ export function buildAssignment(
         ),
       ],
     },
+  };
+}
+
+export function buildAssignment(
+  input: CatalogResearchInput,
+  context: ResearchContext,
+) {
+  const groups = scopeGroups(refreshScope(input));
+  const permissions = permissionsForGroups(groups);
+  const fields = fieldAssignments(groups, input.homeScope);
+  const isConference = input.homeScope === "it";
+  const eventType = isConference ? "conference" : "festival";
+  const currentAnnouncement = isConference
+    ? "Collect evidence for this conference's ongoing or nearest announced future Edition, including an online-only Edition, or an explicit absence. General selects the target."
+    : "Collect evidence for the ongoing or nearest announced future festival, or an explicit absence. General selects the target.";
+  return {
+    ...(isConference && { homeScope: "it" as const }),
+    instructions:
+      "Assess the assigned fields. Required means an assessment is needed, not that a value must be found or changed. Inspect relevant known and linked sources first. Use web search only for the questions permitted by the search rules. Retain context for identity, requested temporal selection and country guards. Do not audit unassigned facts. Optional fields use facts found during this work and cause no extra discovery. Supplied instructions add detail and grant no extra permission.",
+    ...(input.mode === "add" ? { researchNote: input.input } : {}),
+    fields,
+    checks: [
+      {
+        key: "identity",
+        instruction: isConference
+          ? "Confirm the same conference from its organizer and programme. The country can change between Editions."
+          : "Establish the official Event identity and retain observed country contradictions.",
+      },
+      ...selectionChecks(permissions).map((key) => ({
+        key,
+        instruction:
+          key === "currentAnnouncement"
+            ? currentAnnouncement
+            : `Collect dated history or recap passages and their completion statements. General decides which programme is the latest completed ${eventType}; do not require its result before completing collection. Do not audit every archive year.`,
+      })),
+      ...fields.map((field) => ({
+        key: field.key,
+        required: field.required,
+      })),
+    ],
+    sourcePolicy: {
+      discoveryAllowed: true,
+      historicalTickets: false,
+    },
+    ...assignmentIdentity(input, context.catalog.at(0)),
     knownLinks: context.knownLinks,
     currentDate: context.currentDate,
     permissions,
@@ -156,7 +163,10 @@ export function refreshScope(
 }
 
 export function assignmentPermissions(scope: CatalogResearchInput["scope"]) {
-  const groups = scopeGroups(scope);
+  return permissionsForGroups(scopeGroups(scope));
+}
+
+function permissionsForGroups(groups: readonly ProposalGroup[]) {
   return {
     eventFields: groups.some((g) => g.target === "event"),
     previousEdition: groups.some((g) => g.target === "previousEdition"),
@@ -170,25 +180,26 @@ export const selectionCheck = {
   previousEdition: "previousCompletedEdition",
 } as const;
 
-export function selectionChecks(scope: CatalogResearchInput["scope"]) {
-  const permissions = assignmentPermissions(scope);
+function selectionChecks(permissions: ReturnType<typeof permissionsForGroups>) {
   return (Object.keys(selectionCheck) as (keyof typeof selectionCheck)[])
     .filter((slot) => permissions[slot])
     .map((slot) => selectionCheck[slot]);
 }
-export function generalChecks(
-  scope: CatalogResearchInput["scope"],
-  targets?: Pick<
-    import("./general/contracts").Targets,
-    "previousEdition" | "currentOrNextEdition"
-  >,
-): string[] {
-  const groups = targets ? assignedGroups(scope, targets) : scopeGroups(scope);
-  return [
-    "identity",
-    ...selectionChecks(scope),
-    ...groups.filter((g) => g.owner === "general").map((g) => g.path),
+export function identityAndSelectionChecks(
+  permissions: ReturnType<typeof permissionsForGroups>,
+) {
+  return ["identity", ...selectionChecks(permissions)];
+}
+
+export function generalScopeAssignment(scope: CatalogResearchInput["scope"]) {
+  const groups = scopeGroups(scope);
+  const permissions = permissionsForGroups(groups);
+  const generalGroups = groups.filter((group) => group.owner === "general");
+  const checks = [
+    ...identityAndSelectionChecks(permissions),
+    ...generalGroups.map((group) => group.path),
   ];
+  return { generalGroups, permissions, checks };
 }
 
 export function specialistChecks(
