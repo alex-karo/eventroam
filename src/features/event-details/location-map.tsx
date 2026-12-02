@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
+import { mapboxRequest } from "@/site/mapbox";
 
 export function locationZoom(precision: string) {
   const zooms: Record<string, number> = {
@@ -47,6 +48,7 @@ export function LocationMap({
           zoom: locationZoom(precision),
           scrollZoom: false,
           attributionControl: true,
+          transformRequest: mapboxRequest,
         });
         map.addControl(
           new gl.NavigationControl({ showCompass: false }),

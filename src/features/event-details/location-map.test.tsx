@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { mapboxRequest } from "@/site/mapbox";
 import { LocationMap, locationZoom } from "./location-map";
 const mock = vi.hoisted(() => {
   const handlers: Record<string, () => void> = {};
@@ -63,6 +64,7 @@ test("map uses saved coordinates, qualified zoom, attribution and no wheel zoom"
       zoom: locationZoom("locality"),
       scrollZoom: false,
       attributionControl: true,
+      transformRequest: mapboxRequest,
     }),
   );
   expect(locationZoom("exact")).toBeGreaterThan(locationZoom("approximate"));

@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { mapboxRequest } from "@/site/mapbox";
 import { testFixtures } from "@/test/fixtures";
 import { DiscoveryMap } from "./discovery-map";
 
@@ -157,6 +158,9 @@ async function setup({
     ),
   });
   await waitFor(() => expect(mock.Map).toHaveBeenCalledTimes(1));
+  expect(mock.Map).toHaveBeenCalledWith(
+    expect.objectContaining({ transformRequest: mapboxRequest }),
+  );
   props.onAreaChange.mockClear();
   act(() => mock.handlers.load({}));
   expect(props.onAreaChange).not.toHaveBeenCalled();
