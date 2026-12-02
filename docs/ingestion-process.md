@@ -8,9 +8,7 @@ tags: [catalog, ingestion]
 
 # Ingestion process
 
-The owner can use the local CLI, loopback Studio, or hosted Studio with the same preview and apply rules. Hosted Studio requires external ingress authentication and one owner for its DuckDB file. See [application containers](infrastructure.md#application-containers) for commands and settings.
-
-Ingestion adds or refreshes festivals and IT conferences. An owner starts each run through the CLI or Studio.
+Ingestion adds or refreshes festivals and IT conferences. The owner can use local or hosted Studio. Hosted Studio requires external ingress authentication and one owner for its DuckDB file. See [application containers](infrastructure.md#application-containers) for commands and settings.
 
 ## Process at a glance
 
@@ -44,29 +42,25 @@ Each attempt uses this fixed Mastra graph. Workflow retries and restart are disa
 | `apply-catalog-item`                             | Preview or atomically apply operations.                                                                                                                     |
 | `build-report`, `finalize-run`                   | Save the report, return a bounded summary, and release owned resources.                                                                                     |
 
-The CLI calls the Studio workflow API. Native workflow results retain source artifact references, evidence, each actual role response, and preparation results. Full Markdown stays in private files. The source list is part of the collection result; there is no separate manifest. All admitted work must settle before freeze and finalization. No role starts another collection after freeze. A required role failure prevents all catalog writes.
+Workflow results retain source artifact references, evidence, each actual role response, and preparation results. Full Markdown stays in private files. The source list is part of the collection result; there is no separate manifest. All admitted work must settle before freeze and finalization. No role starts another collection after freeze. A required role failure prevents all catalog writes.
 
 ## Inspect saved runs
 
-In Studio, open Workflows → catalog-ingestion → Recent runs. The shared private workflow store retains new CLI and Studio previews and apply runs after process exit, independently of logs and traces. It retains input, step progress, results, and execution/ingestion IDs; inspection needs no catalog connection or model credentials. See [storage and cleanup](ingestion-tools.md#workflow-history).
+In Studio, open Workflows → catalog-ingestion → Recent runs. The private workflow store retains previews and apply runs after process exit, independently of logs and traces. It retains input, step progress, results, and execution/ingestion IDs; inspection needs no catalog connection or model credentials. See [storage and cleanup](ingestion-tools.md#workflow-history).
 
 The UI can show which steps reached a saved result, research findings, editor and Location decisions, geocoding observations, prepared operations, and confirmed writes where saved. Workflow success, research status, editor status, Location status, catalog outcome, and report persistence status remain separate. Native success does not certify the other results. Token and cost totals require optional observability.
 
-The UI shows the last saved state and accumulated results, not every snapshot revision or unsaved work. A stopped process may leave `running`. A catalog commit can succeed before its snapshot fails; durable reports and audit records remain the authority for writes. A history failure stops work and gives a nonzero CLI result even when a completed report exists. Native `/start` acknowledges early and cannot return a later failure; calls that await execution receive it. Start a fresh attempt after interruption; do not replay an old ID.
+The UI shows the last saved state and accumulated results, not every snapshot revision or unsaved work. A stopped process may leave `running`. A history failure stops work. If the catalog commit succeeded before its snapshot failed, use the saved report and audit records to confirm writes. Start a fresh attempt after an interruption.
 
 Saved state keeps current allowed model text and Location/geocoding results. Full source Markdown, credentials, prompts, provider transport data, raw exceptions, and separate request context are excluded. History covers the selected host and store only; previous reports receive no backfill.
 
 ## Start a run
 
-```sh
-pnpm run catalog add --input "Festival name or research note"
-pnpm run catalog refresh --event EVENT_ID
-pnpm run catalog refresh --event EVENT_ID --event ANOTHER_EVENT_ID --scope current
-```
+Select `add` or `refresh` in the [Studio workflow form](ingestion-tools.md#local-studio-ingestion). Use the [job queue](ingestion-tools.md#background-execution) to apply changes to several Events in one batch.
 
 `add` checks for a saved Event before source collection. A recognized existing Event returns `skipped` and its ID without changes; use `refresh` to update it. Add uses full internally and rejects an external scope. It still needs a selected Edition or a saved Edition with `scheduled` or `announced` status before specialist work.
 
-Refresh accepts `full` (default), `current`, or a typed task object. The CLI accepts only the two presets. Studio, jobs and the assistant accept custom objects. All refresh requests use the same rules for selection, creation, recovery, publication and atomic writes. The database must exist and be migrated. `check` is unsupported.
+Refresh accepts `full` (default), `current`, or a typed task object. All refresh requests use the same rules for selection, creation, recovery, publication and atomic writes. The database must exist and be migrated. `check` is unsupported.
 
 ### Define scope
 
@@ -101,7 +95,7 @@ Each task selects `event`, `currentOrNext` (ongoing, then nearest announced futu
 
 Input validation rejects unknown keys or versions, empty tasks or fields, duplicate target/field pairs, invalid target/field combinations and blank instructions before an attempt or provider call. Limits are 40 tasks, 40 fields per task, 4,000 UTF-16 code units per instruction and 12,000 for the serialized definition. Batch validation rejects the whole batch without jobs.
 
-The presets are task definitions. Full covers Event descriptions and public links, both Edition selectors, and current-or-next tickets and ticket link. Current covers only current-or-next Edition fields. No preset name grants extra execution permissions. A current request with no target can finish unchanged; unresolved selection remains partial. Event-only work needs no Edition and preserves publication state. See [ingestion tools](ingestion-tools.md#cli-research) for execution controls.
+The presets are task definitions. Full covers Event descriptions and public links, both Edition selectors, and current-or-next tickets and ticket link. Current covers only current-or-next Edition fields. No preset name grants extra execution permissions. A current request with no target can finish unchanged; unresolved selection remains partial. Event-only work needs no Edition and preserves publication state. See [ingestion tools](ingestion-tools.md#local-studio-ingestion) for execution controls.
 
 ### IT conference fields
 
@@ -307,14 +301,14 @@ Abrupt interruption may leave a running row with null report, finish time, and f
 
 ## Evaluate ingestion
 
-Use the [eval guide](ingestion-evals.md#run-evals) to test ingestion against fixed sources in a disposable catalog. Run cases from the CLI and inspect saved experiments in Studio.
+Use the [eval guide](ingestion-evals.md#run-evals) to test ingestion against fixed sources in a disposable catalog. Run cases with `pnpm run catalog:eval` and inspect saved experiments in Studio.
 
 ## Inspect local agent traces
 
 Logs and traces help diagnose execution. They are optional and best effort. They do not replace the durable run report or writer audit. See [Ingestion tools](ingestion-tools.md#local-trace-inspection) for recording, queries, and cleanup.
 
 - Set `CATALOG_TRACING=true` for traces and native metrics. Set `CATALOG_LOGGING=true` independently for application and native SDK logs. Local commands keep both off by default. Compose enables both for Studio.
-- Start Studio with logging or tracing before calling the catalog CLI. For separate eval runs with diagnostics, see the [eval guide](ingestion-evals.md#usage-and-storage-failures).
+- For separate eval runs with diagnostics, see the [eval guide](ingestion-evals.md#usage-and-storage-failures).
 - Studio traces use the native workflow `runId`. Trace metadata retains the durable `ingestionRunId`, which matches the `runId` in application logs and saved reports. A missing trace does not mean the catalog write failed.
 - Inspect retrieval status and reason codes separately from tool execution status. A completed tool can return a failed retrieval. Native technical success does not verify facts or catalog changes.
 - The workflow root has the fixed name `catalog-ingestion`. Metadata identifies the Event, mode, native workflow run ID and durable ingestion run ID, with experiment IDs when available. Output copies only `researchStatus`, `editorStatus`, `locationStatus` and catalog `outcome`. Workflow steps and the report hold phase, validation and Edition details.
@@ -365,7 +359,7 @@ stage event is missing. Eval experiments do not send stage events.
 
 ## Add research notes
 
-Add accepts one complete free-text note through CLI --input or Studio input. The [early duplicate check](#load-catalog-context) can use a complete name or alias with country or URL support to skip a saved Event. This is an exception to the search-leads rule for skipping only. Other notes reach the collector unchanged. New facts need inspected evidence. General and the page reader use that evidence and do not receive the raw note as an Event name.
+Add accepts one complete free-text note per Event. The [early duplicate check](#load-catalog-context) can use a complete name or alias with country or URL support to skip a saved Event. This is an exception to the search-leads rule for skipping only. Other notes reach the collector unchanged. New facts need inspected evidence. General and the page reader use that evidence and do not receive the raw note as an Event name.
 
 A map page that repeats a supplied pin, or a reverse lookup that names its city, does not establish where the festival takes place. Without independent place evidence or a supported point, coordinates stay empty. If another source confirms only the Edition city, Location can use a registered city point with locality precision and leave the venue unresolved.
 

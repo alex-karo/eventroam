@@ -22,7 +22,7 @@ pnpm run dev
 
 Open `http://localhost:3000` for the project site, `http://festivals.localhost:3000` for festivals, and `http://it.localhost:3000` for IT conferences. The fixture command migrates `./data/eventroam.sqlite`, loads the current taxonomy, and adds repeatable fictional records for both catalogs.
 
-Copy `.env.example` to `.env.local` for Next.js settings. The list and filters work without a Mapbox token. For local map tests, set `NEXT_PUBLIC_MAPBOX_TOKEN` to a separate development token that permits `http://it.localhost:3000` and `http://festivals.localhost:3000`. Add the corresponding port 3137 origins for browser tests with live tiles. Migration and fixture commands read the shell environment, not `.env.local`. For a custom database, run `DATABASE_PATH=./data/custom.sqlite pnpm run db:fixtures` and set the same path in `.env.local`. The Studio and eval launch commands load `.env`. The catalog CLI uses the running Studio's settings. Keep credentials in ignored local env files.
+Copy `.env.example` to `.env.local` for Next.js settings. The list and filters work without a Mapbox token. For local map tests, set `NEXT_PUBLIC_MAPBOX_TOKEN` to a separate development token that permits `http://it.localhost:3000` and `http://festivals.localhost:3000`. Add the corresponding port 3137 origins for browser tests with live tiles. Migration and fixture commands read the shell environment, not `.env.local`. For a custom database, run `DATABASE_PATH=./data/custom.sqlite pnpm run db:fixtures` and set the same path in `.env.local`. The Studio and eval launch commands load `.env`. Keep credentials in ignored local env files.
 
 Codex worktrees use `.codex/environments/environment.toml` to link the source checkout’s `.env` and run `pnpm install --frozen-lockfile` in the new worktree. The setup requires the pinned Node.js and pnpm versions to be available on `PATH`.
 
@@ -84,7 +84,7 @@ npm run code:repowise -- health check origin/main...HEAD
 | Find code owners and dependency boundaries                   | [Project structure](project-structure.md) |
 | Plan or review a change                                      | [Change workflow](change-workflow.md)     |
 | Test application or browser behavior                         | [Testing](testing.md)                     |
-| Run research through CLI or Studio                           | [Ingestion tools](ingestion-tools.md)     |
+| Run research in Studio                                       | [Ingestion tools](ingestion-tools.md)     |
 | Understand source selection, field decisions, or publication | [Ingestion process](ingestion-process.md) |
 | Run evals, inspect experiments, or compare models            | [Ingestion evals](ingestion-evals.md)     |
 | Build containers, migrate data, or transfer a catalog        | [Infrastructure](infrastructure.md)       |

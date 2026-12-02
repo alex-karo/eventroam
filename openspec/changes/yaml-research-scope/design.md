@@ -33,7 +33,7 @@ type NormalizedScope = {
 };
 ```
 
-The owner gives an ordinary request. The assistant selects a preset or builds the object before submission. This uses the existing assistant; it adds no scope-generation agent or model pass. Direct Studio and job input can supply the same object. The CLI keeps only `--scope full|current`, with full as the default. Add rejects external scope and uses the full definition internally.
+The owner gives an ordinary request. The assistant selects a preset or builds the object before submission. This uses the existing assistant; it adds no scope-generation agent or model pass. Direct Studio and job input can supply the same object. Add rejects external scope and uses the full definition internally.
 
 For example, this request assigns only the full Event description:
 
@@ -89,7 +89,7 @@ Normalization retains task order, fields, targets, and supplied instructions. It
 
 ```mermaid
 flowchart TD
-    Input[Assistant / Studio / CLI] --> Validate[Validate preset or typed tasks]
+    Input[Studio form or job] --> Validate[Validate preset or typed tasks]
     Validate --> Jobs[Optional queue: save submitted request]
     Validate --> Attempt[Attempt: normalize and save effective scope]
     Jobs --> Attempt
@@ -182,7 +182,7 @@ Ship presets through the same validators and field registry. Preserve their fiel
 
 For every refresh, an assigned temporal target can reuse a saved Edition or create a supported Edition under the fixed Event. Existing creation rules, record defaults, and identity metadata apply. Missing assigned prerequisites leave that target unresolved; they do not add fields. Invalid final proposals still prevent all item writes.
 
-Apply normal publication rules to accepted assigned Edition targets, including unchanged eligible targets. Parent Event publication can follow under existing catalog rules. Do not evaluate unrelated saved Editions for publication. Event-only scope preserves publication state. Preview and the separate republish control remain stronger limits. Assistant and queue submission remain apply-only with republish off; direct CLI and Studio keep their current preview controls.
+Apply normal publication rules to accepted assigned Edition targets, including unchanged eligible targets. Parent Event publication can follow under existing catalog rules. Do not evaluate unrelated saved Editions for publication. Event-only scope preserves publication state. Preview and the separate republish control remain stronger limits. The Studio form retains its preview controls. Assistant and queue submission remain apply-only with republish off.
 
 Allow source recovery when assigned work needs it, within current discovery and search limits. Recovery does not permit a website write unless that field is assigned. Keep already implemented recovery behavior instead of adding another preset-specific path.
 

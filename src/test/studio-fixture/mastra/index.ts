@@ -131,9 +131,6 @@ export async function createFixtureMastra() {
   const workflow = createStudioIngestionWorkflow(
     observabilityStore,
     async () => {
-      if (process.env.STUDIO_FIXTURE_INSPECTION_ONLY === "true") {
-        throw new Error("Inspection must not resolve catalog dependencies");
-      }
       const path = process.env.DATABASE_PATH;
       if (!path) {
         throw new Error("Fixture catalog unavailable");

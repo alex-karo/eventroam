@@ -1,39 +1,16 @@
 import Database from "better-sqlite3";
-import { spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { readTraceRows } from "../test/read-observability";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
+  createWorkflowRun as createRun,
+  requestWorkflow as request,
   startStudioFixture,
   STUDIO_FIXTURE_EVENT_ID,
 } from "../test/studio-fixture";
 
 type Fixture = Awaited<ReturnType<typeof startStudioFixture>>;
 let fixture: Fixture;
-
-async function request(
-  server: Fixture,
-  path: string,
-  body?: Record<string, unknown>,
-) {
-  const response = await fetch(
-    `${server.baseUrl}/api/workflows/catalog-ingestion/${path}`,
-    {
-      method: body ? "POST" : "GET",
-      headers: body ? { "content-type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    },
-  );
-  return { response, text: await response.text() };
-}
-
-async function createRun(server: Fixture) {
-  const created = await request(server, "create-run", {});
-  expect(created.response.status, created.text).toBe(200);
-  const runId = (JSON.parse(created.text) as { runId: string }).runId;
-  expect(runId).toBeTruthy();
-  return runId;
-}
 
 function rows(server: Fixture) {
   const client = new Database(server.catalogPath, { readonly: true });
@@ -46,13 +23,9 @@ function rows(server: Fixture) {
   }
 }
 
-async function run(
-  server: Fixture,
-  inputData: Record<string, unknown>,
-  route: "start" | "start-async" | "stream" = "stream",
-) {
+async function run(server: Fixture, inputData: Record<string, unknown>) {
   const runId = await createRun(server);
-  const started = await request(server, `${route}?runId=${runId}`, {
+  const started = await request(server, `stream?runId=${runId}`, {
     inputData,
     requestContext: {
       private: {
@@ -358,46 +331,6 @@ test("final persistence failure keeps the committed catalog change and hides the
     } finally {
       client.close();
     }
-    const cli = spawnSync(
-      process.execPath,
-      [
-        "--import",
-        "tsx",
-        "commands/catalog.ts",
-        "refresh",
-        "--event",
-        STUDIO_FIXTURE_EVENT_ID,
-        "--url",
-        server.baseUrl,
-        "--json",
-      ],
-      { encoding: "utf8", timeout: 30_000 },
-    );
-    expect(cli.status, cli.stderr).toBe(1);
-    expect(cli.stdout + cli.stderr).not.toContain(
-      "PRIVATE_STUDIO_FIXTURE_SENTINEL",
-    );
-    const attempts = rows(server);
-    expect(attempts).toHaveLength(2);
-    const cliAttempt = attempts.find((row) => row.id !== durable[0].id);
-    expect(cliAttempt).toMatchObject({
-      id: expect.any(String),
-      status: "running",
-    });
-    const result = JSON.parse(cli.stdout);
-    expect(result).toEqual({
-      dryRun: true,
-      results: [],
-      failures: [
-        {
-          eventId: STUDIO_FIXTURE_EVENT_ID,
-          ingestionRunId: cliAttempt?.id,
-          engineRunId: expect.any(String),
-          code: "run_persistence_failed",
-        },
-      ],
-    });
-    expect(cli.stderr).toContain(result.failures[0].engineRunId);
   } finally {
     await server.stop();
   }

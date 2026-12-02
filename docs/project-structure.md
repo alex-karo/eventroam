@@ -54,7 +54,7 @@ src/
 ├── backup/                    # Database checks and local retention
 └── test/                      # Temporary databases and data builders
 
-commands/                     # Catalog CLI, migrations, backup maintenance, development fixtures
+commands/                     # Studio launchers, evals, migrations, backup maintenance, development fixtures
 scripts/                      # Build, checks, host backup, and database transfers
 public/                       # Local website assets, catalog preview, and licensed fonts
 openspec/changes/             # Change plans: proposal, design, tasks; dated archive
@@ -69,7 +69,7 @@ Create additional folders when code needs them. Unit and integration tests live 
 - **Routes and presentation:** `app → features → components`. Routes resolve request parameters and site context, load public data, and compose features. Shared components do not import features.
 - **Public reads:** `app/site server → catalog/read → db`. Queries enforce publication rules and load composite responses in short read transactions. Web requests open existing SQLite databases read-only. Browser code imports public contracts and pure rules, never database queries or row types.
 - **Catalog writes:** `commands → catalog/write → db`. The writer validates operations and applies versions, publication changes, and audit records in transactions. Collection uses grouped operations with rollback-based dry-run, versions, and atomic item commits.
-- **Collection:** `catalog CLI → Studio API → ingestion → catalog/read (private context), catalog/write`. Source adapters and model calls stay outside Next.js. Ingestion prepares operations and sends them to the catalog writer. See the [ingestion process](ingestion-process.md) for the evidence and review rules.
+- **Collection:** `Studio → ingestion → catalog/read (private context), catalog/write`. Source adapters and model calls stay outside Next.js. Ingestion prepares operations and sends them to the catalog writer. See the [ingestion process](ingestion-process.md) for the evidence and review rules.
 - **Pure logic:** `catalog/domain`, `catalog/operations`, and `features/discovery/model` have no React, Next.js, or storage dependency.
 
 ESLint enforces these import boundaries. The writer runs without Next.js. Avoid exports that mix browser-safe contracts with server query implementations.
@@ -144,7 +144,7 @@ Current behavior is implemented in the [site configuration](../src/site/site.ts)
 
 ## Database operations
 
-`commands/catalog-db.ts` runs reviewed migrations. `src/test/seed-development.ts` loads fictional development fixtures. Release the application, writer, and schema as one compatible version. See [Infrastructure](infrastructure.md) for migration and transfer procedures.
+`commands/migrate-catalog.ts` runs reviewed migrations. `src/test/seed-development.ts` loads fictional development fixtures. Release the application, writer, and schema as one compatible version. See [Infrastructure](infrastructure.md) for migration and transfer procedures.
 
 Run `pnpm exec drizzle-kit generate --config tooling/drizzle.config.ts` from the project root to generate a migration from schema changes.
 
