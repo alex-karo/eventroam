@@ -22,7 +22,7 @@ export default async function PrivacyPage() {
         <Link href="/">Back to Eventroam</Link>
       </nav>
       <h1>Privacy policy</h1>
-      <p>Last updated: 1 December 2026</p>
+      <p>Last updated: 2 December 2026</p>
       <p className="privacy-summary">
         We use basic statistics to improve Eventroam. Allow cookies enables
         return-visit analysis. You can also disable analytics. We do not create
@@ -47,6 +47,11 @@ export default async function PrivacyPage() {
           We use basic usage statistics to understand which pages and features
           are useful and to improve the catalog. We use a persistent analytics
           identifier only with your consent.
+        </p>
+        <p>
+          If you join the API and MCP waitlist by email, we use your address to
+          tell you when access opens. To leave the waitlist, email us at the
+          address above.
         </p>
       </section>
       <section>

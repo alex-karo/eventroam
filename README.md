@@ -6,6 +6,7 @@ Eventroam helps keep event information up to date through AI-assisted source res
 
 - [eventroam.org](https://eventroam.org/?utm_source=github&utm_medium=readme&utm_campaign=eventroam&utm_content=eventroam) — project overview and services.
 - [festivals.eventroam.org](https://festivals.eventroam.org) — festival discovery and event details.
+- [it.eventroam.org](https://it.eventroam.org) — IT conference discovery and event details.
 
 ## Product idea
 
@@ -13,7 +14,7 @@ Bring scattered announcements and event details into one catalog that helps peop
 
 ## Architecture
 
-Eventroam uses one Next.js application and one SQLite catalog. The apex site presents the data collection system, a festival catalog example, and services for data collection and custom system development. The Festivals site serves discovery and event details from the catalog. Separate web and Studio containers share the catalog database.
+Eventroam uses one Next.js application and one SQLite database. The apex site presents the data collection system, links to both catalogs, and describes the data services and planned API and MCP access. The Festivals and IT sites serve discovery and event details for their catalogs. Separate web and Studio containers share the catalog database.
 
 ```mermaid
 flowchart TD
@@ -32,6 +33,7 @@ flowchart TD
     DB -->|Published data| Web[Next.js web application]
     Web --> Apex[eventroam.org: project and services]
     Web --> Festivals[festivals.eventroam.org: list, filters and map]
+    Web --> IT[it.eventroam.org: list, filters and map]
 ```
 
 The website reads published data. Studio runs ingestion and keeps source evidence, run history, and reports in private storage.
