@@ -35,9 +35,9 @@ Implement the [proposal](proposal.md) with the [design](design.md). The implemen
 - [x] 5.2 Apply shared refresh rules without preset-name gates. Verify creation, assigned-target publication, source recovery, independent Event work, and current without a target. Retain add's Edition gate and execution controls.
 - [x] 5.3 Document shared rules and dependency limits in docs/ingestion-process.md. Check examples against catalog preparation.
 
-## 6. CLI, Studio, and assistant input
+## 6. Studio and assistant input
 
-- [x] 6.1 Accept presets and custom objects through Studio, jobs, and the refresh assistant tool. Verify adapter input and submission guards; retain CLI full/current, add input, and assistant/queue execution controls.
+- [x] 6.1 Accept presets and custom objects through Studio, jobs, and the refresh assistant tool. Verify adapter input, submission guards, add input, and execution controls for the assistant and queue.
 - [x] 6.2 Update assistant guidance and docs/ingestion-tools.md. Check examples, preset selection, and deferred saved-ID research through existing adapter tests.
 
 ## 7. Integration and quality comparison

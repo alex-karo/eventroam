@@ -43,7 +43,7 @@ const common = {
     .optional(),
   required: z.boolean().optional(),
 };
-export const presetSchema = z.enum(["full", "current"]);
+const presetSchema = z.enum(["full", "current"]);
 export const scopeDefinitionSchema = z
   .strictObject({
     version: z.literal(1),

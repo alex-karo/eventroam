@@ -4,7 +4,7 @@ views {
     description 'Follow an add or refresh through source work and catalog review. A local match can skip an add before source work and go straight to the private run report.'
 
     eventroam.studio.ingestion.run <- eventroam.catalog.records 'Add check or refresh context' {
-      notes 'The CLI and Studio form start a run directly. For chat, the worker starts a run for each queued job. For add, the workflow checks the note against saved Event names and aliases. A clear local match supported by country or a full official URL skips Reader, Research, and General. For refresh, the workflow loads facts and links for the selected Event.'
+      notes 'The Studio form starts a run directly. The worker starts one run per queued job. For add, the workflow checks the note against saved Event names and aliases. A clear local match supported by country or a full official URL skips Reader, Research, and General. For refresh, the workflow loads facts and links for the selected Event.'
     }
     opt 'Refresh or add without a local match' {
       opt 'A saved link is available' {
@@ -49,7 +49,7 @@ views {
 
     include
       eventroam.studio.ingestion.run with {
-        summary 'CLI, Studio form, or chat job.'
+        summary 'Studio form or queued job.'
         navigateTo modules
       }
     include

@@ -32,7 +32,7 @@ Every substantive file under `docs/` has OKF-style `type`, `title`, `description
 - [Development guide](development.md) — local setup, common commands, and task routes.
 - [Testing](testing.md) — application checks, browser tests, and temporary test data.
 - [Change workflow](change-workflow.md) — planning, implementation, and review.
-- [Ingestion tools](ingestion-tools.md) — CLI, Studio, saved runs, and diagnostics.
+- [Ingestion tools](ingestion-tools.md) — Studio, Codex, saved runs, and diagnostics.
 - [Source reader](source-reader.md) — page extraction, map evidence, fallback, and checks for `readPage`.
 - [Infrastructure](infrastructure.md) — application containers, deployment inputs, and database maintenance and transfers.
 - [Backups and retention](backups.md) — daily S3 snapshots at 09:00 UTC, local cleanup, activation, and recovery.

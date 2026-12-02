@@ -422,22 +422,22 @@ test("running row and safe normalized invocation precede context and model work"
         republish: false,
         model: "fixture",
         limits: { ...DEFAULT_RESEARCH_LIMITS, agentSteps: 3 },
-        actor: "cli-owner",
-        initiatedBy: "cli-request",
+        actor: "fixture-owner",
+        initiatedBy: "fixture-request",
       });
       expect(input).toMatchObject({
-        actor: "cli-owner",
+        actor: "fixture-owner",
         limits: { agentSteps: 3 },
-        initiatedBy: "cli-request",
+        initiatedBy: "fixture-request",
       });
       return original(client, input);
     });
   await runCatalogResearch(
     {
       ...input,
-      actor: "cli-owner",
+      actor: "fixture-owner",
       limits: { agentSteps: 3 },
-      initiatedBy: "cli-request",
+      initiatedBy: "fixture-request",
     },
     {
       client,
@@ -763,7 +763,7 @@ test("Mastra run creation failure allocates no durable attempt or resources", as
   expect(client.prepare("SELECT id FROM ingestion_runs").all()).toEqual([]);
 });
 
-test("CLI initialization failure finalizes its admitted attempt with a safe full report", async () => {
+test("initialization failure saves a safe full report for the admitted attempt", async () => {
   const { client, readPage } = fixture();
   const model = vi.fn();
   vi.spyOn(runTraceModule, "createCatalogRunTrace").mockRejectedValueOnce(

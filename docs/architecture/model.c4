@@ -43,11 +43,6 @@ model {
   }
 
   eventroam = system 'Eventroam' {
-    cli = app 'Catalog CLI' {
-      description 'Runs locally and calls the Studio workflow API.'
-      link https://github.com/alex-karo/eventroam/blob/main/commands/catalog.ts 'commands/catalog.ts'
-    }
-
     web = app 'Public web app' {
       technology 'Next.js'
       summary 'Reads published records for the public sites.'
@@ -73,13 +68,13 @@ model {
     }
 
     studio = app 'Mastra Studio' {
-      description 'Runs ingestion from the workflow form, the CLI, or a chat job. The catalog assistant can also read records and save approved edits.'
+      description 'Runs ingestion from the workflow form or the job queue. The catalog assistant can also read records and save approved edits.'
       link https://github.com/alex-karo/eventroam/blob/main/src/mastra/index.ts 'Studio registration'
       link https://github.com/alex-karo/eventroam/blob/main/src/mastra/jobs.ts 'Chat job runner'
 
       entry = module 'Studio workflow entry' {
-        summary 'Starts add and refresh runs from the form, CLI, or queue.'
-        description 'The CLI and Studio form start a run directly. The Studio queue worker starts one run per job.'
+        summary 'Starts add and refresh runs from the form or queue.'
+        description 'The Studio form starts a run directly. The Studio queue worker starts one run per job.'
         link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/jobs/store.ts 'Add and refresh job queue'
         link https://github.com/alex-karo/eventroam/blob/main/src/mastra/index.ts 'Workflow registration'
         link https://github.com/alex-karo/eventroam/blob/main/src/mastra/jobs.ts 'Chat job runner'
@@ -177,10 +172,8 @@ model {
   }
 
   visitor -> eventroam.web 'Browses both sites'
-  owner -> eventroam.cli 'Runs catalog commands'
   owner -> eventroam.studio.entry 'Uses the Studio form'
   owner -> eventroam.studio.assistant 'Uses Studio chat'
-  eventroam.cli -> eventroam.studio.entry 'Calls the workflow API'
 
   eventroam.web.routes -> eventroam.web.features 'Renders pages with loaded data'
   eventroam.web.routes -> eventroam.web.publicRead 'Loads discovery and details'
