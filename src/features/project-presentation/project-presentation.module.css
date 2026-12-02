@@ -123,6 +123,19 @@
   line-height: 1.5;
 }
 
+.page .status {
+  margin-bottom: 12px;
+  color: var(--accent);
+  font: 400 14px/1.5 var(--font-mono);
+}
+
+.page .waitlistNote {
+  max-width: 46ch;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
 .textLink {
   display: inline-flex;
   gap: 8px;
@@ -159,7 +172,7 @@
   margin-top: 16px;
 }
 
-.example .textLink,
+.catalogs .textLink,
 .caseIntro .textLink {
   margin-top: 8px;
 }
@@ -197,10 +210,21 @@
 }
 
 .service p,
-.caseIntro p,
-.example p {
+.caseIntro p {
   max-width: 55ch;
   margin-top: 12px;
+  color: var(--muted);
+}
+
+.catalogs {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.catalogs p {
+  max-width: 55ch;
+  margin-top: 6px;
   color: var(--muted);
 }
 

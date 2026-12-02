@@ -83,7 +83,12 @@ export async function generateMetadata({
 export default async function HomePage({ searchParams }: Readonly<Props>) {
   const { site, origins } = await requestSite();
   if (site === "apex") {
-    return <ProjectPresentation festivalsHref={origins.festivals} />;
+    return (
+      <ProjectPresentation
+        festivalsHref={origins.festivals}
+        itHref={origins.it}
+      />
+    );
   }
   const { client } = openReadDatabase();
   let catalog;

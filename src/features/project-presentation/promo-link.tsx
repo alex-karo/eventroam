@@ -9,7 +9,7 @@ type Props = {
   children: ReactNode;
 } & (
   | { destination: "email"; placement: "hero" | "footer" }
-  | { destination: "festivals"; placement: "example" }
+  | { destination: "festivals" | "it"; placement: "example" }
 );
 
 export function PromoLink({
@@ -19,7 +19,7 @@ export function PromoLink({
   destination,
   placement,
 }: Readonly<Props>) {
-  const opensInNewTab = destination === "festivals";
+  const opensInNewTab = placement === "example";
 
   return (
     <a

@@ -12,6 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { url: `${origin}/` },
       { url: `${origin}/data` },
       { url: `${origin}/custom-systems` },
+      { url: `${origin}/api-mcp` },
       { url: `${origin}/privacy` },
     ];
   }

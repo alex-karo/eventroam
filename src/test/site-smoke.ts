@@ -426,6 +426,7 @@ async function main() {
     }
     checkPromoPage(apexPage);
     assert(apexPage(`a[href='${festivals}']`).length > 0);
+    assert(apexPage(`a[href='${it}']`).length > 0);
     for (const [path, title] of [
       ["/data", "Data for your product | Eventroam"],
       ["/custom-systems", "Custom agent pipelines | Eventroam"],
@@ -439,6 +440,22 @@ async function main() {
       assert(servicePage("a[href='/']").length > 0);
       checkPromoPage(servicePage);
       assert.equal((await httpGet(port, festivals, path)).status, 404);
+    }
+    assert(apexPage("a[href='/api-mcp']").length > 0);
+    const apiMcp = checkMetadata(
+      await get(apex, "/api-mcp"),
+      `${apex}/api-mcp`,
+      "API and MCP | Eventroam",
+    );
+    assert.match(apiMcp("main").text(), /Coming soon/);
+    const waitlistHref = apiMcp(`a[href^='${contactHref}?']`).attr("href");
+    assert(waitlistHref);
+    assert.equal(
+      new URL(waitlistHref).searchParams.get("subject"),
+      "Eventroam API and MCP waitlist",
+    );
+    for (const origin of [festivals, it]) {
+      assert.equal((await httpGet(port, origin, "/api-mcp")).status, 404);
     }
     const discovery = await httpGet(port, festivals, "/", {
       "cf-ipcountry": "PT",
@@ -553,6 +570,7 @@ async function main() {
       `${apex}/`,
       `${apex}/data`,
       `${apex}/custom-systems`,
+      `${apex}/api-mcp`,
       `${apex}/privacy`,
     ]);
     assert.deepEqual(locations(await get(festivals, "/sitemap.xml")), [
