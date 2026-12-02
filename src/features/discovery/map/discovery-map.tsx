@@ -14,6 +14,7 @@ import type { FeatureCollection, Point } from "geojson";
 import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import type { Camera } from "@/site/discovery-context";
+import { mapboxRequest } from "@/site/mapbox";
 import type { MapArea } from "../model/map-area";
 import { selectionOffset } from "./selection-visibility";
 import styles from "./discovery-map.module.css";
@@ -689,6 +690,7 @@ function useDiscoveryMap({
           center: [0, 20],
           zoom: 1.25,
           attributionControl: true,
+          transformRequest: mapboxRequest,
         });
         map.current = instance;
         const markerElement = document.createElement("div");

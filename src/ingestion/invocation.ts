@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { scopes } from "@/catalog/domain/vocabulary";
 import { addInputSchema } from "./add-input";
+import { scopeRequestSchema } from "./scope";
 
 export const eventIdSchema = z.string().trim().min(1).max(500);
-export { presetSchema as refreshScopeSchema } from "./scope";
-import { scopeRequestSchema } from "./scope";
 
 export const homeScopeSchema = z.enum(scopes);
 export const addJobNoteSchema = z.strictObject({

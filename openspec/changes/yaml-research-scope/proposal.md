@@ -10,7 +10,7 @@ The owner needs to state which entities, Editions, and fields to research in an 
 
 - Let the catalog-assistant select a preset or build a typed scope object. Each task names one target and one or more fields. A shared research instruction is optional. The owner does not need to write structured input.
 - Apply the same assignment from source research through Editor review and catalog changes. Skip specialists that have no assigned work.
-- Make full/current shipped task presets with their existing field coverage. Keep CLI full/current options and the full default; custom objects enter through assistant, Studio, or job submission.
+- Provide full and current task presets with their existing field coverage. Keep full as the default. Accept custom objects through the assistant, the Studio form, and job submission.
 - Use string targets event, currentOrNext, and latestCompleted. Selection of a saved Edition by ID is deferred.
 - Use the same rules for creation, publication, source recovery, and independent Event work in every refresh. Current can recover a needed official source. Full can update Event facts without a usable Edition.
 - **BREAKING**: Generate compact report version 9 with the effective scope and target outcomes. Keep versions 7 and 8 readable with their original meaning.
@@ -39,7 +39,7 @@ The owner has accepted typed tasks, presets, and shared execution rules. Scope c
 - An unresolved Edition can coexist with an accepted Event description. Identity or country conflicts, scope violations, and invalid final proposals preserve all catalog, audit, and receipt state.
 - A selected target can reuse a saved Edition or create a supported Edition if the assigned facts meet existing creation rules. Missing fields are not added. Accepted assigned Editions use normal publication rules; Event-only refresh preserves publication state. Preview and republish controls still apply.
 - Any refresh can recover an official source when assigned work needs it, within existing discovery limits. Recovery alone grants no website write. Full can save supported Event facts without a usable Edition. Current with no usable target makes no catalog changes and reports absence or unresolved work.
-- Full/current retain field coverage and existing guards under the shared rules. Add retains its existing results, including its Edition prerequisite. Assistant, Studio, and job submission accept custom scope and presets; CLI options and add input remain unchanged. Existing submission limits and unknown-outcome handling still apply.
+- Full and current retain their field coverage and existing guards under the shared rules. Add retains its input and results, including its Edition prerequisite. The assistant, the Studio form, and job submission accept custom scope and presets. Existing submission limits and unknown-outcome handling still apply.
 - A queued preset uses the definition available when each attempt starts. A queued custom request keeps its submitted tasks, fields, optional instructions, and required values through restarts and retries. Missing instructions remain omitted. Each attempt keeps its effective definition fixed; temporal selectors use execution-time facts.
 - Version 9 reports show the effective scope, bound/absent/unresolved/not-run targets, skip reasons, and separate collection and interpretation results. Reports retain the compact response and source-summary rules. Versions 7 and 8 retain their original meaning; unsupported report versions fail explicitly.
 

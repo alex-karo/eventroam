@@ -18,9 +18,7 @@ Eventroam uses one Next.js application and one SQLite database. The apex site pr
 
 ```mermaid
 flowchart TD
-    Owner[Owner] --> CLI[Local CLI]
-    Owner --> Studio[Mastra Studio: workflow form or catalog chat]
-    CLI -->|Workflow API| Studio
+    Owner[Owner] --> Studio[Mastra Studio: workflow form or catalog chat]
     Studio -->|Direct run| Ingestion[Catalog ingestion workflow]
     Studio -->|Chat submits jobs| DB[(SQLite catalog)]
     DB -->|Pending or running jobs| Studio
@@ -52,9 +50,9 @@ Edit the [model and views](docs/architecture/) to update the map. To share a cop
 
 ## Ingestion
 
-The owner starts research through the CLI or Studio. The workflow reads sources and collects evidence before it proposes catalog changes. Editor reviews those proposals before the catalog writer validates and applies them. Preview is the default. An explicit apply request allows catalog writes.
+The owner starts research from the Studio workflow form or submits jobs through Studio chat or Codex. The workflow reads sources and collects evidence before it proposes catalog changes. Editor reviews those proposals before the catalog writer validates and applies them. The workflow form defaults to preview. An explicit apply request allows catalog writes.
 
-See the [ingestion process](docs/ingestion-process.md) for the workflow and report checks. See [ingestion tools](docs/ingestion-tools.md) for CLI, Studio, and job queue instructions.
+See the [ingestion process](docs/ingestion-process.md) for the workflow and report checks. See [ingestion tools](docs/ingestion-tools.md) for Studio and job queue instructions.
 
 ## Technology and approach
 

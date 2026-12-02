@@ -1,4 +1,3 @@
-// Use the same HTTP server as the CLI, without rebuilding the fixture in each test.
 import { startStudioServer } from "../../mastra/server";
 import { createFixtureMastra } from "./mastra";
 
