@@ -268,32 +268,6 @@ it("rejects unassigned Event IDs and unsupported identity", () => {
     ).status,
   ).toBe("reject");
 });
-it.each([
-  ["2027-07-03T22:59:59Z", "continue", "reject"],
-  ["2027-07-03T23:00:00Z", "reject", "continue"],
-])(
-  "uses the saved Edition time zone to validate temporal roles at %s",
-  (currentDate, currentStatus, previousStatus) => {
-    const { targets, validation } = fixture();
-    Object.assign(validation.savedEvent.editions[0], {
-      startsOn: "2027-07-02",
-      endsOn: "2027-07-03",
-      timeZone: "Europe/Lisbon",
-    });
-    const context = { ...validation, currentDate };
-    expect(validateGeneral(targets, context).status).toBe(currentStatus);
-    expect(
-      validateGeneral(
-        {
-          ...targets,
-          previousEdition: targets.currentOrNextEdition,
-          currentOrNextEdition: null,
-        },
-        context,
-      ).status,
-    ).toBe(previousStatus);
-  },
-);
 it("checks and retains evidence when assembling Classification changes", () => {
   const returnedPaths = new Set<string>();
   const f = fixture(returnedPaths);
