@@ -52,8 +52,9 @@ describe("searchWeb", () => {
                   {
                     type: "url_citation",
                     url_citation: {
-                      url: "https://festival.example/",
+                      url: "https://FESTIVAL.example:443",
                       title: "Duplicate",
+                      content: "Duplicate lead",
                     },
                   },
                   {
@@ -61,6 +62,13 @@ describe("searchWeb", () => {
                     url_citation: {
                       url: "https://tickets.example/",
                       title: "Tickets",
+                    },
+                  },
+                  {
+                    type: "url_citation",
+                    url_citation: {
+                      url: "https://venue.example/",
+                      title: "Venue",
                     },
                   },
                 ],
@@ -144,7 +152,7 @@ describe("searchWeb", () => {
     ]);
   });
 
-  it("filters unsafe and duplicate URLs without displacing later candidates", async () => {
+  it("filters unsafe and malformed URLs without displacing later candidates", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       Response.json({
         choices: [
@@ -153,7 +161,6 @@ describe("searchWeb", () => {
               annotations: [
                 "javascript:alert(1)",
                 "not a url",
-                "https://first.example/",
                 "https://first.example/",
                 "ftp://files.example/",
                 "https://later.example/",

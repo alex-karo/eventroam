@@ -185,7 +185,7 @@ export async function flushObservability(
   mastra: Pick<Mastra, "observability">,
   diagnose: Diagnose,
 ) {
-  // Core closes storage before observability.shutdown(), so flush explicitly first.
+  // Report a flush failure separately and still attempt shutdown.
   try {
     await boundedCleanup(() => mastra.observability.flush());
   } catch {
@@ -265,17 +265,15 @@ export async function createRunObservability(
     return { ...tracing, mastra, root, log, setEventId };
   } catch {
     tracing.diagnose("trace_initialization_failed");
-    if (mastra) {
-      if (tracing.sharedStore) {
+    if (tracing.sharedStore) {
+      if (mastra) {
         await shutdownSharedObservability(tracing);
-      } else {
-        await finishResearchObservability(mastra, tracing.diagnose);
       }
+    } else if (mastra) {
+      await finishResearchObservability(mastra, tracing.diagnose);
     } else {
       try {
-        if (!tracing.sharedStore) {
-          await boundedCleanup(() => tracing.storage.close());
-        }
+        await boundedCleanup(() => tracing.storage.close());
       } catch {
         tracing.diagnose("trace_shutdown_failed");
       }

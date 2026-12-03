@@ -132,10 +132,10 @@ function sourceCandidates(
     }
     try {
       const url = new URL(rawUrl);
-      if (!["http:", "https:"].includes(url.protocol)) {
-        continue;
-      }
-      if (candidates.some((candidate) => candidate.url === url.href)) {
+      if (
+        !["http:", "https:"].includes(url.protocol) ||
+        candidates.some((candidate) => candidate.url === url.href)
+      ) {
         continue;
       }
       const content = annotation.url_citation?.content;
