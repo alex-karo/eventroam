@@ -240,30 +240,7 @@ export async function runTraceFixture(
                   ...(modelText.reasoning
                     ? { reasoning: modelText.reasoning }
                     : {}),
-                  tool_calls: [
-                    ...Array.from(
-                      { length: scenario === "cached" ? 2 : 1 },
-                      (_, index) => ({
-                        id: `fixture-tool-${index}`,
-                        type: "function",
-                        function: {
-                          name:
-                            scenario === "search" ||
-                            scenario === "reserved" ||
-                            scenario === "search_failure"
-                              ? "searchWeb"
-                              : "inspectPage",
-                          arguments: JSON.stringify(
-                            scenario === "search" ||
-                              scenario === "reserved" ||
-                              scenario === "search_failure"
-                              ? { query: `Festival ${TRACE_PUBLIC_URL}` }
-                              : { url: TRACE_PUBLIC_URL },
-                          ),
-                        },
-                      }),
-                    ),
-                  ],
+                  tool_calls: fixtureResearchToolCalls(scenario),
                 }
               : {
                   role: "assistant",
@@ -426,6 +403,27 @@ if (process.argv[1]?.endsWith("/tracing-fixture.ts")) {
         process.exitCode = 1;
       });
   }
+}
+
+function fixtureResearchToolCalls(scenario: TraceFixtureScenario) {
+  const isSearch =
+    scenario === "search" ||
+    scenario === "reserved" ||
+    scenario === "search_failure";
+  const tool = isSearch
+    ? {
+        name: "searchWeb",
+        arguments: JSON.stringify({ query: `Festival ${TRACE_PUBLIC_URL}` }),
+      }
+    : {
+        name: "inspectPage",
+        arguments: JSON.stringify({ url: TRACE_PUBLIC_URL }),
+      };
+  return Array.from({ length: scenario === "cached" ? 2 : 1 }, (_, index) => ({
+    id: `fixture-tool-${index}`,
+    type: "function",
+    function: tool,
+  }));
 }
 
 function fixtureCost(

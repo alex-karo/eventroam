@@ -78,8 +78,10 @@ function validateTemporalTargets(
     );
     const dates = target.fields.dates;
     const selectedDates = dates?.action === "set" ? dates.value : saved;
-    const startsOn = dates?.action === "clear" ? null : selectedDates?.startsOn;
-    const endsOn = dates?.action === "clear" ? null : selectedDates?.endsOn;
+    const effectiveDates =
+      dates?.action === "clear" ? undefined : selectedDates;
+    const startsOn = effectiveDates?.startsOn;
+    const endsOn = effectiveDates?.endsOn;
     const day = saved?.timeZone
       ? new Intl.DateTimeFormat("en-CA", {
           timeZone: saved.timeZone,

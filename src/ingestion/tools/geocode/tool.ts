@@ -189,15 +189,18 @@ function candidatePrecision(type: string): RegisteredPoint["precision"] {
   return "approximate";
 }
 
+type SuppliedPointIds = {
+  targetId?: string;
+  previousPointId?: string;
+  sourceId?: string;
+};
+
 function registerSuppliedPoints(
   input: LocationInput,
   register: (point: Omit<RegisteredPoint, "id">) => string,
 ) {
   const targets: Partial<
-    Record<
-      (typeof editionSlotNames)[number],
-      { targetId?: string; previousPointId?: string; sourceId?: string }
-    >
+    Record<(typeof editionSlotNames)[number], SuppliedPointIds>
   > = {};
   const savedIds = new Map<string, string>();
   for (const slot of editionSlotNames) {
@@ -205,14 +208,14 @@ function registerSuppliedPoints(
     if (!target) {
       continue;
     }
-    const ids: {
-      targetId?: string;
-      previousPointId?: string;
-      sourceId?: string;
-    } = {};
-    for (const [kind, saved] of [
-      ["target", target.saved],
-      ["previousPoint", target.previousPoint],
+    const ids: SuppliedPointIds = {};
+    for (const { kind, saved, idField } of [
+      { kind: "target", saved: target.saved, idField: "targetId" },
+      {
+        kind: "previousPoint",
+        saved: target.previousPoint,
+        idField: "previousPointId",
+      },
     ] as const) {
       if (
         saved?.latitude == null ||
@@ -236,11 +239,7 @@ function registerSuppliedPoints(
         });
         savedIds.set(key, id);
       }
-      if (kind === "target") {
-        ids.targetId = id;
-      } else {
-        ids.previousPointId = id;
-      }
+      ids[idField] = id;
     }
     ids.sourceId = registerSourcePoint(target, input.evidence, register);
     targets[slot] = ids;

@@ -25,7 +25,7 @@ export function classifyModelError(
   deadline: number,
   finishedAt = Date.now(),
 ) {
-  const errorTypes: string[] = [];
+  const errorTypes = new Set<string>();
   let httpStatus: number | undefined;
   let providerCode: { value: string | number } | undefined;
   let retryable: boolean | undefined;
@@ -43,10 +43,7 @@ export function classifyModelError(
     const item = current as Record<string, unknown>;
     limit ??= modelLimitForError(current, item);
     if (typeof item.name === "string") {
-      const name = safeErrorName(item.name);
-      if (!errorTypes.includes(name)) {
-        errorTypes.push(name);
-      }
+      errorTypes.add(safeErrorName(item.name));
     }
     httpStatus ??= safeHttpStatus(item.statusCode);
     providerCode = chooseProviderCode(providerCode, item);
@@ -60,7 +57,7 @@ export function classifyModelError(
   return {
     limit,
     diagnostic: {
-      errorTypes: errorTypes.length ? errorTypes : ["UnknownError"],
+      errorTypes: errorTypes.size ? [...errorTypes] : ["UnknownError"],
       ...(httpStatus !== undefined ? { httpStatus } : {}),
       ...(providerCode !== undefined
         ? { providerCode: providerCode.value }

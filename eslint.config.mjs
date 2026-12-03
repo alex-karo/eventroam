@@ -88,7 +88,7 @@ export default defineConfig([
     },
     rules: {
       ...sonarjs.configs.recommended.rules,
-      "sonarjs/cognitive-complexity": ["error", 20],
+      "sonarjs/cognitive-complexity": ["error", 18],
       "sonarjs/no-hardcoded-ip": "off",
       "@typescript-eslint/no-unnecessary-type-assertion": "error",
       "no-else-return": "error",

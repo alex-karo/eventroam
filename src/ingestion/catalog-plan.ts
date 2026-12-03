@@ -379,9 +379,7 @@ export function prepareCatalogPlan(
         `Edition ${edition.editionKey} needs a start date and an end date for status scheduled.`,
       );
     }
-    if (outcome === "publish") {
-      willPublishEdition = true;
-    }
+    willPublishEdition ||= outcome === "publish";
   }
   if (
     (plan.previousEdition || plan.currentOrNextEdition) &&
