@@ -1,7 +1,9 @@
 import type { PublicEdition } from "@/catalog/read/contracts";
 import { Icon } from "./icons";
 
-export function linkLabel(kind: string): string {
+type Links = PublicEdition["links"];
+
+function linkLabel(kind: string): string {
   const labels: Record<string, string> = {
     official_site: "Official site",
     ticketing: "Tickets",
@@ -19,14 +21,19 @@ export function linkLabel(kind: string): string {
   };
   return labels[kind] ?? kind.replaceAll("_", " ");
 }
-export function namedLinks(
-  links: PublicEdition["links"],
-  historicalYear?: number,
-) {
-  const unique = links.filter(
-    (link, index) =>
-      links.findIndex((other) => other.url === link.url) === index,
-  );
+export function uniqueLinksByUrl(links: Links) {
+  const seen = new Set<string>();
+  return links.filter(({ url }) => {
+    if (seen.has(url)) {
+      return false;
+    }
+    seen.add(url);
+    return true;
+  });
+}
+
+export function namedLinks(links: Links, historicalYear?: number) {
+  const unique = uniqueLinksByUrl(links);
   const names = unique.map((link) => {
     const base = link.label || linkLabel(link.kind);
     const year =
@@ -53,18 +60,20 @@ export function namedLinks(
         : qualified[index],
   }));
 }
+
+export type NamedLink = ReturnType<typeof namedLinks>[number];
+type LinkAppearance = "label" | "icon" | "icon-and-label" | "label-and-arrow";
+
 export function ExternalLink({
   link,
-  icon,
+  icon = link.kind === "ticketing" ? "ticket" : link.kind,
   primary = false,
-  iconsOnly = false,
-  arrow = false,
+  appearance = "icon-and-label",
 }: Readonly<{
-  link: ReturnType<typeof namedLinks>[number];
-  icon?: string | false;
+  link: NamedLink;
+  icon?: string;
   primary?: boolean;
-  iconsOnly?: boolean;
-  arrow?: boolean;
+  appearance?: LinkAppearance;
 }>) {
   return (
     <a
@@ -77,13 +86,11 @@ export function ExternalLink({
       title={link.name}
       aria-label={link.name}
     >
-      {icon !== false && (!arrow || iconsOnly) && (
-        <Icon
-          name={icon ?? (link.kind === "ticketing" ? "ticket" : link.kind)}
-        />
+      {(appearance === "icon" || appearance === "icon-and-label") && (
+        <Icon name={icon} />
       )}
-      {!iconsOnly && <span>{link.name}</span>}
-      {arrow && !iconsOnly && <Icon name="arrow-up-right" />}
+      {appearance !== "icon" && <span>{link.name}</span>}
+      {appearance === "label-and-arrow" && <Icon name="arrow-up-right" />}
     </a>
   );
 }
@@ -91,44 +98,34 @@ export function ExternalLink({
 export function ExternalLinks({
   links,
   historicalYear,
-  primaryUrl,
-  iconsOnly = false,
-  arrow = false,
+  primaryFirst = false,
+  appearance,
 }: Readonly<{
-  links: PublicEdition["links"];
+  links: Links;
   historicalYear?: number;
-  primaryUrl?: string;
-  iconsOnly?: boolean;
-  arrow?: boolean;
+  primaryFirst?: boolean;
+  appearance: "icon" | "label-and-arrow";
 }>) {
   if (!links.length) {
     return null;
   }
-  const named = namedLinks(links, historicalYear).toSorted(
-    (a, b) => Number(b.url === primaryUrl) - Number(a.url === primaryUrl),
-  );
   return (
     <div
       className={
-        iconsOnly ? "external-links external-links-icons" : "external-links"
+        appearance === "icon"
+          ? "external-links external-links-icons"
+          : "external-links"
       }
       aria-label="External links"
     >
-      {named.map((link, index) => {
-        const additionalSite =
-          link.kind === "official_site" &&
-          named.slice(0, index).some((item) => item.kind === "official_site");
-        return (
-          <ExternalLink
-            key={link.url}
-            link={link}
-            icon={additionalSite ? "info" : undefined}
-            primary={link.url === primaryUrl}
-            iconsOnly={iconsOnly}
-            arrow={arrow}
-          />
-        );
-      })}
+      {namedLinks(links, historicalYear).map((link, index) => (
+        <ExternalLink
+          key={link.url}
+          link={link}
+          primary={primaryFirst && index === 0}
+          appearance={appearance}
+        />
+      ))}
     </div>
   );
 }

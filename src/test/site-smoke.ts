@@ -5,7 +5,7 @@ import { cp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { request } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
-import { load } from "cheerio";
+import { load, type CheerioAPI } from "cheerio";
 import {
   beginTestDatabase,
   endTestDatabase,
@@ -137,6 +137,23 @@ const locations = (xml: string) =>
   load(xml, { xml: true })("loc")
     .map((_, node) => load(node).text())
     .get();
+
+function checkCatalogFooters(
+  discoveryPage: CheerioAPI,
+  eventPage: CheerioAPI,
+  editionPage: CheerioAPI,
+) {
+  for (const page of [discoveryPage, eventPage, editionPage]) {
+    const footer = page("footer.catalog-footer");
+    assert.equal(page("a[href='/privacy']").length, 1);
+    assert.equal(footer.find("a[href='/privacy']").text(), "Privacy policy");
+    assert.equal(footer.find(`a[href='${apex}']`).text(), "About project");
+  }
+  for (const page of [eventPage, editionPage]) {
+    assert.equal(page("main + footer.catalog-footer").length, 1);
+    assert.equal(page("footer .results-status").length, 0);
+  }
+}
 
 async function checkITPortal(
   port: number,
@@ -522,18 +539,8 @@ async function main() {
       assert(privacy("a[href='/privacy?analytics=basic']").length > 0);
       assert(privacy(`a[href="${it}/privacy?analytics=off"]`).length > 0);
     }
-    for (const page of [apexPage, discoveryPage, eventPage, editionPage]) {
-      assert.equal(page("a[href='/privacy']").length, 1);
-    }
-    for (const page of [discoveryPage, eventPage, editionPage]) {
-      const footer = page("footer.catalog-footer");
-      assert.equal(footer.find("a[href='/privacy']").text(), "Privacy policy");
-      assert.equal(footer.find(`a[href='${apex}']`).text(), "About project");
-    }
-    for (const page of [eventPage, editionPage]) {
-      assert.equal(page("main + footer.catalog-footer").length, 1);
-      assert.equal(page("footer .results-status").length, 0);
-    }
+    assert.equal(apexPage("a[href='/privacy']").length, 1);
+    checkCatalogFooters(discoveryPage, eventPage, editionPage);
     assert.equal(
       (await httpGet(port, "https://unknown.example", "/privacy")).status,
       404,

@@ -1,28 +1,46 @@
 "use client";
 
-import { useId, useRef } from "react";
-import {
-  ExternalLink,
-  type namedLinks,
-} from "@/components/catalog/external-links";
+import { useId, useRef, type FocusEventHandler } from "react";
+import { ExternalLink } from "@/components/catalog/external-links";
 import { Icon } from "@/components/catalog/icons";
-
-type Link = ReturnType<typeof namedLinks>[number];
+import type { OrganizerLink } from "./edition-links";
 
 function isShown(element: HTMLElement) {
   return element.getClientRects().length > 0;
 }
 
+function restoreRowFocus(nav: HTMLElement, previous: HTMLElement) {
+  const row = Array.from(
+    nav.querySelectorAll<HTMLElement>(".edition-channel-row :is(a, button)"),
+  ).filter(isShown);
+  const href = previous.getAttribute("href");
+  const sameLink = row.find(
+    (item) => href && item.getAttribute("href") === href,
+  );
+  (sameLink ?? row.at(-1))?.focus({ preventScroll: true });
+}
+
 export function OrganizerLinks({
   links,
-  websiteUrl,
-}: Readonly<{ links: Link[]; websiteUrl?: string }>) {
+}: Readonly<{ links: OrganizerLink[] }>) {
   const panelId = useId();
   const panel = useRef<HTMLDivElement>(null);
-  const iconFor = (link: Link) =>
-    link.kind === "official_site" && link.url !== websiteUrl
-      ? "info"
-      : undefined;
+  const canOverflow = links.length > 2;
+
+  const handleBlur: FocusEventHandler<HTMLElement> = ({
+    currentTarget,
+    relatedTarget,
+    target,
+  }) => {
+    if (relatedTarget && currentTarget.contains(relatedTarget)) {
+      return;
+    }
+    panel.current?.hidePopover?.();
+    // Move focus when a different panel width hides the focused control.
+    if (!relatedTarget && !isShown(target)) {
+      restoreRowFocus(currentTarget, target);
+    }
+  };
 
   const items = links.map((link, index) => ({
     link,
@@ -34,25 +52,7 @@ export function OrganizerLinks({
     <nav
       className="edition-channels"
       aria-label="Organizer links"
-      onBlur={({ currentTarget, relatedTarget, target }) => {
-        if (relatedTarget && currentTarget.contains(relatedTarget)) {
-          return;
-        }
-        panel.current?.hidePopover?.();
-        // Move focus when a different panel width hides the focused control.
-        if (!relatedTarget && !isShown(target)) {
-          const row = Array.from(
-            currentTarget.querySelectorAll<HTMLElement>(
-              ".edition-channel-row :is(a, button)",
-            ),
-          ).filter(isShown);
-          const href = target.getAttribute("href");
-          const sameLink = href
-            ? row.find((item) => item.getAttribute("href") === href)
-            : undefined;
-          (sameLink ?? row.at(-1))?.focus({ preventScroll: true });
-        }
-      }}
+      onBlur={handleBlur}
     >
       <div className="edition-channel-row">
         {items.map(({ link, slotLimit }) => (
@@ -67,12 +67,12 @@ export function OrganizerLinks({
           >
             <ExternalLink
               link={link}
-              icon={link.url === websiteUrl ? false : iconFor(link)}
-              iconsOnly={link.url !== websiteUrl}
+              icon={link.icon ?? undefined}
+              appearance={link.icon ? "icon" : "label"}
             />
           </span>
         ))}
-        {links.length > 2 && (
+        {canOverflow && (
           <button
             type="button"
             className="external-link edition-channel-more"
@@ -92,7 +92,7 @@ export function OrganizerLinks({
           </button>
         )}
       </div>
-      {links.length > 2 && (
+      {canOverflow && (
         <div
           ref={panel}
           id={panelId}
@@ -113,7 +113,7 @@ export function OrganizerLinks({
                 key={link.url}
                 style={{ display: `var(--organizer-menu-${slotLimit}, block)` }}
               >
-                <ExternalLink link={link} icon={iconFor(link)} />
+                <ExternalLink link={link} icon={link.icon ?? undefined} />
               </div>
             ))}
         </div>

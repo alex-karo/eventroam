@@ -4,11 +4,7 @@ import { SiteHeader } from "@/components/site/site-header";
 import type { PublicEvent, PublicEdition } from "@/catalog/read/contracts";
 import { isPastEdition } from "@/catalog/domain/dates";
 import { editionPath, eventPath, siteOrigins } from "@/site/site";
-import {
-  dateRange,
-  placeName,
-  scheduleStatusLabels,
-} from "@/components/catalog/format";
+import { dateRange, scheduleStatusLabels } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import {
   Attendance,
@@ -18,13 +14,10 @@ import {
   Terms,
   Size,
 } from "@/components/catalog/catalog";
-import {
-  EditionBooking,
-  editionDestinations,
-  festivalPrice,
-} from "./edition-booking";
+import { EditionBooking } from "./edition-booking";
+import { EditionLocation } from "./edition-location";
+import { selectTicketOffer } from "./edition-ticket-offer";
 import { EditionTickets } from "./edition-tickets";
-import { LocationMap } from "./location-map";
 import { PastEditions } from "./past-editions";
 
 const languageNames = new Intl.DisplayNames("en", { type: "language" });
@@ -76,20 +69,13 @@ export function EditionDetailsPage({
 }>) {
   const { latitude, longitude } = edition;
   const located = latitude !== null && longitude !== null;
-  const approximate = located && edition.coordinatePrecision !== "exact";
   const past = isPastEdition(edition, now);
+  const current =
+    !past && edition.status !== "cancelled" && edition.status !== "postponed";
+  const scope = event.homeScope;
+  const offer = selectTicketOffer(edition, { current, scope });
   const description = event.description?.trim();
   const pastEditions = pastEditionLinks(event.editions, edition, now);
-  const destinations = editionDestinations(edition, past);
-  const festivalOffer =
-    event.homeScope === "festivals" && destinations.active && !edition.soldOut
-      ? festivalPrice(edition)
-      : null;
-  const area = placeName({ ...edition, venueName: null });
-  const venue = edition.venueName ?? area;
-  const address = [edition.venueAddress, edition.venueName && area]
-    .filter(Boolean)
-    .join(", ");
   return (
     <>
       <link
@@ -99,11 +85,11 @@ export function EditionDetailsPage({
         type="font/ttf"
         crossOrigin="anonymous"
       />
-      <SiteHeader scope={event.homeScope} className="edition-site-header" />
+      <SiteHeader scope={scope} className="edition-site-header" />
       <main className="catalog festival-details edition-details">
         <Link className="edition-back" href="/">
           <Icon name="arrow-left" />
-          All {event.homeScope === "it" ? "IT conferences" : "festivals"}
+          All {scope === "it" ? "IT conferences" : "festivals"}
         </Link>
         <header className="edition-opening edition-columns">
           <div className="edition-headline">
@@ -111,7 +97,7 @@ export function EditionDetailsPage({
             <Terms
               terms={edition.terms}
               scrollable
-              firstFacet={event.homeScope === "it" ? "topic" : "genre"}
+              firstFacet={scope === "it" ? "topic" : "genre"}
             />
           </div>
           <div className="edition-facts">
@@ -154,60 +140,20 @@ export function EditionDetailsPage({
             )}
           </div>
           <EditionBooking
-            scope={event.homeScope}
+            scope={scope}
             edition={edition}
             past={past}
-            destinations={destinations}
-            festivalOffer={festivalOffer}
+            current={current}
+            offer={offer}
           />
         </header>
-        <EditionTickets
-          edition={edition}
-          now={now}
-          past={past}
-          active={destinations.active}
-          festivalOffer={festivalOffer}
-        />
+        <EditionTickets edition={edition} now={now} past={past} offer={offer} />
         {located && (
-          <section id="location" aria-labelledby="edition-location-heading">
-            <h2 id="edition-location-heading">Location</h2>
-            <div className="edition-location-card">
-              <div className="edition-venue">
-                <Icon name="place" />
-                <div>
-                  <p className="edition-venue-name">{venue}</p>
-                  {address && (
-                    <p className="edition-venue-address">{address}</p>
-                  )}
-                  {approximate && (
-                    <p
-                      className="edition-venue-note"
-                      id="edition-map-precision"
-                    >
-                      Approximate location
-                    </p>
-                  )}
-                </div>
-              </div>
-              <LocationMap
-                latitude={latitude}
-                longitude={longitude}
-                precision={edition.coordinatePrecision}
-              />
-              <div className="edition-map-footer">
-                <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-describedby={
-                    approximate ? "edition-map-precision" : undefined
-                  }
-                >
-                  Open in Google Maps <Icon name="arrow-up-right" />
-                </a>
-              </div>
-            </div>
-          </section>
+          <EditionLocation
+            edition={edition}
+            latitude={latitude}
+            longitude={longitude}
+          />
         )}
       </main>
       <CatalogFooter apexHref={siteOrigins().apex} className="edition-footer" />

@@ -1,39 +1,31 @@
 import type { PublicEdition } from "@/catalog/read/contracts";
 import { TicketCategories, TicketPrice } from "@/components/catalog/catalog";
 import { categoryPrice } from "@/components/catalog/format";
-import { currentProgrammeCategory, festivalPrice } from "./edition-booking";
-
-type Ticket = PublicEdition["ticketCategories"][number];
-
-function unavailable(ticket: Ticket) {
-  return ticket.availability === "sold_out" || ticket.availability === "closed";
-}
+import { ticketIsUnavailable, type TicketOffer } from "./edition-ticket-offer";
 
 export function EditionTickets({
   edition,
   now,
   past,
-  active,
-  festivalOffer,
+  offer,
 }: Readonly<{
   edition: PublicEdition;
   now: Date;
   past: boolean;
-  active: boolean;
-  festivalOffer: ReturnType<typeof festivalPrice>;
+  offer: TicketOffer | null;
 }>) {
   if (edition.ticketCategories.length === 0) {
     return null;
   }
 
-  const featured =
-    active && !edition.soldOut
-      ? (festivalOffer ?? currentProgrammeCategory(edition))
-      : null;
+  const featured = offer?.category;
   const others = featured
     ? edition.ticketCategories
         .filter((ticket) => ticket !== featured)
-        .toSorted((a, b) => Number(unavailable(a)) - Number(unavailable(b)))
+        .toSorted(
+          (a, b) =>
+            Number(ticketIsUnavailable(a)) - Number(ticketIsUnavailable(b)),
+        )
     : edition.ticketCategories;
 
   return (
@@ -65,7 +57,7 @@ export function EditionTickets({
                 now={now}
                 categories={others}
               />
-              {festivalOffer && (
+              {offer?.replacesPublishedPrice && (
                 <div className="edition-published-price">
                   <p>Published starting price</p>
                   <TicketPrice edition={edition} now={now} showLabel={false} />

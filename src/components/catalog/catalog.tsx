@@ -9,7 +9,6 @@ import {
   placeName,
   scheduleStatusLabels,
 } from "./format";
-export { linkLabel } from "./external-links";
 
 export function Dates({
   edition,
@@ -133,8 +132,7 @@ export function TicketCategories({
       {categories.map((category, index) => {
         const availability = category.availability ?? "unknown";
         const showStatus =
-          availability !== "unknown" &&
-          !(past && availability === "available");
+          availability !== "unknown" && !(past && availability === "available");
         return (
           <li key={`${category.label}:${index}`}>
             <div className="ticket-category-heading">
