@@ -1229,6 +1229,7 @@ a:focus-visible {
   margin-inline-end: 6px;
 }
 .edition-booking {
+  --booking-padding-inline: 10px;
   grid-area: booking;
   display: grid;
   gap: 6px;
@@ -1264,7 +1265,7 @@ a:focus-visible {
 .edition-booking :where(.external-links) > .external-link {
   min-height: 44px;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 8px var(--booking-padding-inline);
   border-radius: 5px;
   color: var(--ink);
   font-size: 0.875rem;
@@ -1323,8 +1324,11 @@ a:focus-visible {
   padding: 0;
   border: 0;
 }
+.edition-channel-row .external-link:has(> span) {
+  justify-content: flex-start;
+}
 .edition-channel-row .external-link > span {
-  padding-inline: 6px;
+  padding-inline: var(--booking-padding-inline);
   white-space: nowrap;
 }
 .edition-channels .external-link:is(:hover, :focus-visible) {
@@ -1394,7 +1398,7 @@ a:focus-visible {
   align-items: start;
 }
 .edition-featured-tickets.has-alternatives {
-  grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.13fr);
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
 }
 .edition-featured-ticket {
   background: #f2effc;
