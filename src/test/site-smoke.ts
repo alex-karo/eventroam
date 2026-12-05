@@ -244,7 +244,7 @@ async function checkITPortal(
   const fallback =
     "Fictional Cloud QA is a conference listed in the Eventroam catalog.";
   for (const page of [conferenceHistory, conference]) {
-    assert(page("main").text().includes(fallback));
+    assert(!page("main").text().includes(fallback));
     assert(page("meta[name=description]").attr("content")?.includes(fallback));
   }
   const structured = JSON.parse(conference(jsonLdSelector).text());
@@ -524,6 +524,15 @@ async function main() {
     }
     for (const page of [apexPage, discoveryPage, eventPage, editionPage]) {
       assert.equal(page("a[href='/privacy']").length, 1);
+    }
+    for (const page of [discoveryPage, eventPage, editionPage]) {
+      const footer = page("footer.catalog-footer");
+      assert.equal(footer.find("a[href='/privacy']").text(), "Privacy policy");
+      assert.equal(footer.find(`a[href='${apex}']`).text(), "About project");
+    }
+    for (const page of [eventPage, editionPage]) {
+      assert.equal(page("main + footer.catalog-footer").length, 1);
+      assert.equal(page("footer .results-status").length, 0);
     }
     assert.equal(
       (await httpGet(port, "https://unknown.example", "/privacy")).status,

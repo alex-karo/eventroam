@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import posthog from "posthog-js";
+import { CatalogFooter } from "@/components/site/catalog-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { DiscoveryCatalog } from "@/catalog/read/contracts";
@@ -221,15 +222,13 @@ export function Discovery({
           today={today}
         />
       </div>
-      <footer className="discovery-footer">
+      <CatalogFooter apexHref={apexHref}>
         <ResultsStatus
           results={listResults}
           activeArea={activeArea}
           invalidUrl={invalidUrl}
         />
-        <a href="/privacy">Privacy policy</a>
-        <a href={apexHref}>About project</a>
-      </footer>
+      </CatalogFooter>
     </div>
   );
 }

@@ -121,7 +121,7 @@ test("a confirmed sell-out shows an outlined link and keeps the ticket destinati
     soldOut: true,
     links: [
       { kind: "official_site", url: ticketUrl, label: null },
-      { kind: "official_site", url: siteUrl, label: null },
+      { kind: "official_site", url: siteUrl, label: "Visitor information" },
       { kind: "ticketing", url: ticketUrl, label: "Buy tickets" },
     ],
   };
@@ -134,17 +134,18 @@ test("a confirmed sell-out shows an outlined link and keeps the ticket destinati
       />,
     ),
   );
-  const links = $(".edition-booking .external-links a");
+  const links = $(".edition-booking a");
   expect(
     links
       .map((_, link) =>
         [$(link).attr("href"), $(link).attr("aria-label")].join(" "),
       )
       .get(),
-  ).toEqual([`${ticketUrl} Sold out`, `${siteUrl} Official site`]);
+  ).toEqual([`${ticketUrl} Sold out`, `${siteUrl} Visitor information`]);
+  expect($(`a[href="${siteUrl}"]`).text()).toBe("");
   expect(links.filter(".external-link-primary")).toHaveLength(0);
 });
-test("Edition layout preserves section order and shared history while Event stays small", () => {
+test("Edition shows past years under the description and Event keeps all editions", () => {
   const data = event();
   const edition = data.editions[0];
   const output = renderToStaticMarkup(
@@ -155,27 +156,34 @@ test("Edition layout preserves section order and shared history while Event stay
     />,
   );
   const $ = load(output);
-  expect(
-    $("main > section > h2")
-      .map((_, el) => $(el).text())
-      .get(),
-  ).toEqual(["About the festival", "Location", "Other editions"]);
+  expect($("#location")).toHaveLength(0);
+  const history = $(".edition-facts .edition-about > p + .past-editions");
+  expect(history.find("a").text()).toBe("2025");
+  expect(history.find("a").attr("href")).toBe(`/events/${data.slug}/2025`);
+  expect(history.find("a").attr("title")).toContain("Cancelled");
+  expect(history.find("button")).toHaveLength(0);
+  expect($(`a[href="/events/${data.slug}"]`)).toHaveLength(0);
   expect($("#tickets")).toHaveLength(0);
-  expect($(".edition-booking").text()).toContain(
-    "Ticket information not available",
-  );
-  expect(output.match(/Ticket information not available/g)).toHaveLength(1);
-  expect(output).toContain("Ticket information not available");
+  expect(output).not.toContain("Add to calendar");
+  expect(output).not.toContain("Ticket information not available");
   expect(output).not.toContain("location-canvas");
   expect(output).not.toContain("Show on map");
-  expect(output).toContain("Current edition");
   expect(output).not.toContain("Back to results");
   expect(output).not.toContain("discovery=");
   expect(output).toContain('target="_blank" rel="noopener noreferrer"');
-  expect(output).toContain("2027 · 1 Jan 2027");
   const small = renderToStaticMarkup(
     <EventDetailsPage event={data} alternatives={[]} />,
   );
+  for (const page of [$, load(small)]) {
+    const footer = page("main + footer");
+    expect(
+      footer
+        .find("a")
+        .map((_, link) => page(link).text())
+        .get(),
+    ).toEqual(["Privacy policy", "About project"]);
+  }
+  expect(load(small)("section#editions .edition-history")).toHaveLength(1);
   expect(small).toContain("A general festival description.");
   expect(small).not.toContain("Current edition");
   expect(small).not.toContain("Tickets");
@@ -195,12 +203,35 @@ test("Edition layout preserves section order and shared history while Event stay
         latitude: 38,
         longitude: -9,
         coordinatePrecision: "locality",
+        venueAddress: "Test street 12",
+        ticketCategories: [{ label: "Regular" }],
       }}
     />,
   );
-  expect(withMap).toContain("Open approximate location");
+  const mapped = load(withMap);
+  expect(mapped("main > #tickets + #location > h2").text()).toBe("Location");
+  expect(mapped("#location .edition-venue-address").text()).toContain(
+    "Test street 12",
+  );
+  expect(mapped(".edition-facts").text()).not.toContain("Test street 12");
+  expect(withMap).toContain("Open in Google Maps");
   expect(withMap).toContain("www.google.com/maps/search/");
-  expect(withMap).toContain("Show on map");
+  expect(withMap).not.toContain("Show on map");
+});
+
+test("Older edition pages omit the row when they have no earlier editions", () => {
+  const data = event();
+  const edition = data.editions.find(({ year }) => year === 2025)!;
+  const $ = load(
+    renderToStaticMarkup(
+      <EditionDetailsPage
+        event={data}
+        edition={edition}
+        now={new Date("2028-10-01")}
+      />,
+    ),
+  );
+  expect($(".past-editions")).toHaveLength(0);
 });
 
 test("Event alternatives show facts from the selected Edition", () => {
@@ -240,7 +271,7 @@ test("Event alternatives show facts from the selected Edition", () => {
   expect(card.text()).toContain("Tentative dates");
 });
 
-test("Edition opening separates festival summary, price and booking links from details", () => {
+test("Edition opening shows facts, price and booking links", () => {
   const data = { ...event(), shortDescription: "A short festival summary." };
   const edition = {
     ...data.editions[0],
@@ -248,13 +279,18 @@ test("Edition opening separates festival summary, price and booking links from d
       { facet: "format", name: "Open-air" },
       { facet: "genre", name: "Electronic" },
     ],
+    dateState: "provisional" as const,
     priceKind: "from",
     priceCurrency: "EUR",
     priceMinMinor: 6990,
     priceCoverage: "day_pass",
     priceQualification: "Plus fees. Check the ticket site.",
     ticketCategories: [{ label: "Regular", availability: "sold_out" as const }],
+    venueName: "Riverside Park",
     venueAddress: "Test street 12",
+    locality: "Lisbon",
+    administrativeArea: null,
+    countryCode: "PT",
     links: [
       { kind: "official_site", url: "https://example.org/", label: null },
       { kind: "ticketing", url: "https://example.org/tickets", label: null },
@@ -263,7 +299,10 @@ test("Edition opening separates festival summary, price and booking links from d
         url: "https://example.org/other-tickets",
         label: null,
       },
+      { kind: "other", url: "https://example.org/social", label: null },
       { kind: "instagram", url: "https://example.org/social", label: null },
+      { kind: "facebook", url: "https://example.org/facebook", label: null },
+      { kind: "youtube", url: "https://example.org/youtube", label: null },
     ],
   };
   const $ = load(
@@ -276,58 +315,116 @@ test("Edition opening separates festival summary, price and booking links from d
     ),
   );
   expect(
-    $(".edition-opening h1 + .fact-tags > li")
+    $(".edition-opening .fact-tags > li")
       .map((_, el) => $(el).text())
       .get(),
   ).toEqual(["Electronic", "Open-air"]);
-  expect($(".edition-summary").text()).toBe(data.shortDescription);
-  expect($("main > section").first().text()).toContain(data.description);
+  expect($("main").text()).not.toContain(data.shortDescription);
+  expect($(".edition-facts .edition-about > p").text()).toBe(data.description);
   const booking = $(".edition-booking");
-  expect(booking.text()).toContain("From €69.90 (day pass)");
+  expect(booking.find(".edition-offer-price").text()).toBe(
+    "TicketsFrom €69.90",
+  );
+  expect(booking.find(".price-qualification").text()).toContain("(day pass)");
   expect(booking.text()).toContain(edition.priceQualification);
   expect(booking.text()).not.toContain("Sold out");
   expect(booking.find(".external-link-primary")).toHaveLength(1);
   expect(booking.find(".external-link-primary").attr("href")).toBe(
     edition.links[1].url,
   );
-  expect(booking.find(".external-links a").first().attr("href")).toBe(
-    edition.links[1].url,
-  );
   expect(
     booking
       .find(".external-links a")
       .map((_, el) => $(el).attr("href"))
-      .get()
-      .toSorted(),
-  ).toEqual(
-    edition.links
-      .slice(0, 3)
-      .map(({ url }) => url)
-      .toSorted(),
+      .get(),
+  ).toEqual(edition.links.slice(1, 3).map((link) => link.url));
+  expect($(".edition-headline").children("h1 + .fact-tags")).toHaveLength(1);
+  const channels = booking.children(".external-links + .edition-channels");
+  expect(channels.find(".edition-channel-row a").first().attr("href")).toBe(
+    edition.links[0].url,
   );
+  expect(channels.find(".edition-channel-row a").first().text()).toBe(
+    "Website",
+  );
+  const socialLinks = channels.find(".edition-channel-row a").slice(1);
+  expect(socialLinks.map((_, el) => $(el).attr("href")).get()).toEqual(
+    edition.links.slice(4, 7).map((link) => link.url),
+  );
+  expect(socialLinks.map((_, el) => $(el).attr("aria-label")).get()).toEqual([
+    "Instagram",
+    "Facebook",
+    "YouTube",
+  ]);
+  expect(socialLinks.text()).toBe("");
+  expect(socialLinks.find("svg")).toHaveLength(3);
+  expect(booking.find(".external-link-primary").text()).toBe("Get tickets");
   expect(
-    $("main > section").last().find('a[href="https://example.org/social"]'),
-  ).toHaveLength(1);
-  expect($(".edition-opening").text()).not.toContain(edition.venueAddress);
-  expect($("#location").text()).toContain(edition.venueAddress);
+    $(".edition-facts .date-range").closest("p").next("p").text(),
+  ).toContain("Riverside Park, Lisbon, Portugal");
+  expect($(".edition-key-facts .fact-venue-address").text()).toBe(
+    edition.venueAddress,
+  );
+  expect($(".edition-opening").text()).not.toContain("Not mapped");
+  expect($(".edition-opening .edition-state")).toHaveLength(0);
+  expect($(".edition-opening .date-badge").text()).toBe("Tentative dates");
+  expect($("#location")).toHaveLength(0);
+  expect(booking.find('a[href="#tickets"]')).toHaveLength(0);
   expect($("#tickets").text()).toContain("Sold out");
   expect(
-    $("main > section > h2")
+    $("main section > h2")
       .map((_, el) => $(el).text())
       .get(),
-  ).toEqual([
-    "About the festival",
-    "Ticket categories",
-    "Location",
-    "Other editions",
-    "More links",
-  ]);
+  ).toEqual(["Ticket categories"]);
 });
 
+test.each([
+  ["website only", ["official_site"], ["Website"], "Website"],
+  ["tickets only", ["ticketing"], ["Get tickets"], "Get tickets"],
+  [
+    "shared website and tickets",
+    ["official_site", "ticketing"],
+    ["Get tickets"],
+    "Get tickets",
+  ],
+  ["socials only", ["instagram"], ["Instagram"], ""],
+] as const)(
+  "Edition keeps action labels for %s",
+  (_, kinds, expected, primary) => {
+    const data = event();
+    const edition = {
+      ...data.editions[0],
+      links: kinds.map((kind) => ({
+        kind,
+        url: "https://example.org/",
+        label: null,
+      })),
+    };
+    const $ = load(
+      renderToStaticMarkup(
+        <EditionDetailsPage
+          event={data}
+          edition={edition}
+          now={new Date("2026-10-01")}
+        />,
+      ),
+    );
+    expect($(".edition-booking[aria-label='Tickets']")).toHaveLength(
+      kinds.some((kind) => kind === "ticketing") ? 1 : 0,
+    );
+    expect($(".edition-booking .external-link-primary").text()).toBe(primary);
+    expect($(".edition-channels a[aria-label='Website']")).toHaveLength(0);
+    expect(
+      $(".edition-opening a")
+        .map((_, el) => $(el).attr("aria-label"))
+        .get(),
+    ).toEqual(expected);
+  },
+);
+
 test.each(["past", "cancelled", "postponed", "no-tickets"] as const)(
-  "A confirmed sell-out still uses the official site as primary for %s",
+  "A confirmed sell-out keeps Website in view for %s",
   (state) => {
-    const data = { ...event(), shortDescription: "  " };
+    const data = event();
     const edition = {
       ...data.editions[0],
       soldOut: true,
@@ -357,14 +454,18 @@ test.each(["past", "cancelled", "postponed", "no-tickets"] as const)(
         />,
       ),
     );
-    expect($(".edition-booking .external-link-primary").attr("href")).toBe(
-      edition.links[0].url,
-    );
+    const website =
+      state === "no-tickets"
+        ? $(".edition-booking .external-link-primary")
+        : $(".edition-channels a");
+    expect(website.attr("href")).toBe(edition.links[0].url);
+    expect(website.text()).toBe("Website");
     expect($(".edition-booking").text()).not.toContain("Sold out");
-    expect($(".edition-summary")).toHaveLength(0);
+    expect($(".edition-opening .external-link-primary")).toHaveLength(
+      state === "no-tickets" ? 1 : 0,
+    );
     if (state === "past") {
-      expect($(".edition-facts").text()).toContain("Past edition");
-      expect($(".edition-booking h2").text()).toBe("Prices for this edition");
+      expect($(".edition-facts .edition-state").text()).toBe("Past edition");
       expect(
         $("a[href='https://example.org/tickets']").attr("aria-label"),
       ).toContain(String(edition.year));
@@ -376,6 +477,225 @@ test.each(["past", "cancelled", "postponed", "no-tickets"] as const)(
     }
     if (state === "cancelled") {
       expect($(".edition-facts .edition-state").text()).toBe("Cancelled");
+    }
+  },
+);
+
+test.each([false, true])(
+  "Edition keeps promotional terms and shows the regular price when the starting price is unavailable (%s)",
+  (availableAtStartingPrice) => {
+    const data = event();
+    const edition = {
+      ...data.editions[0],
+      priceKind: "from",
+      priceCurrency: "EUR",
+      priceMinMinor: 6990,
+      priceMaxMinor: 6990,
+      priceCoverage: "full_programme",
+      priceQualification: "Promotion price, plus fees.",
+      ticketCategories: [
+        {
+          label: "Early Bird",
+          amount: 69.9,
+          currency: "EUR",
+          availability: "sold_out" as const,
+        },
+        {
+          label: "Regular",
+          amount: 99.9,
+          currency: "EUR",
+          availability: "available" as const,
+          terms:
+            "Full festival pass. Check conditions and fees with the seller.",
+        },
+        { label: "Children", amount: 0 },
+        {
+          label: "Group",
+          amount: 40,
+          currency: "GBP",
+          availability: "available" as const,
+        },
+        ...(availableAtStartingPrice
+          ? [
+              {
+                label: "Standard",
+                amount: 69.9,
+                currency: "EUR",
+                availability: "available" as const,
+              },
+            ]
+          : []),
+      ],
+      links: [
+        {
+          kind: "official_site",
+          url: "https://example.org/festival",
+          label: null,
+        },
+        {
+          kind: "official_site",
+          url: "https://example.org/info",
+          label: "Visitor information",
+        },
+        { kind: "instagram", url: "https://example.org/festival", label: null },
+        {
+          kind: "instagram",
+          url: "https://instagram.com/fielddays",
+          label: null,
+        },
+        {
+          kind: "other",
+          url: "https://example.org/programme",
+          label: "Programme",
+        },
+      ],
+    };
+    const page = load(
+      renderToStaticMarkup(
+        <EditionDetailsPage
+          event={data}
+          edition={edition}
+          now={new Date("2026-10-01")}
+        />,
+      ),
+    );
+    expect(page(".edition-booking .external-link-primary").text()).toBe(
+      "Website",
+    );
+    expect(page("a[href='https://example.org/festival']")).toHaveLength(1);
+    expect(
+      page(".edition-facts .edition-about > p + .past-editions"),
+    ).toHaveLength(1);
+    expect(
+      page(".edition-channels a")
+        .map((_, el) => page(el).attr("aria-label"))
+        .get(),
+    ).toEqual(["Visitor information", "Instagram"]);
+    expect(page('a[href="https://example.org/programme"]')).toHaveLength(0);
+    expect(page(".edition-booking .price-amount").text()).toBe(
+      availableAtStartingPrice ? "From €69.90" : "€99.90",
+    );
+    if (!availableAtStartingPrice) {
+      expect(page(".edition-offer-price").text()).toContain("Regular");
+      expect(page(".edition-booking .price-qualification").text()).toBe(
+        "Check availability and fees.",
+      );
+      expect(page(".edition-featured-terms").text()).toContain(
+        "Check conditions and fees",
+      );
+      expect(
+        page(".edition-other-tickets .ticket-category-name strong")
+          .map((_, el) => page(el).text())
+          .get(),
+      ).toEqual(["Children", "Group", "Early Bird"]);
+      expect(page(".edition-published-price").text()).toContain("From €69.90");
+      expect(page(".edition-published-price").text()).toContain(
+        edition.priceQualification,
+      );
+    }
+    expect(page(".edition-featured-ticket h3").text()).toBe(
+      availableAtStartingPrice ? "Standard" : "Regular",
+    );
+    expect(page(".edition-featured-availability").text()).toBe("Available");
+    const children = page("#tickets .ticket-category-heading").filter(
+      (_, element) => page(element).find("strong").text() === "Children",
+    );
+    expect(children.find(".ticket-category-price").text()).toBe("Free");
+    expect(children.find(".ticket-status")).toHaveLength(0);
+  },
+);
+
+test.each([
+  {
+    name: "exact paid conference pass",
+    expected: "",
+    scope: "it",
+  },
+  {
+    name: "explicit availability",
+    expected: "Available",
+    availability: "available",
+  },
+  { name: "ambiguous same price match", expected: null, extraMatch: true },
+  { name: "past edition", expected: null, past: true },
+  { name: "sold-out edition", expected: null, soldOut: true },
+  { name: "sold-out category", expected: null, availability: "sold_out" },
+  { name: "closed category", expected: null, availability: "closed" },
+  { name: "missing amount", expected: null, amount: undefined },
+  { name: "different currency", expected: null, currency: "GBP" },
+  {
+    name: "free base",
+    expected: null,
+    priceKind: "free",
+    priceMinMinor: 0,
+    priceMaxMinor: 0,
+    amount: 0,
+    currency: undefined,
+  },
+  {
+    name: "range base",
+    expected: null,
+    priceKind: "range",
+    priceMaxMinor: 28000,
+  },
+  { name: "day-pass base", expected: null, priceCoverage: "day_pass" },
+] as const)(
+  "Edition highlights a current programme price only when identifiable ($name)",
+  (variant) => {
+    const data = event();
+    const ticket = {
+      label: "Conference pass",
+      amount: "amount" in variant ? variant.amount : 240,
+      currency: "currency" in variant ? variant.currency : "EUR",
+      availability:
+        "availability" in variant ? variant.availability : undefined,
+      terms: "One person, all venue days.",
+    };
+    const edition = {
+      ...data.editions[0],
+      priceKind: variant.priceKind ?? "exact",
+      priceMinMinor: variant.priceMinMinor ?? 24000,
+      priceMaxMinor: variant.priceMaxMinor ?? 24000,
+      priceCurrency: variant.priceKind === "free" ? null : "EUR",
+      priceCoverage: variant.priceCoverage ?? "full_programme",
+      soldOut: "soldOut" in variant,
+      ticketCategories:
+        "extraMatch" in variant
+          ? [
+              ticket,
+              {
+                ...ticket,
+                label: "Another pass",
+                availability: "available" as const,
+              },
+            ]
+          : [ticket],
+    };
+    const page = load(
+      renderToStaticMarkup(
+        <EditionDetailsPage
+          event={{
+            ...data,
+            homeScope: variant.scope ?? "festivals",
+          }}
+          edition={edition}
+          now={new Date("past" in variant ? "2029-01-01" : "2026-10-01")}
+        />,
+      ),
+    );
+    expect(page("#tickets").text()).toContain(ticket.terms);
+    expect(page("#tickets").text()).toContain(ticket.label);
+    expect(page(".edition-other-tickets")).toHaveLength(0);
+    if (variant.expected !== null) {
+      expect(page(".edition-featured-ticket h3").text()).toBe(ticket.label);
+      expect(page(".edition-featured-price").text()).toBe("€240.00");
+      expect(page(".edition-featured-availability").text()).toBe(
+        variant.expected,
+      );
+      expect(page(".ticket-categories")).toHaveLength(0);
+    } else {
+      expect(page(".edition-featured-ticket")).toHaveLength(0);
+      expect(page(".ticket-categories")).toHaveLength(1);
     }
   },
 );
@@ -564,10 +884,11 @@ test.each([
   ["Detailed text.", "Short text.", "Detailed text.", "Short text."],
   ["Detailed text.", "  ", "Detailed text.", "Detailed text."],
   ["\t", "Short text.", "Short text.", "Short text."],
+  [null, "Short text.", "Short text.", "Short text."],
   ["", null, null, null],
 ] as const)(
   "festival text on pages and previews (%s, %s)",
-  (description, shortDescription, body, preview) => {
+  (description, shortDescription, structuredDescription, preview) => {
     const data = { ...event(), description, shortDescription };
     const edition = data.editions.find(({ year }) => year === 2025)!;
     const origin = "https://festivals.eventroam.org";
@@ -581,13 +902,14 @@ test.each([
         <EditionDetailsPage event={data} edition={edition} now={now} />,
       ),
     );
-    expect(eventPage("main > p").text()).toBe(body ?? automatic);
-    const about = editionPage("h2").filter(
-      (_, heading) => editionPage(heading).text() === "About the festival",
-    );
-    expect(about.next("p").text()).toBe(body ?? automatic);
+    const fullText = description?.trim() || "";
+    expect(eventPage("main > p")).toHaveLength(fullText ? 1 : 0);
+    expect(eventPage("main > p").text()).toBe(fullText);
+    const about = editionPage(".edition-facts .edition-about > p");
+    expect(about).toHaveLength(fullText ? 1 : 0);
+    expect(about.text()).toBe(fullText);
     expect(editionStructuredData(data, edition, origin)?.description).toBe(
-      body ?? automatic,
+      structuredDescription ?? automatic,
     );
     const metadata = eventMetadata(data, origin);
     const eventPreview = preview ? `${data.name}. ${preview}` : automatic;
@@ -658,5 +980,22 @@ test("conference previews keep a group-only rate with its terms on the edition p
   expect(page(".ticket-category-heading").text()).toContain("€949.00");
   expect(page("#tickets").text()).toContain(
     "Two days, from €949 per person plus VAT. Buy at least three tickets.",
+  );
+});
+
+test("An edition without links, a price, or ticket categories has no actions area", () => {
+  const data = event();
+  const edition = { ...data.editions[0], links: [], terms: [] };
+  const page = load(
+    renderToStaticMarkup(
+      <EditionDetailsPage
+        event={data}
+        edition={edition}
+        now={new Date("2026-10-01")}
+      />,
+    ),
+  );
+  expect(page(".edition-booking, .edition-headline .fact-tags")).toHaveLength(
+    0,
   );
 });

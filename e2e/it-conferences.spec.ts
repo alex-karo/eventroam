@@ -66,13 +66,19 @@ test("IT visitors find a conference by topic and technology and return to their 
     "href",
     it + edition,
   );
+  const footer = detail.getByRole("contentinfo");
+  await expect(
+    footer.getByRole("link", { name: "Privacy policy" }),
+  ).toHaveAttribute("href", "/privacy");
+  await expect(
+    footer.getByRole("link", { name: "About project" }),
+  ).toHaveAttribute("href", "http://localhost:3137");
   await expect(detail.locator(".date-range").first()).toHaveText(
     "8–12 Mar 2027",
   );
-  await expect(detail.locator(".price-amount")).toHaveText("€240.00");
-  await expect(detail.getByText("Hybrid", { exact: true })).toHaveCount(1);
-  await expect(detail.getByText(/Free online stream/)).toHaveCount(0);
-  const languages = detail.locator(".fact").filter({
+  const facts = detail.locator(".edition-facts");
+  await expect(facts.getByText("Hybrid", { exact: true })).toBeVisible();
+  const languages = facts.locator(".fact").filter({
     has: detail.getByText("English, Finnish", { exact: true }),
   });
   await expect(
@@ -82,17 +88,29 @@ test("IT visitors find a conference by topic and technology and return to their 
     languages.getByText("Talk languages:", { exact: true }),
   ).toHaveClass("sr-only");
   await expect(languages.locator('svg[aria-hidden="true"]')).toBeVisible();
-  const booking = detail.locator(".edition-booking");
+  const actions = detail.getByRole("complementary", {
+    name: "Tickets",
+  });
+  await expect(actions.locator(".price-amount")).toHaveText("€240.00");
+  await expect(actions.getByText("One person, all venue days.")).toBeVisible();
+  await expect(detail.getByText(/Free online stream/)).toHaveCount(0);
   await expect(
-    booking.getByRole("link", { name: "Official site" }),
+    actions
+      .getByRole("navigation", { name: "Organizer links" })
+      .getByRole("link", { name: "Website", exact: true }),
   ).toHaveAttribute("href", "https://example.org/cloud-qa");
   await expect(
-    booking.getByRole("link", { name: /^Tickets(?: \(2027\))?$/ }),
+    actions.getByRole("link", { name: /^(Get tickets|Tickets \(2027\))$/ }),
   ).toHaveAttribute("href", "https://example.org/cloud-qa/tickets");
-  await booking
-    .getByRole("link", { name: "Ticket categories and terms" })
-    .click();
-  await expect(detail).toHaveURL(it + edition + "#tickets");
+  await expect(
+    actions.getByRole("link", { name: "Ticket categories and terms" }),
+  ).toHaveCount(0);
+  await expect(detail.locator(".edition-featured-ticket")).toContainText(
+    "Conference pass",
+  );
+  await expect(
+    detail.locator("#tickets").getByText("Availability not reported"),
+  ).toHaveCount(0);
   await expect(detail.locator("#tickets").getByText("Day pass")).toBeVisible();
   await detail.close();
   await expect(

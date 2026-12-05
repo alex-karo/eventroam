@@ -53,16 +53,53 @@ export function namedLinks(
         : qualified[index],
   }));
 }
+export function ExternalLink({
+  link,
+  icon,
+  primary = false,
+  iconsOnly = false,
+  arrow = false,
+}: Readonly<{
+  link: ReturnType<typeof namedLinks>[number];
+  icon?: string | false;
+  primary?: boolean;
+  iconsOnly?: boolean;
+  arrow?: boolean;
+}>) {
+  return (
+    <a
+      className={
+        primary ? "external-link external-link-primary" : "external-link"
+      }
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={link.name}
+      aria-label={link.name}
+    >
+      {icon !== false && (!arrow || iconsOnly) && (
+        <Icon
+          name={icon ?? (link.kind === "ticketing" ? "ticket" : link.kind)}
+        />
+      )}
+      {!iconsOnly && <span>{link.name}</span>}
+      {arrow && !iconsOnly && <Icon name="arrow-up-right" />}
+    </a>
+  );
+}
+
 export function ExternalLinks({
   links,
   historicalYear,
   primaryUrl,
   iconsOnly = false,
+  arrow = false,
 }: Readonly<{
   links: PublicEdition["links"];
   historicalYear?: number;
   primaryUrl?: string;
   iconsOnly?: boolean;
+  arrow?: boolean;
 }>) {
   if (!links.length) {
     return null;
@@ -78,32 +115,18 @@ export function ExternalLinks({
       aria-label="External links"
     >
       {named.map((link, index) => {
-        let icon = link.kind;
-        if (link.kind === "ticketing") {
-          icon = "ticket";
-        } else if (
+        const additionalSite =
           link.kind === "official_site" &&
-          named.slice(0, index).some((item) => item.kind === "official_site")
-        ) {
-          icon = "info";
-        }
+          named.slice(0, index).some((item) => item.kind === "official_site");
         return (
-          <a
+          <ExternalLink
             key={link.url}
-            className={
-              link.url === primaryUrl
-                ? "external-link external-link-primary"
-                : "external-link"
-            }
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={link.name}
-            aria-label={link.name}
-          >
-            <Icon name={icon} />
-            {!iconsOnly && <span>{link.name}</span>}
-          </a>
+            link={link}
+            icon={additionalSite ? "info" : undefined}
+            primary={link.url === primaryUrl}
+            iconsOnly={iconsOnly}
+            arrow={arrow}
+          />
         );
       })}
     </div>

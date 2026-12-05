@@ -1,25 +1,69 @@
-import { DateBlock } from "@/components/catalog/date-block";
+import Link from "next/link";
+import { CatalogFooter } from "@/components/site/catalog-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import type { PublicEvent, PublicEdition } from "@/catalog/read/contracts";
 import { isPastEdition } from "@/catalog/domain/dates";
-import { eventDescription } from "@/site/event-description";
-import { catalogLabels, eventPath } from "@/site/site";
-import { EditionHistory } from "@/components/catalog/edition-history";
-import { ExternalLinks } from "@/components/catalog/external-links";
+import { editionPath, eventPath, siteOrigins } from "@/site/site";
+import {
+  dateRange,
+  placeName,
+  scheduleStatusLabels,
+} from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import {
   Attendance,
   Dates,
   Location,
   Status,
-  TicketCategories,
   Terms,
   Size,
 } from "@/components/catalog/catalog";
-import { EditionBooking, editionLinkGroups } from "./edition-booking";
+import {
+  EditionBooking,
+  editionDestinations,
+  festivalPrice,
+} from "./edition-booking";
+import { EditionTickets } from "./edition-tickets";
 import { LocationMap } from "./location-map";
+import { PastEditions } from "./past-editions";
 
 const languageNames = new Intl.DisplayNames("en", { type: "language" });
+
+function pastEditionLinks(
+  editions: PublicEdition[],
+  selected: PublicEdition,
+  now: Date,
+) {
+  return editions
+    .filter(
+      (edition) =>
+        edition.endsOn < selected.startsOn && isPastEdition(edition, now),
+    )
+    .map((edition) => {
+      const {
+        year,
+        eventSlug,
+        key,
+        name,
+        eventName,
+        startsOn,
+        endsOn,
+        status,
+      } = edition;
+      const prefix = status === "postponed" ? "Previous dates: " : "";
+      const suffix = edition.dateState === "provisional" ? " (tentative)" : "";
+      return {
+        year,
+        href: editionPath(eventSlug, key),
+        title: name ?? `${eventName} ${year}`,
+        dates: `${prefix}${dateRange(startsOn, endsOn)}${suffix}`,
+        status:
+          status === "cancelled" || status === "postponed"
+            ? scheduleStatusLabels[status]
+            : null,
+      };
+    });
+}
 
 export function EditionDetailsPage({
   event,
@@ -30,38 +74,52 @@ export function EditionDetailsPage({
   edition: PublicEdition;
   now?: Date;
 }>) {
-  const { item, overview } = catalogLabels[event.homeScope];
-  const located = edition.latitude !== null && edition.longitude !== null;
+  const { latitude, longitude } = edition;
+  const located = latitude !== null && longitude !== null;
+  const approximate = located && edition.coordinatePrecision !== "exact";
   const past = isPastEdition(edition, now);
-  const summary = event.shortDescription?.trim();
-  const { booking, otherLinks } = editionLinkGroups(edition, past);
-  const mapLink = {
-    kind: "map",
-    url: `https://www.google.com/maps/search/?api=1&query=${edition.latitude},${edition.longitude}`,
-    label:
-      edition.coordinatePrecision === "exact"
-        ? "Open location"
-        : "Open approximate location",
-  };
+  const description = event.description?.trim();
+  const pastEditions = pastEditionLinks(event.editions, edition, now);
+  const destinations = editionDestinations(edition, past);
+  const festivalOffer =
+    event.homeScope === "festivals" && destinations.active && !edition.soldOut
+      ? festivalPrice(edition)
+      : null;
+  const area = placeName({ ...edition, venueName: null });
+  const venue = edition.venueName ?? area;
+  const address = [edition.venueAddress, edition.venueName && area]
+    .filter(Boolean)
+    .join(", ");
   return (
     <>
-      <SiteHeader scope={event.homeScope} />
+      <SiteHeader scope={event.homeScope} className="edition-site-header" />
       <main className="catalog festival-details edition-details">
-        <header className="edition-opening">
-          <div className="edition-title">
-            <DateBlock date={edition.startsOn} />
-            <div className="edition-heading">
-              <h1>{edition.name ?? `${event.name} ${edition.year}`}</h1>
-              <Terms
-                terms={edition.terms}
-                firstFacet={event.homeScope === "it" ? "topic" : "genre"}
+        <Link className="edition-back" href="/">
+          <Icon name="arrow-left" />
+          All {event.homeScope === "it" ? "IT conferences" : "festivals"}
+        </Link>
+        <header className="edition-opening edition-columns">
+          <div className="edition-headline">
+            <h1>{edition.name ?? `${event.name} ${edition.year}`}</h1>
+            <Terms
+              terms={edition.terms}
+              scrollable
+              firstFacet={event.homeScope === "it" ? "topic" : "genre"}
+            />
+          </div>
+          <div className="edition-facts">
+            <Status edition={edition} now={now} showScheduled={false} />
+            <div className="edition-key-facts">
+              <Dates edition={edition} />
+              <Location
+                edition={edition}
+                showUnmapped={false}
+                address={
+                  located ? undefined : (edition.venueAddress ?? undefined)
+                }
               />
             </div>
-          </div>
-          <div className="edition-overview">
-            <div className="edition-facts">
-              <Status edition={edition} now={now} />
-              <Dates edition={edition} />
+            <div className="edition-extra-facts">
               <Attendance mode={edition.attendanceMode} />
               {edition.languages && edition.languages.length > 0 && (
                 <p className="fact">
@@ -74,73 +132,78 @@ export function EditionDetailsPage({
                   </span>
                 </p>
               )}
-              <div className="edition-place">
-                <Location edition={edition} showPrecision />
-                {located && <a href="#location">Show on map</a>}
-              </div>
-              {summary && <p className="edition-summary">{summary}</p>}
               <Size edition={edition} />
             </div>
-            <EditionBooking
-              scope={event.homeScope}
-              edition={edition}
-              past={past}
-              booking={booking}
-            />
+            {(description || pastEditions.length > 0) && (
+              <div className="edition-about">
+                {description && <p>{description}</p>}
+                {pastEditions.length > 0 && (
+                  <PastEditions
+                    editions={pastEditions}
+                    showAllHref={`${eventPath(event.slug)}#editions`}
+                  />
+                )}
+              </div>
+            )}
           </div>
+          <EditionBooking
+            scope={event.homeScope}
+            edition={edition}
+            past={past}
+            destinations={destinations}
+            festivalOffer={festivalOffer}
+          />
         </header>
-        <section>
-          <h2>About the {item}</h2>
-          <p>{eventDescription(event)}</p>
-        </section>
-        {edition.ticketCategories.length > 0 && (
-          <section id="tickets">
-            <h2>Ticket categories</h2>
-            {past && <p>Prices for this edition</p>}
-            <TicketCategories edition={edition} now={now} />
-          </section>
-        )}
-        <section id="location">
-          <h2>Location</h2>
-          <Location edition={edition} showPrecision />
-          {edition.venueAddress && <p>{edition.venueAddress}</p>}
-          {located && (
-            <>
-              <ExternalLinks links={[mapLink]} />
+        <EditionTickets
+          edition={edition}
+          now={now}
+          past={past}
+          active={destinations.active}
+          festivalOffer={festivalOffer}
+        />
+        {located && (
+          <section id="location" aria-labelledby="edition-location-heading">
+            <h2 id="edition-location-heading">Location</h2>
+            <div className="edition-location-card">
+              <div className="edition-venue">
+                <Icon name="place" />
+                <div>
+                  <p className="edition-venue-name">{venue}</p>
+                  {address && (
+                    <p className="edition-venue-address">{address}</p>
+                  )}
+                  {approximate && (
+                    <p
+                      className="edition-venue-note"
+                      id="edition-map-precision"
+                    >
+                      Approximate location
+                    </p>
+                  )}
+                </div>
+              </div>
               <LocationMap
-                latitude={edition.latitude!}
-                longitude={edition.longitude!}
+                latitude={latitude}
+                longitude={longitude}
                 precision={edition.coordinatePrecision}
               />
-            </>
-          )}
-        </section>
-        <section aria-labelledby="other-editions-heading">
-          <h2 id="other-editions-heading">Other editions</h2>
-          <EditionHistory editions={event.editions} currentId={edition.id} />
-          <a
-            className="edition-festival-link"
-            href={eventPath(event.slug)}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`Open ${item} page in a new tab`}
-          >
-            {overview} <Icon name="new-page" />
-          </a>
-        </section>
-        {otherLinks.length > 0 && (
-          <section>
-            <h2>More links</h2>
-            <ExternalLinks
-              links={otherLinks}
-              historicalYear={past ? edition.year : undefined}
-            />
+              <div className="edition-map-footer">
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-describedby={
+                    approximate ? "edition-map-precision" : undefined
+                  }
+                >
+                  Open in Google Maps <Icon name="arrow-up-right" />
+                </a>
+              </div>
+            </div>
           </section>
         )}
-        <footer className="privacy-footer">
-          <a href="/privacy">Privacy policy</a>
-        </footer>
       </main>
+      <CatalogFooter apexHref={siteOrigins().apex} className="edition-footer" />
     </>
   );
 }
