@@ -34,8 +34,30 @@ test("the page link opens a new tab and keeps the selected result", async ({
   await fieldPage(page).click();
   const details = await popup;
   await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
+  await expect(details.getByText("Scheduled", { exact: true })).toHaveCount(0);
+  await expect(details.getByRole("region", { name: "Location" })).toHaveCount(
+    0,
+  );
+  await expect(details.getByText("Not mapped", { exact: true })).toHaveCount(0);
+  await expect(
+    details
+      .getByRole("navigation", { name: "Organizer links" })
+      .getByRole("link", { name: "Website" }),
+  ).toBeVisible();
+  await expect(
+    details
+      .getByRole("navigation", { name: "Organizer links" })
+      .getByRole("link", { name: "Visitor information" }),
+  ).toBeVisible();
   await expect(page).toHaveURL(url);
   await expectField(page);
+  await expect(details.locator(".edition-featured-ticket")).toContainText(
+    "Regular",
+  );
+  await expect(details.locator(".edition-featured-price")).toHaveText("€99.90");
+  await expect(details.locator(".edition-published-price")).toContainText(
+    "Promotion price",
+  );
   await expect(details.locator(".ticket-categories")).toContainText("€69.90");
   await expect(details.locator(".ticket-categories")).toContainText("Sold out");
   await expect(details.locator(".ticket-categories")).toContainText("Free");
@@ -67,25 +89,33 @@ test("closing an edition tab keeps selection and the mobile sheet", async ({
   }
 });
 
-test("festival and edition history links open separate tabs", async ({
+test("festival and edition pages share a footer and past editions open in new tabs", async ({
   page,
 }) => {
-  await page.goto("/events/fictional-field-days/2027");
+  const eventPath = "/events/fictional-field-days";
+  await page.goto(eventPath);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(fieldEvent);
+  await expect(page.locator(".ticket-categories")).toHaveCount(0);
   await expect(
-    page.locator('a[href="/events/fictional-field-days"]'),
-  ).toHaveCount(1);
-  const eventPopup = page.waitForEvent("popup");
+    page.getByRole("link", { name: "2025", exact: true }),
+  ).toHaveAttribute("href", eventPath + "/2025");
+  const footer = page.getByRole("contentinfo");
+  const privacy = footer.getByRole("link", { name: "Privacy policy" });
+  const about = footer.getByRole("link", { name: "About project" });
+  await expect(privacy).toHaveAttribute("href", "/privacy");
+  await expect(about).toHaveAttribute("href", "http://localhost:3137");
+
+  await page.goto(eventPath + "/2027");
+  await expect(privacy).toHaveAttribute("href", "/privacy");
+  await expect(about).toHaveAttribute("href", "http://localhost:3137");
+  await expect(page.locator(`a[href="${eventPath}"]`)).toHaveCount(0);
+  const pastPopup = page.waitForEvent("popup");
   await page
-    .getByRole("region", { name: "Other editions" })
-    .getByRole("link", { name: "Festival overview", exact: true })
+    .getByRole("navigation", { name: "Past editions" })
+    .getByRole("link", { name: "2025", exact: true })
     .click();
-  const event = await eventPopup;
-  await expect(event.getByRole("heading", { level: 1 })).toHaveText(fieldEvent);
-  await expect(event.locator(".ticket-categories")).toHaveCount(0);
-  const pastPopup = event.waitForEvent("popup");
-  await event.getByRole("link", { name: "2025", exact: true }).click();
   const past = await pastPopup;
-  await expect(past.getByText("Scheduled · Past edition")).toBeVisible();
+  await expect(past.getByText("Past edition", { exact: true })).toBeVisible();
   await expect(
     past.locator(".ticket-status").filter({ hasText: /^Available$/ }),
   ).toHaveCount(0);
@@ -106,7 +136,10 @@ test("direct details retain content if the map fails", async ({ page }) => {
     page.getByRole("link", { name: "Back to results", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("link", { name: "Open approximate location", exact: true }),
+    page.getByRole("region", { name: "Location" }).getByRole("link", {
+      name: "Open in Google Maps",
+      exact: true,
+    }),
   ).toHaveAttribute("href", /google.com\/maps\/search\//);
   if (process.env.E2E_REAL_MAP !== "1") {
     await expect(
@@ -115,9 +148,7 @@ test("direct details retain content if the map fails", async ({ page }) => {
       ),
     ).toBeVisible();
   }
-  await expect(
-    page.getByRole("heading", { name: "About the festival" }),
-  ).toBeVisible();
+  await expect(page.locator(".edition-facts .edition-about > p")).toBeVisible();
 });
 
 for (const width of [320, 390]) {
@@ -156,7 +187,7 @@ for (const width of [320, 390]) {
     await expect(
       page.getByRole("region", { name: "Map results" }),
     ).toBeInViewport();
-    await expect(page.locator(".discovery-footer")).toBeInViewport();
+    await expect(page.locator("footer.catalog-footer")).toBeInViewport();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

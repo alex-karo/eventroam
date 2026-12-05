@@ -3,10 +3,8 @@ import { editionPath } from "@/site/site";
 import { dateRange } from "./format";
 export function EditionHistory({
   editions,
-  currentId,
 }: Readonly<{
   editions: PublicEdition[];
-  currentId?: string;
 }>) {
   const sorted = [...editions].sort(
     (a, b) => b.startsOn.localeCompare(a.startsOn) || a.id.localeCompare(b.id),
@@ -22,20 +20,14 @@ export function EditionHistory({
           : `${edition.year}`;
         return (
           <li key={edition.id}>
-            {edition.id === currentId ? (
-              <span aria-current="page">
-                {label} <small>Current edition</small>
-              </span>
-            ) : (
-              <a
-                href={editionPath(edition.eventSlug, edition.key)}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Open edition page in a new tab"
-              >
-                {label}
-              </a>
-            )}
+            <a
+              href={editionPath(edition.eventSlug, edition.key)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open edition page in a new tab"
+            >
+              {label}
+            </a>
             {(edition.status === "cancelled" ||
               edition.status === "postponed") && (
               <small>

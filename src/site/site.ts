@@ -35,14 +35,9 @@ export const catalogLabels = {
   it: {
     title: "IT conferences",
     item: "conference",
-    overview: "Conference overview",
   },
   festivals: {
     title: "Festivals",
     item: "festival",
-    overview: "Festival overview",
   },
-} as const satisfies Record<
-  HomeScope,
-  { title: string; item: string; overview: string }
->;
+} as const satisfies Record<HomeScope, { title: string; item: string }>;

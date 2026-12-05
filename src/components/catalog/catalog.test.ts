@@ -6,7 +6,6 @@ import {
   Status,
   TicketCategories,
   TicketPrice,
-  linkLabel,
 } from "@/components/catalog/catalog";
 
 const edition: PublicEdition = {
@@ -80,7 +79,6 @@ test("category amounts use major units and preserve separate availability", () =
   expect(categories).toContain("Price not available");
   expect(categories).not.toContain("href");
   expect(render({})).toBe("");
-  expect(linkLabel("x")).toBe("X (Twitter)");
 });
 test("base prices scale minor units and retain their own qualifiers", () => {
   expect(

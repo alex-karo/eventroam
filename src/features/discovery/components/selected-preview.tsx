@@ -160,7 +160,7 @@ export function SelectedPreview({
           </a>
           <ExternalLinks
             links={previewLinks(detail.links)}
-            iconsOnly
+            appearance="icon"
             historicalYear={
               isPastEdition(detail, now) ? detail.year : undefined
             }
