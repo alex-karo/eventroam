@@ -9,6 +9,13 @@
   font-display: swap;
 }
 @font-face {
+  font-family: "Space Grotesk Edition";
+  src: url("/fonts/space-grotesk.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: optional;
+}
+@font-face {
   font-family: "IBM Plex Mono";
   src: url("/fonts/ibm-plex-mono.woff2") format("woff2");
   font-style: normal;
@@ -46,6 +53,9 @@ body {
   background: var(--canvas);
   font-family: var(--font-sans);
   line-height: 1.5;
+}
+body:has(> .edition-details) {
+  --font-sans: "Space Grotesk Edition", Arial, sans-serif;
 }
 button,
 input {
@@ -1196,9 +1206,11 @@ a:focus-visible {
 .edition-key-facts .date-range {
   font-weight: 700;
 }
+.edition-key-facts :is(.date-badge, .fact-duration) {
+  font-weight: 400;
+}
 .edition-key-facts .fact-duration {
   font-size: 0.75em;
-  font-weight: 400;
 }
 .edition-extra-facts:not(:empty) {
   margin-top: 6px;
@@ -1283,7 +1295,7 @@ a:focus-visible {
 }
 .catalog .edition-channels {
   --organizer-control: 36px;
-  position: relative;
+  container: edition-channels / inline-size;
   min-width: 0;
   margin: 0;
   border: 1px solid var(--line);
@@ -1291,22 +1303,81 @@ a:focus-visible {
   background: white;
 }
 .edition-channel-row {
+  anchor-name: --edition-channel-row;
   display: flex;
   flex-wrap: wrap;
   overflow: clip;
   border-radius: 4px;
 }
-.edition-channel-item,
-.edition-channel-more {
+.edition-channel-row,
+.edition-channel-panel {
+  --organizer-row-1: flex;
+  --organizer-row-2: flex;
+  /* When a link fits in the row, hide its copy in the popover. */
+  @media not (pointer: coarse) {
+    @container edition-channels (min-width: 144px) {
+      --organizer-row-3: flex;
+      --organizer-menu-3: none;
+    }
+    @container edition-channels (min-width: 180px) {
+      --organizer-row-4: flex;
+      --organizer-menu-4: none;
+    }
+    @container edition-channels (min-width: 216px) {
+      --organizer-row-5: flex;
+      --organizer-menu-5: none;
+    }
+    @container edition-channels (min-width: 252px) {
+      --organizer-row-6: flex;
+      --organizer-menu-6: none;
+    }
+    @container edition-channels (min-width: 288px) {
+      --organizer-row-7: flex;
+      --organizer-menu-7: none;
+    }
+  }
+  @media (pointer: coarse) {
+    @container edition-channels (min-width: 160px) {
+      --organizer-row-3: flex;
+      --organizer-menu-3: none;
+    }
+    @container edition-channels (min-width: 204px) {
+      --organizer-row-4: flex;
+      --organizer-menu-4: none;
+    }
+    @container edition-channels (min-width: 248px) {
+      --organizer-row-5: flex;
+      --organizer-menu-5: none;
+    }
+    @container edition-channels (min-width: 292px) {
+      --organizer-row-6: flex;
+      --organizer-menu-6: none;
+    }
+    @container edition-channels (min-width: 336px) {
+      --organizer-row-7: flex;
+      --organizer-menu-7: none;
+    }
+  }
+}
+.edition-channel-item {
   display: flex;
   flex: 1 0 auto;
 }
-.edition-channel-row > [data-outside-row] {
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: 0;
-  visibility: hidden;
-  pointer-events: none;
+.edition-channel-item:has(a > span) {
+  flex-basis: 72px;
+  min-width: 0;
+}
+.edition-channel-row .edition-channel-more {
+  display: none;
+}
+@supports (container-type: inline-size) and
+  (width: anchor-size(--edition-channel-row inline)) and selector(:popover-open) {
+  .edition-channel-row .edition-channel-item {
+    display: var(--row-display);
+  }
+  .edition-channel-row .edition-channel-more {
+    display: var(--menu-display);
+  }
 }
 .edition-channels .external-link {
   min-height: var(--organizer-control);
@@ -1325,10 +1396,13 @@ a:focus-visible {
   border: 0;
 }
 .edition-channel-row .external-link:has(> span) {
+  flex: 1;
   justify-content: flex-start;
 }
 .edition-channel-row .external-link > span {
   padding-inline: var(--booking-padding-inline);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .edition-channels .external-link:is(:hover, :focus-visible) {
@@ -1341,20 +1415,26 @@ a:focus-visible {
 .edition-channel-more {
   cursor: pointer;
 }
-.edition-channel-panel:not([hidden]) {
-  position: absolute;
-  z-index: 3;
-  inset-block-start: calc(100% + 4px);
-  inset-inline-end: 0;
+.edition-channel-panel {
+  display: none;
+}
+.edition-channel-panel:popover-open {
+  position: fixed;
+  inset: auto;
+  inset-block-start: calc(anchor(--edition-channel-row end) + 4px);
+  inset-inline-end: anchor(--edition-channel-row end);
   display: grid;
   overflow: clip;
-  width: min(240px, 100%);
+  inline-size: min(240px, anchor-size(--edition-channel-row inline));
+  margin: 0;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: white;
   box-shadow: 0 6px 20px rgb(22 16 42 / 14%);
 }
 .edition-channel-panel .external-link {
+  inline-size: 100%;
   justify-content: flex-start;
   border: 0;
   white-space: normal;

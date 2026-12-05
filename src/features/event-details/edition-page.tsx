@@ -92,6 +92,13 @@ export function EditionDetailsPage({
     .join(", ");
   return (
     <>
+      <link
+        rel="preload"
+        href="/fonts/space-grotesk.ttf"
+        as="font"
+        type="font/ttf"
+        crossOrigin="anonymous"
+      />
       <SiteHeader scope={event.homeScope} className="edition-site-header" />
       <main className="catalog festival-details edition-details">
         <Link className="edition-back" href="/">
