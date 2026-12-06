@@ -24,15 +24,29 @@ JSON-LD adds selected structured fields. Valid coordinates from `Event.location.
 
 ## Fallback
 
-With `FIRECRAWL_KEY`, the reader tries Firecrawl once after HTTP 403, using raw HTML. Without a key, that read fails. Other HTTP errors do not trigger fallback.
+With `FIRECRAWL_KEY`, the reader can try Firecrawl once after HTTP 403, using raw HTML. The read fails when no renderer can read the page. Other HTTP errors do not trigger fallback.
 
-If a successful HTTP response for a supported text format arrives compressed, the reader tries Firecrawl once for rendered HTML. The reader detects compression from `Content-Encoding` or the gzip header. If Firecrawl cannot run or fails, the reader reports `unreadable_response`.
+If a successful HTTP response for a supported text format arrives compressed, the reader tries to get rendered HTML. The reader detects compression from `Content-Encoding` or the gzip header. If rendering cannot run or fails, the reader reports `unreadable_response` or the applicable access restriction.
 
 For uncompressed HTTP 200 HTML, rendered fallback needs a script other than JSON-LD, fewer than 200 characters of body text outside navigation, and at least one second remaining. A short page with an analytics script can meet this signal. A successful Firecrawl HTML response has no minimum text length. The reader keeps its extracted content, including links from images with no ordinary body text. If fallback cannot run or fails, the direct page stays `ok` with `javascript_required`.
 
 Head metadata, generated link labels, and output-only image text do not count toward this signal.
 
 A selected render keeps available direct text, YAML metadata, JSON-LD, and map references in the direct-response section. Rendered content keeps its own source section. The reader does not merge metadata across these sections. Fallback uses the shared request, time, and byte limits.
+
+### Lightpanda pilot
+
+Start the optional renderer with Studio from the Compose project.
+
+```sh
+EVENTROAM_LIGHTPANDA_URL=ws://lightpanda:9222/ docker compose --profile lightpanda up -d --build studio lightpanda
+```
+
+The reader tries Lightpanda before Firecrawl for HTTP 403 and successful responses that need rendering. Lightpanda can run without a Firecrawl key. If Lightpanda reports a robots restriction, the reader stops rendering the source. Render failures can use Firecrawl if time remains.
+
+Studio connects to the renderer over CDP on a dedicated Compose network. Compose sets the connection limit. The renderer returns a busy error when all slots are in use. Each attempt uses the shared run budget, at most 10 seconds, and at most 2 MiB of rendered HTML. Lightpanda blocks private network requests. Logs name the fallback trigger and provider. A source rendered by Lightpanda has method `lightpanda`.
+
+For `lightpanda_render_failed`, `renderStage` shows where the render failed. `renderFailure` can identify a missing response, an HTTP status outside 200–299, or an unsupported content type. `renderHttpStatus` records the status from Lightpanda when available. `httpStatus` is the status from the direct request. The log does not include raw renderer errors.
 
 ## Maps
 

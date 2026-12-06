@@ -49,6 +49,7 @@ services:
       GEOAPIFY_KEY: ${EVENTROAM_GEOAPIFY_KEY:-}
       CATALOG_LOCATION_MODEL: ${EVENTROAM_CATALOG_LOCATION_MODEL:-}
       FIRECRAWL_KEY: ${EVENTROAM_FIRECRAWL_KEY:-}
+      LIGHTPANDA_URL: ${EVENTROAM_LIGHTPANDA_URL:-}
       CATALOG_TRACING: ${EVENTROAM_CATALOG_TRACING:-true}
       CATALOG_LOGGING: ${EVENTROAM_CATALOG_LOGGING:-true}
       CATALOG_LOG_LEVEL: ${EVENTROAM_CATALOG_LOG_LEVEL:-info}
@@ -60,10 +61,48 @@ services:
       CATALOG_MAX_MODEL_OUTPUT_TOKENS: ${EVENTROAM_CATALOG_MAX_MODEL_OUTPUT_TOKENS:-}
     volumes:
       - data:/data
+    networks: [default, render]
     stop_grace_period: 120s
     expose:
       - "4111"
     restart: unless-stopped
+
+  lightpanda:
+    profiles: [lightpanda]
+    logging: *logging
+    image: lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28
+    command:
+      - /bin/lightpanda
+      - serve
+      - --host
+      - 0.0.0.0
+      - --advertise-host
+      - lightpanda
+      - --port
+      - "9222"
+      - --cdp-max-connections
+      - "6"
+      - --block-private-networks
+      - --ws-max-concurrent
+      - "0"
+      - --http-max-response-size
+      - "2097152"
+      - --http-timeout
+      - "10000"
+    environment:
+      LIGHTPANDA_DISABLE_TELEMETRY: "true"
+      XDG_DATA_HOME: /tmp
+    networks: [render]
+    read_only: true
+    tmpfs: [/tmp:size=16m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 1.0
+    restart: unless-stopped
+
+networks:
+  render:
 
 volumes:
   data:

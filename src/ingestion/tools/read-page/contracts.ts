@@ -4,7 +4,7 @@ export interface ReadPageResult {
   attemptedUrl: string;
   finalUrl: string;
   retrievedAt: string;
-  method: "http" | "firecrawl" | "social_stub";
+  method: "http" | "lightpanda" | "firecrawl" | "social_stub";
   status: ReadPageStatus;
   reasonCode?: string;
   /** Host-only retrieval diagnostic, excluded from model tool output. */

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  assertPublicUrl,
+  validateSourceUrl,
   type BoundedResponse,
   type LookupHost,
 } from "../network";
@@ -22,24 +22,6 @@ export class FirecrawlError extends Error {
   constructor(reason: string) {
     super(reason);
     this.name = "FirecrawlError";
-  }
-}
-
-async function validateSourceUrl(
-  url: string,
-  resolver: LookupHost | undefined,
-  signal: AbortSignal,
-): Promise<void> {
-  signal.throwIfAborted();
-  let onAbort: () => void = () => {};
-  const cancelled = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-  try {
-    await Promise.race([assertPublicUrl(url, resolver), cancelled]);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
   }
 }
 

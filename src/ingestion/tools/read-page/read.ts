@@ -10,6 +10,7 @@ import {
 } from "./maps";
 import { myMapMarkdown, parseMyMap } from "./my-maps";
 import { FirecrawlError, getFirecrawlResponse } from "./firecrawl";
+import { getLightpandaResponse, LightpandaError } from "./lightpanda";
 import {
   getBoundedResponse,
   UnsafeSourceError,
@@ -24,6 +25,7 @@ export interface ReadPageOptions {
   request?: typeof getBoundedResponse;
   firecrawlRequest?: typeof getFirecrawlResponse;
   firecrawlKey?: string;
+  lightpandaRequest?: typeof getLightpandaResponse;
   now?: () => Date;
   log?: ResearchLogger;
 }
@@ -59,7 +61,7 @@ function requestReason(error: unknown): string {
   if (error instanceof UnsafeSourceError) {
     return error.message;
   }
-  if (error instanceof FirecrawlError) {
+  if (error instanceof FirecrawlError || error instanceof LightpandaError) {
     return error.message;
   }
   if (error instanceof Error && SAFE_REQUEST_REASONS.has(error.message)) {
@@ -70,6 +72,69 @@ function requestReason(error: unknown): string {
 
 function firecrawlKey(options: ReadPageOptions): string {
   return (options.firecrawlKey ?? process.env.FIRECRAWL_KEY)?.trim() ?? "";
+}
+
+function stopsRender(error: unknown): boolean {
+  return (
+    error instanceof UnsafeSourceError ||
+    (error instanceof LightpandaError && error.stopsFallback)
+  );
+}
+
+async function tryLightpanda(
+  direct: BoundedResponse,
+  options: ReadPageOptions,
+  trigger: "http_403" | "compressed" | "javascript_required",
+) {
+  const endpoint = process.env.LIGHTPANDA_URL?.trim();
+  const timeoutMs = Math.min(10_000, options.budget.remaining().durationMs);
+  if (!endpoint || timeoutMs < 1_000 || options.signal?.aborted) {
+    return;
+  }
+  const fields = {
+    attemptedUrl: direct.finalUrl,
+    httpStatus: direct.status,
+    provider: "lightpanda",
+    trigger,
+  };
+  try {
+    options.budget.consumePage();
+    const response = await (options.lightpandaRequest ?? getLightpandaResponse)(
+      direct.finalUrl,
+      {
+        endpoint,
+        timeoutMs,
+        maxBytes: options.budget.limits.pageBytes,
+        signal: options.signal,
+        resolver: options.resolver,
+      },
+    );
+    if (response.body.length > options.budget.limits.pageBytes) {
+      throw new LightpandaError("oversized_response");
+    }
+    const extracted = extractSource(
+      response.body.toString("utf8"),
+      response.finalUrl,
+      response.contentType,
+    );
+    if (
+      (!extracted.markdown.trim() && !extracted.maps.length) ||
+      extracted.needsJavascript
+    ) {
+      throw new LightpandaError("lightpanda_incomplete_render");
+    }
+    options.log?.info("Source rendered with Lightpanda", fields);
+    return { response, extracted };
+  } catch (error) {
+    options.log?.warn("Lightpanda fallback failed", {
+      ...fields,
+      errorCode: requestReason(error),
+      ...(error instanceof LightpandaError ? error.details : undefined),
+    });
+    if (stopsRender(error)) {
+      throw error;
+    }
+  }
 }
 
 function isCompressed({ body, contentEncoding }: BoundedResponse): boolean {
@@ -98,8 +163,20 @@ async function fetchSource(
   });
   result.finalUrl = response.finalUrl;
   result.httpStatus = response.status;
+  if (response.status === 403) {
+    const local = await tryLightpanda(response, options, "http_403");
+    if (local) {
+      result.method = "lightpanda";
+      return local.response;
+    }
+  }
   const apiKey = firecrawlKey(options);
-  if (response.status !== 403 || !apiKey) {
+  if (
+    response.status !== 403 ||
+    !apiKey ||
+    options.signal?.aborted ||
+    options.budget.remaining().durationMs < 1_000
+  ) {
     return response;
   }
   options.budget.consumePage();
@@ -135,7 +212,6 @@ async function tryRenderedFallback(
   if (
     result.method !== "http" ||
     !needsRender ||
-    !apiKey ||
     options.budget.remaining().durationMs < 1_000
   ) {
     return directMaps;
@@ -145,17 +221,37 @@ async function tryRenderedFallback(
     ? "JavaScript source Firecrawl fallback failed"
     : "Compressed source Firecrawl fallback failed";
   try {
-    options.budget.consumePage();
-    const renderedResponse = await (
-      options.firecrawlRequest ?? getFirecrawlResponse
-    )(response.finalUrl, {
-      apiKey,
-      format: "html",
-      signal: options.signal,
-      maxBytes: options.budget.limits.pageBytes,
-      timeoutMs: Math.min(30_000, options.budget.remaining().durationMs),
-      resolver: options.resolver,
-    });
+    const local = await tryLightpanda(
+      response,
+      options,
+      extracted ? "javascript_required" : "compressed",
+    );
+    let renderedResponse = local?.response;
+    if (!renderedResponse) {
+      if (
+        !apiKey ||
+        options.signal?.aborted ||
+        options.budget.remaining().durationMs < 1_000
+      ) {
+        return directMaps;
+      }
+      options.budget.consumePage();
+      options.log?.info("Source uses Firecrawl render fallback", {
+        attemptedUrl: response.finalUrl,
+        provider: "firecrawl",
+        trigger: extracted ? "javascript_required" : "compressed",
+      });
+      renderedResponse = await (
+        options.firecrawlRequest ?? getFirecrawlResponse
+      )(response.finalUrl, {
+        apiKey,
+        format: "html",
+        signal: options.signal,
+        maxBytes: options.budget.limits.pageBytes,
+        timeoutMs: Math.min(30_000, options.budget.remaining().durationMs),
+        resolver: options.resolver,
+      });
+    }
     if (
       renderedResponse.status < 200 ||
       renderedResponse.status >= 300 ||
@@ -171,11 +267,13 @@ async function tryRenderedFallback(
       });
       return directMaps;
     }
-    const rendered = extractSource(
-      renderedResponse.body.toString("utf8"),
-      renderedResponse.finalUrl,
-      renderedResponse.contentType,
-    );
+    const rendered =
+      local?.extracted ??
+      extractSource(
+        renderedResponse.body.toString("utf8"),
+        renderedResponse.finalUrl,
+        renderedResponse.contentType,
+      );
     const markdown = [
       rendered.markdown,
       extracted?.markdown
@@ -186,12 +284,16 @@ async function tryRenderedFallback(
       .join("\n\n");
     result.finalUrl = renderedResponse.finalUrl;
     result.httpStatus = renderedResponse.status;
-    result.method = "firecrawl";
+    result.method = local ? "lightpanda" : "firecrawl";
     result.markdown = markdown;
     result.status = "ok";
     result.reasonCode = undefined;
     return mergeMapReferences(directMaps, rendered.maps);
   } catch (error) {
+    if (stopsRender(error)) {
+      result.reasonCode = requestReason(error);
+      return directMaps;
+    }
     options.log?.warn(failureMessage, {
       attemptedUrl: response.finalUrl,
       provider: "firecrawl",

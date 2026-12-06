@@ -10,6 +10,7 @@ import {
   UnsafeSourceError,
 } from "../network";
 import { FirecrawlError } from "./firecrawl";
+import { LightpandaError } from "./lightpanda";
 
 const sourceUrl = "https://festival.example/2027";
 
@@ -23,8 +24,107 @@ function mockResponse(body: string, contentType = "text/html") {
 }
 
 describe("readPage", () => {
-  beforeEach(() => vi.stubEnv("FIRECRAWL_KEY", ""));
+  beforeEach(() => {
+    vi.stubEnv("FIRECRAWL_KEY", "");
+    vi.stubEnv("LIGHTPANDA_URL", "");
+  });
   afterEach(() => vi.unstubAllEnvs());
+
+  it.each(["javascript", "compressed"])(
+    "uses Lightpanda for %s before Firecrawl",
+    async (trigger) => {
+      vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+      const request = vi.fn(async () => ({
+        finalUrl: sourceUrl,
+        contentType: "text/html",
+        status: 200,
+        body:
+          trigger === "compressed"
+            ? gzipSync("<p>Festival dates</p>")
+            : Buffer.from("<p>Direct text</p><script src='/app.js'></script>"),
+      }));
+      const budget = createResearchBudget();
+      const lightpandaRequest = mockResponse(
+        "<h1>Festival 2027</h1><p>10–12 June</p>",
+      );
+      const firecrawlRequest = mockResponse("<p>Firecrawl</p>");
+      const result = await readPage(sourceUrl, {
+        request,
+        budget,
+        lightpandaRequest,
+        firecrawlRequest,
+        firecrawlKey: "test-key",
+      });
+      expect(result).toMatchObject({
+        method: "lightpanda",
+        status: "ok",
+        httpStatus: 200,
+      });
+      expect(result.markdown).toContain("10–12 June");
+      expect(result.markdown.includes("## Direct HTTP response")).toBe(
+        trigger === "javascript",
+      );
+      expect(lightpandaRequest).toHaveBeenCalledOnce();
+      expect(firecrawlRequest).not.toHaveBeenCalled();
+      expect(budget.snapshot().pages).toBe(2);
+    },
+  );
+
+  it.each(["timeout", "lightpanda_busy", "incomplete"])(
+    "tries Firecrawl after a %s Lightpanda render",
+    async (failure) => {
+      vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+      const request = mockResponse(
+        "<p>Direct text</p><script src='/app.js'></script>",
+      );
+      const lightpandaRequest = mockResponse("<script src='/app.js'></script>");
+      if (failure !== "incomplete") {
+        lightpandaRequest.mockRejectedValue(new LightpandaError(failure));
+      }
+      const firecrawlRequest = mockResponse("<p>Firecrawl dates</p>");
+      const budget = createResearchBudget();
+      const result = await readPage(sourceUrl, {
+        request,
+        lightpandaRequest,
+        firecrawlRequest,
+        budget,
+        firecrawlKey: "test-key",
+      });
+      expect(result.method).toBe("firecrawl");
+      expect(result.markdown).toContain("Firecrawl dates");
+      expect(lightpandaRequest.mock.invocationCallOrder[0]).toBeLessThan(
+        firecrawlRequest.mock.invocationCallOrder[0],
+      );
+      expect(budget.snapshot().pages).toBe(3);
+    },
+  );
+
+  it.each(["lightpanda_robots"])(
+    "keeps direct evidence and stops fallback on %s",
+    async (reasonCode) => {
+      vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+      const lightpandaRequest = mockResponse("").mockRejectedValue(
+        new LightpandaError(reasonCode),
+      );
+      const firecrawlRequest = mockResponse("<p>Firecrawl</p>");
+      const result = await readPage(sourceUrl, {
+        request: mockResponse(
+          "<p>Direct text</p><script src='/app.js'></script>",
+        ),
+        budget: createResearchBudget(),
+        lightpandaRequest,
+        firecrawlRequest,
+        firecrawlKey: "test-key",
+      });
+      expect(result).toMatchObject({
+        method: "http",
+        status: "ok",
+        reasonCode,
+      });
+      expect(result.markdown).toContain("Direct text");
+      expect(firecrawlRequest).not.toHaveBeenCalled();
+    },
+  );
 
   it("falls back on 403 using the env key, final URL and shared extraction", async () => {
     vi.stubEnv("FIRECRAWL_KEY", "test-key");
@@ -76,9 +176,114 @@ describe("readPage", () => {
     expect(budget.snapshot().pages).toBe(2);
   });
 
+  it("tries Lightpanda first for a 403 after a cross-origin redirect without a Firecrawl key", async () => {
+    vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+    const finalUrl = "https://redirected.example/blocked";
+    const request = vi.fn(async () => ({
+      finalUrl,
+      status: 403,
+      contentType: "text/html",
+      body: Buffer.from('<form id="challenge-form"></form>'),
+    }));
+    const lightpandaRequest = mockResponse("<p>Festival dates</p>");
+    const firecrawlRequest = mockResponse("<p>Firecrawl</p>");
+    const result = await readPage(sourceUrl, {
+      budget: createResearchBudget(),
+      request,
+      lightpandaRequest,
+      firecrawlRequest,
+    });
+    expect(lightpandaRequest).toHaveBeenCalledWith(finalUrl, expect.anything());
+    expect(firecrawlRequest).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ method: "lightpanda", status: "ok" });
+    expect(result.markdown).toContain("Festival dates");
+  });
+
+  it.each(["lightpanda_render_failed", "lightpanda_busy"])(
+    "tries Firecrawl after a 403 and %s",
+    async (reason) => {
+      vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+      const request = vi.fn(async () => ({
+        finalUrl: sourceUrl,
+        status: 403,
+        contentType: "text/html",
+        body: Buffer.from("Forbidden"),
+      }));
+      const lightpandaRequest = mockResponse("").mockRejectedValue(
+        new LightpandaError(
+          reason,
+          reason === "lightpanda_render_failed"
+            ? {
+                renderStage: "navigate",
+                renderFailure: "http_status",
+                renderHttpStatus: 503,
+              }
+            : undefined,
+        ),
+      );
+      const firecrawlRequest = mockResponse("<p>Festival dates</p>");
+      const log = {
+        debug: vi.fn(),
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+        child: vi.fn(),
+      };
+      const result = await readPage(sourceUrl, {
+        budget: createResearchBudget(),
+        request,
+        lightpandaRequest,
+        firecrawlRequest,
+        firecrawlKey: "test-key",
+        log,
+      });
+      expect(result).toMatchObject({ method: "firecrawl", status: "ok" });
+      expect(lightpandaRequest.mock.invocationCallOrder[0]).toBeLessThan(
+        firecrawlRequest.mock.invocationCallOrder[0],
+      );
+      if (reason === "lightpanda_render_failed") {
+        expect(log.warn).toHaveBeenCalledWith(
+          "Lightpanda fallback failed",
+          expect.objectContaining({
+            httpStatus: 403,
+            errorCode: reason,
+            renderStage: "navigate",
+            renderFailure: "http_status",
+            renderHttpStatus: 503,
+          }),
+        );
+      }
+    },
+  );
+
+  it("stops after a robots restriction on a 403", async () => {
+    vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+    const firecrawlRequest = mockResponse("<p>Firecrawl</p>");
+    const result = await readPage(sourceUrl, {
+      budget: createResearchBudget(),
+      request: vi.fn(async () => ({
+        finalUrl: sourceUrl,
+        status: 403,
+        contentType: "text/html",
+        body: Buffer.from("Forbidden"),
+      })),
+      lightpandaRequest: mockResponse("").mockRejectedValue(
+        new LightpandaError("lightpanda_robots"),
+      ),
+      firecrawlRequest,
+      firecrawlKey: "test-key",
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      reasonCode: "lightpanda_robots",
+    });
+    expect(firecrawlRequest).not.toHaveBeenCalled();
+  });
+
   it.each([200, 401, 429, 500])(
     "does not fall back on HTTP %i",
     async (status) => {
+      vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
       const request = mockResponse("<p>Festival dates</p>");
       request.mockResolvedValueOnce({
         finalUrl: sourceUrl,
@@ -87,13 +292,16 @@ describe("readPage", () => {
         body: Buffer.from("<p>Festival dates</p>"),
       });
       const firecrawlRequest = mockResponse("<p>Fallback</p>");
+      const lightpandaRequest = mockResponse("<p>Lightpanda</p>");
       await readPage(sourceUrl, {
         budget: createResearchBudget(),
         request,
         firecrawlRequest,
+        lightpandaRequest,
         firecrawlKey: "test-key",
       });
       expect(firecrawlRequest).not.toHaveBeenCalled();
+      expect(lightpandaRequest).not.toHaveBeenCalled();
     },
   );
 
