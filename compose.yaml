@@ -83,6 +83,7 @@ services:
       - --cdp-max-connections
       - "6"
       - --block-private-networks
+      - --obey-robots
       - --ws-max-concurrent
       - "0"
       - --http-max-response-size

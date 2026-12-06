@@ -42,11 +42,11 @@ Compose starts Lightpanda with Studio and sets its CDP endpoint.
 docker compose up -d --build studio
 ```
 
-For Studio outside Compose, set `LIGHTPANDA_URL` to a trusted Lightpanda CDP endpoint to enable the pilot.
+For Studio outside Compose, start a trusted Lightpanda renderer with `--obey-robots` and `--block-private-networks`. Set `LIGHTPANDA_URL` to its CDP endpoint to enable the pilot.
 
 The reader tries Lightpanda before Firecrawl for HTTP 403 and successful responses that need rendering. Lightpanda can run without a Firecrawl key. If Lightpanda reports a robots restriction, the reader stops rendering the source. Render failures can use Firecrawl if time remains.
 
-Studio connects to the renderer over CDP on a dedicated Compose network. Compose sets the connection limit. The renderer returns a busy error when all slots are in use. Each attempt uses the shared run budget, at most 10 seconds, and at most 2 MiB of rendered HTML. Lightpanda blocks private network requests. Logs name the fallback trigger and provider. A source rendered by Lightpanda has method `lightpanda`.
+Studio connects to the renderer over CDP on a dedicated Compose network. Compose sets the connection limit. The renderer returns a busy error when all slots are in use. Each attempt uses the shared run budget, at most 10 seconds, and at most 2 MiB of rendered HTML. Compose configures Lightpanda to obey robots.txt and block private network requests. Logs name the fallback trigger and provider. A source rendered by Lightpanda has method `lightpanda`.
 
 For `lightpanda_render_failed`, `renderStage` shows where the render failed. `renderFailure` can identify a missing response, an HTTP status outside 200–299, or an unsupported content type. `renderHttpStatus` records the status from Lightpanda when available. `httpStatus` is the status from the direct request. The log does not include raw renderer errors.
 
