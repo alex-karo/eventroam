@@ -24,15 +24,23 @@ JSON-LD adds selected structured fields. Valid coordinates from `Event.location.
 
 ## Fallback
 
-With `FIRECRAWL_KEY`, the reader tries Firecrawl once after HTTP 403, using raw HTML. Without a key, that read fails. Other HTTP errors do not trigger fallback.
+The reader tries Lightpanda first when configured. It can then try Firecrawl if needed and `FIRECRAWL_KEY` is set. Firecrawl uses raw HTML for HTTP 403. Other HTTP errors do not trigger fallback.
 
-If a successful HTTP response for a supported text format arrives compressed, the reader tries Firecrawl once for rendered HTML. The reader detects compression from `Content-Encoding` or the gzip header. If Firecrawl cannot run or fails, the reader reports `unreadable_response`.
+If a successful HTTP response for a supported text format arrives compressed, the reader tries to get rendered HTML. The reader detects compression from `Content-Encoding` or the gzip header. If rendering cannot run or fails, the reader reports `unreadable_response` or the applicable access restriction.
 
 For uncompressed HTTP 200 HTML, rendered fallback needs a script other than JSON-LD, fewer than 200 characters of body text outside navigation, and at least one second remaining. A short page with an analytics script can meet this signal. A successful Firecrawl HTML response has no minimum text length. The reader keeps its extracted content, including links from images with no ordinary body text. If fallback cannot run or fails, the direct page stays `ok` with `javascript_required`.
 
 Head metadata, generated link labels, and output-only image text do not count toward this signal.
 
 A selected render keeps available direct text, YAML metadata, JSON-LD, and map references in the direct-response section. Rendered content keeps its own source section. The reader does not merge metadata across these sections. Fallback uses the shared request, time, and byte limits.
+
+### Lightpanda pilot
+
+Compose starts Lightpanda with Studio on a dedicated network. For standalone Studio, run a trusted Lightpanda renderer with `--block-private-networks` and set `LIGHTPANDA_URL` to its CDP endpoint.
+
+Studio allows up to 10 seconds per render and accepts up to 2 MiB of rendered HTML. A robots restriction reported by the renderer stops fallback.
+
+For `lightpanda_render_failed`, check `renderStage`, `renderFailure`, and `renderHttpStatus` in the log. `httpStatus` is the status of the direct request.
 
 ## Maps
 
