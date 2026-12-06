@@ -24,7 +24,7 @@ JSON-LD adds selected structured fields. Valid coordinates from `Event.location.
 
 ## Fallback
 
-With `FIRECRAWL_KEY`, the reader can try Firecrawl once after HTTP 403, using raw HTML. The read fails when no renderer can read the page. Other HTTP errors do not trigger fallback.
+The reader tries Lightpanda first when configured. It can then try Firecrawl if needed and `FIRECRAWL_KEY` is set. Firecrawl uses raw HTML for HTTP 403. Other HTTP errors do not trigger fallback.
 
 If a successful HTTP response for a supported text format arrives compressed, the reader tries to get rendered HTML. The reader detects compression from `Content-Encoding` or the gzip header. If rendering cannot run or fails, the reader reports `unreadable_response` or the applicable access restriction.
 
@@ -36,19 +36,11 @@ A selected render keeps available direct text, YAML metadata, JSON-LD, and map r
 
 ### Lightpanda pilot
 
-Compose starts Lightpanda with Studio and sets its CDP endpoint.
+Compose starts Lightpanda with Studio on a dedicated network. For standalone Studio, run a trusted Lightpanda renderer with `--block-private-networks` and set `LIGHTPANDA_URL` to its CDP endpoint.
 
-```sh
-docker compose up -d --build studio
-```
+Studio allows up to 10 seconds per render and accepts up to 2 MiB of rendered HTML. A robots restriction reported by the renderer stops fallback.
 
-For Studio outside Compose, start a trusted Lightpanda renderer with `--obey-robots` and `--block-private-networks`. Set `LIGHTPANDA_URL` to its CDP endpoint to enable the pilot.
-
-The reader tries Lightpanda before Firecrawl for HTTP 403 and successful responses that need rendering. Lightpanda can run without a Firecrawl key. If Lightpanda reports a robots restriction, the reader stops rendering the source. Render failures can use Firecrawl if time remains.
-
-Studio connects to the renderer over CDP on a dedicated Compose network. Compose sets the connection limit. The renderer returns a busy error when all slots are in use. The render deadline is 10 seconds or less, within the shared run budget. Studio accepts up to 2 MiB of rendered HTML after it checks the CDP result. Compose configures Lightpanda to obey robots.txt and block private network requests. Logs name the fallback trigger and provider. A source rendered by Lightpanda has method `lightpanda`.
-
-For `lightpanda_render_failed`, `renderStage` shows where the render failed. `renderFailure` can identify a missing response, an HTTP status outside 200–299, or an unsupported content type. `renderHttpStatus` records the status from Lightpanda when available. `httpStatus` is the status from the direct request. The log does not include raw renderer errors.
+For `lightpanda_render_failed`, check `renderStage`, `renderFailure`, and `renderHttpStatus` in the log. `httpStatus` is the status of the direct request.
 
 ## Maps
 

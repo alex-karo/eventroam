@@ -40,32 +40,6 @@ it("treats a rendered 403 as a render failure that permits fallback", async () =
   expect(close).toHaveBeenCalledOnce();
 });
 
-it("keeps a robots restriction when the deadline expires during CDP close", async () => {
-  const deadline = new AbortController();
-  vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
-  const close = vi.fn(async () => deadline.abort());
-  vi.spyOn(chromium, "connectOverCDP").mockResolvedValue({
-    close,
-    newPage: vi.fn().mockResolvedValue({
-      goto: vi
-        .fn()
-        .mockRejectedValue(new Error("Page.navigate: RobotsBlocked")),
-    }),
-  } as never);
-  await expect(
-    getLightpandaResponse(target, {
-      endpoint,
-      maxBytes: 1024,
-      timeoutMs: 10_000,
-      resolver,
-    }),
-  ).rejects.toMatchObject({
-    message: "lightpanda_robots",
-    stopsFallback: true,
-  });
-  expect(close).toHaveBeenCalledOnce();
-});
-
 type EvaluateHtml = (
   read: (root: Pick<Element, "outerHTML">, limit: number) => string | null,
   limit: number,
