@@ -36,11 +36,13 @@ A selected render keeps available direct text, YAML metadata, JSON-LD, and map r
 
 ### Lightpanda pilot
 
-Start the optional renderer with Studio from the Compose project.
+Compose starts Lightpanda with Studio and sets its CDP endpoint.
 
 ```sh
-EVENTROAM_LIGHTPANDA_URL=ws://lightpanda:9222/ docker compose --profile lightpanda up -d --build studio lightpanda
+docker compose up -d --build studio
 ```
+
+For Studio outside Compose, set `LIGHTPANDA_URL` to a trusted Lightpanda CDP endpoint to enable the pilot.
 
 The reader tries Lightpanda before Firecrawl for HTTP 403 and successful responses that need rendering. Lightpanda can run without a Firecrawl key. If Lightpanda reports a robots restriction, the reader stops rendering the source. Render failures can use Firecrawl if time remains.
 

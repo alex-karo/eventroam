@@ -30,6 +30,13 @@ export interface ReadPageOptions {
   log?: ResearchLogger;
 }
 
+type RenderTrigger = "http_403" | "compressed" | "javascript_required";
+
+interface FetchedSource {
+  response: BoundedResponse;
+  extracted?: ReturnType<typeof extractSource>;
+}
+
 function socialHost(hostname: string): boolean {
   return ["facebook.com", "instagram.com"].some(
     (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
@@ -70,10 +77,6 @@ function requestReason(error: unknown): string {
   return "request_failed";
 }
 
-function firecrawlKey(options: ReadPageOptions): string {
-  return (options.firecrawlKey ?? process.env.FIRECRAWL_KEY)?.trim() ?? "";
-}
-
 function stopsRender(error: unknown): boolean {
   return (
     error instanceof UnsafeSourceError ||
@@ -84,7 +87,7 @@ function stopsRender(error: unknown): boolean {
 async function tryLightpanda(
   direct: BoundedResponse,
   options: ReadPageOptions,
-  trigger: "http_403" | "compressed" | "javascript_required",
+  trigger: RenderTrigger,
 ) {
   const endpoint = process.env.LIGHTPANDA_URL?.trim();
   const timeoutMs = Math.min(10_000, options.budget.remaining().durationMs);
@@ -149,11 +152,50 @@ function isCompressed({ body, contentEncoding }: BoundedResponse): boolean {
   );
 }
 
+async function tryFirecrawl(
+  direct: BoundedResponse,
+  options: ReadPageOptions,
+  result: ReadPageResult,
+  trigger: RenderTrigger,
+) {
+  const apiKey = (options.firecrawlKey ?? process.env.FIRECRAWL_KEY)?.trim();
+  if (
+    !apiKey ||
+    options.signal?.aborted ||
+    options.budget.remaining().durationMs < 1_000
+  ) {
+    return;
+  }
+  options.budget.consumePage();
+  const blocked = trigger === "http_403";
+  const fields = { attemptedUrl: direct.finalUrl, provider: "firecrawl" };
+  if (blocked) {
+    result.method = "firecrawl";
+    options.log?.info("Blocked source uses Firecrawl fallback", {
+      ...fields,
+      httpStatus: 403,
+    });
+  } else {
+    options.log?.info("Source uses Firecrawl render fallback", {
+      ...fields,
+      trigger,
+    });
+  }
+  return (options.firecrawlRequest ?? getFirecrawlResponse)(direct.finalUrl, {
+    apiKey,
+    format: blocked ? "rawHtml" : "html",
+    signal: options.signal,
+    maxBytes: options.budget.limits.pageBytes,
+    timeoutMs: Math.min(30_000, options.budget.remaining().durationMs),
+    resolver: options.resolver,
+  });
+}
+
 async function fetchSource(
   url: string,
   options: ReadPageOptions,
   result: ReadPageResult,
-): Promise<BoundedResponse> {
+): Promise<FetchedSource> {
   const response = await (options.request ?? getBoundedResponse)(url, {
     signal: options.signal,
     maxBytes: options.budget.limits.pageBytes,
@@ -163,36 +205,16 @@ async function fetchSource(
   });
   result.finalUrl = response.finalUrl;
   result.httpStatus = response.status;
-  if (response.status === 403) {
-    const local = await tryLightpanda(response, options, "http_403");
-    if (local) {
-      result.method = "lightpanda";
-      return local.response;
-    }
+  if (response.status !== 403) {
+    return { response };
   }
-  const apiKey = firecrawlKey(options);
-  if (
-    response.status !== 403 ||
-    !apiKey ||
-    options.signal?.aborted ||
-    options.budget.remaining().durationMs < 1_000
-  ) {
-    return response;
+  const local = await tryLightpanda(response, options, "http_403");
+  if (local) {
+    result.method = "lightpanda";
+    return local;
   }
-  options.budget.consumePage();
-  result.method = "firecrawl";
-  options.log?.info("Blocked source uses Firecrawl fallback", {
-    attemptedUrl: response.finalUrl,
-    httpStatus: 403,
-    provider: "firecrawl",
-  });
-  return (options.firecrawlRequest ?? getFirecrawlResponse)(response.finalUrl, {
-    apiKey,
-    signal: options.signal,
-    maxBytes: options.budget.limits.pageBytes,
-    timeoutMs: Math.min(30_000, options.budget.remaining().durationMs),
-    resolver: options.resolver,
-  });
+  const rendered = await tryFirecrawl(response, options, result, "http_403");
+  return { response: rendered ?? response };
 }
 
 async function tryRenderedFallback(
@@ -201,7 +223,6 @@ async function tryRenderedFallback(
   result: ReadPageResult,
   options: ReadPageOptions,
 ): Promise<MapReference[]> {
-  const apiKey = firecrawlKey(options);
   const directMaps = extracted?.maps ?? [];
   const needsRender =
     !extracted ||
@@ -221,36 +242,13 @@ async function tryRenderedFallback(
     ? "JavaScript source Firecrawl fallback failed"
     : "Compressed source Firecrawl fallback failed";
   try {
-    const local = await tryLightpanda(
-      response,
-      options,
-      extracted ? "javascript_required" : "compressed",
-    );
-    let renderedResponse = local?.response;
+    const trigger = extracted ? "javascript_required" : "compressed";
+    const local = await tryLightpanda(response, options, trigger);
+    const renderedResponse =
+      local?.response ??
+      (await tryFirecrawl(response, options, result, trigger));
     if (!renderedResponse) {
-      if (
-        !apiKey ||
-        options.signal?.aborted ||
-        options.budget.remaining().durationMs < 1_000
-      ) {
-        return directMaps;
-      }
-      options.budget.consumePage();
-      options.log?.info("Source uses Firecrawl render fallback", {
-        attemptedUrl: response.finalUrl,
-        provider: "firecrawl",
-        trigger: extracted ? "javascript_required" : "compressed",
-      });
-      renderedResponse = await (
-        options.firecrawlRequest ?? getFirecrawlResponse
-      )(response.finalUrl, {
-        apiKey,
-        format: "html",
-        signal: options.signal,
-        maxBytes: options.budget.limits.pageBytes,
-        timeoutMs: Math.min(30_000, options.budget.remaining().durationMs),
-        resolver: options.resolver,
-      });
+      return directMaps;
     }
     if (
       renderedResponse.status < 200 ||
@@ -393,9 +391,9 @@ export async function readPage(
     };
   }
 
-  let response: BoundedResponse;
+  let fetched: FetchedSource;
   try {
-    response = await fetchSource(parsed.href, options, result);
+    fetched = await fetchSource(parsed.href, options, result);
   } catch (error) {
     return {
       ...result,
@@ -407,6 +405,7 @@ export async function readPage(
     };
   }
 
+  const { response } = fetched;
   result.finalUrl = response.finalUrl;
   result.httpStatus = response.status;
   if (response.body.length > options.budget.limits.pageBytes) {
@@ -433,13 +432,15 @@ export async function readPage(
       reasonCode: "unsupported_media_type",
     };
   }
-  const extracted = isCompressed(response)
-    ? undefined
-    : extractSource(
-        response.body.toString("utf8"),
-        response.finalUrl,
-        response.contentType,
-      );
+  const extracted =
+    fetched.extracted ??
+    (isCompressed(response)
+      ? undefined
+      : extractSource(
+          response.body.toString("utf8"),
+          response.finalUrl,
+          response.contentType,
+        ));
   if (extracted) {
     result.markdown = extracted.markdown;
     result.status = "ok";

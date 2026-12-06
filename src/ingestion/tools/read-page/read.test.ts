@@ -164,7 +164,11 @@ describe("readPage", () => {
     expect(firecrawlRequest).toHaveBeenCalledOnce();
     expect(firecrawlRequest).toHaveBeenCalledWith(
       "https://festival.example/redirected/",
-      expect.objectContaining({ apiKey: "test-key", timeoutMs: 30_000 }),
+      expect.objectContaining({
+        apiKey: "test-key",
+        format: "rawHtml",
+        timeoutMs: 30_000,
+      }),
     );
     expect(result).toMatchObject({
       method: "firecrawl",
