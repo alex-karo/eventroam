@@ -1,4 +1,4 @@
-import { chromium, errors, type Browser } from "playwright-core";
+import { chromium, errors, type Browser, type Page } from "playwright-core";
 import {
   UnsafeSourceError,
   validateSourceUrl,
@@ -48,6 +48,7 @@ export async function getLightpandaResponse(
     : deadline;
   const started = performance.now();
   const details: RenderFailureDetails = { renderStage: "validate_url" };
+  let close: (() => Promise<void>) | undefined;
 
   try {
     await validateSourceUrl(target, options.resolver, signal);
@@ -56,21 +57,21 @@ export async function getLightpandaResponse(
       timeout: Math.max(1, options.timeoutMs - (performance.now() - started)),
     });
     let closing: Promise<void> | undefined;
-    const close = () => {
+    close = () => {
       closing ??= browser.close().catch(() => {});
       return closing;
     };
     signal.addEventListener("abort", close, { once: true });
 
-    try {
-      signal.throwIfAborted();
-      return await readRenderedPage(browser, target, options, signal, details);
-    } finally {
+    signal.throwIfAborted();
+    return await readRenderedPage(browser, target, options, signal, details);
+  } catch (error) {
+    throw classifyRenderError(error, signal, details);
+  } finally {
+    if (close) {
       signal.removeEventListener("abort", close);
       await close();
     }
-  } catch (error) {
-    throw classifyRenderError(error, signal, details);
   }
 }
 
@@ -111,24 +112,34 @@ async function readRenderedPage(
   const finalUrl = page.url();
   await validateSourceUrl(finalUrl, resolver, signal);
   details.renderStage = "read_html";
-  // Check the size before sending HTML over the connection.
-  const html = await page.locator("html").evaluate(
-    (root, limit) => {
-      const html = root.outerHTML;
-      if (
-        html.length > limit ||
-        new TextEncoder().encode(html).length > limit
-      ) {
-        return null;
-      }
-      return html;
-    },
+  const body = await readRenderedHtml(
+    page,
     Math.min(maxBytes, maxRenderedBytes),
   );
+  return { finalUrl, status, contentType, body };
+}
+
+async function readRenderedHtml(
+  page: Page,
+  byteLimit: number,
+): Promise<Buffer> {
+  const html = await page.locator("html").evaluate((root, limit) => {
+    const html = root.outerHTML;
+    if (html.length > limit || new TextEncoder().encode(html).length > limit) {
+      return null;
+    }
+    return html;
+  }, byteLimit);
   if (html === null) {
     throw new LightpandaError("oversized_response");
   }
-  return { finalUrl, status, contentType, body: Buffer.from(html) };
+  if (typeof html !== "string") {
+    throw new TypeError("Invalid rendered HTML");
+  }
+  if (Buffer.byteLength(html) > byteLimit) {
+    throw new LightpandaError("oversized_response");
+  }
+  return Buffer.from(html);
 }
 
 function classifyRenderError(

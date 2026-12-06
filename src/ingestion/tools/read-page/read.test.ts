@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
-import { createResearchBudget } from "../../runtime/budget";
+import { createResearchBudget, ResearchLimitError } from "../../runtime/budget";
 import { readPage } from "./read";
 import { extractSource } from "./extract";
 import { createSourceSession } from "../session";
@@ -125,6 +125,37 @@ describe("readPage", () => {
       expect(firecrawlRequest).not.toHaveBeenCalled();
     },
   );
+
+  it("logs the budget reason when Lightpanda cannot start", async () => {
+    vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+    const budget = createResearchBudget();
+    vi.spyOn(budget, "consumePage")
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {
+        throw new ResearchLimitError("time");
+      });
+    const lightpandaRequest = mockResponse("<p>Rendered page</p>");
+    const log = {
+      debug: vi.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      child: vi.fn(),
+    };
+    await readPage(sourceUrl, {
+      request: mockResponse(
+        "<p>Direct text</p><script src='/app.js'></script>",
+      ),
+      budget,
+      lightpandaRequest,
+      log,
+    });
+    expect(lightpandaRequest).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledWith(
+      "Lightpanda fallback failed",
+      expect.objectContaining({ errorCode: "time_budget_exhausted" }),
+    );
+  });
 
   it("falls back on 403 using the env key, final URL and shared extraction", async () => {
     vi.stubEnv("FIRECRAWL_KEY", "test-key");

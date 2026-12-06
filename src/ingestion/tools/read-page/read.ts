@@ -69,6 +69,9 @@ const SAFE_REQUEST_REASONS = new Set([
 ]);
 
 function requestReason(error: unknown): string {
+  if (error instanceof ResearchLimitError) {
+    return `${error.limit}_budget_exhausted`;
+  }
   if (error instanceof UnsafeSourceError) {
     return error.message;
   }
@@ -250,11 +253,7 @@ async function tryRenderedFallback(
       extracted.needsJavascript &&
       (response.contentType.includes("text/html") ||
         response.contentType.includes("application/xhtml+xml")));
-  if (
-    result.method !== "http" ||
-    !needsRender ||
-    options.budget.remaining().durationMs < 1_000
-  ) {
+  if (result.method !== "http" || !needsRender) {
     return directMaps;
   }
 
@@ -313,10 +312,7 @@ async function tryRenderedFallback(
     options.log?.warn(failureMessage, {
       attemptedUrl: response.finalUrl,
       provider: "firecrawl",
-      errorCode:
-        error instanceof ResearchLimitError
-          ? `${error.limit}_budget_exhausted`
-          : requestReason(error),
+      errorCode: requestReason(error),
     });
   }
   return directMaps;
@@ -351,9 +347,7 @@ async function appendMapEvidence(
         block += `\n\n${myMapMarkdown(parseMyMap(mapResponse.body.toString("utf8")))}`;
       } catch (error) {
         let reason = requestReason(error);
-        if (error instanceof ResearchLimitError) {
-          reason = `${error.limit}_budget_exhausted`;
-        } else if (
+        if (
           error instanceof Error &&
           /^(?:unsupported_map_data|map_http_\d+)$/.test(error.message)
         ) {
@@ -380,7 +374,7 @@ export async function readPage(
       return {
         ...result,
         status: "failed",
-        reasonCode: `${error.limit}_budget_exhausted`,
+        reasonCode: requestReason(error),
       };
     }
     throw error;
@@ -416,10 +410,7 @@ export async function readPage(
     return {
       ...result,
       status: "failed",
-      reasonCode:
-        error instanceof ResearchLimitError
-          ? `${error.limit}_budget_exhausted`
-          : requestReason(error),
+      reasonCode: requestReason(error),
     };
   }
 

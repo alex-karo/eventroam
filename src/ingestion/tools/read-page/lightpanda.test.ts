@@ -40,8 +40,10 @@ it("treats a rendered 403 as a render failure that permits fallback", async () =
   expect(close).toHaveBeenCalledOnce();
 });
 
-it("reports a robots restriction from the browser as a stop reason", async () => {
-  const close = vi.fn().mockResolvedValue(undefined);
+it("keeps a robots restriction when the deadline expires during CDP close", async () => {
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+  const close = vi.fn(async () => deadline.abort());
   vi.spyOn(chromium, "connectOverCDP").mockResolvedValue({
     close,
     newPage: vi.fn().mockResolvedValue({
@@ -64,23 +66,55 @@ it("reports a robots restriction from the browser as a stop reason", async () =>
   expect(close).toHaveBeenCalledOnce();
 });
 
-it("reads rendered HTML with a mixed-case content type after a direct 403", async () => {
-  vi.stubEnv("LIGHTPANDA_URL", endpoint);
+type EvaluateHtml = (
+  read: (root: Pick<Element, "outerHTML">, limit: number) => string | null,
+  limit: number,
+) => string | null;
+
+function mockHtmlPage(evaluate: EvaluateHtml, contentType = "text/html") {
+  const readHtml = vi.fn(evaluate);
   vi.spyOn(chromium, "connectOverCDP").mockResolvedValue({
     close: vi.fn().mockResolvedValue(undefined),
     newPage: vi.fn().mockResolvedValue({
       goto: vi.fn().mockResolvedValue({
         status: () => 200,
-        headers: () => ({ "content-type": "Text/HTML; Charset=UTF-8" }),
+        headers: () => ({ "content-type": contentType }),
       }),
       url: () => target,
-      locator: () => ({
-        evaluate: vi
-          .fn()
-          .mockResolvedValue("<html><p>Festival dates</p></html>"),
-      }),
+      locator: () => ({ evaluate: readHtml }),
     }),
   } as never);
+  return readHtml;
+}
+
+it.each(["renderer", "studio"] as const)(
+  "rejects oversized UTF-8 HTML in %s",
+  async (where) => {
+    const outerHTML = "<html>é</html>";
+    const readHtml = mockHtmlPage((read, limit) =>
+      where === "renderer" ? read({ outerHTML }, limit) : outerHTML,
+    );
+    await expect(
+      getLightpandaResponse(target, {
+        endpoint,
+        maxBytes: outerHTML.length,
+        timeoutMs: 10_000,
+        resolver,
+      }),
+    ).rejects.toMatchObject({ message: "oversized_response" });
+    expect(readHtml).toHaveReturnedWith(
+      where === "renderer" ? null : outerHTML,
+    );
+  },
+);
+
+it("reads rendered HTML with a mixed-case content type after a direct 403", async () => {
+  vi.stubEnv("LIGHTPANDA_URL", endpoint);
+  mockHtmlPage(
+    (read, limit) =>
+      read({ outerHTML: "<html><p>Festival dates</p></html>" }, limit),
+    "Text/HTML; Charset=UTF-8",
+  );
   const page = await readPage(target, {
     budget: createResearchBudget(),
     resolver,
