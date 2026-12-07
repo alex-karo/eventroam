@@ -5,6 +5,8 @@ import {
   type LookupHost,
 } from "../network";
 
+const FIRECRAWL_TIMEOUT_MS = 30_000;
+
 const scrapeResponse = z.object({
   success: z.literal(true),
   data: z.object({
@@ -32,20 +34,14 @@ export async function getFirecrawlResponse(
     apiKey: string;
     maxBytes: number;
     signal?: AbortSignal;
-    timeoutMs: number;
     format?: "html" | "rawHtml";
     resolver?: LookupHost;
     request?: typeof fetch;
   },
 ): Promise<BoundedResponse> {
-  // Firecrawl rejects provider timeouts below one second; do not start work
-  // that cannot fit in the remaining local budget.
-  if (options.timeoutMs < 1_000) {
-    throw new FirecrawlError("timeout");
-  }
   const format = options.format ?? "rawHtml";
   const signal = AbortSignal.any([
-    AbortSignal.timeout(options.timeoutMs),
+    AbortSignal.timeout(FIRECRAWL_TIMEOUT_MS),
     ...(options.signal ? [options.signal] : []),
   ]);
   try {
@@ -65,7 +61,7 @@ export async function getFirecrawlResponse(
           formats: [format],
           onlyMainContent: false,
           maxAge: 0,
-          timeout: options.timeoutMs,
+          timeout: FIRECRAWL_TIMEOUT_MS,
           proxy: "auto",
           skipTlsVerification: false,
         }),

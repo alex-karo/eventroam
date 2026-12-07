@@ -6,7 +6,6 @@ const resolver = vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]);
 const options = {
   apiKey: "test-secret",
   maxBytes: 2048,
-  timeoutMs: 1000,
   resolver,
 };
 
@@ -34,7 +33,7 @@ it("requests fresh raw HTML with authentication and returns the source status an
     formats: ["rawHtml"],
     onlyMainContent: false,
     maxAge: 0,
-    timeout: 1000,
+    timeout: 30_000,
     proxy: "auto",
     skipTlsVerification: false,
   });
@@ -158,7 +157,7 @@ it("rejects unsafe final source URLs", async () => {
   ).rejects.toThrow("unsafe_address");
 });
 
-it("aborts the API request when its time limit expires", async () => {
+it("aborts the API request when the run deadline expires", async () => {
   const request = vi
     .fn<typeof fetch>()
     .mockImplementation(async (_url, init) => {
@@ -176,13 +175,17 @@ it("aborts the API request when its time limit expires", async () => {
       return Response.json(document());
     });
   await expect(
-    getFirecrawlResponse(target, { ...options, request }),
+    getFirecrawlResponse(target, {
+      ...options,
+      request,
+      signal: AbortSignal.timeout(100),
+    }),
   ).rejects.toThrow("timeout");
   expect(request).toHaveBeenCalledOnce();
 });
 
 it.each(["initial", "final"])(
-  "bounds a hanging %s DNS lookup by the request deadline",
+  "bounds a hanging %s DNS lookup by the run deadline",
   async (stage) => {
     const request = vi
       .fn<typeof fetch>()
@@ -199,24 +202,10 @@ it.each(["initial", "final"])(
         ...options,
         request,
         resolver: hangingLookup,
+        signal: AbortSignal.timeout(100),
       }),
     ).rejects.toThrow("timeout");
     expect(request).toHaveBeenCalledTimes(stage === "initial" ? 0 : 1);
     expect(hangingLookup).toHaveBeenCalledTimes(stage === "initial" ? 1 : 2);
   },
 );
-
-it("does not start DNS or an API request when less than one second remains", async () => {
-  const request = vi.fn<typeof fetch>();
-  const lookup = vi.fn<typeof resolver>();
-  await expect(
-    getFirecrawlResponse(target, {
-      ...options,
-      timeoutMs: 999,
-      request,
-      resolver: lookup,
-    }),
-  ).rejects.toThrow("timeout");
-  expect(lookup).not.toHaveBeenCalled();
-  expect(request).not.toHaveBeenCalled();
-});

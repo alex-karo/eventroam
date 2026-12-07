@@ -15,7 +15,7 @@ afterEach(() => {
 
 it("treats a rendered 403 as a render failure that permits fallback", async () => {
   const close = vi.fn().mockResolvedValue(undefined);
-  vi.spyOn(chromium, "connectOverCDP").mockResolvedValue({
+  const connect = vi.spyOn(chromium, "connectOverCDP").mockResolvedValue({
     close,
     newPage: vi.fn().mockResolvedValue({
       goto: vi.fn().mockResolvedValue({ status: () => 403 }),
@@ -25,7 +25,6 @@ it("treats a rendered 403 as a render failure that permits fallback", async () =
     getLightpandaResponse(target, {
       endpoint,
       maxBytes: 1024,
-      timeoutMs: 10_000,
       resolver,
     }),
   ).rejects.toMatchObject({
@@ -37,6 +36,7 @@ it("treats a rendered 403 as a render failure that permits fallback", async () =
       renderHttpStatus: 403,
     },
   });
+  expect(connect).toHaveBeenCalledWith(endpoint, { timeout: 10_000 });
   expect(close).toHaveBeenCalledOnce();
 });
 
@@ -72,7 +72,6 @@ it.each(["renderer", "studio"] as const)(
       getLightpandaResponse(target, {
         endpoint,
         maxBytes: outerHTML.length,
-        timeoutMs: 10_000,
         resolver,
       }),
     ).rejects.toMatchObject({ message: "oversized_response" });

@@ -78,8 +78,11 @@ function requestReason(error: unknown): string {
   if (error instanceof FirecrawlError || error instanceof LightpandaError) {
     return error.message;
   }
-  if (error instanceof Error && SAFE_REQUEST_REASONS.has(error.message)) {
-    return error.message;
+  if (error instanceof Error) {
+    const reason = error.name === "TimeoutError" ? "timeout" : error.message;
+    if (SAFE_REQUEST_REASONS.has(reason)) {
+      return reason;
+    }
   }
   return "request_failed";
 }
@@ -95,12 +98,12 @@ async function tryLightpanda(
   direct: BoundedResponse,
   options: ReadPageOptions,
   trigger: RenderTrigger,
-) {
+): Promise<RenderedSource | undefined> {
   const endpoint = process.env.LIGHTPANDA_URL?.trim();
-  const timeoutMs = Math.min(10_000, options.budget.remaining().durationMs);
-  if (!endpoint || timeoutMs < 1_000 || options.signal?.aborted) {
+  if (!endpoint || options.signal?.aborted) {
     return;
   }
+  options.budget.consumePage();
   const fields = {
     attemptedUrl: direct.finalUrl,
     httpStatus: direct.status,
@@ -108,12 +111,10 @@ async function tryLightpanda(
     trigger,
   };
   try {
-    options.budget.consumePage();
     const response = await (options.lightpandaRequest ?? getLightpandaResponse)(
       direct.finalUrl,
       {
         endpoint,
-        timeoutMs,
         maxBytes: options.budget.limits.pageBytes,
         signal: options.signal,
         resolver: options.resolver,
@@ -124,7 +125,7 @@ async function tryLightpanda(
       options.budget.limits.pageBytes,
     );
     options.log?.info("Source rendered with Lightpanda", fields);
-    return { response, extracted };
+    return { response, extracted, method: "lightpanda" };
   } catch (error) {
     options.log?.warn("Lightpanda fallback failed", {
       ...fields,
@@ -173,46 +174,60 @@ async function tryRenderSource(
   result: ReadPageResult,
   trigger: RenderTrigger,
 ): Promise<RenderedSource | undefined> {
-  const local = await tryLightpanda(direct, options, trigger);
-  if (local) {
-    return { ...local, method: "lightpanda" };
-  }
+  try {
+    const local = await tryLightpanda(direct, options, trigger);
+    if (local) {
+      return local;
+    }
 
-  const apiKey = (options.firecrawlKey ?? process.env.FIRECRAWL_KEY)?.trim();
-  if (
-    !apiKey ||
-    options.signal?.aborted ||
-    options.budget.remaining().durationMs < 1_000
-  ) {
-    return;
+    const apiKey = (options.firecrawlKey ?? process.env.FIRECRAWL_KEY)?.trim();
+    if (!apiKey || options.signal?.aborted) {
+      return;
+    }
+    options.budget.consumePage();
+    const blocked = trigger === "http_403";
+    const fields = { attemptedUrl: direct.finalUrl, provider: "firecrawl" };
+    if (blocked) {
+      result.method = "firecrawl";
+      options.log?.info("Blocked source uses Firecrawl fallback", {
+        ...fields,
+        httpStatus: 403,
+      });
+    } else {
+      options.log?.info("Source uses Firecrawl render fallback", {
+        ...fields,
+        trigger,
+      });
+    }
+    const response = await (options.firecrawlRequest ?? getFirecrawlResponse)(
+      direct.finalUrl,
+      {
+        apiKey,
+        format: blocked ? "rawHtml" : "html",
+        signal: options.signal,
+        maxBytes: options.budget.limits.pageBytes,
+        resolver: options.resolver,
+      },
+    );
+    return { response, method: "firecrawl" };
+  } catch (error) {
+    if (!(error instanceof ResearchLimitError)) {
+      throw error;
+    }
   }
-  options.budget.consumePage();
-  const blocked = trigger === "http_403";
-  const fields = { attemptedUrl: direct.finalUrl, provider: "firecrawl" };
-  if (blocked) {
-    result.method = "firecrawl";
-    options.log?.info("Blocked source uses Firecrawl fallback", {
-      ...fields,
-      httpStatus: 403,
-    });
-  } else {
-    options.log?.info("Source uses Firecrawl render fallback", {
-      ...fields,
-      trigger,
-    });
-  }
-  const response = await (options.firecrawlRequest ?? getFirecrawlResponse)(
-    direct.finalUrl,
-    {
-      apiKey,
-      format: blocked ? "rawHtml" : "html",
-      signal: options.signal,
-      maxBytes: options.budget.limits.pageBytes,
-      timeoutMs: Math.min(30_000, options.budget.remaining().durationMs),
-      resolver: options.resolver,
-    },
-  );
-  return { response, method: "firecrawl" };
+}
+
+function requestPage(
+  url: string,
+  { request = getBoundedResponse, budget, signal, resolver }: ReadPageOptions,
+) {
+  return request(url, {
+    signal,
+    maxBytes: budget.limits.pageBytes,
+    timeoutMs: Math.min(15_000, budget.remaining().durationMs),
+    resolver,
+    onRetry: () => budget.consumePage(),
+  });
 }
 
 async function fetchSource(
@@ -220,18 +235,12 @@ async function fetchSource(
   options: ReadPageOptions,
   result: ReadPageResult,
 ): Promise<FetchedSource> {
-  const response = await (options.request ?? getBoundedResponse)(url, {
-    signal: options.signal,
-    maxBytes: options.budget.limits.pageBytes,
-    timeoutMs: Math.min(15_000, options.budget.remaining().durationMs),
-    resolver: options.resolver,
-    onRetry: () => options.budget.consumePage(),
-  });
-  result.finalUrl = response.finalUrl;
-  result.httpStatus = response.status;
+  const response = await requestPage(url, options);
   if (response.status !== 403) {
     return { response };
   }
+  result.finalUrl = response.finalUrl;
+  result.httpStatus = response.status;
   const rendered = await tryRenderSource(response, options, result, "http_403");
   if (!rendered) {
     return { response };
@@ -267,20 +276,13 @@ async function tryRenderedFallback(
       return directMaps;
     }
     const renderedResponse = fallback.response;
-    if (
-      renderedResponse.status < 200 ||
-      renderedResponse.status >= 300 ||
-      renderedResponse.body.length > options.budget.limits.pageBytes
-    ) {
-      options.log?.warn(failureMessage, {
-        attemptedUrl: response.finalUrl,
-        provider: "firecrawl",
-        errorCode:
-          renderedResponse.body.length > options.budget.limits.pageBytes
-            ? "oversized_response"
-            : `firecrawl_page_http_${renderedResponse.status}`,
-      });
-      return directMaps;
+    if (renderedResponse.body.length > options.budget.limits.pageBytes) {
+      throw new FirecrawlError("oversized_response");
+    }
+    if (renderedResponse.status < 200 || renderedResponse.status >= 300) {
+      throw new FirecrawlError(
+        `firecrawl_page_http_${renderedResponse.status}`,
+      );
     }
     const rendered =
       fallback.extracted ??
@@ -328,16 +330,7 @@ async function appendMapEvidence(
     if (ref.mid) {
       try {
         options.budget.consumePage();
-        const mapResponse = await (options.request ?? getBoundedResponse)(
-          ref.url,
-          {
-            signal: options.signal,
-            maxBytes: options.budget.limits.pageBytes,
-            timeoutMs: Math.min(15_000, options.budget.remaining().durationMs),
-            resolver: options.resolver,
-            onRetry: () => options.budget.consumePage(),
-          },
-        );
+        const mapResponse = await requestPage(ref.url, options);
         if (mapResponse.body.length > options.budget.limits.pageBytes) {
           throw new Error("oversized_response");
         }
@@ -363,19 +356,16 @@ async function appendMapEvidence(
 
 export async function readPage(
   inputUrl: string,
-  options: ReadPageOptions,
+  input: ReadPageOptions,
 ): Promise<ReadPageResult> {
-  const at = (options.now?.() ?? new Date()).toISOString();
+  const { budget, signal, now } = input;
+  const at = (now?.() ?? new Date()).toISOString();
   const result = baseResult(inputUrl, at);
   try {
-    options.budget.consumePage();
+    budget.consumePage();
   } catch (error) {
     if (error instanceof ResearchLimitError) {
-      return {
-        ...result,
-        status: "failed",
-        reasonCode: requestReason(error),
-      };
+      return { ...result, reasonCode: requestReason(error) };
     }
     throw error;
   }
@@ -391,7 +381,7 @@ export async function readPage(
       throw new Error("unsafe_url");
     }
   } catch {
-    return { ...result, status: "failed", reasonCode: "invalid_url" };
+    return { ...result, reasonCode: "invalid_url" };
   }
   if (socialHost(parsed.hostname)) {
     return {
@@ -403,29 +393,28 @@ export async function readPage(
     };
   }
 
+  const options = {
+    ...input,
+    signal: AbortSignal.any([
+      AbortSignal.timeout(budget.remaining().durationMs),
+      ...(signal ? [signal] : []),
+    ]),
+  };
   let fetched: FetchedSource;
   try {
     fetched = await fetchSource(parsed.href, options, result);
   } catch (error) {
-    return {
-      ...result,
-      status: "failed",
-      reasonCode: requestReason(error),
-    };
+    return { ...result, reasonCode: requestReason(error) };
   }
 
   const { response } = fetched;
   result.finalUrl = response.finalUrl;
   result.httpStatus = response.status;
   if (response.body.length > options.budget.limits.pageBytes) {
-    return { ...result, status: "failed", reasonCode: "oversized_response" };
+    return { ...result, reasonCode: "oversized_response" };
   }
   if (response.status < 200 || response.status >= 300) {
-    return {
-      ...result,
-      status: "failed",
-      reasonCode: `http_${response.status}`,
-    };
+    return { ...result, reasonCode: `http_${response.status}` };
   }
   const supported = [
     "text/html",

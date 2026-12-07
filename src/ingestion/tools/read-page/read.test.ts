@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
-import { createResearchBudget, ResearchLimitError } from "../../runtime/budget";
+import { createResearchBudget } from "../../runtime/budget";
 import { readPage } from "./read";
 import { extractSource } from "./extract";
 import { createSourceSession } from "../session";
@@ -126,37 +126,6 @@ describe("readPage", () => {
     },
   );
 
-  it("logs the budget reason when Lightpanda cannot start", async () => {
-    vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
-    const budget = createResearchBudget();
-    vi.spyOn(budget, "consumePage")
-      .mockImplementationOnce(() => {})
-      .mockImplementationOnce(() => {
-        throw new ResearchLimitError("time");
-      });
-    const lightpandaRequest = mockResponse("<p>Rendered page</p>");
-    const log = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-      child: vi.fn(),
-    };
-    await readPage(sourceUrl, {
-      request: mockResponse(
-        "<p>Direct text</p><script src='/app.js'></script>",
-      ),
-      budget,
-      lightpandaRequest,
-      log,
-    });
-    expect(lightpandaRequest).not.toHaveBeenCalled();
-    expect(log.warn).toHaveBeenCalledWith(
-      "Lightpanda fallback failed",
-      expect.objectContaining({ errorCode: "time_budget_exhausted" }),
-    );
-  });
-
   it("falls back on 403 using the env key, final URL and shared extraction", async () => {
     vi.stubEnv("FIRECRAWL_KEY", "test-key");
     const budget = createResearchBudget();
@@ -198,7 +167,6 @@ describe("readPage", () => {
       expect.objectContaining({
         apiKey: "test-key",
         format: "rawHtml",
-        timeoutMs: 30_000,
       }),
     );
     expect(result).toMatchObject({
@@ -863,32 +831,27 @@ describe("readPage", () => {
     expect(result.reasonCode).toBeUndefined();
   });
 
-  it("keeps the direct page when less than one second remains", async () => {
+  it("keeps the direct page after the deadline", async () => {
+    vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
     let now = 0;
-    const budget = createResearchBudget({ durationMs: 1_500 }, () => now);
-    const request = mockResponse(
+    const durationMs = 1_500;
+    const budget = createResearchBudget({ durationMs }, () => now);
+    const directResponse = mockResponse(
       '<main>Loading</main><script src="/app.js"></script>',
     );
-    request.mockImplementationOnce(async () => {
-      now = 600;
-      return {
-        finalUrl: sourceUrl,
-        status: 200,
-        contentType: "text/html",
-        body: Buffer.from(
-          '<main>Loading</main><script src="/app.js"></script>',
-        ),
-      };
-    });
-    const firecrawlRequest = mockResponse(
-      `<main>${"Festival programme ".repeat(20)}</main>`,
-    );
+    const lightpandaRequest = mockResponse("<p>Lightpanda</p>");
+    const firecrawlRequest = mockResponse("<p>Firecrawl</p>");
     const result = await readPage(sourceUrl, {
       budget,
-      request,
+      request: async () => {
+        now = durationMs;
+        return directResponse();
+      },
+      lightpandaRequest,
       firecrawlRequest,
       firecrawlKey: "test-key",
     });
+    expect(lightpandaRequest).not.toHaveBeenCalled();
     expect(firecrawlRequest).not.toHaveBeenCalled();
     expect(budget.snapshot().pages).toBe(1);
     expect(result).toMatchObject({ method: "http", status: "ok" });

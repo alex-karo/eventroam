@@ -6,6 +6,7 @@ import {
   type LookupHost,
 } from "../network";
 
+const LIGHTPANDA_TIMEOUT_MS = 10_000;
 const maxRenderedBytes = 2 * 1024 * 1024;
 
 interface RenderFailureDetails {
@@ -33,7 +34,6 @@ export class LightpandaError extends Error {
 interface LightpandaOptions {
   endpoint: string;
   maxBytes: number;
-  timeoutMs: number;
   signal?: AbortSignal;
   resolver?: LookupHost;
 }
@@ -42,19 +42,19 @@ export async function getLightpandaResponse(
   target: string,
   options: LightpandaOptions,
 ): Promise<BoundedResponse> {
-  const deadline = AbortSignal.timeout(options.timeoutMs);
-  const signal = options.signal
-    ? AbortSignal.any([deadline, options.signal])
-    : deadline;
-  const started = performance.now();
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(LIGHTPANDA_TIMEOUT_MS),
+    ...(options.signal ? [options.signal] : []),
+  ]);
   const details: RenderFailureDetails = { renderStage: "validate_url" };
   let close: (() => Promise<void>) | undefined;
 
   try {
     await validateSourceUrl(target, options.resolver, signal);
+    signal.throwIfAborted();
     details.renderStage = "connect";
     const browser = await chromium.connectOverCDP(options.endpoint, {
-      timeout: Math.max(1, options.timeoutMs - (performance.now() - started)),
+      timeout: LIGHTPANDA_TIMEOUT_MS,
     });
     let closing: Promise<void> | undefined;
     close = () => {
