@@ -15,9 +15,9 @@ Write as the Eventroam team. Replace the text in brackets with details from the 
 
 We turn [source material] into [data a reader can use]. We can deliver [records] to your product or build the pipeline your team needs to [task].
 
-### Process example
+### Process story
 
-Choose a published festival edition with a saved change. Link to the sources that the team compared. Show what each source says, how the team matched the edition, and which field changed. Check the old and new values in the catalog history. Link to the published result.
+Show how updates from several websites reach the catalog. Explain each step in one short sentence. Show what the quote records, how an agent checks the proposed edit, and where the updated details appear.
 
 ### Services
 

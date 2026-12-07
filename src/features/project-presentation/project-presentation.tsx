@@ -114,11 +114,6 @@ export function ProjectPresentation({
   festivalsHref,
   itHref,
 }: Readonly<Props & { itHref: string }>) {
-  const editionHref = new URL(
-    editionPath("marco-polo-fest-3f7d7e45", "2026"),
-    festivalsHref,
-  ).href;
-
   return (
     <PresentationLayout>
       <section className={styles.introduction} aria-labelledby="home-title">
@@ -128,25 +123,21 @@ export function ProjectPresentation({
           </h1>
           <div>
             <p className={styles.lead}>
-              We collect and update data from public sources. We deliver it to
-              you or build a pipeline for your team.
+              Get up-to-date public data or a custom system to collect it.
             </p>
-            <EmailLink placement="hero">Discuss your data needs</EmailLink>
+            <EmailLink placement="hero">Email us</EmailLink>
           </div>
         </div>
       </section>
 
-      <DataProcess>
-        <CatalogLink href={editionHref}>View the catalog record</CatalogLink>
-      </DataProcess>
+      <DataProcess />
 
       <div className={styles.services}>
         <section className={styles.service}>
           <h2>Data for your product</h2>
           <p>
-            Use records with the details your product needs. See how our live
-            festival catalog uses the same data for its listings, map, and
-            festival pages.
+            Use data from our catalogs in your maps, calendars, and event
+            listings.
           </p>
           <Link className={styles.textLink} href="/data">
             <span className={styles.serviceLinkLabel}>
