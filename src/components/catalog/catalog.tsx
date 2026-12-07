@@ -4,7 +4,6 @@ import { durationDays, isPastEdition } from "@/catalog/domain/dates";
 import { Icon } from "./icons";
 import {
   basePrice,
-  categoryPrice,
   dateRangeParts,
   placeName,
   scheduleStatusLabels,
@@ -108,55 +107,6 @@ export function Status({
   return label ? (
     <p className={`edition-state state-${edition.status}`}>{label}</p>
   ) : null;
-}
-const availabilityLabels = {
-  available: "Available",
-  sold_out: "Sold out",
-  closed: "Ticket sales closed",
-};
-export function TicketCategories({
-  edition,
-  now = new Date(),
-  categories = edition.ticketCategories,
-}: Readonly<{
-  edition: PublicEdition;
-  now?: Date;
-  categories?: PublicEdition["ticketCategories"];
-}>) {
-  if (categories.length === 0) {
-    return null;
-  }
-  const past = isPastEdition(edition, now);
-  return (
-    <ul className="ticket-categories">
-      {categories.map((category, index) => {
-        const availability = category.availability ?? "unknown";
-        const showStatus =
-          availability !== "unknown" && !(past && availability === "available");
-        return (
-          <li key={`${category.label}:${index}`}>
-            <div className="ticket-category-heading">
-              <div className="ticket-category-name">
-                <strong>{category.label}</strong>
-                {showStatus && (
-                  <span
-                    className="ticket-status"
-                    data-availability={availability}
-                  >
-                    {availabilityLabels[availability]}
-                  </span>
-                )}
-              </div>
-              <span className="ticket-category-price">
-                {categoryPrice(category)}
-              </span>
-            </div>
-            {category.terms && <p>{category.terms}</p>}
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
 export function TicketPrice({
   edition,

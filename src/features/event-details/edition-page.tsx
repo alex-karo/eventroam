@@ -147,7 +147,7 @@ export function EditionDetailsPage({
             offer={offer}
           />
         </header>
-        <EditionTickets edition={edition} now={now} past={past} offer={offer} />
+        <EditionTickets edition={edition} past={past} offer={offer} />
         {located && (
           <EditionLocation
             edition={edition}

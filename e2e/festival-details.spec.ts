@@ -54,7 +54,9 @@ test("the page link opens a new tab and keeps the selected result", async ({
   await expect(details.locator(".edition-featured-ticket")).toContainText(
     "Regular",
   );
-  await expect(details.locator(".edition-featured-price")).toHaveText("€99.90");
+  await expect(
+    details.locator(".edition-featured-ticket .ticket-category-price"),
+  ).toHaveText("€99.90");
   await expect(details.locator(".edition-published-price")).toContainText(
     "Promotion price",
   );
@@ -64,6 +66,28 @@ test("the page link opens a new tab and keeps the selected result", async ({
   await expect(details.locator(".ticket-categories")).toContainText(
     "Price not available",
   );
+});
+
+test("ticket arrows reveal more cards and return to the first card", async ({
+  page,
+}) => {
+  await page.goto("/events/fictional-field-days/2027#tickets");
+  const section = page.getByRole("region", { name: "Ticket categories" });
+  const cards = section.getByRole("listitem");
+  const previous = section.getByRole("button", { name: "Previous ticket" });
+  const next = section.getByRole("button", { name: "Next ticket" });
+
+  await expect(previous).toBeDisabled();
+  await expect(cards.first()).toContainText("Regular");
+  await expect(cards.last()).not.toBeInViewport({ ratio: 0.9 });
+
+  await next.press("Enter");
+  await expect(previous).toBeEnabled();
+  await expect(cards.nth(1)).toBeInViewport({ ratio: 0.9 });
+  await expect(cards.first()).not.toBeInViewport({ ratio: 0.9 });
+  await previous.click();
+  await expect(previous).toBeDisabled();
+  await expect(cards.first()).toBeInViewport({ ratio: 0.9 });
 });
 
 test("closing an edition tab keeps selection and the mobile sheet", async ({

@@ -397,7 +397,7 @@ test("Edition opening shows facts, price and booking links", () => {
   expect(booking.find('a[href="#tickets"]')).toHaveLength(0);
   expect($("#tickets").text()).toContain("Sold out");
   expect(
-    $("main section > h2")
+    $("main section h2")
       .map((_, el) => $(el).text())
       .get(),
   ).toEqual(["Ticket categories"]);
@@ -575,21 +575,21 @@ test("Edition shows the regular price and keeps the sold-out promotion details",
     "Check availability and fees.",
   );
   expect($(".edition-featured-ticket h3").text()).toBe("Regular");
-  expect($(".edition-featured-availability").text()).toBe("Available");
-  expect($(".edition-featured-terms").text()).toContain(
-    "Check conditions and fees",
-  );
+  expect($(".edition-featured-ticket .ticket-status").text()).toBe("Available");
   expect(
-    $(".edition-other-tickets .ticket-category-name strong")
+    $(".edition-featured-ticket .ticket-category-body p").text(),
+  ).toContain("Check conditions and fees");
+  expect(
+    $(".ticket-categories > li h3")
       .map((_, el) => $(el).text())
       .get(),
-  ).toEqual(["Children", "Group", "Early Bird"]);
+  ).toEqual(["Regular", "Children", "Group", "Early Bird"]);
   expect($(".edition-published-price").text()).toContain("From €69.90");
   expect($(".edition-published-price").text()).toContain(
     promotion.priceQualification,
   );
-  const children = $("#tickets .ticket-category-heading").filter(
-    (_, element) => $(element).find("strong").text() === "Children",
+  const children = $("#tickets .ticket-categories > li").filter(
+    (_, element) => $(element).find("h3").text() === "Children",
   );
   expect(children.find(".ticket-category-price").text()).toBe("Free");
   expect(children.find(".ticket-status")).toHaveLength(0);
@@ -613,7 +613,7 @@ test("Edition keeps the starting price when a category is available at that pric
     promotion.priceQualification,
   );
   expect($(".edition-featured-ticket h3").text()).toBe("Standard");
-  expect($(".edition-featured-availability").text()).toBe("Available");
+  expect($(".edition-featured-ticket .ticket-status").text()).toBe("Available");
   expect($(".edition-published-price")).toHaveLength(0);
 });
 
@@ -697,14 +697,15 @@ test.each([
     );
     expect(page("#tickets").text()).toContain(ticket.terms);
     expect(page("#tickets").text()).toContain(ticket.label);
-    expect(page(".edition-other-tickets")).toHaveLength(0);
     if (variant.expected !== null) {
       expect(page(".edition-featured-ticket h3").text()).toBe(ticket.label);
-      expect(page(".edition-featured-price").text()).toBe("€240.00");
-      expect(page(".edition-featured-availability").text()).toBe(
+      expect(
+        page(".edition-featured-ticket .ticket-category-price").text(),
+      ).toBe("€240.00");
+      expect(page(".edition-featured-ticket .ticket-status").text()).toBe(
         variant.expected,
       );
-      expect(page(".ticket-categories")).toHaveLength(0);
+      expect(page(".ticket-categories > li")).toHaveLength(1);
     } else {
       expect(page(".edition-featured-ticket")).toHaveLength(0);
       expect(page(".ticket-categories")).toHaveLength(1);
@@ -965,7 +966,7 @@ test("conference previews keep a group-only rate with its terms on the edition p
   expect(page(".edition-price-missing").text()).toBe(
     "Individual full-programme price unknown",
   );
-  expect(page(".ticket-category-heading").text()).toContain("€949.00");
+  expect(page(".ticket-category-price").text()).toContain("€949.00");
   expect(page("#tickets").text()).toContain(
     "Two days, from €949 per person plus VAT. Buy at least three tickets.",
   );
