@@ -5,7 +5,7 @@ import {
   ticketBasePriceRule,
 } from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v51";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v53";
 
 const currencyRules = `## Currency
 
@@ -16,6 +16,12 @@ const currencyRules = `## Currency
 - In reason, explain inferred or corrected currencies and cite the supporting evidence in evidenceIds.
 - If the currency stays unknown, keep the literal published price in terms and omit amount and currency for that offer.
 - For an explicitly free offer, set amount to 0. Currency is optional for a free offer.`;
+
+const offerTermsRules = `## Public offer terms
+
+- Aim for 10 words in each offer's terms. Keep only facts that affect ticket choice. Omit repeated details and routine registration steps.
+- Always state any published restriction on who can buy in a short phrase. If a short summary could change who qualifies, say that eligibility rules apply.
+- Give exact amounts or rates for extra charges when known. For example, write "21% VAT extra. Individual eligibility rules apply."`;
 
 export const ticketsInstructions = `## Scope
 
@@ -53,6 +59,8 @@ ${observedTicketOfferRule}
 
 ${currencyRules}
 
+${offerTermsRules}
+
 ## Base price
 
 ${ticketBasePriceRule}
@@ -88,13 +96,15 @@ ${boundary}
 ## Return revisions
 ${returnInstructions}`;
 
-export const conferenceTicketsInstructions = `Assess only the selected current Edition. Use the organizer's sale terms in effect on currentDate and the assigned admission rule to choose the ordinary full-programme venue price. Include its offer in variants. Other supported venue options are optional. Keep the published price, coverage and material conditions together for each offer. Keep the buyer eligibility and applicable sale cutoff even when a separate note or table heading defines them. Keep supported offers when you revise a block. Omit deposits, payment plans and remote-only offers.
+export const conferenceTicketsInstructions = `Assess only the selected current Edition. Use the organizer's sale terms in effect on currentDate and the assigned admission rule to choose the ordinary full-programme venue price. Include its offer in variants. Other supported venue options are optional. Check notes and table headings for eligibility and the sale cutoff. Give the full conditions for the base offer in basePrice.qualification. Use the short public terms below for each variant. Keep supported offers when you revise a block. Omit deposits, payment plans and remote-only offers.
 
 Replace the ticket block only when sources give a published price for at least one venue offer or confirm free full-programme venue admission. A published numeric price with unknown currency qualifies. Use a null basePrice if there is no supported ordinary full-programme price in a known currency. An update with only ticket conditions would remove the saved prices. Omit the ticket change in that case.
 
 ${observedTicketOfferRule}
 
 ${currencyRules}
+
+${offerTermsRules}
 
 ${boundary}
 
