@@ -30,8 +30,9 @@ test("filter count badges fit a 320px viewport", async ({ page }) => {
   await expect(page.locator(".filter-trigger-topic")).toHaveAccessibleName(
     "Topic: Historical reenactment",
   );
-  await expect(page.locator(".filter-trigger-genre")).toContainText("+9");
-  await expect(page.locator(".filter-trigger-more")).toContainText("2");
+  await expect(filterOpener(page, "Topic")).toHaveText(/Topic\s*· 1/);
+  await expect(filterOpener(page, "Music")).toHaveText(/Music\s*· 10/);
+  await expect(filterOpener(page, "More")).toHaveText(/More\s*· 2/);
   const fits = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     return (

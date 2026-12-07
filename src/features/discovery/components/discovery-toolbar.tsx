@@ -78,7 +78,7 @@ export function DiscoveryToolbar({
           const name = summary ? `${label}: ${summary}` : label;
           const count = isMore
             ? new Set(values.map((item) => item.field)).size
-            : values.length - 1;
+            : values.length;
           return (
             <button
               key={id}
@@ -95,12 +95,10 @@ export function DiscoveryToolbar({
               onClick={(event) => onOpenPanel(id, event.currentTarget)}
             >
               <Icon name={icon} />
-              <span className="filter-trigger-value">
-                {isMore ? label : (values[0]?.label ?? label)}
-              </span>
+              <span>{label}</span>
               {count > 0 && (
-                <span className="filter-trigger-count">
-                  {`${isMore ? "· " : "+"}${count}`}
+                <span className="filter-trigger-count" aria-hidden="true">
+                  · {count}
                 </span>
               )}
               <span className="filter-chevron">
