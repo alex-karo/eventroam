@@ -5,7 +5,7 @@ import {
   ticketBasePriceRule,
 } from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v49";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v51";
 
 const currencyRules = `## Currency
 
@@ -32,20 +32,19 @@ export const ticketsInstructions = `## Scope
 
 ## Replacement
 
-- Propose a replacement only when evidence supports a price for at least one observed admission offer or confirms free full-programme admission.
+- Replace the ticket block only when a qualifying offer has a published price or the full programme is explicitly free.
 - A published numeric price with unknown currency qualifies.
-- A replacement contains the complete observed variants and basePrice with reasons and evidence.
-- When neither condition is met, omit the entire tickets proposal and preserve the saved block.
+- Give variants and basePrice with reasons and evidence. If neither condition holds, preserve the saved block.
 
 ## Variants
 
 ${observedTicketOfferRule}
 - Do not turn that navigation statement into terms or infer eligibility from a label.
 
-- Include each distinct admission variant observed for the current sale, including limited-concert passes, day tickets, admission-and-stay packages and concessions.
-- A block replaces the observed offers; it need not claim completeness of an inaccessible checkout.
-- Keep supported offers when additional offers or checkout details are unknown. Collection limits are recorded separately. Ask an owner question only for a concrete conflict or unclear applicability of an observed offer.
-- Keep eligibility and availability per offer.
+- Include distinct tickets offered separately from accommodation, including limited passes, day tickets and concessions. Keep them even if sold out or not on sale.
+- Include a paid accommodation package only if sources confirm that all admission requires booking a stay. Keep one priced package for the full programme. Label it "Festival pass + accommodation" and set basePrice to null.
+- Keep each offer's published price, sale status and material terms, including eligibility and any stay or occupancy conditions.
+- Keep supported offers when other offers or checkout details are unknown. Ask an owner question only for a concrete conflict or unclear applicability of an observed offer.
 
 - A shared ticket list can establish the year for its offers without repeating that year beside every price.
 - Use its enclosing context and dates; exclude separately dated unrelated products.
@@ -57,7 +56,7 @@ ${currencyRules}
 ## Base price
 
 ${ticketBasePriceRule}
-- Derive a paid basePrice from ordinary unrestricted full-programme prices in one currency.
+- Derive a paid basePrice from unrestricted full-programme tickets sold separately from accommodation, using prices in one currency.
 - If the seller lists the same offer in several currencies, only a price the seller identifies as primary can establish basePrice from that offer.
 - If the price has no identified currency or there are several prices with no identified primary, basePrice is null unless a separate qualifying offer supports it.
 - Keep supported concessions in variants.
@@ -76,7 +75,7 @@ Fictional examples (decisions only; complete the required schema):
 
 ## Revised ticket blocks
 
-- On a return, use the source excerpt in the note to add an applicable omitted offer or correct its price.
+- Apply the same offer selection and base price rules on every return. Use the source excerpt in the note to support any change.
 - Leave any unconfirmed availability or other terms open.
 - Check basePrice again when you revise the block.
 - Compare the pass dates with the Edition dates.

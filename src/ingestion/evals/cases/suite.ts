@@ -25,6 +25,7 @@ import { sizeEvidenceCase } from "./size-evidence/case";
 import { sizeHistoricalAndUnknownCase } from "./size-history/case";
 import { descriptionAnnouncedMoveCase } from "./size-history/announced-move";
 import { sourceKnownOffersBlockedCheckoutCase } from "./source-regressions/known-offers";
+import { sourceAccommodationOnlyCase } from "./source-regressions/accommodation-only";
 import { sourceStaleLanguageOtherProgrammeCase } from "./source-regressions/stale-language";
 import { sourceHomonymWrongSavedWebsiteCase } from "./source-regressions/homonym";
 import { searchNoAnnouncementCase } from "./search-policy/no-announcement";
@@ -90,6 +91,7 @@ export const evalCases: readonly CaseDefinition[] = [
   sizeHistoricalAndUnknownCase,
   descriptionAnnouncedMoveCase,
   sourceKnownOffersBlockedCheckoutCase,
+  sourceAccommodationOnlyCase,
   sourceStaleLanguageOtherProgrammeCase,
   sourceHomonymWrongSavedWebsiteCase,
   searchNoAnnouncementCase,

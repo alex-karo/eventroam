@@ -97,25 +97,24 @@ export const sourceKnownOffersBlockedCheckoutCase: RegressionCaseDefinition = {
               (item) =>
                 item.label === "Three-concert pass" &&
                 Object.is(item.amount, 9.99) &&
-                item.currency === "GBP",
+                item.currency === "GBP" &&
+                item.availability === "sold_out",
             ) === true,
         ),
-        "Include the supported ticket offers for 2027",
+        "Keep the sold-out Three-concert pass at GBP 9.99",
       ),
       check(
-        "catalog.edition.2027.price_details.set.2",
-        changes.edition(
+        "catalog.edition.2027.price_details.exclude.1",
+        !changes.edition(
           { key: "2027" },
           "price_details",
           (value) =>
             value?.some(
               (item) =>
-                item.label === "Stay package" &&
-                item.amount === 899 &&
-                item.currency === "GBP",
+                /stay package/i.test(item.label ?? "") || item.amount === 899,
             ) === true,
         ),
-        "Include the supported ticket offers for 2027",
+        "Exclude the Stay package from ticket offers",
       ),
       check(
         "catalog.edition.2027.price_min_minor.preserve.1",
@@ -162,9 +161,9 @@ export const sourceKnownOffersBlockedCheckoutCase: RegressionCaseDefinition = {
           (value) =>
             value?.some(
               (item) =>
-                item.availability === "available" ||
-                item.availability === "sold_out" ||
-                item.availability === "closed",
+                item.label !== "Three-concert pass" &&
+                item.availability != null &&
+                item.availability !== "unknown",
             ) === true,
         ),
         "Exclude unsupported ticket offers for 2027",
