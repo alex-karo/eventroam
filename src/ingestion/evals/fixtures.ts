@@ -71,7 +71,7 @@ const source = z.strictObject({
   attemptedUrl: z.url(),
   finalUrl: z.url(),
   retrievedAt: z.iso.datetime(),
-  method: z.enum(["http", "firecrawl", "social_stub"]),
+  method: z.enum(["http", "lightpanda", "firecrawl", "social_stub"]),
   status: z.enum(["ok", "unsupported", "failed"]),
   reasonCode: z.string().optional(),
   markdown: z.string(),

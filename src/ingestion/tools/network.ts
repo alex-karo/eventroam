@@ -114,6 +114,24 @@ export interface BoundedResponse {
   body: Buffer;
 }
 
+export async function validateSourceUrl(
+  url: string,
+  resolver: LookupHost | undefined,
+  signal: AbortSignal,
+): Promise<void> {
+  signal.throwIfAborted();
+  let onAbort: () => void = () => {};
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    await Promise.race([assertPublicUrl(url, resolver), cancelled]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 /** Fetches each hop through a checked, pinned DNS address; redirects never bypass validation. */
 export async function getBoundedResponse(
   target: string,

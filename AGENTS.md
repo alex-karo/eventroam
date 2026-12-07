@@ -6,6 +6,8 @@ Eventroam is a worldwide event catalog in English. See the [README](README.md) f
 
 Use fast track for clear, local changes with low risk, including small changes to behavior. Implement the change and run focused checks. Update current guides when the change affects their steps or a lasting rule. Fast track needs no planning artifacts.
 
+When you remove functionality, do not add new tests. Update or remove existing tests as needed.
+
 Use full OpenSpec when the user asks for it or the work meets one of these conditions.
 
 - It adds a capability or makes a material change to a contract.
