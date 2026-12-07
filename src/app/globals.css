@@ -842,7 +842,6 @@ a:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
-.ticket-categories,
 .similar-festivals,
 .edition-history {
   list-style: none;
@@ -1466,116 +1465,150 @@ a:focus-visible {
   margin-top: 1.25rem;
   padding-top: 0.75rem;
 }
-.catalog.edition-details > :is(#location, #tickets) > h2 {
+.catalog.edition-details > #location > h2,
+.ticket-strip-heading > h2 {
   margin: 0 0 0.5rem;
   font-size: 1.4375rem;
   font-weight: 700;
   letter-spacing: -0.045em;
 }
-.edition-featured-tickets {
+.ticket-strip-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.ticket-strip-heading > h2 {
+  margin: 0;
+}
+.ticket-strip-controls {
+  display: flex;
+  gap: 0.375rem;
+}
+.ticket-strip-controls button {
   display: grid;
-  gap: clamp(16px, 3vw, 32px);
-  align-items: start;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
 }
-.edition-featured-tickets.has-alternatives {
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+.ticket-strip-controls button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
 }
-.edition-featured-ticket {
+.ticket-strip-controls button:not([aria-disabled="true"]):hover {
+  background: var(--tint);
+}
+.ticket-strip-controls button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.edition-details .ticket-categories {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(20rem, 86%);
+  grid-template-rows: auto auto;
+  column-gap: 0.75rem;
+  margin: 0.5rem 0 0;
+  padding: 0 0 0.625rem;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .edition-details .ticket-categories {
+    scroll-behavior: smooth;
+  }
+}
+.edition-details .ticket-categories:has(> :only-child) {
+  grid-auto-columns: min(20rem, 100%);
+}
+.edition-details .ticket-categories > li {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  scroll-snap-align: start;
+}
+.edition-details .ticket-categories > .edition-featured-ticket {
   background: #f2effc;
   border-top: 3px solid var(--accent);
-  padding: clamp(14px, 2vw, 20px);
 }
-.edition-featured-ticket > h3 {
+.ticket-category-body {
+  padding: 1rem;
+}
+.ticket-category-body h3 {
   margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
 }
-.edition-featured-ticket > p {
-  margin: 0;
-}
-.edition-featured-ticket .edition-featured-price {
-  margin: 6px 0 3px;
-  font-size: clamp(1.875rem, 3.8vw, 2.625rem);
-  line-height: 1.15;
-  letter-spacing: -0.055em;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.edition-featured-availability {
-  font-size: 0.8125rem;
-  color: var(--accent);
-  font-weight: 600;
-}
-.edition-featured-ticket .edition-featured-terms {
-  margin-top: 0.625rem;
+.ticket-category-body p {
+  margin: 0.375rem 0 0;
   color: var(--muted);
   font-size: 0.875rem;
   white-space: pre-line;
-  overflow-wrap: anywhere;
 }
-.edition-other-tickets .edition-published-price {
-  margin-top: 0.5rem;
-}
-@media (max-width: 640px) {
-  .edition-featured-tickets.has-alternatives {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.edition-details .ticket-categories {
-  margin: 0.5rem 0 0;
-}
-.edition-details .edition-other-tickets .ticket-categories {
-  margin-top: 0;
-}
-.edition-details .ticket-categories > li {
-  border-top: 1px solid var(--line);
-  padding-block: 0.5rem;
-}
-.edition-details .edition-other-tickets .ticket-categories > li:first-child {
-  border-top: 0;
-}
-.edition-details .ticket-categories > li:last-child {
-  border-bottom: 1px solid var(--line);
-}
-.edition-details .ticket-category-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(50%);
-  align-items: baseline;
-  gap: 0.75rem;
-  font-size: 0.9375rem;
-}
-.edition-details .ticket-category-name {
+.ticket-category-stub {
+  position: relative;
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0 0.5rem;
-  overflow-wrap: anywhere;
+  gap: 0.25rem 0.5rem;
+  border-top: 1px dashed var(--line);
+  padding: 0.625rem 1rem;
 }
-.edition-details .ticket-category-price {
-  text-align: end;
-  font-weight: 600;
+.ticket-category-stub::before,
+.ticket-category-stub::after {
+  content: "";
+  position: absolute;
+  top: -0.4375rem;
+  width: 0.4375rem;
+  height: 0.875rem;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+}
+.ticket-category-stub::before {
+  left: -1px;
+  border-left: 0;
+  border-radius: 0 1rem 1rem 0;
+}
+.ticket-category-stub::after {
+  right: -1px;
+  border-right: 0;
+  border-radius: 1rem 0 0 1rem;
+}
+.ticket-category-price {
+  font-size: 1.25rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  letter-spacing: -0.035em;
 }
-.edition-details .ticket-status {
+.ticket-status {
+  border-radius: var(--radius);
+  padding: 1px 5px;
+  background: var(--soft);
   color: var(--muted);
   font-size: 0.75rem;
 }
-.edition-details .ticket-status[data-availability="sold_out"] {
-  border-radius: 4px;
-  padding: 1px 5px;
+.ticket-status[data-availability="available"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.ticket-status[data-availability="sold_out"] {
   background: var(--warning-surface);
   color: var(--warning);
-}
-.edition-details .ticket-categories p {
-  margin: 2px 0 0;
-  max-width: 72ch;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
 }
 .edition-published-price,
 .edition-details #tickets > p {

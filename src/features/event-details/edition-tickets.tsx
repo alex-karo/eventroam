@@ -1,73 +1,80 @@
 import type { PublicEdition } from "@/catalog/read/contracts";
-import { TicketCategories, TicketPrice } from "@/components/catalog/catalog";
+import { TicketPrice } from "@/components/catalog/catalog";
 import { categoryPrice } from "@/components/catalog/format";
+import { EditionTicketStrip } from "./edition-ticket-strip";
 import { ticketIsUnavailable, type TicketOffer } from "./edition-ticket-offer";
+
+const availabilityLabels = {
+  available: "Available",
+  sold_out: "Sold out",
+  closed: "Ticket sales closed",
+};
 
 export function EditionTickets({
   edition,
-  now,
   past,
   offer,
 }: Readonly<{
   edition: PublicEdition;
-  now: Date;
   past: boolean;
   offer: TicketOffer | null;
 }>) {
-  if (edition.ticketCategories.length === 0) {
+  const { ticketCategories } = edition;
+  if (ticketCategories.length === 0) {
     return null;
   }
 
   const featured = offer?.category;
-  const others = featured
-    ? edition.ticketCategories
-        .filter((ticket) => ticket !== featured)
-        .toSorted(
-          (a, b) =>
-            Number(ticketIsUnavailable(a)) - Number(ticketIsUnavailable(b)),
-        )
-    : edition.ticketCategories;
+  const categories = past
+    ? ticketCategories
+    : ticketCategories.toSorted(
+        (a, b) =>
+          Number(b === featured) - Number(a === featured) ||
+          Number(ticketIsUnavailable(a)) - Number(ticketIsUnavailable(b)),
+      );
 
   return (
-    <section id="tickets">
-      <h2>Ticket categories</h2>
-      {past && <p>Prices for this edition</p>}
-      {featured ? (
-        <div
-          className={
-            others.length
-              ? "edition-featured-tickets has-alternatives"
-              : "edition-featured-tickets"
-          }
-        >
-          <div className="edition-featured-ticket">
-            <h3>{featured.label}</h3>
-            <p className="edition-featured-price">{categoryPrice(featured)}</p>
-            {featured.availability === "available" && (
-              <p className="edition-featured-availability">Available</p>
-            )}
-            {featured.terms && (
-              <p className="edition-featured-terms">{featured.terms}</p>
-            )}
-          </div>
-          {others.length > 0 && (
-            <div className="edition-other-tickets">
-              <TicketCategories
-                edition={edition}
-                now={now}
-                categories={others}
-              />
-              {offer?.replacesPublishedPrice && (
-                <div className="edition-published-price">
-                  <p>Published starting price</p>
-                  <TicketPrice edition={edition} now={now} showLabel={false} />
-                </div>
-              )}
-            </div>
-          )}
+    <section id="tickets" aria-labelledby="ticket-categories-heading">
+      <EditionTicketStrip past={past}>
+        {categories.map((category, index) => {
+          const availability = category.availability ?? "unknown";
+          const showStatus =
+            availability !== "unknown" &&
+            !(past && availability === "available");
+
+          return (
+            <li
+              key={`${category.label}:${index}`}
+              className={
+                category === featured ? "edition-featured-ticket" : undefined
+              }
+            >
+              <div className="ticket-category-body">
+                <h3>{category.label}</h3>
+                {category.terms && <p>{category.terms}</p>}
+              </div>
+              <div className="ticket-category-stub">
+                <span className="ticket-category-price">
+                  {categoryPrice(category)}
+                </span>
+                {showStatus && (
+                  <span
+                    className="ticket-status"
+                    data-availability={availability}
+                  >
+                    {availabilityLabels[availability]}
+                  </span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </EditionTicketStrip>
+      {offer?.replacesPublishedPrice && (
+        <div className="edition-published-price">
+          <p>Published starting price</p>
+          <TicketPrice edition={edition} showLabel={false} />
         </div>
-      ) : (
-        <TicketCategories edition={edition} now={now} />
       )}
     </section>
   );
