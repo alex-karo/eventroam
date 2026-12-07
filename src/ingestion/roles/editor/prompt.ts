@@ -8,7 +8,7 @@ import {
 } from "../prompts";
 import { classificationInstructions as classificationRules } from "../classification/rules";
 
-export const EDITOR_PROMPT_VERSION = "proposal-review-v102";
+export const EDITOR_PROMPT_VERSION = "proposal-review-v103";
 
 const commonReview = `## Scope
 
@@ -138,14 +138,13 @@ ${descriptionScopeRule}
 
 ### Tickets
 
-- Tickets selects the offers to publish, including packages with accommodation. Review only the selected offers and any proposed base price. Approve a supported selection even when the seller lists other offers.
+- Tickets selects the offers. Check the price, coverage, sale status and material terms of the selected offers and the proposed base price. Do not request missing offers or ticket blocks.
 - Shared Edition context can support offers without a repeated year label.
 - Exclude offers for other years and all payment plans, deposits, financing fees and instalments.
-- Check the price, programme coverage, sale status and material terms of each selected offer. Check accommodation terms when the offer includes accommodation.
 ${observedTicketOfferRule}
-- Return the entire block only for a material error in a selected offer or the proposed base price. Name the error and ask Tickets to keep the supported offers. Leave a missing ticket block to Tickets.
+- Return the block only for a material error in a selected offer or proposed base price. Name the error and ask Tickets to keep supported offers.
 ${ticketBasePriceRule}
-- Check that any proposed paid base price is for a ticket the seller offers without a required accommodation booking.
+- A paid base price must come from a ticket sold separately from accommodation.
 - Explicitly free full-programme admission may have an empty variant list.
 - Unknown availability, an inaccessible checkout or unverified saved offers do not make supported offers invalid.
 
