@@ -101,6 +101,16 @@ bearer_token_env_var = "EVENTROAM_CATALOG_MCP_TOKEN"
 
 Ask Codex to find an Event by name to check `query_catalog`. It can also read batch progress and saved ingestion reports. Ask for an add or refresh when you want Studio to apply changes. Give `add_events` one complete description for each Event. For a refresh, Codex first finds the existing Event IDs and sends them to `refresh_events`. Both tools always use apply mode. Keep the `batchId` and `acceptedCount` so you can find the saved results. If the tool loses its response, follow [Find a lost batch receipt](#find-a-lost-batch-receipt).
 
+### Edit saved records
+
+Ask Codex for a specific edit to an existing Event or Edition. Codex uses `query_catalog` to find the record ID and any link IDs. The edit tools write immediately. Each target in a call has its own transaction and result.
+
+- `update_catalog_fields` takes the new values in `set`. Omit a field to keep it. Use `null` to clear a nullable field. Give the complete `price` block or `termIds` list to replace it.
+- `edit_catalog_links` takes `add`, `update`, or `remove` in each `targets` entry. To remove a link, give its owner in `kind` and `id`, and put the link ID in `remove`. An Edition can display a link owned by its Event. Removing an Edition link can expose a link of the same kind from the Event. A later refresh can add a link again.
+- `set_catalog_publication` takes `action` equal to `publish` or `withdraw`. Withdrawing an Event hides its Editions on the site and keeps their saved publication states. A normal refresh does not republish withdrawn records.
+
+Check the `changed`, `unchanged`, or `failed` result for each target. Invalid arguments reject the whole call. A target failure can appear with successful results for other targets. The catalog records each change under `catalog-mcp`. If the response is lost, check the saved state before retrying. Changing a link's URL or kind can assign a new ID. Find it by owner, kind, and new URL.
+
 ## Background execution
 
 Studio processes accepted jobs in its own server process. Run `pnpm run catalog:studio` locally or `pnpm run studio:start` after a production build. The catalog must already exist and be migrated. Startup and submission do not create or migrate it. Run one Studio server per catalog; there is no processor lock.

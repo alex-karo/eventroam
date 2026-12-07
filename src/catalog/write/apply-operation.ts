@@ -757,7 +757,7 @@ export type CatalogItemResult = {
   })[];
 };
 
-function readCatalogItemChanges(
+export function readCatalogItemChanges(
   client: Database.Database,
   operations: CatalogOperation[],
 ): CatalogItemResult["changes"] {
