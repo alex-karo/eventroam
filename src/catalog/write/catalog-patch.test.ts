@@ -6,7 +6,7 @@ import {
 import { catalogChanges, externalLinks } from "@/db/schema";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
-import { editionRow } from "./apply-operation";
+import { editionRow, eventRow } from "./apply-operation";
 import { patchFields, patchLinks, patchPublication } from "./catalog-patch";
 import { editionTermIds } from "./validate-values";
 
@@ -62,6 +62,43 @@ test("a failed term change rolls back the field and price edits on the same Edit
   expect(db.select().from(catalogChanges).all()).toHaveLength(auditCount);
 });
 
+test("a SQLite write failure rolls back its target and lets the next target commit", () => {
+  const { client, db } = testDatabase();
+  const fx = testFixtures(client);
+  const blocked = fx.event({ id: "blocked-event" });
+  const allowed = fx.event();
+  client.exec(`
+    CREATE TEMP TRIGGER fail_catalog_audit BEFORE INSERT ON catalog_changes
+    WHEN NEW.event_id = 'blocked-event'
+    BEGIN SELECT RAISE(FAIL, 'Injected audit write failure'); END
+  `);
+
+  expect(
+    patchFields(
+      client,
+      [blocked, allowed].map(({ id }) => ({
+        kind: "event",
+        id,
+        set: { description: "New description" },
+      })),
+    ),
+  ).toMatchObject([
+    {
+      id: blocked.id,
+      status: "failed",
+      error: {
+        code: "write_failed",
+        message: "The catalog database could not complete the edit",
+      },
+    },
+    { id: allowed.id, status: "changed", changedFields: ["description"] },
+  ]);
+  expect(eventRow(client, blocked.id)).toEqual(blocked);
+  expect(db.select().from(catalogChanges).all()).toMatchObject([
+    { eventId: allowed.id, actor: "catalog-mcp" },
+  ]);
+});
+
 test("link operations report actual IDs and reject ownership and key conflicts", () => {
   const { client, db } = testDatabase();
   const fx = testFixtures(client);
@@ -73,9 +110,10 @@ test("link operations report actual IDs and reject ownership and key conflicts",
   const target = { kind: "edition" as const, id: edition.id };
   const newSite = {
     kind: "official_site" as const,
-    url: "https://example.org/new",
+    url: "https://EXAMPLE.org:443/new#passes",
     official: true,
   };
+  const savedSiteUrl = "https://example.org/new";
   const correctedUrl = "https://example.org/passes";
 
   expect(
@@ -105,7 +143,7 @@ test("link operations report actual IDs and reject ownership and key conflicts",
     throw new Error("Missing link result");
   }
   expect(result.links).toEqual({
-    add: [{ kind: newSite.kind, url: newSite.url, id: expect.any(String) }],
+    add: [{ kind: newSite.kind, url: savedSiteUrl, id: expect.any(String) }],
     update: [{ previousId: keep.id, id: expect.any(String) }],
     removed: [old.id],
   });
@@ -119,6 +157,7 @@ test("link operations report actual IDs and reject ownership and key conflicts",
         ...newSite,
         id: result.links.add[0].id,
         editionId: edition.id,
+        url: savedSiteUrl,
       }),
       expect.objectContaining({
         id: result.links.update[0].id,
@@ -131,7 +170,9 @@ test("link operations report actual IDs and reject ownership and key conflicts",
     ]),
   );
   expect(
-    patchLinks(client, [{ ...target, add: [newSite], remove: [old.id] }]),
+    patchLinks(client, [
+      { ...target, add: [{ ...newSite, url: savedSiteUrl }], remove: [old.id] },
+    ]),
   ).toMatchObject([
     { status: "unchanged", links: { add: result.links.add, removed: [] } },
   ]);

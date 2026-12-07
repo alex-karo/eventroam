@@ -17,7 +17,11 @@ import type {
   CatalogOperationMeta,
 } from "@/catalog/operations/operation";
 import { editions, events, externalLinks } from "@/db/schema";
-import { applyCatalogItem, normalizedPriceDetails } from "./apply-operation";
+import {
+  applyCatalogOperation,
+  normalizedPriceDetails,
+  readCatalogItemChanges,
+} from "./apply-operation";
 import { catalogEditFailure } from "./direct-edit";
 
 type PatchOperation = Exclude<
@@ -86,16 +90,12 @@ function applyTarget(
   }
 }
 
-function applySteps(client: Database, version: number, steps: PatchStep[]) {
-  return applyCatalogItem(
-    client,
-    steps.map((step) => ({
-      ...step,
-      expectedVersion: version,
-      operationKey: randomUUID(),
-      actor: "catalog-mcp",
-    })),
-  );
+function patchMeta(expectedVersion: number) {
+  return {
+    expectedVersion,
+    operationKey: randomUUID(),
+    actor: "catalog-mcp",
+  };
 }
 
 function fieldSteps(target: PatchFieldsTarget): PatchStep[] {
@@ -138,10 +138,16 @@ function inputFieldName(field: string) {
 export function patchFields(client: Database, targets: PatchFieldsTarget[]) {
   return targets.map((target) =>
     applyTarget(client, target, (version) => {
-      const result = applySteps(client, version, fieldSteps(target));
+      let expectedVersion = version;
+      const operations = fieldSteps(target).map((step) => {
+        const operation = { ...step, ...patchMeta(expectedVersion) };
+        expectedVersion = applyCatalogOperation(client, operation).version;
+        return operation;
+      });
+      const changes = readCatalogItemChanges(client, operations);
       const changedFields = [
         ...new Set(
-          result.changes.flatMap(({ changedFields }) =>
+          changes.flatMap(({ changedFields }) =>
             changedFields.map(({ field }) => inputFieldName(field)),
           ),
         ),
@@ -276,16 +282,15 @@ export function patchLinks(client: Database, targets: PatchLinksTarget[]) {
         client,
         target,
       );
-      const result = applySteps(client, version, [
-        {
-          kind: "replaceLinks",
-          owner: { type: target.kind, id: target.id },
-          links: [...desired.values()].map(linkValues),
-        },
-      ]);
-      const saved = new Map(
-        ownedLinks(client, target).map((link) => [linkKey(link), link]),
-      );
+      const { changed } = applyCatalogOperation(client, {
+        kind: "replaceLinks",
+        owner: { type: target.kind, id: target.id },
+        links: [...desired.values()].map(linkValues),
+        ...patchMeta(version),
+      });
+      const links =
+        additions.length || updates.length ? ownedLinks(client, target) : [];
+      const saved = new Map(links.map((link) => [linkKey(link), link]));
       const savedLink = (key: string) => {
         const link = saved.get(key);
         if (!link) {
@@ -297,7 +302,7 @@ export function patchLinks(client: Database, targets: PatchLinksTarget[]) {
         return link;
       };
       return {
-        changed: result.operations.some(({ changed }) => changed),
+        changed,
         links: {
           add: additions.map((key) => {
             const { id, kind, url } = savedLink(key);
@@ -324,16 +329,19 @@ export function patchPublication(
   } as const;
   const ordered = targets.map((target, index) => ({ target, index }));
   if (action === "publish") {
-    ordered.sort((a, b) => a.target.kind.localeCompare(b.target.kind));
+    const priority = { edition: 0, event: 1 };
+    ordered.sort((a, b) => priority[a.target.kind] - priority[b.target.kind]);
   }
   const results: PatchResult[] = [];
   for (const { target, index } of ordered) {
     results[index] = applyTarget(client, target, (version) => {
-      const { operations } = applySteps(client, version, [
-        { kind: operationKinds[action][target.kind], id: target.id },
-      ]);
+      const { changed } = applyCatalogOperation(client, {
+        kind: operationKinds[action][target.kind],
+        id: target.id,
+        ...patchMeta(version),
+      });
       return {
-        changed: operations.some(({ changed }) => changed),
+        changed,
         publicationState: action === "publish" ? "published" : "withdrawn",
       };
     });

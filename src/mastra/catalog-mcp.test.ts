@@ -307,14 +307,14 @@ test("direct field edits preserve explicit null and reject invalid arguments bef
   });
 });
 
-test("direct edit tools apply link and publication changes only on the authenticated MCP route", async () => {
+test("direct edit tools use literal stored IDs and write only on the authenticated MCP route", async () => {
   const { client } = openDatabase(studio.catalogPath, { fileMustExist: true });
   let eventId: string;
   let linkId: string;
   try {
     const fixtures = testFixtures(client);
     const { event } = fixtures.publishedEvent({
-      event: { slug: "mcp-publication-fixture" },
+      event: { id: "$saved-event", slug: "mcp-publication-fixture" },
     });
     eventId = event.id;
     linkId = fixtures.eventLink(event).id;
@@ -366,6 +366,15 @@ test("direct edit tools apply link and publication changes only on the authentic
   expect(editResult(duplicate, true)).toMatchObject({
     targets: [],
     error: { code: "invalid_arguments", issues: [{ path: "targets.0" }] },
+  });
+  expect(
+    editResult(
+      await call("update_catalog_fields", actions.update_catalog_fields),
+    ),
+  ).toMatchObject({
+    targets: [
+      { ...target, status: "changed", changedFields: ["canonicalName"] },
+    ],
   });
   expect(
     editResult(await call("edit_catalog_links", actions.edit_catalog_links)),
