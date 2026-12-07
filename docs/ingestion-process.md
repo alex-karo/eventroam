@@ -207,6 +207,8 @@ Tickets processes only `currentOrNextEdition`, including an ongoing festival. Hi
 
 Model amounts use major units and validated uppercase currency codes. Base-price conversion to minor units uses each currency's precision without rounding. Variant amounts stay in major units. Tickets uses the seller's currency for each published price. When the currency is implicit, the sale market and price notation can establish the local currency. Tickets explains inferred or corrected currencies in the proposal reason and cites the source. If the currency is unknown, the literal price stays in the offer terms. A separate qualifying price can establish the base price. If the seller shows the same offer in several currencies, its primary published price can establish the base price. Editor checks the same support in initial and repeat reviews. Availability and qualifications belong to each offer. Closed sales do not imply sold out.
 
+Tickets aims for 10 words per offer in the public terms. It keeps only facts that affect ticket choice. It always includes a short note when the seller restricts who can buy, and gives exact amounts or rates for extra charges when known.
+
 Links works independently from Tickets. It owns one Event website, social slots, and one current-or-next ticket link. Prefer a ticket overview. Without an overview, one distinct supported product destination can qualify; repeated anchors do not create several destinations. Unread checkout can be a supported link but cannot prove a price. Preserve meaningful query parameters. Historical ticket links remain unchanged.
 
 ### Accepting research values
