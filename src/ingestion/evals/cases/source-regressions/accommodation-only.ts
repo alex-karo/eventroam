@@ -74,6 +74,22 @@ export const sourceAccommodationOnlyCase: RegressionCaseDefinition = {
         "Keep one clearly labelled full-programme package with its price and sale status",
       ),
       check(
+        "catalog.edition.2027.price_details.package_terms",
+        changes.edition(edition, "price_details", (value) => {
+          const terms = value?.[0]?.terms ?? "";
+          return (
+            /\bper (?:person|guest|adult)\b|\b(?:699|999)\s*(?:each|pp)\b/i.test(
+              terms,
+            ) &&
+            /\bdouble[ -]occupancy\b|\b(?:two|2)(?: (?:people|guests|adults))? (?:sharing|share|per room)\b|\bshared by (?:two|2)\b/i.test(
+              terms,
+            ) &&
+            /\b(?:four|4)[ -](?:hotel )?nights?\b/i.test(terms)
+          );
+        }),
+        "Keep the per-person price, shared room for two, and four hotel nights",
+      ),
+      check(
         "catalog.edition.2027.price_kind.clear",
         changes.edition(edition, "price_kind", (value) => value === null),
         "Clear the saved base price for the accommodation package",
