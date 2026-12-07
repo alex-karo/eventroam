@@ -94,12 +94,17 @@ function Agent() {
   );
 }
 
+function startStory(figure: HTMLElement | null) {
+  // Wait until the animation end handler is available.
+  figure?.setAttribute("data-ready", "");
+}
+
 export function DataProcess() {
   const [current, setCurrent] = useState(0);
   const [paused, setPaused] = useState(false);
 
   return (
-    <figure className={styles.figure} data-paused={paused}>
+    <figure ref={startStory} className={styles.figure} data-paused={paused}>
       <figcaption className={styles.header}>
         <h2>From websites to catalog updates</h2>
         <button
@@ -123,11 +128,7 @@ export function DataProcess() {
       </figcaption>
       <ol className={styles.flow} role="list">
         {steps.map((step, index) => (
-          <li
-            key={step.title}
-            className={styles.step}
-            data-current={index === current}
-          >
+          <li key={step.title} className={styles.step}>
             <button
               type="button"
               className={styles.choice}

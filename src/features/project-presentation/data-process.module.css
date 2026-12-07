@@ -70,7 +70,7 @@
 
 .choice:hover,
 .choice:focus-visible,
-.step[data-current="true"] .choice {
+.choice[aria-current="step"] {
   --tile-top: var(--tint);
   --tile-side: #b7afe9;
   color: var(--accent);
@@ -158,27 +158,20 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .step[data-current="true"] .choice,
-  .step[data-current="true"] .signal,
-  .step[data-current="true"] .agent {
-    animation-duration: var(--story-time);
-    animation-timing-function: linear;
+  .choice[aria-current="step"] {
+    animation: read-step var(--story-time) linear;
   }
 
-  .step[data-current="true"] .choice {
-    animation-name: read-step;
+  .choice[aria-current="step"] + .connector .signal {
+    animation: send var(--story-time) linear;
   }
 
-  .step[data-current="true"] .signal {
-    animation-name: send;
+  .choice[aria-current="step"] + .connector .agent {
+    animation: receive var(--story-time) linear;
   }
 
-  .step[data-current="true"] .agent {
-    animation-name: receive;
-  }
-
-  .figure[data-paused="true"] .step > .choice,
-  .figure[data-paused="true"] .connector > * {
+  .figure:is(:not([data-ready]), [data-paused="true"]) .step > .choice,
+  .figure:is(:not([data-ready]), [data-paused="true"]) .connector > * {
     animation-play-state: paused;
   }
 }
