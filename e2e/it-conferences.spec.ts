@@ -19,7 +19,7 @@ test("IT visitors find a conference by topic and technology and return to their 
   ]);
   await expect(
     page.getByRole("button", { name: "Topics: Testing & QA" }),
-  ).toBeVisible();
+  ).toHaveText(/Topics\s*· 1/);
   await expect(
     page.getByRole("button", { name: "Tech", exact: true }),
   ).toBeVisible();
@@ -32,7 +32,7 @@ test("IT visitors find a conference by topic and technology and return to their 
   await expect(names).toHaveText(["Fictional Cloud QA"]);
   await expect(
     page.getByRole("button", { name: "Tech: Kubernetes" }),
-  ).toBeVisible();
+  ).toHaveText(/Tech\s*· 1/);
   const saved = page.url();
   expect(new URL(saved).searchParams.get("topic")).toBe("testing-qa");
   expect(new URL(saved).searchParams.get("technology")).toBe("kubernetes");

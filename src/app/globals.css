@@ -2136,14 +2136,6 @@ body {
   font-size: 14px;
   line-height: 15px;
 }
-.filter-trigger-value {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 .filter-trigger-count {
   flex: none;
   font-size: 12px;
