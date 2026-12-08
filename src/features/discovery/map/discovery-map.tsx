@@ -671,7 +671,8 @@ function useDiscoveryMap({
         });
         map.current = instance;
         const markerElement = document.createElement("div");
-        markerElement.className = "selected-map-point";
+        markerElement.className = styles.selectedMapPoint;
+        markerElement.dataset.testid = "selected-map-point";
         markerElement.setAttribute("aria-hidden", "true");
         selectedMarker.current = new gl.Marker({ element: markerElement });
         instance.on("movestart", (event) => {
@@ -819,14 +820,18 @@ export function DiscoveryMap(props: Readonly<Props>) {
 
   if (!configured) {
     return (
-      <div className="map-fallback" role="status">
+      <div className={styles.mapFallback} role="status">
         Map is not configured. Explore editions in the list.
       </div>
     );
   }
   return (
-    <div className="map-shell">
-      <div ref={container} className="map-canvas" aria-label="Event map" />
+    <div className={styles.mapShell}>
+      <div
+        ref={container}
+        className={styles.mapCanvas}
+        aria-label="Event map"
+      />
       {!error && (
         <div
           ref={zoomControls}
@@ -843,7 +848,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
         </div>
       )}
       {error && (
-        <div className="map-fallback" role="status">
+        <div className={styles.mapFallback} role="status">
           {error}
         </div>
       )}

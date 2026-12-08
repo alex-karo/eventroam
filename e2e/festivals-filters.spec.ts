@@ -3,7 +3,11 @@ import { expect, test, type Page, type TestInfo } from "./fixtures";
 
 const year = "/?from=2027-01-01&to=2027-12-31";
 const list = (page: Page) => page.getByRole("region", { name: "List results" });
-const count = (page: Page) => page.locator(".results-count");
+const count = (page: Page) => page.getByTestId("results-count");
+const nearbyMonthButtons = (page: Page) =>
+  page
+    .getByRole("group", { name: "Nearby months" })
+    .getByRole("button", { name: / \d{4}$/ });
 
 test("filter count badges fit a 320px viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -27,7 +31,7 @@ test("filter count badges fit a 320px viewport", async ({ page }) => {
     params.append("genre", genre);
   }
   await page.goto(`/?${params}`);
-  await expect(page.locator(".filter-trigger-topic")).toHaveAccessibleName(
+  await expect(filterOpener(page, "Topic")).toHaveAccessibleName(
     "Topic: Historical reenactment",
   );
   await expect(filterOpener(page, "Topic")).toHaveText(/Topic\s*· 1/);
@@ -39,7 +43,7 @@ test("filter count badges fit a 320px viewport", async ({ page }) => {
       document.documentElement.scrollWidth === width &&
       [
         ...document.querySelectorAll(
-          ".month-all, .filter-trigger, .clear-filters",
+          '[aria-label="Nearby months"] button:not([aria-label]), [aria-label="Discovery filters"] button',
         ),
       ].every((button) => {
         const bounds = button.getBoundingClientRect();
@@ -50,12 +54,14 @@ test("filter count badges fit a 320px viewport", async ({ page }) => {
   expect(fits).toBe(true);
   await openFilter(page, "Music");
   await expect(
-    page.locator(".term-field:not([hidden]) .term-selected button"),
+    page.locator(
+      '[data-filter-group]:not([hidden]) [aria-label^="Selected "] button',
+    ),
   ).toHaveCount(10);
 });
 
 async function expectNames(page: Page, names: string[]) {
-  await expect(list(page).locator(".edition-name")).toHaveText(names);
+  await expect(list(page).getByTestId("result-name")).toHaveText(names);
   await expect(count(page)).toHaveText(
     `${names.length} ${names.length === 1 ? "event" : "events"}`,
   );
@@ -64,7 +70,7 @@ async function expectNames(page: Page, names: string[]) {
 async function expectViews(page: Page, testInfo: TestInfo) {
   await expect(list(page)).toBeVisible();
   await expect(page.getByRole("region", { name: "Map results" })).toBeVisible();
-  const toggle = page.locator(".sheet-toggle");
+  const toggle = page.locator('[aria-controls="edition-results"]');
   if (testInfo.project.name === "mobile") {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -88,9 +94,9 @@ test("direct date ranges include overlap and history but exclude cancellations",
 }, testInfo) => {
   await page.goto("/?from=2025-07-02&to=2025-07-02");
   await expectNames(page, ["Fictional Field Days"]);
-  await expect(page.locator(".results-geography")).toHaveText(
-    "On map: 0 · Not mapped: 1",
-  );
+  await expect(
+    page.getByText("On map: 0 · Not mapped: 1", { exact: true }),
+  ).toHaveCount(1);
   await expectViews(page, testInfo);
 
   await page.goto("/?from=2026-07-02&to=2026-07-02");
@@ -135,9 +141,9 @@ test("combined date, genre and name filters survive reload and view switch", asy
   await searchButton.click();
 
   await expectNames(page, ["Fictional Atlantic Sounds"]);
-  await expect(page.locator(".results-geography")).toHaveText(
-    "On map: 1 · Not mapped: 0",
-  );
+  await expect(
+    page.getByText("On map: 1 · Not mapped: 0", { exact: true }),
+  ).toHaveCount(1);
   await expect(page).toHaveURL(
     /from=2027-06-01.*to=2027-07-31.*genre=electronic/,
   );
@@ -404,7 +410,7 @@ test("native unfinished dates suppress the preview until cleared", async ({
   await expect(
     page.getByRole("button", { name: "Apply filters" }),
   ).toBeDisabled();
-  const month = page.locator(".month-buttons button").first();
+  const month = nearbyMonthButtons(page).first();
   await month.click();
   await expect(month).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#filter-panel")).toHaveCount(0);
@@ -473,14 +479,14 @@ test("the first selection stays visible during load and retry", async ({
   const status = page.getByText("Loading all events…");
   await expect(status).toBeVisible();
   const loadingInsideList = await status.evaluate((node) =>
-    Boolean(node.closest(".list-column")),
+    Boolean(node.closest("#edition-results")),
   );
   expect(loadingInsideList).toBe(false);
   if (info.project.name === "mobile") {
     await page.getByRole("button", { name: "Expand list" }).click();
     await expect(status).toBeVisible();
   }
-  await expect(list(page).locator(".edition-name").first()).toBeVisible();
+  await expect(list(page).getByTestId("result-name").first()).toBeVisible();
   const search = page.getByRole("textbox", { name: "Search festival names" });
   await expect(search).toBeDisabled();
   await expect(
@@ -488,7 +494,7 @@ test("the first selection stays visible during load and retry", async ({
   ).toBeDisabled();
   first.resolve();
   await expect(page.getByText("Could not load all events.")).toBeVisible();
-  await expect(list(page).locator(".edition-name").first()).toBeVisible();
+  await expect(list(page).getByTestId("result-name").first()).toBeVisible();
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(status).toBeVisible();
   second.resolve();
@@ -528,9 +534,12 @@ test("returning to the catalog restores results beyond the first group", async (
   await page.goto(`${year}&view=list`);
   const more = page.getByRole("button", { name: "Show more" });
   await expect(more).toBeVisible();
-  await expect(list(page).locator(".edition-name")).toHaveCount(40);
+  await expect(list(page).getByTestId("result-name")).toHaveCount(40);
   if (info.project.name === "mobile") {
-    await list(page).locator(".edition-select").first().click();
+    await list(page)
+      .getByRole("button", { name: /^(Select |Show on map: )/ })
+      .first()
+      .click();
     await expect(more).toBeHidden();
     await page.getByRole("button", { name: "Close details" }).click();
   }
@@ -539,7 +548,7 @@ test("returning to the catalog restores results beyond the first group", async (
     name: "Open page for Fictional Rhône Sessions 2027",
   });
   await event.scrollIntoViewIfNeeded();
-  const column = page.locator(".list-column");
+  const column = page.locator("#edition-results");
   const scroll = await column.evaluate((element) => element.scrollTop);
   expect(scroll).toBeGreaterThan(0);
   await page.reload();
@@ -552,7 +561,7 @@ test("returning to the catalog restores results beyond the first group", async (
   await reloadRequested.promise;
   await expect(page.getByText("Loading all events…")).toBeVisible();
   await page.addStyleTag({
-    content: ".list-column { max-height: 120px; overflow-anchor: none; }",
+    content: "#edition-results { max-height: 120px; overflow-anchor: none; }",
   });
   const newScroll = await column.evaluate(async (element) => {
     const scrolled = new Promise((resolve) => {
@@ -604,7 +613,7 @@ test("nearby months apply at once and All preserves other filters", async ({
   const fixedNow = new Date(2026, 11, 15, 12);
   await page.clock.install({ time: fixedNow });
   await page.goto(`${year}&topic=music&genre=rock`);
-  const months = page.locator(".month-buttons button");
+  const months = nearbyMonthButtons(page);
   await expect(months).toHaveCount(12);
   await expect(page.locator('input[type="month"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "This weekend" })).toHaveCount(
@@ -628,7 +637,7 @@ test("nearby months apply at once and All preserves other filters", async ({
     await expect(months.nth(offset)).toBeFocused();
   }
   await openFilter(page, "More");
-  if (await page.locator(".sheet-toggle").isVisible()) {
+  if (await page.locator('[aria-controls="edition-results"]').isVisible()) {
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
   }
   const first = months.first();
@@ -653,7 +662,7 @@ test("filter groups share a draft and cancel restores applied values", async ({
     if (isMobile) {
       await openFilter(page, "Music");
     } else {
-      await page.locator(".filter-trigger-genre").click();
+      await filterOpener(page, "Music").click();
     }
   }
   const musicTopic = page.getByRole("checkbox", { name: "Music", exact: true });
@@ -775,9 +784,9 @@ test("resize preserves native edits and returns focus to a visible trigger", asy
     page.getByRole("button", { name: "Apply filters" }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator(".filter-trigger-more")).toBeFocused();
+  await expect(filterOpener(page, "More")).toBeFocused();
   await openFilter(page, "More");
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator(".filter-trigger-more")).toBeFocused();
+  await expect(filterOpener(page, "More")).toBeFocused();
 });

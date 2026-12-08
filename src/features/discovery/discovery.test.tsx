@@ -173,15 +173,14 @@ test("the initial map fit reads the results width at the current breakpoint", as
 test("the desktop map viewport leaves room for the visible discovery panels", async () => {
   const { view } = await setup();
   const panels = [
-    [".results-panel", new DOMRect(30, 66, 200, 465)],
-    [".discovery-controls", new DOMRect(237, 40, 575, 60)],
-    [".discovery-months", new DOMRect(120, 550, 690, 45)],
+    ["results-panel", new DOMRect(30, 66, 200, 465)],
+    ["discovery-toolbar", new DOMRect(237, 40, 575, 60)],
+    ["discovery-months", new DOMRect(120, 550, 690, 45)],
   ] as const;
-  for (const [selector, rect] of panels) {
-    vi.spyOn(
-      view.container.querySelector(selector)!,
-      "getBoundingClientRect",
-    ).mockReturnValue(rect);
+  for (const [id, rect] of panels) {
+    vi.spyOn(view.getByTestId(id), "getBoundingClientRect").mockReturnValue(
+      rect,
+    );
   }
   const canvas = new DOMRect(20, 30, 800, 600);
   const { readViewport } = mock.props!.layout;
@@ -266,9 +265,7 @@ test("More matches either selected format and keeps other filters active", async
   expect(params.get("q")).toBe("festival");
   expect(mock.props!.summaries).toEqual(rows.slice(0, 2));
   const more = view.getByRole("button", { name: "More: Indoor, Open-air" });
-  expect(more.querySelector(".filter-trigger-count")?.textContent?.trim()).toBe(
-    "· 1",
-  );
+  expect(within(more).getByText("· 1", { exact: true })).toBeTruthy();
 
   fireEvent.click(more);
   const reopened = within(view.getByRole("dialog", { name: "Filters" }));
@@ -292,7 +289,8 @@ test.each(["visible", "hidden"] as const)(
     const topic = toolbar.getByRole("button", { name: "Topic" });
     const music = toolbar.getByRole("button", { name: "Music" });
     const unrelated = document.createElement("button");
-    unrelated.className = "filter-trigger-genre";
+    unrelated.setAttribute("aria-label", "Music");
+    unrelated.setAttribute("aria-controls", "filter-panel");
     view.container.prepend(unrelated);
     if (openerVisibility === "visible") {
       vi.spyOn(topic, "getClientRects").mockReturnValue({

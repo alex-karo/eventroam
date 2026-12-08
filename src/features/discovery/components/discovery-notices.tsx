@@ -1,3 +1,5 @@
+import styles from "../discovery.module.css";
+
 export function DiscoveryNotices({
   searchError,
   searchErrorId,
@@ -16,14 +18,14 @@ export function DiscoveryNotices({
   }
 
   return (
-    <div className="discovery-notices">
+    <div className={styles.discoveryNotices}>
       {searchError && (
-        <div id={searchErrorId} className="notice" role="alert">
+        <div id={searchErrorId} className={styles.notice} role="alert">
           <p>{searchError}</p>
         </div>
       )}
       {urlError && (
-        <div className="notice" role="alert">
+        <div className={styles.notice} role="alert">
           <p>{urlError}</p>
           <button type="button" onClick={onClear} disabled={disabled}>
             Reset invalid filters

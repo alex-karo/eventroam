@@ -158,3 +158,49 @@
 .previewContent strong {
   font-size: 0.85rem;
 }
+
+.mapShell,
+.mapCanvas {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+}
+.mapShell {
+  position: relative;
+}
+.mapFallback {
+  position: absolute;
+  top: 72px;
+  left: 16px;
+  right: 16px;
+  z-index: 2;
+  padding: 12px;
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  background: var(--warning-surface);
+}
+.selectedMapPoint {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 2px 8px #0005;
+  pointer-events: none;
+}
+.mapFallback {
+  left: calc(var(--results-width) + 48px);
+  top: 110px;
+}
+@media (max-width: 740px) {
+  .mapFallback {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    max-height: calc(100% - 24px);
+    overflow: auto;
+  }
+}

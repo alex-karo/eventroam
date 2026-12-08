@@ -7,6 +7,9 @@ import type { Filters } from "../model/discovery";
 import { filterSelections } from "../model/filter-feedback";
 import { filterGroups, type FilterGroup } from "./filter-groups";
 
+import layoutStyles from "../discovery.module.css";
+import styles from "./discovery-toolbar.module.css";
+
 export function DiscoveryToolbar({
   toolbarRef,
   scope,
@@ -41,9 +44,13 @@ export function DiscoveryToolbar({
   const { item } = catalogLabels[scope];
   const active = filterSelections(applied, vocabulary);
   return (
-    <div ref={toolbarRef} className="discovery-controls">
+    <div
+      ref={toolbarRef}
+      className={`${layoutStyles.toolbarPlacement} ${styles.discoveryControls}`}
+      data-testid="discovery-toolbar"
+    >
       <form
-        className="name-search"
+        className={styles.nameSearch}
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
@@ -73,7 +80,7 @@ export function DiscoveryToolbar({
         </button>
       </form>
       <div
-        className="filter-toolbar"
+        className={styles.filterToolbar}
         role="group"
         aria-label="Discovery filters"
       >
@@ -96,7 +103,7 @@ export function DiscoveryToolbar({
               ref={(button) => {
                 triggers.current[id] = button;
               }}
-              className={`filter-trigger filter-trigger-${id}`}
+              className={styles.filterTrigger}
               type="button"
               disabled={disabled}
               aria-expanded={panel === id}
@@ -109,18 +116,18 @@ export function DiscoveryToolbar({
               <Icon name={icon} />
               <span>{label}</span>
               {count > 0 && (
-                <span className="filter-trigger-count" aria-hidden="true">
+                <span className={styles.filterTriggerCount} aria-hidden="true">
                   · {count}
                 </span>
               )}
-              <span className="filter-chevron">
+              <span className={styles.filterChevron}>
                 <Icon name="chevron-down" />
               </span>
             </button>
           );
         })}
         <button
-          className="clear-filters"
+          className={styles.clearFilters}
           type="button"
           disabled={disabled}
           aria-label="Clear all"

@@ -11,6 +11,7 @@ import {
 import { initialDiscovery } from "@/site/server/initial-discovery";
 import { openReadDatabase } from "@/db/connection";
 import { Discovery } from "@/features/discovery/discovery";
+import discoveryStyles from "@/features/discovery/discovery.module.css";
 import { ProjectPresentation } from "@/features/project-presentation/project-presentation";
 
 type Props = {
@@ -97,7 +98,7 @@ export default async function HomePage({ searchParams }: Readonly<Props>) {
     client.close();
   }
   return (
-    <main className="discovery-page">
+    <main className={discoveryStyles.discoveryPage}>
       <Discovery
         apexHref={origins.apex}
         catalogHref={origins[site]}

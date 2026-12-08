@@ -12,7 +12,7 @@ test("IT visitors find a conference by topic and technology and return to their 
   await openFilter(page, "Topics");
   await page.getByRole("checkbox", { name: "Testing & QA" }).check();
   await page.getByRole("button", { name: "Show 2 events" }).click();
-  const names = page.locator(".edition-list .edition-name");
+  const names = page.getByTestId("result-name");
   await expect(names).toHaveText([
     "Fictional Cloud QA",
     "Fictional Testing Days",

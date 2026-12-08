@@ -24,6 +24,8 @@ import { filterSummaries, type Filters } from "./model/discovery";
 import { previewFilters } from "./model/filter-feedback";
 import { filterMapArea, type MapArea } from "./model/map-area";
 
+import styles from "./discovery.module.css";
+
 const searchErrorId = "search-error";
 const wideLayout = "(min-width: 741px)";
 
@@ -187,9 +189,9 @@ export function Discovery({
   const clearFilters = () => filters.clear(visit.pushFilters);
 
   return (
-    <div ref={rootRef} className="discovery">
+    <div ref={rootRef} className={styles.discovery}>
       <SiteHeader scope={scope} catalogHref={catalogHref} />
-      <div className="discovery-stage">
+      <div className={styles.discoveryStage}>
         <DiscoveryToolbar
           toolbarRef={toolbarRef}
           scope={scope}
@@ -221,7 +223,11 @@ export function Discovery({
             previewCount={preview?.count ?? null}
           />
         )}
-        <div ref={monthsRef} className="discovery-months">
+        <div
+          ref={monthsRef}
+          data-testid="discovery-months"
+          className={styles.discoveryMonths}
+        >
           <MonthStrip
             now={visit.visitReady ? new Date() : null}
             from={applied.from}

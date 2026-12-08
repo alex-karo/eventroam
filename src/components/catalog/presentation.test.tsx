@@ -771,7 +771,7 @@ test("selected preview shows compact facts, short text, and named link icons", (
       />,
     ),
   );
-  const card = $(".detail-panel");
+  const card = $('[aria-label="Selected edition details"]');
   expect(card.text()).toContain("Electronic");
   expect(card.text()).toContain("≈5,000 people");
   expect(card.text()).toContain("Tickets: Free");
@@ -779,12 +779,14 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(card.text()).not.toMatch(/Festival grounds|Test Region|Scheduled/);
   expect(
     card
-      .find(".fact-tags li")
+      .find('ul[aria-label="Classifications"] li')
       .map((_, tag) => $(tag).text())
       .get(),
   ).toEqual(["Music", "Wine", "Electronic"]);
-  expect(card.find(".preview-summary").text()).toBe(edition.shortDescription);
-  const external = card.find(".card-footer .external-link");
+  expect(card.find("#selected-edition-more > p").text()).toBe(
+    edition.shortDescription,
+  );
+  const external = card.find('footer [aria-label="External links"] a');
   expect(external).toHaveLength(3);
   expect(external.eq(0).attr("aria-label")).toBe("Official site");
   expect(external.eq(1).attr("aria-label")).toBe("Tickets");
@@ -794,12 +796,12 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(external.eq(2).attr("href")).toBe("https://facebook.com/example");
   expect(external.text()).toBe("");
   expect(card.find('a[href="https://instagram.com/example"]')).toHaveLength(0);
-  expect(card.find(".view-edition").text()).toContain("View festival");
+  expect(card.find("footer > a").text()).toContain("View festival");
   expect(
     card.find('button[aria-label="Expand details"]').attr("aria-expanded"),
   ).toBe("false");
   expect(card.find('button[aria-label="Close details"]')).toHaveLength(1);
-  const pageLinks = card.find("h2 a, .view-edition");
+  const pageLinks = card.find("header h2 a, footer > a");
   expect(pageLinks).toHaveLength(2);
   pageLinks.each((_, link) => {
     expect($(link).attr("target")).toBe("_blank");
@@ -841,11 +843,11 @@ test.each([
       ),
     );
     expect(
-      $(".card-footer .external-link")
+      $('footer [aria-label="External links"] a')
         .map((_, link) => $(link).attr("aria-label"))
         .get(),
     ).toEqual(expected);
-    expect($(".view-edition")).toHaveLength(1);
+    expect($("footer > a")).toHaveLength(1);
   },
 );
 
@@ -864,7 +866,7 @@ test.each([null, "  "])(
         />,
       ),
     );
-    expect($(".preview-summary")).toHaveLength(0);
+    expect($("#selected-edition-more > p")).toHaveLength(0);
   },
 );
 
@@ -951,10 +953,10 @@ test("conference previews keep a group-only rate with its terms on the edition p
     ),
   );
   expect(preview(".price-amount").length).toBe(0);
-  expect(preview(".detail-panel").text()).not.toMatch(
+  expect(preview('[aria-label="Selected edition details"]').text()).not.toMatch(
     /949|VAT|Hybrid|In person/,
   );
-  expect(preview(".view-edition").attr("href")).toBe(
+  expect(preview("footer > a").attr("href")).toBe(
     "/events/fictional-testing-days/2027",
   );
   const page = load(

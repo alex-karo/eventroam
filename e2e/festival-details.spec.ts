@@ -4,7 +4,11 @@ import { openEdition } from "./discovery-controls";
 const query = "/?from=2027-06-01&to=2027-07-14";
 const field = "Fictional Field Days 2027";
 const fieldEvent = "Fictional Field Days";
-const card = (page: Page) => page.locator(".detail-panel");
+const card = (page: Page) =>
+  page.getByRole("region", {
+    name: "Selected edition details",
+    includeHidden: true,
+  });
 const fieldRow = (page: Page) =>
   page.getByRole("button", {
     name: `Select ${field}`,
@@ -94,7 +98,7 @@ test("closing an edition tab keeps selection and the mobile sheet", async ({
   page,
 }) => {
   await page.goto(query);
-  const toggle = page.locator(".sheet-toggle");
+  const toggle = page.locator('[aria-controls="edition-results"]');
   const mobile = await toggle.isVisible();
   if (mobile) {
     await toggle.click();
@@ -181,21 +185,20 @@ for (const width of [320, 390]) {
   }) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
     await page.goto(query);
-    const toggle = page.locator(".sheet-toggle");
+    const toggle = page.locator('[aria-controls="edition-results"]');
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    const compact = await page.locator(".results-panel").boundingBox();
+    const compact = await page.getByTestId("results-panel").boundingBox();
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const expanded = await page.locator(".results-panel").boundingBox();
+    const expanded = await page.getByTestId("results-panel").boundingBox();
     expect(expanded!.height).toBeGreaterThan(compact!.height);
     await selectField(page);
     await expect(card(page)).toBeVisible();
+    const list = page.locator("#edition-results");
+    await expect(list).toBeHidden();
     await expect(
-      page.getByRole("region", { name: "List results" }),
-    ).toBeHidden();
-    await expect(card(page).locator(".preview-date")).toContainText(
-      "1–3 Jul 2027",
-    );
+      card(page).getByText("1–3 Jul 2027", { exact: true }),
+    ).toHaveCount(1);
     await expect(
       card(page).getByText("Example Valley, Portugal", { exact: false }),
     ).toBeVisible();
@@ -211,7 +214,10 @@ for (const width of [320, 390]) {
     await expect(
       page.getByRole("region", { name: "Map results" }),
     ).toBeInViewport();
-    await expect(page.locator("footer.catalog-footer")).toBeInViewport();
+    const footer = page.locator("main footer").filter({
+      has: page.getByRole("link", { name: "Privacy policy", exact: true }),
+    });
+    await expect(footer).toBeInViewport();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -232,9 +238,7 @@ for (const width of [320, 390]) {
     await card(page).getByRole("button", { name: "Close details" }).click();
     await expect(fieldRow(page)).toBeFocused();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      page.getByRole("region", { name: "List results" }),
-    ).toBeVisible();
+    await expect(list).toBeVisible();
   });
 }
 
@@ -269,12 +273,12 @@ test("a short mobile card keeps its controls and page action reachable with a lo
         selected.evaluate((element) => {
           const panel = element.getBoundingClientRect();
           const header = element
-            .querySelector(".card-header")!
+            .querySelector("header")!
             .getBoundingClientRect();
           const footer = element
-            .querySelector(".card-footer")!
+            .querySelector("footer")!
             .getBoundingClientRect();
-          const body = element.querySelector(".card-scroll")!;
+          const body = element.querySelector("#selected-edition-more")!;
           const padding = getComputedStyle(body);
           return {
             headerInside:
@@ -328,11 +332,11 @@ test("reload clears a selection removed from eligible results", async ({
     });
   });
   await page.reload();
-  await expect(page.locator(".results-count")).toHaveText("1 event");
+  await expect(page.getByTestId("results-count")).toHaveText("1 event");
   await expect(card(page)).toHaveCount(0);
-  await expect(page.locator(".edition-select[aria-pressed=true]")).toHaveCount(
-    0,
-  );
+  await expect(
+    page.locator('#edition-results button[aria-pressed="true"]'),
+  ).toHaveCount(0);
 });
 
 test("browser history restores list scroll and separate search entries", async ({
@@ -341,7 +345,7 @@ test("browser history restores list scroll and separate search entries", async (
   await page.setViewportSize({ width: 800, height: 568 });
   await page.goto("/?from=2027-01-01&to=2027-12-31");
   await selectField(page);
-  const column = page.locator(".list-column");
+  const column = page.locator("#edition-results");
   const lastPage = page.getByRole("link", {
     name: "Open page for Fictional Rhône Sessions 2027",
   });
@@ -361,7 +365,7 @@ test("browser history restores list scroll and separate search entries", async (
   await search.getByRole("textbox").fill("atlantic");
   await search.getByRole("button", { name: "Search festival names" }).click();
   await expect(card(page)).toHaveCount(0);
-  await expect(page.locator(".results-count")).toHaveText("1 event");
+  await expect(page.getByTestId("results-count")).toHaveText("1 event");
   await page.goBack();
   await expectField(page);
   await expect
@@ -378,7 +382,7 @@ test("mobile history restores list scroll at each sheet height", async ({
   test.skip(info.project.name !== "mobile", "This checks the mobile sheet.");
   await page.setViewportSize({ width: 390, height: 568 });
   await page.goto("/?from=2027-01-01&to=2027-12-31");
-  const toggle = page.locator(".sheet-toggle");
+  const toggle = page.locator('[aria-controls="edition-results"]');
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await page
@@ -386,7 +390,7 @@ test("mobile history restores list scroll at each sheet height", async ({
       name: "Open page for Fictional Rhône Sessions 2027",
     })
     .scrollIntoViewIfNeeded();
-  const column = page.locator(".list-column");
+  const column = page.locator("#edition-results");
   const expandedScroll = await column.evaluate((element) => element.scrollTop);
   expect(expandedScroll).toBeGreaterThan(0);
   await toggle.click();
@@ -412,8 +416,11 @@ test("desktop preview shows all facts and opens pages in new tabs", async ({
   await page.goto(query);
   await selectField(page);
   await expect(
-    card(page).getByRole("button", { name: /Expand details|Collapse details/ }),
-  ).toHaveCount(0);
+    card(page).getByRole("button", {
+      name: /Expand details|Collapse details/,
+      includeHidden: true,
+    }),
+  ).toBeHidden();
   await expect(card(page).getByText("From €69.90")).toBeVisible();
   await card(page)
     .getByRole("link", { name: "Festival website", exact: true })

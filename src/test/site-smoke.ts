@@ -144,14 +144,14 @@ function checkCatalogFooters(
   editionPage: CheerioAPI,
 ) {
   for (const page of [discoveryPage, eventPage, editionPage]) {
-    const footer = page("footer.catalog-footer");
+    const footer = page("footer").has("a[href='/privacy']");
     assert.equal(page("a[href='/privacy']").length, 1);
     assert.equal(footer.find("a[href='/privacy']").text(), "Privacy policy");
     assert.equal(footer.find(`a[href='${apex}']`).text(), "About project");
   }
   for (const page of [eventPage, editionPage]) {
-    assert.equal(page("main + footer.catalog-footer").length, 1);
-    assert.equal(page("footer .results-status").length, 0);
+    assert.equal(page("main + footer").length, 1);
+    assert.equal(page("footer [role='status']").length, 0);
   }
 }
 
@@ -173,7 +173,7 @@ async function checkITPortal(
   assert(conferenceRoot("a[href='/privacy']").length);
   const conferenceList = load(await get(it, "/?from=2027-03-01&to=2027-03-31"));
   assert.deepEqual(
-    conferenceList(".edition-name")
+    conferenceList("#edition-results [data-testid='result-name']")
       .map((_, row) => conferenceList(row).text())
       .get(),
     ["Fictional Cloud QA", "Fictional Testing Days"],
