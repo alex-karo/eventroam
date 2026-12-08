@@ -21,9 +21,7 @@ import styles from "./discovery-map.module.css";
 
 type Props = {
   summaries: DiscoverySummary[];
-  initialCountry: string | null;
-  initialSummaries?: DiscoverySummary[];
-  initialWorldOverview?: boolean;
+  initialFitSummaries: DiscoverySummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   cardRef: RefObject<HTMLElement | null>;
@@ -327,37 +325,25 @@ function jumpToCamera(instance: mapboxgl.Map, camera: Camera) {
 function useMapCamera(
   map: RefObject<mapboxgl.Map | null>,
   container: RefObject<HTMLDivElement | null>,
-  latestSummaries: RefObject<DiscoverySummary[]>,
   {
-    initialCountry,
-    initialSummaries,
-    initialWorldOverview,
+    initialFitSummaries,
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,
   }: Pick<
     Props,
-    | "initialCountry"
-    | "initialSummaries"
-    | "initialWorldOverview"
+    | "initialFitSummaries"
     | "restoreCamera"
     | "preserveSelectionCamera"
     | "onCameraInteraction"
   >,
 ) {
   const initialFitPending = useRef(true);
-  const countryForFirstFit = useRef(initialCountry);
-  const firstView = useRef({
-    summaries: initialSummaries,
-    worldOverview: initialWorldOverview,
-  });
+  const summariesForFirstFit = useRef(initialFitSummaries);
   const cameraToRestore = useRef(restoreCamera);
   const cameraInteracted = useRef(onCameraInteraction);
   const preserveCamera = useRef(preserveSelectionCamera);
 
-  useEffect(() => {
-    countryForFirstFit.current = initialCountry;
-  }, [initialCountry]);
   useEffect(() => {
     preserveCamera.current = preserveSelectionCamera;
   }, [preserveSelectionCamera]);
@@ -390,23 +376,12 @@ function useMapCamera(
       return true;
     }
 
-    if (firstView.current.worldOverview) {
-      return true;
-    }
-
-    const summaries = firstView.current.summaries ?? latestSummaries.current;
-    const country = countryForFirstFit.current;
-    const countryBounds = country
-      ? mapBounds(
-          summaries.filter((summary) => summary.countryCode === country),
-        )
-      : null;
-    const bounds = countryBounds ?? mapBounds(summaries);
+    const bounds = mapBounds(summariesForFirstFit.current);
     if (bounds) {
       fitMapToResults(instance, element, bounds);
     }
     return true;
-  }, [map, container, latestSummaries]);
+  }, [map, container]);
 
   const restoreIfReady = useCallback(
     (camera: Camera | null) => {
@@ -581,9 +556,7 @@ function bindEditionInteractions(
 
 function useDiscoveryMap({
   summaries,
-  initialCountry,
-  initialSummaries,
-  initialWorldOverview,
+  initialFitSummaries,
   selectedId,
   onSelect,
   cardRef,
@@ -609,10 +582,8 @@ function useDiscoveryMap({
     preserveCurrentCamera,
     fitInitially,
     restoreIfReady,
-  } = useMapCamera(map, container, latestSummaries, {
-    initialCountry,
-    initialSummaries,
-    initialWorldOverview,
+  } = useMapCamera(map, container, {
+    initialFitSummaries,
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,

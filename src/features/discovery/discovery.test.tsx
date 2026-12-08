@@ -143,7 +143,7 @@ async function setup() {
     initialError: null,
     initialNow: "2026-11-17T12:00:00Z",
     initialView: "map" as const,
-    initialCountry: "PT",
+    initialWorldOverview: false,
   };
   const view = render(<Discovery {...props} />);
   await waitFor(() => expect(mock.props).not.toBeNull());
@@ -156,21 +156,6 @@ async function setup() {
   );
   return { view, rows, props };
 }
-
-test.each([
-  { query: "", hint: "PT", count: 4 },
-  { query: "?topic=wine", hint: null, count: 1 },
-])(
-  "country hint only guides the map without filters ($query)",
-  async ({ query, hint, count }) => {
-    window.history.replaceState({}, "", `/${query}`);
-    const { rows } = await setup();
-    expect(mock.props!.initialCountry).toBe(hint);
-    expect(new Set(mock.props!.summaries)).toEqual(
-      new Set(rows.slice(0, count)),
-    );
-  },
-);
 
 test("the default area limits rows and pending counts while the map keeps all filter results", async () => {
   window.history.replaceState({}, "", "/?country=PT&place=Lisbon");

@@ -47,8 +47,7 @@ export function useDiscoveryVisit({
   const camera = useRef<Camera | null>(null);
   const listColumn = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
-  const pendingListScroll = useRef<number | null>(null);
-  const waitForCatalogToScroll = useRef(false);
+  const restoreListWhen = useRef<"visible" | "catalog" | null>(null);
   const pendingSelection = useRef<{
     id: string | null;
     filters: Filters | null;
@@ -59,10 +58,7 @@ export function useDiscoveryVisit({
     if (!token) {
       return;
     }
-    if (
-      listColumn.current?.clientHeight &&
-      pendingListScroll.current === null
-    ) {
+    if (listColumn.current?.clientHeight && restoreListWhen.current === null) {
       listScroll.current = listColumn.current.scrollTop;
     }
     saveVisit(token, {
@@ -94,8 +90,8 @@ export function useDiscoveryVisit({
     setFollowMap(visit?.followMap ?? true);
     setListLimit(visit?.listLimit ?? discoveryPageSize);
     listScroll.current = visit?.scroll ?? 0;
-    pendingListScroll.current = listScroll.current;
-    waitForCatalogToScroll.current = !catalogReady && listScroll.current > 0;
+    restoreListWhen.current =
+      !catalogReady && listScroll.current > 0 ? "catalog" : "visible";
     const restored = {
       id: visit?.selectedId ?? null,
       filters: location.filters,
@@ -122,15 +118,13 @@ export function useDiscoveryVisit({
   }, [catalogReady]);
 
   const restoreListScroll = useEffectEvent(() => {
-    if (waitForCatalogToScroll.current && !catalogReady) {
+    if (restoreListWhen.current === "catalog" && !catalogReady) {
       return;
     }
     const column = listColumn.current;
-    if (column?.clientHeight && pendingListScroll.current !== null) {
-      const scroll = pendingListScroll.current;
-      pendingListScroll.current = null;
-      waitForCatalogToScroll.current = false;
-      column.scrollTop = scroll;
+    if (column?.clientHeight && restoreListWhen.current !== null) {
+      restoreListWhen.current = null;
+      column.scrollTop = listScroll.current;
     }
   });
   useEffect(() => {
@@ -179,13 +173,12 @@ export function useDiscoveryVisit({
 
   function saveAndKeepListScroll() {
     saveContext();
-    pendingListScroll.current = listScroll.current;
+    restoreListWhen.current ??= "visible";
   }
 
   function saveListScroll() {
     if (!catalogReady && listColumn.current?.clientHeight) {
-      pendingListScroll.current = null;
-      waitForCatalogToScroll.current = false;
+      restoreListWhen.current = null;
     }
     saveContext();
   }

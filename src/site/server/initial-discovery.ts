@@ -36,7 +36,6 @@ export function initialDiscovery(
         catalog: { ...vocabulary, summaries: [] },
         filters: emptyFilters(),
         error: caught instanceof Error ? caught.message : "Invalid filters.",
-        country: null,
         worldOverview: true,
       };
     }
@@ -65,7 +64,6 @@ export function initialDiscovery(
         },
         filters,
         error: null,
-        country: null,
         worldOverview: false,
       };
     }
@@ -110,7 +108,6 @@ export function initialDiscovery(
       },
       filters,
       error: null,
-      country: local.length ? country : null,
       worldOverview: local.length === 0,
     };
   })();

@@ -129,25 +129,14 @@ type MapProps = ComponentProps<typeof DiscoveryMap>;
 
 async function setup({
   summaries = [testFixtures().build.summary({ latitude: 35, longitude: -5 })],
-  initialCountry = null,
-  initialSummaries,
-  initialWorldOverview,
+  initialFitSummaries = summaries,
   restoreCamera = null,
 }: Partial<
-  Pick<
-    MapProps,
-    | "summaries"
-    | "initialCountry"
-    | "initialSummaries"
-    | "initialWorldOverview"
-    | "restoreCamera"
-  >
+  Pick<MapProps, "summaries" | "initialFitSummaries" | "restoreCamera">
 > = {}) {
   const props = {
     summaries,
-    initialCountry,
-    initialSummaries,
-    initialWorldOverview,
+    initialFitSummaries,
     selectedId: null,
     onSelect: vi.fn(),
     cardRef: { current: null },
@@ -190,36 +179,21 @@ function countrySummaries() {
   ];
 }
 
-test.each([
-  {
-    initialCountry: "PT",
-    bounds: [
+test("the initial selection sets the camera when the full catalog arrives first", async () => {
+  const summaries = countrySummaries();
+  await setup({ summaries, initialFitSummaries: summaries.slice(0, 1) });
+  expect(mock.map.fitBounds).toHaveBeenCalledExactlyOnceWith(
+    [
       [-9, 38],
       [-9, 38],
     ],
-  },
-  {
-    initialCountry: "DE",
-    bounds: [
-      [-9, 38],
-      [2, 43],
-    ],
-  },
-])(
-  "initial fit uses the best available bounds for $initialCountry",
-  async ({ initialCountry, bounds }) => {
-    await setup({ summaries: countrySummaries(), initialCountry });
-    expect(mock.map.fitBounds).toHaveBeenCalledExactlyOnceWith(
-      bounds,
-      expect.anything(),
-    );
-  },
-);
+    expect.anything(),
+  );
+});
 
-test("a restored camera takes priority over the detected country", async () => {
+test("a restored camera takes priority over the initial selection", async () => {
   await setup({
     summaries: countrySummaries(),
-    initialCountry: "PT",
     restoreCamera: { longitude: 2, latitude: 43, zoom: 8 },
   });
   expect(mock.map.jumpTo).toHaveBeenCalledExactlyOnceWith({
@@ -234,8 +208,6 @@ test("the full catalog adds map points and keeps the initial camera", async () =
   const initial = all.slice(0, 1);
   const { props, view } = await setup({
     summaries: initial,
-    initialSummaries: initial,
-    initialCountry: "PT",
   });
   expect(mock.map.addSource).toHaveBeenCalledWith(
     "editions",
@@ -259,7 +231,7 @@ test("the full catalog adds map points and keeps the initial camera", async () =
 });
 
 test("a worldwide selection starts in the default overview", async () => {
-  await setup({ summaries: countrySummaries(), initialWorldOverview: true });
+  await setup({ summaries: countrySummaries(), initialFitSummaries: [] });
   expect(mock.map.fitBounds).not.toHaveBeenCalled();
 });
 
@@ -425,7 +397,7 @@ test("missing map configuration reports an unavailable area", () => {
   render(
     <DiscoveryMap
       summaries={[]}
-      initialCountry={null}
+      initialFitSummaries={[]}
       selectedId={null}
       onSelect={vi.fn()}
       cardRef={{ current: null }}

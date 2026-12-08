@@ -31,9 +31,7 @@ type ResultsVisit = Pick<
 export function DiscoveryResults({
   scope,
   results,
-  initialCountry,
-  initialSummaries,
-  initialWorldOverview,
+  initialFitSummaries,
   catalogStatus,
   onCatalogRetry,
   listResults,
@@ -51,9 +49,7 @@ export function DiscoveryResults({
 }: Readonly<{
   scope: HomeScope;
   results: DiscoverySummary[];
-  initialCountry: string | null;
-  initialSummaries: DiscoverySummary[];
-  initialWorldOverview: boolean;
+  initialFitSummaries: DiscoverySummary[];
   catalogStatus: CatalogStatus;
   onCatalogRetry: () => void;
   listResults: DiscoverySummary[];
@@ -162,9 +158,7 @@ export function DiscoveryResults({
         {visit.visitReady && (
           <DiscoveryMap
             summaries={results}
-            initialCountry={initialCountry}
-            initialSummaries={initialSummaries}
-            initialWorldOverview={initialWorldOverview}
+            initialFitSummaries={initialFitSummaries}
             selectedId={selectedId}
             onSelect={(id) => onSelect(id, "map")}
             cardRef={panelRef}

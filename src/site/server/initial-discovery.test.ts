@@ -41,7 +41,7 @@ test.each(["festivals", "it"] as const)(
       initialDiscovery(client, scope, new URLSearchParams(query), country, now);
 
     const local = load("PT");
-    expect(local).toMatchObject({ country: "PT", worldOverview: false });
+    expect(local.worldOverview).toBe(false);
     expect(local.catalog.summaries).toHaveLength(43);
     expect(
       local.catalog.summaries.every(({ countryCode }) => countryCode === "PT"),
@@ -49,16 +49,18 @@ test.each(["festivals", "it"] as const)(
 
     for (const country of [null, "XX", "DE"]) {
       const worldwide = load(country);
-      expect(worldwide).toMatchObject({ country: null, worldOverview: true });
+      expect(worldwide.worldOverview).toBe(true);
       expect(worldwide.catalog.summaries).toHaveLength(40);
       expect(worldwide.catalog.summaries[0].id).toBe(ongoing.id);
     }
     expect(load("US").catalog.summaries.map(({ id }) => id)).toEqual([
       ongoing.id,
     ]);
-    expect(
-      load("PT", "q=Ongoing").catalog.summaries.map(({ id }) => id),
-    ).toEqual([ongoing.id]);
+    const filtered = load("PT", "q=Ongoing");
+    expect(filtered.worldOverview).toBe(false);
+    expect(filtered.catalog.summaries.map(({ id }) => id)).toEqual([
+      ongoing.id,
+    ]);
     expect(load("US", "q=Test").catalog.summaries).toHaveLength(40);
     expect(
       load("US", "from=2025-07-01&to=2025-09-01").catalog.summaries.map(
