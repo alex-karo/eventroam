@@ -14,6 +14,8 @@ CI runs `pnpm run openspec:validate -- --draft` and `pnpm run test:openspec`. Dr
 
 Run `pnpm run build` then `pnpm run test:site` for the public-site HTTP smoke checks. CI runs both commands on pull requests and pushes to `main` that change site code, shared catalog code, smoke test fixtures, or build inputs. The smoke runner starts the built app on a free local port with a temporary validated catalog and runtime public origins. It makes HTTP requests with a crawler user agent; it does not start a browser or use an owner database.
 
+CI builds the service images and runs the Docker Compose smoke check in a separate job.
+
 ## Browser checks
 
 Use the built-in Browser for local UI checks. On macOS, obtain approved execution outside the command sandbox before a shell runner starts full Chrome, including headless Chrome. Do not retry a sandboxed launch after an `_RegisterApplication` or `SIGABRT` startup crash. Stop other local Next.js servers before an E2E run because they share the build directory.
