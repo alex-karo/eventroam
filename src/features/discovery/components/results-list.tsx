@@ -13,6 +13,7 @@ export function ResultsList({
   error,
   onSelect,
   onClear,
+  incomplete = false,
   areaEmpty = false,
 }: Readonly<{
   scope?: HomeScope;
@@ -22,6 +23,7 @@ export function ResultsList({
   onSelect: (id: string) => void;
   onClear: () => void;
   areaEmpty?: boolean;
+  incomplete?: boolean;
 }>) {
   const { item } = catalogLabels[scope];
   return (
@@ -103,22 +105,24 @@ export function ResultsList({
             })}
           </ul>
         ) : (
-          <div className="notice empty-results">
-            {areaEmpty ? (
-              <>
-                <p>No events in this map area.</p>
-                <p>Move the map or turn Follow map off to see more events.</p>
-              </>
-            ) : (
-              <>
-                <p>No events match these filters.</p>
-                <button type="button" onClick={onClear}>
-                  <Icon name="reset" />
-                  Clear all filters
-                </button>
-              </>
-            )}
-          </div>
+          !incomplete && (
+            <div className="notice empty-results">
+              {areaEmpty ? (
+                <>
+                  <p>No events in this map area.</p>
+                  <p>Move the map or turn Follow map off to see more events.</p>
+                </>
+              ) : (
+                <>
+                  <p>No events match these filters.</p>
+                  <button type="button" onClick={onClear}>
+                    <Icon name="reset" />
+                    Clear all filters
+                  </button>
+                </>
+              )}
+            </div>
+          )
         ))}
     </section>
   );

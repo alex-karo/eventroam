@@ -19,11 +19,13 @@ export function MonthStrip({
   now,
   from,
   to,
+  disabled,
   onChange,
 }: Readonly<{
   now: Date | null;
   from: string;
   to: string;
+  disabled?: boolean;
   onChange: (from: string, to: string) => void;
 }>) {
   const months = now ? nearbyMonths(now) : [];
@@ -32,6 +34,7 @@ export function MonthStrip({
       <button
         type="button"
         className="month-all"
+        disabled={disabled}
         aria-pressed={!from && !to}
         onClick={() => onChange("", "")}
       >
@@ -43,6 +46,7 @@ export function MonthStrip({
           {months.map((month) => (
             <button
               type="button"
+              disabled={disabled}
               key={month.from}
               aria-label={`${month.label} ${month.year}`}
               aria-pressed={from === month.from && to === month.to}

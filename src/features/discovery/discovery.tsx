@@ -39,6 +39,7 @@ export function Discovery({
   initialNow,
   initialView,
   initialCountry,
+  initialWorldOverview = false,
 }: Readonly<{
   apexHref: string;
   catalogHref: string;
@@ -49,8 +50,10 @@ export function Discovery({
   initialNow: string;
   initialView: DiscoveryView;
   initialCountry: string | null;
+  initialWorldOverview?: boolean;
 }>) {
-  const { catalog, loadError, retry } = useDiscoveryCatalog(initialCatalog);
+  const { catalog, status, retry } = useDiscoveryCatalog(initialCatalog);
+  const catalogReady = status === "ready";
   const today = useMemo(() => new Date(initialNow), [initialNow]);
   const filters = useDiscoveryFilters({
     initialFilters,
@@ -72,6 +75,7 @@ export function Discovery({
     applied,
     vocabulary: catalog,
     selectedId,
+    catalogReady,
     restoreFilters: filters.restore,
     restoreSelection(id, restoredFilters) {
       const eligible = restoredFilters
@@ -86,7 +90,7 @@ export function Discovery({
   });
 
   const [mapArea, setMapArea] = useState<MapArea | null>(null);
-  const activeArea = visit.followMap ? mapArea : null;
+  const activeArea = catalogReady && visit.followMap ? mapArea : null;
   const results = useMemo(
     () =>
       invalidUrl
@@ -140,6 +144,7 @@ export function Discovery({
   }, [selectedEligible]);
 
   function selectResult(id: string, source: "list" | "map") {
+    visit.cancelSelectionRestore();
     visit.saveAndKeepListScroll();
     posthog.capture("edition_details_selected", { selection_source: source });
     visit.setPreserveSelectionCamera(false);
@@ -161,6 +166,7 @@ export function Discovery({
           searchError={filters.searchError}
           searchErrorId={searchErrorId}
           triggers={filters.triggers}
+          disabled={!catalogReady}
           onQueryChange={filters.changeQuery}
           onSearch={() => filters.search(visit.pushFilters)}
           onOpenPanel={filters.openPanel}
@@ -186,6 +192,7 @@ export function Discovery({
             now={visit.visitReady ? new Date() : null}
             from={applied.from}
             to={applied.to}
+            disabled={!catalogReady}
             onChange={(from, to) =>
               filters.apply(
                 { ...applied, from, to },
@@ -199,6 +206,10 @@ export function Discovery({
           scope={scope}
           results={results}
           initialCountry={mapCountry}
+          initialSummaries={initialCatalog.summaries}
+          initialWorldOverview={initialWorldOverview}
+          catalogStatus={status}
+          onCatalogRetry={retry}
           listResults={listResults}
           activeArea={activeArea}
           mapArea={mapArea}
@@ -214,20 +225,21 @@ export function Discovery({
               searchError={filters.searchError}
               searchErrorId={searchErrorId}
               urlError={urlError}
-              loadError={loadError}
+              disabled={!catalogReady}
               onClear={clearFilters}
-              onRetry={retry}
             />
           }
           today={today}
         />
       </div>
       <CatalogFooter apexHref={apexHref}>
-        <ResultsStatus
-          results={listResults}
-          activeArea={activeArea}
-          invalidUrl={invalidUrl}
-        />
+        {(catalogReady || invalidUrl) && (
+          <ResultsStatus
+            results={listResults}
+            activeArea={activeArea}
+            invalidUrl={invalidUrl}
+          />
+        )}
       </CatalogFooter>
     </div>
   );

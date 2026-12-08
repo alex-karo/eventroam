@@ -120,11 +120,13 @@ Studio owns the catalog connection and storage providers for direct runs and man
 
 ## Discovery
 
-Discovery loads public summaries for the current catalog. The first page and the browser apply the same filters to each Edition. Festivals uses topics, music genres and formats. IT uses topics and technologies. A parent topic or genre includes its children. The Tech panel can find a technology by alias and saves its canonical slug in the URL.
+On an unfiltered visit, the first response contains all current and future public summaries for the country Cloudflare detects. If that country is unknown or has no matches, the first response contains up to 40 worldwide results. A filtered URL starts with up to 40 worldwide matches. The browser then requests the full catalog. Search, filters, and full counts are available after this request succeeds. If the request fails, Retry loads the full catalog again. The list shows 40 rows at a time.
+
+The first page and the browser apply the same filters to each Edition. Festivals uses topics, music genres and formats. IT uses topics and technologies. A parent topic or genre includes its children. The Tech panel can find a technology by alias and saves its canonical slug in the URL.
 
 An IT topic and technology must match the same Edition. A saved URL can keep a known technology that gives zero matches. IT uses the Edition's venue programme dates in discovery. Attendance has no filter. An Edition without coordinates can appear in the full list and has no marker. See the [conference taxonomy](it-event-taxonomy.md) for term assignment.
 
-The map keeps all located filter results. On an unfiltered visit with no saved camera, it fits the results in the country that Cloudflare detects. If that country has no mapped results, the map fits all mapped results.
+The map uses the first response for its initial view. It fits the points in a local selection or opens the world overview for a worldwide selection on an unfiltered visit. A saved camera has priority. The full catalog adds the remaining points to the map and keeps the current camera.
 
 `Follow map` is on by default and limits the list and counts to the map area after user movement ends. On a flat map with north at the top, the area is the rectangle between the panels and zoom controls. The globe and rotated or tilted views use the full map bounds. Turning `Follow map` off, or an unavailable map, shows all filter results.
 

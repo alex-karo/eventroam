@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from "react";
 import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import { DiscoveryMap, hasMapPoint } from "../map/discovery-map";
+import type { CatalogStatus } from "../hooks/use-discovery-catalog";
 import type { MapArea } from "../model/map-area";
 import type { useDiscoveryVisit } from "../hooks/use-discovery-visit";
 import type { useSelectedEdition } from "../hooks/use-selected-edition";
@@ -22,13 +23,19 @@ type ResultsVisit = Pick<
   | "setPreserveSelectionCamera"
   | "changeCamera"
   | "listColumn"
-  | "saveContext"
+  | "saveListScroll"
+  | "listLimit"
+  | "showMore"
 >;
 
 export function DiscoveryResults({
   scope,
   results,
   initialCountry,
+  initialSummaries,
+  initialWorldOverview,
+  catalogStatus,
+  onCatalogRetry,
   listResults,
   activeArea,
   mapArea,
@@ -45,6 +52,10 @@ export function DiscoveryResults({
   scope: HomeScope;
   results: DiscoverySummary[];
   initialCountry: string | null;
+  initialSummaries: DiscoverySummary[];
+  initialWorldOverview: boolean;
+  catalogStatus: CatalogStatus;
+  onCatalogRetry: () => void;
   listResults: DiscoverySummary[];
   activeArea: MapArea | null;
   mapArea: MapArea | null;
@@ -58,9 +69,11 @@ export function DiscoveryResults({
   notices: ReactNode;
   today: Date;
 }>) {
-  const { item } = catalogLabels[scope];
-  const { view, followMap, listColumn } = visit;
+  const { item, title } = catalogLabels[scope];
+  const { view, followMap, listColumn, listLimit, showMore } = visit;
   const { selectedId, panelRef } = selection;
+  const catalogReady = catalogStatus === "ready";
+  const itemLabel = listResults.length === 1 ? item : `${item}s`;
   return (
     <div
       className={`discovery-results-shell view-${view}`}
@@ -70,16 +83,17 @@ export function DiscoveryResults({
         <div className="results-heading">
           <h1>
             <span className="results-total">
-              {listResults.length}{" "}
-              {listResults.length === 1 ? item : `${item}s`}
+              {catalogReady ? `${listResults.length} ${itemLabel}` : title}
             </span>
-            <span className="results-area">{activeArea && " in map area"}</span>
+            <span className="results-area">
+              {catalogReady && activeArea && " in map area"}
+            </span>
           </h1>
           <label className="follow-map">
             <input
               type="checkbox"
               checked={followMap}
-              disabled={mapArea === null}
+              disabled={!catalogReady || mapArea === null}
               onChange={(event) => visit.setFollowMap(event.target.checked)}
               aria-describedby="follow-map-help"
             />
@@ -102,22 +116,46 @@ export function DiscoveryResults({
             map locations.
           </span>
         </div>
+        {!catalogReady && (
+          <div className="catalog-load-status">
+            {catalogStatus === "error" ? (
+              <>
+                <span role="alert">Could not load all events.</span>
+                <button type="button" onClick={onCatalogRetry}>
+                  Retry
+                </button>
+              </>
+            ) : (
+              <span role="status">Loading all events…</span>
+            )}
+          </div>
+        )}
         <div
           id="edition-results"
           className="list-column"
           ref={listColumn}
-          onScroll={visit.saveContext}
+          onScroll={visit.saveListScroll}
         >
           {notices}
           <ResultsList
             scope={scope}
-            results={listResults}
+            results={listResults.slice(0, listLimit)}
+            incomplete={!catalogReady}
             areaEmpty={Boolean(activeArea) && results.length > 0}
             selectedId={selectedId}
             error={urlError}
             onSelect={(id) => onSelect(id, "list")}
             onClear={onClear}
           />
+          {listResults.length > listLimit && (
+            <button
+              type="button"
+              className="show-more-results"
+              onClick={showMore}
+            >
+              Show more
+            </button>
+          )}
         </div>
       </div>
       <section className="map-region" aria-label="Map results">
@@ -125,6 +163,8 @@ export function DiscoveryResults({
           <DiscoveryMap
             summaries={results}
             initialCountry={initialCountry}
+            initialSummaries={initialSummaries}
+            initialWorldOverview={initialWorldOverview}
             selectedId={selectedId}
             onSelect={(id) => onSelect(id, "map")}
             cardRef={panelRef}

@@ -5,6 +5,7 @@ import type {
   DiscoveryVocabulary,
 } from "@/catalog/read/contracts";
 
+export const discoveryPageSize = 40;
 // This module has no database or React dependencies so direct URLs and browser
 // interactions use identical validation, matching, and ordering.
 export const sizeBands = [
@@ -295,12 +296,17 @@ export function filterSummaries(
 ): DiscoverySummary[] {
   return summaries
     .filter((s) => matchSummary(s, filters, vocabulary, now))
-    .sort(
-      (a, b) =>
-        a.startsOn.localeCompare(b.startsOn) ||
-        a.eventName.localeCompare(b.eventName, "en") ||
-        a.id.localeCompare(b.id),
-    );
+    .sort(compareDiscoveryRows);
+}
+
+type OrderedSummary = Pick<DiscoverySummary, "startsOn" | "eventName" | "id">;
+
+export function compareDiscoveryRows(a: OrderedSummary, b: OrderedSummary) {
+  return (
+    a.startsOn.localeCompare(b.startsOn) ||
+    a.eventName.localeCompare(b.eventName, "en") ||
+    a.id.localeCompare(b.id)
+  );
 }
 
 export function termPickerTree(

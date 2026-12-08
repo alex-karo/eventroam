@@ -130,13 +130,24 @@ type MapProps = ComponentProps<typeof DiscoveryMap>;
 async function setup({
   summaries = [testFixtures().build.summary({ latitude: 35, longitude: -5 })],
   initialCountry = null,
+  initialSummaries,
+  initialWorldOverview,
   restoreCamera = null,
 }: Partial<
-  Pick<MapProps, "summaries" | "initialCountry" | "restoreCamera">
+  Pick<
+    MapProps,
+    | "summaries"
+    | "initialCountry"
+    | "initialSummaries"
+    | "initialWorldOverview"
+    | "restoreCamera"
+  >
 > = {}) {
   const props = {
     summaries,
     initialCountry,
+    initialSummaries,
+    initialWorldOverview,
     selectedId: null,
     onSelect: vi.fn(),
     cardRef: { current: null },
@@ -215,6 +226,40 @@ test("a restored camera takes priority over the detected country", async () => {
     center: [2, 43],
     zoom: 8,
   });
+  expect(mock.map.fitBounds).not.toHaveBeenCalled();
+});
+
+test("the full catalog adds map points and keeps the initial camera", async () => {
+  const all = countrySummaries();
+  const initial = all.slice(0, 1);
+  const { props, view } = await setup({
+    summaries: initial,
+    initialSummaries: initial,
+    initialCountry: "PT",
+  });
+  expect(mock.map.addSource).toHaveBeenCalledWith(
+    "editions",
+    expect.objectContaining({
+      data: expect.objectContaining({
+        features: [expect.objectContaining({ id: initial[0].id })],
+      }),
+    }),
+  );
+  view.rerender(<DiscoveryMap {...props} summaries={all} />);
+  expect(mock.map.getSource()?.setData).toHaveBeenLastCalledWith({
+    type: "FeatureCollection",
+    features: [
+      expect.objectContaining({ id: all[0].id }),
+      expect.objectContaining({ id: all[1].id }),
+    ],
+  });
+  expect(mock.Map).toHaveBeenCalledTimes(1);
+  expect(mock.map.fitBounds).toHaveBeenCalledTimes(1);
+  expect(mock.map.jumpTo).not.toHaveBeenCalled();
+});
+
+test("a worldwide selection starts in the default overview", async () => {
+  await setup({ summaries: countrySummaries(), initialWorldOverview: true });
   expect(mock.map.fitBounds).not.toHaveBeenCalled();
 });
 

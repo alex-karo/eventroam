@@ -16,6 +16,7 @@ export function DiscoveryToolbar({
   searchError,
   searchErrorId,
   triggers,
+  disabled,
   onQueryChange,
   onSearch,
   onOpenPanel,
@@ -29,6 +30,7 @@ export function DiscoveryToolbar({
   searchError: string | null;
   searchErrorId: string;
   triggers: RefObject<Partial<Record<FilterGroup, HTMLButtonElement | null>>>;
+  disabled?: boolean;
   onQueryChange: (value: string) => void;
   onSearch: () => void;
   onOpenPanel: (group: FilterGroup, opener: HTMLButtonElement) => void;
@@ -43,7 +45,9 @@ export function DiscoveryToolbar({
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
-          onSearch();
+          if (!disabled) {
+            onSearch();
+          }
         }}
       >
         <label className="sr-only" htmlFor="name-search">
@@ -51,13 +55,18 @@ export function DiscoveryToolbar({
         </label>
         <input
           id="name-search"
+          disabled={disabled}
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           aria-invalid={searchError ? true : undefined}
           aria-describedby={searchError ? searchErrorId : undefined}
           placeholder={`Find a ${item}…`}
         />
-        <button type="submit" aria-label={`Search ${item} names`}>
+        <button
+          type="submit"
+          disabled={disabled}
+          aria-label={`Search ${item} names`}
+        >
           <Icon name="search" />
         </button>
       </form>
@@ -87,6 +96,7 @@ export function DiscoveryToolbar({
               }}
               className={`filter-trigger filter-trigger-${id}`}
               type="button"
+              disabled={disabled}
               aria-expanded={panel === id}
               aria-controls="filter-panel"
               aria-label={name}
@@ -110,6 +120,7 @@ export function DiscoveryToolbar({
         <button
           className="clear-filters"
           type="button"
+          disabled={disabled}
           aria-label="Clear all"
           title="Clear all filters"
           onClick={onClear}

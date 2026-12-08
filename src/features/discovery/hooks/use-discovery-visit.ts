@@ -7,7 +7,11 @@ import {
   saveVisit,
   type Camera,
 } from "@/site/discovery-context";
-import { serializeFilters, type Filters } from "../model/discovery";
+import {
+  discoveryPageSize,
+  serializeFilters,
+  type Filters,
+} from "../model/discovery";
 import {
   normalizeDiscoveryLocation,
   pushDiscoveryFilters,
@@ -21,6 +25,7 @@ export function useDiscoveryVisit({
   applied,
   vocabulary,
   selectedId,
+  catalogReady,
   restoreFilters,
   restoreSelection,
 }: Readonly<{
@@ -28,6 +33,7 @@ export function useDiscoveryVisit({
   applied: Filters;
   vocabulary: DiscoveryVocabulary;
   selectedId: string | null;
+  catalogReady: boolean;
   restoreFilters: (filters: Filters | null, error: string | null) => void;
   restoreSelection: (id: string | null, filters: Filters | null) => void;
 }>) {
@@ -37,10 +43,16 @@ export function useDiscoveryVisit({
   const [visitReady, setVisitReady] = useState(false);
   const [restoreCamera, setRestoreCamera] = useState<Camera | null>(null);
   const [preserveSelectionCamera, setPreserveSelectionCamera] = useState(false);
+  const [listLimit, setListLimit] = useState(discoveryPageSize);
   const camera = useRef<Camera | null>(null);
   const listColumn = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
   const pendingListScroll = useRef<number | null>(null);
+  const waitForCatalogToScroll = useRef(false);
+  const pendingSelection = useRef<{
+    id: string | null;
+    filters: Filters | null;
+  } | null>(null);
 
   function saveContext() {
     const token = historyVisitToken();
@@ -57,8 +69,11 @@ export function useDiscoveryVisit({
       rootUrl: `${window.location.pathname}${window.location.search}`,
       camera: camera.current,
       scroll: listScroll.current,
-      selectedId,
+      selectedId: pendingSelection.current
+        ? pendingSelection.current.id
+        : selectedId,
       followMap,
+      listLimit,
     });
   }
 
@@ -77,19 +92,44 @@ export function useDiscoveryVisit({
     setRestoreCamera(visit?.camera ?? null);
     setPreserveSelectionCamera(!!visit?.camera);
     setFollowMap(visit?.followMap ?? true);
+    setListLimit(visit?.listLimit ?? discoveryPageSize);
     listScroll.current = visit?.scroll ?? 0;
     pendingListScroll.current = listScroll.current;
-    restoreSelection(
-      visit?.selectedId ?? null,
-      location.error ? null : location.filters,
-    );
+    waitForCatalogToScroll.current = !catalogReady && listScroll.current > 0;
+    const restored = {
+      id: visit?.selectedId ?? null,
+      filters: location.filters,
+    };
+    if (catalogReady) {
+      pendingSelection.current = null;
+      restoreSelection(restored.id, restored.filters);
+    } else {
+      pendingSelection.current = restored;
+    }
   });
 
+  const restorePendingSelection = useEffectEvent(() => {
+    const pending = pendingSelection.current;
+    if (pending) {
+      pendingSelection.current = null;
+      restoreSelection(pending.id, pending.filters);
+    }
+  });
+  useEffect(() => {
+    if (catalogReady) {
+      restorePendingSelection();
+    }
+  }, [catalogReady]);
+
   const restoreListScroll = useEffectEvent(() => {
+    if (waitForCatalogToScroll.current && !catalogReady) {
+      return;
+    }
     const column = listColumn.current;
     if (column?.clientHeight && pendingListScroll.current !== null) {
       const scroll = pendingListScroll.current;
       pendingListScroll.current = null;
+      waitForCatalogToScroll.current = false;
       column.scrollTop = scroll;
     }
   });
@@ -105,7 +145,7 @@ export function useDiscoveryVisit({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [view, visitToken, selectedId, applied]);
+  }, [view, visitToken, selectedId, applied, catalogReady, listLimit]);
 
   useEffect(() => {
     let active = true;
@@ -129,16 +169,33 @@ export function useDiscoveryVisit({
     if (visitReady) {
       saveCurrentContext();
     }
-  }, [visitReady, visitToken, selectedId, applied, view, followMap]);
+  }, [visitReady, visitToken, selectedId, applied, view, followMap, listLimit]);
 
   function pushFilters(filters: Filters) {
     saveContext();
+    setListLimit(discoveryPageSize);
     setVisitToken(pushDiscoveryFilters(filters));
   }
 
   function saveAndKeepListScroll() {
     saveContext();
     pendingListScroll.current = listScroll.current;
+  }
+
+  function saveListScroll() {
+    if (!catalogReady && listColumn.current?.clientHeight) {
+      pendingListScroll.current = null;
+      waitForCatalogToScroll.current = false;
+    }
+    saveContext();
+  }
+
+  function showMore() {
+    setListLimit((limit) => limit + discoveryPageSize);
+  }
+
+  function cancelSelectionRestore() {
+    pendingSelection.current = null;
   }
 
   function switchView(next: DiscoveryView) {
@@ -167,7 +224,10 @@ export function useDiscoveryVisit({
     setPreserveSelectionCamera,
     changeCamera,
     listColumn,
-    saveContext,
+    saveListScroll,
+    listLimit,
+    showMore,
+    cancelSelectionRestore,
     pushFilters,
     saveAndKeepListScroll,
   };

@@ -22,6 +22,8 @@ import styles from "./discovery-map.module.css";
 type Props = {
   summaries: DiscoverySummary[];
   initialCountry: string | null;
+  initialSummaries?: DiscoverySummary[];
+  initialWorldOverview?: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
   cardRef: RefObject<HTMLElement | null>;
@@ -328,12 +330,16 @@ function useMapCamera(
   latestSummaries: RefObject<DiscoverySummary[]>,
   {
     initialCountry,
+    initialSummaries,
+    initialWorldOverview,
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,
   }: Pick<
     Props,
     | "initialCountry"
+    | "initialSummaries"
+    | "initialWorldOverview"
     | "restoreCamera"
     | "preserveSelectionCamera"
     | "onCameraInteraction"
@@ -341,6 +347,10 @@ function useMapCamera(
 ) {
   const initialFitPending = useRef(true);
   const countryForFirstFit = useRef(initialCountry);
+  const firstView = useRef({
+    summaries: initialSummaries,
+    worldOverview: initialWorldOverview,
+  });
   const cameraToRestore = useRef(restoreCamera);
   const cameraInteracted = useRef(onCameraInteraction);
   const preserveCamera = useRef(preserveSelectionCamera);
@@ -380,7 +390,11 @@ function useMapCamera(
       return true;
     }
 
-    const summaries = latestSummaries.current;
+    if (firstView.current.worldOverview) {
+      return true;
+    }
+
+    const summaries = firstView.current.summaries ?? latestSummaries.current;
     const country = countryForFirstFit.current;
     const countryBounds = country
       ? mapBounds(
@@ -568,6 +582,8 @@ function bindEditionInteractions(
 function useDiscoveryMap({
   summaries,
   initialCountry,
+  initialSummaries,
+  initialWorldOverview,
   selectedId,
   onSelect,
   cardRef,
@@ -595,6 +611,8 @@ function useDiscoveryMap({
     restoreIfReady,
   } = useMapCamera(map, container, latestSummaries, {
     initialCountry,
+    initialSummaries,
+    initialWorldOverview,
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,

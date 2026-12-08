@@ -18,7 +18,7 @@ Set `PUBLIC_APEX_ORIGIN`, `PUBLIC_FESTIVALS_ORIGIN`, and `PUBLIC_IT_ORIGIN` to t
 
 Before you enable IT traffic, migrate the catalog, load its vocabulary, and deploy the compatible writer and ingestion. Publish an upcoming conference with coordinates. Set `EVENTROAM_PUBLIC_IT_ORIGIN=https://it.eventroam.org` in Komodo. Add the HTTPS origin to the production Mapbox token, then point DNS and Caddy at the web service. Check the IT sitemap, open a live marker, and follow its Edition link before adding links from the project page and README. Use a [separate token for local maps](development.md).
 
-On the Cloudflare zone for each catalog, turn on **Network → IP Geolocation** so Cloudflare sends `CF-IPCountry` to the origin. The catalog uses this header to choose the first map view. The page response uses `private, no-store` cache directives. [Cloudflare IP Geolocation](https://developers.cloudflare.com/network/ip-geolocation/)
+On the Cloudflare zone for each catalog, turn on **Network → IP Geolocation** so Cloudflare sends `CF-IPCountry` to the origin. The catalog uses this header to choose the first events and the first map view. The page response uses `private, no-store` cache directives. [Cloudflare IP Geolocation](https://developers.cloudflare.com/network/ip-geolocation/)
 
 Mapbox uses the site origin in the `Referer` header to check URL-restricted tokens. With the Cloudflare `same-origin` policy, the maps set `strict-origin` for requests to `https://api.mapbox.com/`. If map tiles return `403`, check that the token permits the catalog's HTTPS origin. [Mapbox referrer policies](https://docs.mapbox.com/mapbox-gl-js/guides/security-and-testing/#referrer-policies)
 
