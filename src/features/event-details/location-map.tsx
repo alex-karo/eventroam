@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import { mapboxRequest } from "@/site/mapbox";
+import styles from "./location-map.module.css";
 
 export function locationZoom(precision: string) {
   const zooms: Record<string, number> = {
@@ -75,16 +76,16 @@ export function LocationMap({
     };
   }, [token, latitude, longitude, precision]);
   return (
-    <div className="edition-location-map">
+    <div className={styles.map}>
       {token && (
         <div
-          className="location-canvas"
+          className={styles.canvas}
           ref={container}
           aria-label="Edition location map"
         />
       )}
       {(!token || error) && (
-        <p className="location-map-fallback" role="status">
+        <p className={styles.fallback} role="status">
           Map is unavailable. Use the external map link to view this location.
         </p>
       )}

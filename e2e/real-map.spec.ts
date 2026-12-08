@@ -401,7 +401,9 @@ test("clustered selection stays visible and preserves the camera when opening de
     .click();
   await expect(page.locator(".detail-panel .view-edition")).toBeVisible();
   const details = await openEdition(page, "Fictional Atlantic Sounds 2027");
-  await expect(details.locator(".location-canvas canvas")).toBeVisible();
+  await expect(
+    details.getByLabel("Edition location map").locator("canvas"),
+  ).toBeVisible();
   await details.close();
   await expect(
     page.getByRole("button", {

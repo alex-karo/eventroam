@@ -192,7 +192,6 @@ test("Edition shows past years under the description and Event keeps all edition
   expect($("#tickets")).toHaveLength(0);
   expect(output).not.toContain("Add to calendar");
   expect(output).not.toContain("Ticket information not available");
-  expect(output).not.toContain("location-canvas");
   expect(output).not.toContain("Show on map");
   expect(output).not.toContain("Back to results");
   expect(output).not.toContain("discovery=");
@@ -213,7 +212,7 @@ test("Edition shows past years under the description and Event keeps all edition
   expect(small).toContain("A general festival description.");
   expect(small).not.toContain("Current edition");
   expect(small).not.toContain("Tickets");
-  expect(small).not.toContain("location-canvas");
+  expect(load(small)("#location")).toHaveLength(0);
   expect(small.indexOf("31 Dec 2027")).toBeLessThan(
     small.indexOf("1 Jan 2027"),
   );
