@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DiscoveryCatalog } from "@/catalog/read/contracts";
 
+export type CatalogStatus = "loading" | "ready" | "error";
+
 export function useDiscoveryCatalog(initialCatalog: DiscoveryCatalog) {
   const [catalog, setCatalog] = useState(initialCatalog);
-  const [loadError, setLoadError] = useState(false);
+  const [status, setStatus] = useState<CatalogStatus>("loading");
   const latest = useRef(0);
   const load = useCallback(() => {
     const request = ++latest.current;
@@ -19,20 +21,30 @@ export function useDiscoveryCatalog(initialCatalog: DiscoveryCatalog) {
           return;
         }
         setCatalog(next);
-        setLoadError(false);
+        setStatus("ready");
       })
       .catch(() => {
         if (request === latest.current) {
-          setLoadError(true);
+          setStatus("error");
         }
       });
   }, []);
   useEffect(() => {
     const catalogRequests = latest;
-    void load();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) {
+        void load();
+      }
+    });
     return () => {
+      active = false;
       ++catalogRequests.current;
     };
   }, [load]);
-  return { catalog, loadError, retry: load };
+  function retry() {
+    setStatus("loading");
+    return load();
+  }
+  return { catalog, status, retry };
 }

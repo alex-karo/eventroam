@@ -442,12 +442,20 @@ test("legacy location links retain dates and view, and invalid dates are recover
   await expect(page).toHaveURL("/?topic=arts");
 });
 
-test("catalog refresh recomputes an open picker preview", async ({ page }) => {
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+test("the first selection stays visible during load and retry", async ({
+  page,
+}, info) => {
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  let requests = 0;
   await page.route("**/api/discovery", async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await first.promise;
+      await route.fulfill({ status: 503, body: "Unavailable" });
+      return;
+    }
+    await second.promise;
     const response = await route.fetch();
     const catalog = await response.json();
     const extra = {
@@ -455,25 +463,112 @@ test("catalog refresh recomputes an open picker preview", async ({ page }) => {
         (summary: { year: number }) => summary.year === 2027,
       ),
       id: "refresh-extra",
+      eventName: "Worldwide Catalog Test",
     };
-    await gate;
     await route.fulfill({
       json: { ...catalog, summaries: [...catalog.summaries, extra] },
     });
   });
   await page.goto(year);
-  await openFilter(page, "Topic");
+  const status = page.getByText("Loading all events…");
+  await expect(status).toBeVisible();
+  const loadingInsideList = await status.evaluate((node) =>
+    Boolean(node.closest(".list-column")),
+  );
+  expect(loadingInsideList).toBe(false);
+  if (info.project.name === "mobile") {
+    await page.getByRole("button", { name: "Expand list" }).click();
+    await expect(status).toBeVisible();
+  }
+  await expect(list(page).locator(".edition-name").first()).toBeVisible();
+  const search = page.getByRole("textbox", { name: "Search festival names" });
+  await expect(search).toBeDisabled();
   await expect(
-    page.getByRole("button", { name: "Show 4 events", exact: true }),
-  ).toBeEnabled();
-  release();
-  await expect(
-    page.getByRole("button", { name: "Show 5 events", exact: true }),
-  ).toBeEnabled();
-  await page
-    .getByRole("button", { name: "Show 5 events", exact: true })
-    .click();
-  await expect(count(page)).toHaveText("5 events");
+    page.getByRole("checkbox", { name: "Follow map" }),
+  ).toBeDisabled();
+  first.resolve();
+  await expect(page.getByText("Could not load all events.")).toBeVisible();
+  await expect(list(page).locator(".edition-name").first()).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(status).toBeVisible();
+  second.resolve();
+  await expect(status).toHaveCount(0);
+  await expect(search).toBeEnabled();
+  await search.fill("Worldwide Catalog Test");
+  await page.getByRole("button", { name: "Search festival names" }).click();
+  await expectNames(page, ["Worldwide Catalog Test"]);
+  expect(requests).toBe(2);
+});
+
+test("returning to the catalog restores results beyond the first group", async ({
+  page,
+}, info) => {
+  const reloadRequested = Promise.withResolvers<void>();
+  const delayedReload = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.route("**/api/discovery", async (route) => {
+    requests += 1;
+    if (requests === 3) {
+      reloadRequested.resolve();
+      await delayedReload.promise;
+    }
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const rows = Array.from({ length: 41 }, (_, index) => ({
+      ...catalog.summaries[0],
+      id: `list-step-${index}`,
+      startsOn: "2027-01-01",
+      endsOn: "2027-01-02",
+      eventName: `First Month Festival ${index}`,
+    }));
+    await route.fulfill({
+      json: { ...catalog, summaries: [...catalog.summaries, ...rows] },
+    });
+  });
+  await page.goto(`${year}&view=list`);
+  const more = page.getByRole("button", { name: "Show more" });
+  await expect(more).toBeVisible();
+  await expect(list(page).locator(".edition-name")).toHaveCount(40);
+  if (info.project.name === "mobile") {
+    await list(page).locator(".edition-select").first().click();
+    await expect(more).toBeHidden();
+    await page.getByRole("button", { name: "Close details" }).click();
+  }
+  await more.click();
+  const event = page.getByRole("link", {
+    name: "Open page for Fictional Rhône Sessions 2027",
+  });
+  await event.scrollIntoViewIfNeeded();
+  const column = page.locator(".list-column");
+  const scroll = await column.evaluate((element) => element.scrollTop);
+  expect(scroll).toBeGreaterThan(0);
+  await page.reload();
+  await expect(event).toBeVisible();
+  await expect
+    .poll(() => column.evaluate((element) => element.scrollTop))
+    .toBeCloseTo(scroll, 0);
+
+  await page.reload();
+  await reloadRequested.promise;
+  await expect(page.getByText("Loading all events…")).toBeVisible();
+  await page.addStyleTag({
+    content: ".list-column { max-height: 120px; overflow-anchor: none; }",
+  });
+  const newScroll = await column.evaluate(async (element) => {
+    const scrolled = new Promise((resolve) => {
+      element.addEventListener("scroll", resolve, { once: true });
+    });
+    element.scrollTop = 32;
+    await scrolled;
+    return element.scrollTop;
+  });
+  expect(newScroll).toBe(32);
+  delayedReload.resolve();
+  await expect(page.getByText("Loading all events…")).toHaveCount(0);
+  await expect(event).toHaveCount(1);
+  await expect
+    .poll(() => column.evaluate((element) => element.scrollTop))
+    .toBe(newScroll);
 });
 
 test("readable ranges survive reload and dates restore default matching when removed", async ({

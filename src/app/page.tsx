@@ -3,16 +3,12 @@ import { headers } from "next/headers";
 import { pageMetadata } from "@/site/server/metadata";
 import { requestSite } from "@/site/server/public-request";
 import { catalogLabels } from "@/site/site";
-import { isAssignedCountryCode } from "@/catalog/domain/country-codes";
+import { discoveryVocabulary } from "@/catalog/read/discovery";
 import {
-  discoveryCatalog,
-  discoveryVocabulary,
-} from "@/catalog/read/discovery";
-import {
-  emptyFilters,
   parseFilters,
   serializeFilters,
 } from "@/features/discovery/model/discovery";
+import { initialDiscovery } from "@/site/server/initial-discovery";
 import { openReadDatabase } from "@/db/connection";
 import { Discovery } from "@/features/discovery/discovery";
 import { ProjectPresentation } from "@/features/project-presentation/project-presentation";
@@ -90,36 +86,28 @@ export default async function HomePage({ searchParams }: Readonly<Props>) {
       />
     );
   }
+  const raw = paramsFromRecord(await searchParams);
+  const country = (await headers()).get("cf-ipcountry");
+  const now = new Date();
   const { client } = openReadDatabase();
-  let catalog;
+  let initial;
   try {
-    catalog = discoveryCatalog(client, site);
+    initial = initialDiscovery(client, site, raw, country, now);
   } finally {
     client.close();
   }
-  const raw = paramsFromRecord(await searchParams);
-  let initial = emptyFilters();
-  let error: string | null = null;
-  try {
-    initial = parseFilters(raw, catalog);
-  } catch (caught) {
-    error = caught instanceof Error ? caught.message : "Invalid filters.";
-  }
-  const country = (await headers()).get("cf-ipcountry");
   return (
     <main className="discovery-page">
       <Discovery
         apexHref={origins.apex}
         catalogHref={origins[site]}
         scope={site}
-        initialCatalog={catalog}
-        initialFilters={initial}
-        initialError={error}
-        initialNow={new Date().toISOString()}
+        initialCatalog={initial.catalog}
+        initialFilters={initial.filters}
+        initialError={initial.error}
+        initialNow={now.toISOString()}
         initialView={raw.get("view") === "list" ? "list" : "map"}
-        initialCountry={
-          country && isAssignedCountryCode(country) ? country : null
-        }
+        initialWorldOverview={initial.worldOverview}
       />
     </main>
   );

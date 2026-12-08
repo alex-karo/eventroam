@@ -210,10 +210,8 @@ for (const change of ["moved", "removed"] as const) {
     await page.goto(earlySummer);
     const retry = page.getByRole("button", { name: "Retry", exact: true });
     await expect(retry).toBeVisible();
-    await expect(
-      page.getByRole("checkbox", { name: "Follow map" }),
-    ).toBeEnabled();
-    await page.getByRole("checkbox", { name: "Follow map" }).uncheck();
+    const followMap = page.locator(".follow-map input");
+    await expect(followMap).toBeDisabled();
     await page
       .getByRole("button", {
         name: "Show on map: Fictional Atlantic Sounds 2027",
@@ -239,6 +237,7 @@ for (const change of ["moved", "removed"] as const) {
     refresh = true;
     await retry.click();
     await expect(retry).toHaveCount(0);
+    await expect(followMap).toBeEnabled();
     if (change === "removed") {
       await expect(point).toHaveCount(0);
     } else {
@@ -246,12 +245,9 @@ for (const change of ["moved", "removed"] as const) {
     }
     // The new coordinates can be outside the current camera view.
     expect(await renderedCamera(page)).toEqual(before);
-    await expect(
-      page.getByRole("button", {
-        name: `${change === "removed" ? "Select" : "Show on map:"} Fictional Atlantic Sounds 2027`,
-        includeHidden: true,
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".detail-panel h2")).toHaveText(
+      "Fictional Atlantic Sounds",
+    );
   });
 }
 test("opening an edition tab preserves a camera panned away from the selection", async ({

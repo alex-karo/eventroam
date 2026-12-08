@@ -2,18 +2,16 @@ export function DiscoveryNotices({
   searchError,
   searchErrorId,
   urlError,
-  loadError,
+  disabled,
   onClear,
-  onRetry,
 }: Readonly<{
   searchError: string | null;
   searchErrorId: string;
   urlError: string | null;
-  loadError: boolean;
+  disabled?: boolean;
   onClear: () => void;
-  onRetry: () => void;
 }>) {
-  if (!searchError && !urlError && !loadError) {
+  if (!searchError && !urlError) {
     return null;
   }
 
@@ -27,19 +25,8 @@ export function DiscoveryNotices({
       {urlError && (
         <div className="notice" role="alert">
           <p>{urlError}</p>
-          <button type="button" onClick={onClear}>
+          <button type="button" onClick={onClear} disabled={disabled}>
             Reset invalid filters
-          </button>
-        </div>
-      )}
-      {loadError && (
-        <div className="notice" role="alert">
-          <p>
-            Could not refresh discovery results. Showing the last available
-            list.
-          </p>
-          <button type="button" onClick={onRetry}>
-            Retry
           </button>
         </div>
       )}
