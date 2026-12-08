@@ -18,6 +18,14 @@ When you change a contract, consider its existing consumers and production data.
 
 Correct statements that the change makes inaccurate. Add information only when readers need it for a specific task or to understand a lasting rule or decision. For help placing information, see [Update documentation](docs/change-workflow.md#update-documentation). Run `pnpm run openspec:validate` for OpenSpec edits and `pnpm run docs:check` for documentation edits.
 
+## Implementation and checks
+
+- Use the simplest solution that meets the requirements. Name the case that needs each new abstraction, validation rule, or setting.
+- Check the changed behavior through its normal entry point. Include a relevant failure or boundary case when it helps detect a regression.
+- Before you call a failure a regression, run the same check on the change and its base revision. Use the same inputs and settings. Report the revisions you checked.
+
+Run `pnpm run test:e2e` before handoff when a change affects either public catalog site. Follow the [browser testing guide](docs/testing.md#browser-checks).
+
 ## Project references
 
 Use code, tests, and current guides for implemented behavior. [Active changes](openspec/changes/) use `proposal.md → design.md → tasks.md`. Keep added or changed requirements as short bullets about results for users, operators, or external consumers. Put observable checks in a separate `Acceptance criteria` section, without WHEN/THEN scenarios. Keep implementation details in design and tasks; do not group proposal changes by former spec names. Archived proposals are history, not a current product contract. [Draft proposals](docs/proposals/) hold open choices. Use `pnpm run openspec:archive -- <name>` to archive; do not sync specs or use upstream delta validation.
