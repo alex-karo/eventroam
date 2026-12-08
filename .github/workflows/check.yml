@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -48,12 +50,47 @@ jobs:
           name: test-coverage
           path: coverage/
           retention-days: 14
+      - name: Detect public site changes
+        id: site-changes
+        env:
+          SITE_DIFF_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          # Run the smoke check if the base commit is unavailable.
+          if git rev-parse --verify --quiet "${SITE_DIFF_BASE}^{commit}" >/dev/null &&
+             git diff --quiet --no-renames "$SITE_DIFF_BASE" HEAD -- \
+               src/app src/catalog src/components src/db src/features src/site \
+               src/instrumentation-client.ts public \
+               src/test/site-smoke.ts src/test/conference-site-fixtures.ts \
+               src/test/database.ts src/test/fixtures.ts \
+               .github/workflows/check.yml .node-version .npmrc \
+               next-env.d.ts next.config.ts package.json pnpm-lock.yaml \
+               pnpm-workspace.yaml postcss.config.mjs tsconfig.json; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check public sites
+        if: steps.site-changes.outputs.run == 'true'
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          pnpm run build
+          pnpm run test:site
+
+  docker-smoke:
+    name: Docker Compose smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
       - name: Set up Docker Compose
         uses: docker/setup-compose-action@v2
         with:
           version: v5.7.1
       - name: Build images and check Compose
-        run: pnpm run docker:smoke
+        run: node --run docker:smoke
 
   code-health:
     name: Repowise code health
