@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { testFixtures } from "@/test/fixtures";
 import { ResultsList } from "./results-list";
@@ -24,9 +24,11 @@ test("map selection and page navigation have separate targets", () => {
   };
   const view = render(<ResultsList {...props} />);
   const selection = view.getByRole("button", { name: /^Show on map:/ });
-  expect(view.container.querySelector(".edition-place")?.textContent).toBe(
-    "Test Valley, Test Region, Portugal",
-  );
+  expect(
+    within(selection).getByText("Test Valley, Test Region, Portugal", {
+      exact: true,
+    }),
+  ).toBeTruthy();
   const page = view.getByRole("link", { name: /^Open page for/ });
   fireEvent.click(selection);
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(edition.id);

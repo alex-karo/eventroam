@@ -134,7 +134,7 @@ test("closing a mobile card restores the list view and scroll position", async (
   await page.goto(`${year}&view=list`);
   const last = details(page, "Fictional Rhône Sessions 2027");
   await last.scrollIntoViewIfNeeded();
-  const column = page.locator(".list-column");
+  const column = page.locator("#edition-results");
   const scroll = await column.evaluate((element) => element.scrollTop);
   expect(scroll).toBeGreaterThan(0);
 
@@ -148,10 +148,9 @@ test("closing a mobile card restores the list view and scroll position", async (
   await card.getByRole("button", { name: "Close details" }).click();
 
   await expect(last).toBeFocused();
-  await expect(page.locator(".sheet-toggle")).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
+  await expect(
+    page.locator('[aria-controls="edition-results"]'),
+  ).toHaveAttribute("aria-expanded", "true");
   await expect
     .poll(() => column.evaluate((element) => element.scrollTop))
     .toBeCloseTo(scroll, 0);

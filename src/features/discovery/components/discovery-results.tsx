@@ -3,13 +3,15 @@ import { catalogLabels } from "@/site/site";
 import type { ReactNode, RefObject } from "react";
 import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
-import { DiscoveryMap, hasMapPoint } from "../map/discovery-map";
+import { DiscoveryMap, type MapLayout } from "../map/discovery-map";
 import type { CatalogStatus } from "../hooks/use-discovery-catalog";
-import type { MapArea } from "../model/map-area";
+import { hasMapPoint, type MapArea } from "../model/map-area";
 import type { useDiscoveryVisit } from "../hooks/use-discovery-visit";
 import type { useSelectedEdition } from "../hooks/use-selected-edition";
 import { ResultsList } from "./results-list";
 import { SelectedPreview } from "./selected-preview";
+
+import styles from "../discovery.module.css";
 
 type ResultsVisit = Pick<
   ReturnType<typeof useDiscoveryVisit>,
@@ -29,6 +31,8 @@ type ResultsVisit = Pick<
 >;
 
 export function DiscoveryResults({
+  panelRef,
+  mapLayout,
   scope,
   results,
   initialFitSummaries,
@@ -47,6 +51,8 @@ export function DiscoveryResults({
   notices,
   today,
 }: Readonly<{
+  panelRef: RefObject<HTMLDivElement | null>;
+  mapLayout: MapLayout;
   scope: HomeScope;
   results: DiscoverySummary[];
   initialFitSummaries: DiscoverySummary[];
@@ -67,25 +73,29 @@ export function DiscoveryResults({
 }>) {
   const { item, title } = catalogLabels[scope];
   const { view, followMap, listColumn, listLimit, showMore } = visit;
-  const { selectedId, panelRef } = selection;
+  const { selectedId, panelRef: cardRef } = selection;
   const catalogReady = catalogStatus === "ready";
   const itemLabel = listResults.length === 1 ? item : `${item}s`;
   return (
     <div
-      className={`discovery-results-shell view-${view}`}
+      className={`${styles.discoveryResultsShell} ${view === "list" ? styles.viewList : styles.viewMap}`}
       data-selected={selectedId !== null}
     >
-      <div className="results-panel">
-        <div className="results-heading">
+      <div
+        ref={panelRef}
+        data-testid="results-panel"
+        className={styles.resultsPanel}
+      >
+        <div className={styles.resultsHeading}>
           <h1>
-            <span className="results-total">
+            <span className={styles.resultsTotal}>
               {catalogReady ? `${listResults.length} ${itemLabel}` : title}
             </span>
-            <span className="results-area">
+            <span className={styles.resultsArea}>
               {catalogReady && activeArea && " in map area"}
             </span>
           </h1>
-          <label className="follow-map">
+          <label className={styles.followMap}>
             <input
               type="checkbox"
               checked={followMap}
@@ -98,7 +108,7 @@ export function DiscoveryResults({
           <button
             ref={viewToggle}
             type="button"
-            className="sheet-toggle"
+            className={styles.sheetToggle}
             aria-label={view === "list" ? "Show map" : "Expand list"}
             aria-expanded={view === "list"}
             aria-controls="edition-results"
@@ -113,7 +123,7 @@ export function DiscoveryResults({
           </span>
         </div>
         {!catalogReady && (
-          <div className="catalog-load-status">
+          <div className={styles.catalogLoadStatus}>
             {catalogStatus === "error" ? (
               <>
                 <span role="alert">Could not load all events.</span>
@@ -128,7 +138,7 @@ export function DiscoveryResults({
         )}
         <div
           id="edition-results"
-          className="list-column"
+          className={styles.listColumn}
           ref={listColumn}
           onScroll={visit.saveListScroll}
         >
@@ -146,7 +156,7 @@ export function DiscoveryResults({
           {listResults.length > listLimit && (
             <button
               type="button"
-              className="show-more-results"
+              className={styles.showMoreResults}
               onClick={showMore}
             >
               Show more
@@ -154,14 +164,15 @@ export function DiscoveryResults({
           )}
         </div>
       </div>
-      <section className="map-region" aria-label="Map results">
+      <section className={styles.mapRegion} aria-label="Map results">
         {visit.visitReady && (
           <DiscoveryMap
             summaries={results}
             initialFitSummaries={initialFitSummaries}
             selectedId={selectedId}
             onSelect={(id) => onSelect(id, "map")}
-            cardRef={panelRef}
+            cardRef={cardRef}
+            layout={mapLayout}
             restoreCamera={visit.restoreCamera}
             preserveSelectionCamera={visit.preserveSelectionCamera}
             onCameraInteraction={() => visit.setPreserveSelectionCamera(true)}
@@ -175,7 +186,7 @@ export function DiscoveryResults({
         scope={scope}
         key={selectedId}
         detailState={selection.state}
-        panelRef={panelRef}
+        panelRef={cardRef}
         onClose={selection.close}
         onRetry={(id) => void selection.select(id)}
         now={today}
@@ -197,12 +208,12 @@ export function ResultsStatus({
   const status = `${results.length} ${eventLabel}${activeArea ? " in map area" : ""}`;
   const mapped = results.filter(hasMapPoint).length;
   return (
-    <div className="results-status" role="status" aria-live="polite">
-      <span className="results-count">
+    <div className={styles.resultsStatus} role="status" aria-live="polite">
+      <span className={styles.resultsCount} data-testid="results-count">
         {invalidUrl ? "Invalid filters" : status}
       </span>
       {results.length > 0 && (
-        <span className="results-geography">
+        <span className={styles.resultsGeography}>
           On map: {mapped} ·{" "}
           <span title="Map location unavailable">Not mapped</span>:{" "}
           {results.length - mapped}

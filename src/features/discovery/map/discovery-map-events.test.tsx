@@ -110,7 +110,6 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
 });
@@ -127,12 +126,21 @@ function renderMap() {
 
 type MapProps = ComponentProps<typeof DiscoveryMap>;
 
+const narrowLayout: MapProps["layout"] = {
+  readViewport: (canvas) => ({ viewport: canvas, wide: false, cardRect: null }),
+  readFitLeftPadding: () => 40,
+};
+
 async function setup({
   summaries = [testFixtures().build.summary({ latitude: 35, longitude: -5 })],
   initialFitSummaries = summaries,
   restoreCamera = null,
+  layout = narrowLayout,
 }: Partial<
-  Pick<MapProps, "summaries" | "initialFitSummaries" | "restoreCamera">
+  Pick<
+    MapProps,
+    "summaries" | "initialFitSummaries" | "restoreCamera" | "layout"
+  >
 > = {}) {
   const props = {
     summaries,
@@ -140,6 +148,7 @@ async function setup({
     selectedId: null,
     onSelect: vi.fn(),
     cardRef: { current: null },
+    layout,
     restoreCamera,
     preserveSelectionCamera: true,
     onCameraChange: vi.fn(),
@@ -147,16 +156,7 @@ async function setup({
     followMap: true,
     onAreaChange: vi.fn(),
   };
-  const view = render(<DiscoveryMap {...props} />, {
-    wrapper: ({ children }) => (
-      <div className="discovery-stage">
-        <div className="results-panel" />
-        <div className="discovery-controls" />
-        <div className="discovery-months" />
-        {children}
-      </div>
-    ),
-  });
+  const view = render(<DiscoveryMap {...props} />);
   await waitFor(() => expect(mock.Map).toHaveBeenCalledTimes(1));
   expect(mock.Map).toHaveBeenCalledWith(
     expect.objectContaining({ transformRequest: mapboxRequest }),
@@ -181,13 +181,21 @@ function countrySummaries() {
 
 test("the initial selection sets the camera when the full catalog arrives first", async () => {
   const summaries = countrySummaries();
-  await setup({ summaries, initialFitSummaries: summaries.slice(0, 1) });
+  const readFitLeftPadding = vi.fn(() => 348);
+  await setup({
+    summaries,
+    initialFitSummaries: summaries.slice(0, 1),
+    layout: { ...narrowLayout, readFitLeftPadding },
+  });
+  expect(readFitLeftPadding).toHaveBeenCalledExactlyOnceWith(800);
   expect(mock.map.fitBounds).toHaveBeenCalledExactlyOnceWith(
     [
       [-9, 38],
       [-9, 38],
     ],
-    expect.anything(),
+    expect.objectContaining({
+      padding: { left: 348, top: 100, right: 64, bottom: 80 },
+    }),
   );
 });
 
@@ -241,21 +249,24 @@ test.each([
 ])(
   "a rendered flat map reports the inner rectangle (wide=$wide)",
   async ({ wide, northwest, southeast }) => {
-    const { props, view } = await setup();
-    vi.stubGlobal("matchMedia", () => ({ matches: wide }));
-    const rectangles = {
-      ".map-canvas": new DOMRect(20, 30, 800, 600),
-      ".results-panel": new DOMRect(30, 66, 200, 465),
-      ".discovery-controls": new DOMRect(237, 40, 575, 60),
-      ".discovery-months": new DOMRect(120, 550, 690, 45),
-      '[aria-label="Map controls"]': new DOMRect(764, 467, 44, 80),
-    };
-    for (const [selector, rect] of Object.entries(rectangles)) {
-      vi.spyOn(
-        view.container.querySelector(selector)!,
-        "getBoundingClientRect",
-      ).mockReturnValue(rect);
-    }
+    const { props, view } = await setup({
+      layout: {
+        ...narrowLayout,
+        readViewport: (canvas) => ({
+          viewport: wide ? new DOMRect(230, 100, 590, 450) : canvas,
+          wide,
+          cardRect: null,
+        }),
+      },
+    });
+    vi.spyOn(
+      view.getByLabelText("Event map"),
+      "getBoundingClientRect",
+    ).mockReturnValue(new DOMRect(20, 30, 800, 600));
+    vi.spyOn(
+      view.getByRole("group", { name: "Map controls" }),
+      "getBoundingClientRect",
+    ).mockReturnValue(new DOMRect(764, 467, 44, 80));
 
     act(() => mock.handlers.moveend({ originalEvent: { type: "wheel" } }));
     expect(props.onAreaChange).not.toHaveBeenCalled();
@@ -321,7 +332,7 @@ test("only completed user movement changes the area; resize and programmatic pan
 test("the pending area is reported before a selection pans the map", async () => {
   const { props, view } = await setup();
   vi.spyOn(
-    view.container.querySelector(".map-canvas")!,
+    view.getByLabelText("Event map"),
     "getBoundingClientRect",
   ).mockReturnValue(new DOMRect(0, 0, 800, 600));
   mock.map.project.mockReturnValueOnce({ x: -50, y: 200 });
@@ -401,6 +412,7 @@ test("missing map configuration reports an unavailable area", () => {
       selectedId={null}
       onSelect={vi.fn()}
       cardRef={{ current: null }}
+      layout={narrowLayout}
       restoreCamera={null}
       preserveSelectionCamera={false}
       onCameraChange={vi.fn()}

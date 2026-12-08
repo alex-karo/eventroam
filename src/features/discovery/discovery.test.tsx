@@ -21,8 +21,6 @@ const mock = vi.hoisted(() => ({
   area: null as MapArea | null,
 }));
 vi.mock("./map/discovery-map", () => ({
-  hasMapPoint: (row: { latitude: number | null; longitude: number | null }) =>
-    row.latitude !== null && row.longitude !== null,
   DiscoveryMap: function MapStub(props: ComponentProps<typeof DiscoveryMap>) {
     mock.props = props;
     const { onAreaChange, restoreCamera } = props;
@@ -157,6 +155,46 @@ async function setup() {
   return { view, rows, props };
 }
 
+test("the initial map fit reads the results width at the current breakpoint", async () => {
+  const { view } = await setup();
+  const root = view.container.firstElementChild as HTMLElement;
+  root.style.setProperty("--results-width", "300px");
+  const { readFitLeftPadding } = mock.props!.layout;
+
+  expect(readFitLeftPadding(800)).toBe(40);
+
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  expect(readFitLeftPadding(800)).toBe(348);
+
+  root.style.setProperty("--results-width", "360px");
+  expect(readFitLeftPadding(800)).toBe(400);
+});
+
+test("the desktop map viewport leaves room for the visible discovery panels", async () => {
+  const { view } = await setup();
+  const panels = [
+    ["results-panel", new DOMRect(30, 66, 200, 465)],
+    ["discovery-toolbar", new DOMRect(237, 40, 575, 60)],
+    ["discovery-months", new DOMRect(120, 550, 690, 45)],
+  ] as const;
+  for (const [id, rect] of panels) {
+    vi.spyOn(view.getByTestId(id), "getBoundingClientRect").mockReturnValue(
+      rect,
+    );
+  }
+  const canvas = new DOMRect(20, 30, 800, 600);
+  const { readViewport } = mock.props!.layout;
+  expect(readViewport(canvas).viewport).toBe(canvas);
+
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  expect(readViewport(canvas).viewport).toEqual({
+    left: 230,
+    right: 820,
+    top: 100,
+    bottom: 550,
+  });
+});
+
 test("the default area limits rows and pending counts while the map keeps all filter results", async () => {
   window.history.replaceState({}, "", "/?country=PT&place=Lisbon");
   const { view, rows } = await setup();
@@ -227,9 +265,7 @@ test("More matches either selected format and keeps other filters active", async
   expect(params.get("q")).toBe("festival");
   expect(mock.props!.summaries).toEqual(rows.slice(0, 2));
   const more = view.getByRole("button", { name: "More: Indoor, Open-air" });
-  expect(more.querySelector(".filter-trigger-count")?.textContent?.trim()).toBe(
-    "· 1",
-  );
+  expect(within(more).getByText("· 1", { exact: true })).toBeTruthy();
 
   fireEvent.click(more);
   const reopened = within(view.getByRole("dialog", { name: "Filters" }));
@@ -253,7 +289,8 @@ test.each(["visible", "hidden"] as const)(
     const topic = toolbar.getByRole("button", { name: "Topic" });
     const music = toolbar.getByRole("button", { name: "Music" });
     const unrelated = document.createElement("button");
-    unrelated.className = "filter-trigger-genre";
+    unrelated.setAttribute("aria-label", "Music");
+    unrelated.setAttribute("aria-controls", "filter-panel");
     view.container.prepend(unrelated);
     if (openerVisibility === "visible") {
       vi.spyOn(topic, "getClientRects").mockReturnValue({

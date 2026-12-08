@@ -1,0 +1,193 @@
+.detailPanel {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: white;
+  box-shadow: var(--panel-shadow);
+}
+.detailPanel p {
+  margin: 7px 0;
+}
+.cardHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  flex: none;
+  padding: 16px 20px 0;
+}
+.detailPanel .cardHeader h2 {
+  margin: 0;
+  align-self: center;
+  max-height: 5.4em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font: 700 24px/1.25 var(--font-sans);
+  letter-spacing: -0.5px;
+}
+.cardControls {
+  display: flex;
+  gap: 2px;
+}
+.detailPanel .cardControls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.detailPanel .cardControls button:hover {
+  background: var(--tint);
+}
+.cardControls button.cardExpand {
+  display: none;
+}
+.cardControls :global(.fact-icon) {
+  margin: 0;
+}
+.cardScroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 8px 20px 20px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.detailPanel h2 a {
+  color: var(--ink);
+}
+.cardFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 0 20px 20px;
+}
+.detailPanel .viewEdition {
+  display: inline-flex;
+  flex: 1;
+  min-width: 124px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--panel-radius);
+  background: var(--accent);
+  line-height: 20px;
+  font-size: 14px;
+  color: white;
+  font-weight: 500;
+}
+.detailPanel .viewEdition:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  text-decoration: none;
+}
+.viewEdition :global(.fact-icon) {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.detailPanel :global(.external-links-icons) {
+  flex: 0 1 auto;
+  width: auto;
+  gap: 4px;
+  padding: 0;
+}
+.detailPanel {
+  border-radius: var(--panel-radius);
+}
+.previewFacts {
+  display: grid;
+  gap: 8px;
+}
+.detailPanel :global(.fact) {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.detailPanel :global(.fact) > :global(.fact-icon) {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.previewDate {
+  display: grid;
+  gap: 6px;
+}
+.previewDate :global(.fact) {
+  font-size: 15px;
+}
+.detailPanel .previewDate :global(.edition-state) {
+  margin: 0 0 0 28px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.detailPanel .previewDate :global(.state-cancelled),
+.detailPanel .previewDate :global(.state-postponed) {
+  color: var(--error);
+  font-weight: 700;
+}
+.detailPanel :global(.fact-tags) {
+  margin: 0 0 10px;
+}
+.detailPanel
+  :global(.fact-tags)
+  :is(:global(.term-topic), :global(.term-genre)) {
+  border-color: transparent;
+  border-radius: var(--panel-radius);
+  padding: 3px 9px;
+  font-size: 12px;
+}
+.detailPanel :global(.fact-tags) :global(.term-topic) {
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 500;
+}
+.detailPanel .previewSummary {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+@media (max-width: 740px) {
+  .detailPanel {
+    display: grid;
+    grid-template-rows: auto minmax(3rem, 1fr) auto;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -4px 16px #15152218;
+  }
+  .detailPanel .cardScroll {
+    /* Keep long facts out of the card's minimum height. */
+    contain: size;
+    padding: 8px 16px 16px;
+  }
+  .detailPanel .cardHeader {
+    padding: 8px 16px 0;
+  }
+  .detailPanel .cardHeader h2 {
+    max-height: 2.5em;
+    font-size: 20px;
+  }
+  .detailPanel .cardFooter {
+    padding: 0 16px 12px;
+  }
+  .cardControls button.cardExpand {
+    display: inline-flex;
+  }
+  .detailPanel[data-expanded="false"] .cardMore {
+    display: none;
+  }
+}

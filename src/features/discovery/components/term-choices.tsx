@@ -1,6 +1,8 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TermOption } from "@/features/discovery/model/discovery";
 
+import styles from "./filter-panel.module.css";
+
 const pickerLabels = {
   genre: {
     list: "Genre list",
@@ -42,7 +44,7 @@ export function TermChoices({
   const searchLabel = `Search ${labels.plural}`;
   const branchSpacer =
     facet === "technology" ? null : (
-      <span className="term-branch-space" aria-hidden="true" />
+      <span className={styles.termBranchSpace} aria-hidden="true" />
     );
   const searchId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
@@ -113,12 +115,16 @@ export function TermChoices({
         return (
           <li key={term.slug}>
             <div
-              className={`term-row${checked && !inherited ? " is-selected" : ""}`}
+              className={
+                checked && !inherited
+                  ? `${styles.termRow} ${styles.isSelected}`
+                  : styles.termRow
+              }
             >
               {hasChildren ? (
                 <button
                   type="button"
-                  className="term-branch"
+                  className={styles.termBranch}
                   aria-label={`${isOpen ? "Collapse" : "Expand"} ${term.name}`}
                   aria-expanded={isOpen}
                   disabled={Boolean(query)}
@@ -165,9 +171,9 @@ export function TermChoices({
                     }
                   }}
                 />
-                <span className="term-name">{term.name}</span>
+                <span className={styles.termName}>{term.name}</span>
                 {detail && (
-                  <span className="term-selection-detail">{detail}</span>
+                  <span className={styles.termSelectionDetail}>{detail}</span>
                 )}
               </label>
             </div>
@@ -189,13 +195,13 @@ export function TermChoices({
   if (options.length === 0) {
     choices = <p>{labels.empty}</p>;
   } else if (options.some(matches)) {
-    choices = <ul className="term-tree">{renderOptions(options)}</ul>;
+    choices = <ul className={styles.termTree}>{renderOptions(options)}</ul>;
   } else {
     choices = <p role="status">No {labels.plural} match your search.</p>;
   }
   return (
-    <div className="term-picker">
-      <div className="term-controls">
+    <div className={styles.termPicker}>
+      <div className={styles.termControls}>
         {searchable && (
           <>
             <label className="sr-only" htmlFor={searchId}>
@@ -214,14 +220,17 @@ export function TermChoices({
         <button
           ref={clearButton}
           type="button"
-          className="term-clear"
+          className={styles.termClear}
           onClick={() => onChange([])}
         >
           Clear
         </button>
       </div>
       {selected.length > 0 && (
-        <div className="term-selected" aria-label={`Selected ${labels.plural}`}>
+        <div
+          className={styles.termSelected}
+          aria-label={`Selected ${labels.plural}`}
+        >
           {selected.map((slug) => (
             <button
               key={slug}
@@ -237,7 +246,7 @@ export function TermChoices({
           ))}
         </div>
       )}
-      <div className="term-list-scroll" aria-label={labels.list}>
+      <div className={styles.termListScroll} aria-label={labels.list}>
         {choices}
       </div>
     </div>

@@ -74,6 +74,10 @@ Create additional folders when code needs them. Unit and integration tests live 
 
 ESLint enforces these import boundaries. The writer runs without Next.js. Avoid exports that mix browser-safe contracts with server query implementations.
 
+## Styles
+
+Keep custom component styles in a `.module.css` file next to the component. Use existing utilities for simple styles. Keep rules that place components relative to each other in the feature or page that arranges them. Use `app/globals.css` for shared tokens, fonts, base rules, and the Tailwind and Mapbox imports.
+
 ## Ingestion ownership
 
 Edition validation uses three inputs as data moves through the pipeline.

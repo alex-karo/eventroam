@@ -15,9 +15,18 @@ import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import type { Camera } from "@/site/discovery-context";
 import { mapboxRequest } from "@/site/mapbox";
-import type { MapArea } from "../model/map-area";
-import { selectionOffset } from "./selection-visibility";
+import { hasMapPoint, type MapArea } from "../model/map-area";
+import { selectionOffset, type Rect } from "./selection-visibility";
 import styles from "./discovery-map.module.css";
+
+export type MapLayout = {
+  readViewport: (canvas: Rect) => {
+    viewport: Rect;
+    wide: boolean;
+    cardRect: Rect | null;
+  };
+  readFitLeftPadding: (canvasWidth: number) => number;
+};
 
 type Props = {
   summaries: DiscoverySummary[];
@@ -25,6 +34,7 @@ type Props = {
   selectedId: string | null;
   onSelect: (id: string) => void;
   cardRef: RefObject<HTMLElement | null>;
+  layout: MapLayout;
   restoreCamera: Camera | null;
   preserveSelectionCamera: boolean;
   onCameraChange: (camera: Camera) => void;
@@ -52,10 +62,6 @@ function isAreaMovement(event: {
   );
 }
 
-export function hasMapPoint(summary: DiscoverySummary) {
-  return summary.latitude !== null && summary.longitude !== null;
-}
-
 export function mapFeatures(
   summaries: DiscoverySummary[],
 ): FeatureCollection<Point> {
@@ -66,7 +72,7 @@ export function mapFeatures(
       id: summary.id,
       geometry: {
         type: "Point",
-        coordinates: [summary.longitude!, summary.latitude!],
+        coordinates: [summary.longitude, summary.latitude],
       },
       properties: {
         id: summary.id,
@@ -82,7 +88,7 @@ export function mapBounds(summaries: DiscoverySummary[]) {
     return null;
   }
   const longitudes = located
-    .map((summary) => (((summary.longitude! + 180) % 360) + 360) % 360)
+    .map((summary) => (((summary.longitude + 180) % 360) + 360) % 360)
     .sort((a, b) => a - b);
   let largestGap = -1;
   let afterGap = 0;
@@ -100,8 +106,8 @@ export function mapBounds(summaries: DiscoverySummary[]) {
   return {
     west,
     east,
-    south: Math.min(...located.map((summary) => summary.latitude!)),
-    north: Math.max(...located.map((summary) => summary.latitude!)),
+    south: Math.min(...located.map((summary) => summary.latitude)),
+    north: Math.max(...located.map((summary) => summary.latitude)),
   };
 }
 
@@ -132,7 +138,7 @@ function updateEditionPreview(
     return;
   }
   preview
-    .setLngLat([summary.longitude!, summary.latitude!])
+    .setLngLat([summary.longitude, summary.latitude])
     .setDOMContent(previewContent(summary))
     .addTo(instance);
 }
@@ -147,47 +153,19 @@ function placeSelectedMarker(
     return null;
   }
   const longitude =
-    summary.longitude! +
-    360 * Math.round((instance.getCenter().lng - summary.longitude!) / 360);
-  const coords: [number, number] = [longitude, summary.latitude!];
+    summary.longitude +
+    360 * Math.round((instance.getCenter().lng - summary.longitude) / 360);
+  const coords: [number, number] = [longitude, summary.latitude];
   marker?.setLngLat(coords).addTo(instance);
   return coords;
-}
-
-function selectionViewport(
-  element: HTMLDivElement,
-  rect: DOMRect,
-  wide: boolean,
-) {
-  const workspace = wide ? element.closest(".discovery-stage") : null;
-  const resultsRect = workspace
-    ?.querySelector(".results-panel")
-    ?.getBoundingClientRect();
-  const controlsRect = workspace
-    ?.querySelector(".discovery-controls")
-    ?.getBoundingClientRect();
-  const monthsRect = workspace
-    ?.querySelector(".discovery-months")
-    ?.getBoundingClientRect();
-  return {
-    left: resultsRect ? Math.max(rect.left, resultsRect.right) : rect.left,
-    right: rect.right,
-    top: controlsRect ? Math.max(rect.top, controlsRect.bottom) : rect.top,
-    bottom: monthsRect ? Math.min(rect.bottom, monthsRect.top) : rect.bottom,
-  };
-}
-
-function zoomControlsRect(element: HTMLElement) {
-  return element.parentElement
-    ?.querySelector('[aria-label="Map controls"]')
-    ?.getBoundingClientRect();
 }
 
 function panSelectionIntoView(
   instance: mapboxgl.Map | null,
   element: HTMLDivElement | null,
   coords: [number, number] | null,
-  cardRef: RefObject<HTMLElement | null>,
+  readViewport: MapLayout["readViewport"],
+  zoomControls: HTMLDivElement | null,
 ) {
   if (!instance || !element?.clientWidth || !element.clientHeight || !coords) {
     return;
@@ -196,13 +174,8 @@ function panSelectionIntoView(
   instance.resize();
   const rect = element.getBoundingClientRect();
   const projected = instance.project(coords);
-  const wide = window.matchMedia("(min-width: 741px)").matches;
-  const viewport = selectionViewport(element, rect, wide);
-  const card = cardRef.current;
-  const cardRect = card?.getClientRects().length
-    ? card.getBoundingClientRect()
-    : null;
-  const obstruction = wide ? cardRect : zoomControlsRect(element);
+  const { viewport, wide, cardRect } = readViewport(rect);
+  const obstruction = wide ? cardRect : zoomControls?.getBoundingClientRect();
   const offset = selectionOffset(
     { x: projected.x + rect.left, y: projected.y + rect.top },
     viewport,
@@ -237,6 +210,8 @@ function editionLocationChanged(
 function readMapArea(
   instance: mapboxgl.Map | null,
   element: HTMLDivElement | null,
+  readViewport: MapLayout["readViewport"],
+  zoomControls: HTMLDivElement | null,
 ): MapArea | null {
   if (!instance?.getSource("editions")) {
     return null;
@@ -248,12 +223,11 @@ function readMapArea(
     instance.getPitch() === 0
   ) {
     const canvas = element.getBoundingClientRect();
-    const wide = window.matchMedia("(min-width: 741px)").matches;
-    const viewport = selectionViewport(element, canvas, wide);
+    const { viewport } = readViewport(canvas);
     const { left, top, bottom } = viewport;
     const right = Math.min(
       viewport.right,
-      zoomControlsRect(element)?.left ?? viewport.right,
+      zoomControls?.getBoundingClientRect().left ?? viewport.right,
     );
     if (left < right && top < bottom) {
       const northwest = instance.unproject([
@@ -285,6 +259,7 @@ function fitMapToResults(
   instance: mapboxgl.Map,
   element: HTMLDivElement,
   bounds: NonNullable<ReturnType<typeof mapBounds>>,
+  leftPadding: number,
 ) {
   instance.fitBounds(
     [
@@ -296,16 +271,7 @@ function fitMapToResults(
         top: Math.min(110, Math.max(20, element.clientHeight / 6)),
         right: Math.min(64, element.clientWidth / 8),
         bottom: Math.min(80, element.clientHeight / 6),
-        left: window.matchMedia("(min-width: 741px)").matches
-          ? Math.min(
-              instance.getContainer().clientWidth / 2,
-              Number.parseFloat(
-                getComputedStyle(
-                  instance.getContainer().closest(".discovery")!,
-                ).getPropertyValue("--results-width"),
-              ) + 48,
-            )
-          : 40,
+        left: leftPadding,
       },
       maxZoom:
         bounds.west === bounds.east && bounds.south === bounds.north ? 5 : 7,
@@ -327,12 +293,14 @@ function useMapCamera(
   container: RefObject<HTMLDivElement | null>,
   {
     initialFitSummaries,
+    layout: { readFitLeftPadding },
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,
   }: Pick<
     Props,
     | "initialFitSummaries"
+    | "layout"
     | "restoreCamera"
     | "preserveSelectionCamera"
     | "onCameraInteraction"
@@ -378,10 +346,15 @@ function useMapCamera(
 
     const bounds = mapBounds(summariesForFirstFit.current);
     if (bounds) {
-      fitMapToResults(instance, element, bounds);
+      fitMapToResults(
+        instance,
+        element,
+        bounds,
+        readFitLeftPadding(element.clientWidth),
+      );
     }
     return true;
-  }, [map, container]);
+  }, [map, container, readFitLeftPadding]);
 
   const restoreIfReady = useCallback(
     (camera: Camera | null) => {
@@ -560,6 +533,7 @@ function useDiscoveryMap({
   selectedId,
   onSelect,
   cardRef,
+  layout,
   restoreCamera,
   preserveSelectionCamera,
   onCameraChange,
@@ -568,6 +542,8 @@ function useDiscoveryMap({
   onAreaChange,
 }: Readonly<Props>) {
   const container = useRef<HTMLDivElement>(null);
+  const zoomControls = useRef<HTMLDivElement>(null);
+  const { readViewport } = layout;
   const map = useRef<mapboxgl.Map | null>(null);
   const popup = useRef<mapboxgl.Popup | null>(null);
   const select = useEffectEvent(onSelect);
@@ -584,6 +560,7 @@ function useDiscoveryMap({
     restoreIfReady,
   } = useMapCamera(map, container, {
     initialFitSummaries,
+    layout,
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,
@@ -602,9 +579,15 @@ function useDiscoveryMap({
     }
     const coords = updateSelectedMarker();
     if (!shouldPreserveCamera()) {
-      panSelectionIntoView(map.current, container.current, coords, cardRef);
+      panSelectionIntoView(
+        map.current,
+        container.current,
+        coords,
+        readViewport,
+        zoomControls.current,
+      );
     }
-  }, [cardRef, shouldPreserveCamera, updateSelectedMarker]);
+  }, [readViewport, shouldPreserveCamera, updateSelectedMarker]);
   const reportAreaOnRender = useCallback(() => {
     const instance = map.current;
     if (!instance || pendingAreaReport.current) {
@@ -621,7 +604,12 @@ function useDiscoveryMap({
     onAreaChange(
       error || isInitialFitPending()
         ? null
-        : readMapArea(map.current, container.current),
+        : readMapArea(
+            map.current,
+            container.current,
+            readViewport,
+            zoomControls.current,
+          ),
     );
   });
   useEffect(() => {
@@ -683,7 +671,8 @@ function useDiscoveryMap({
         });
         map.current = instance;
         const markerElement = document.createElement("div");
-        markerElement.className = "selected-map-point";
+        markerElement.className = styles.selectedMapPoint;
+        markerElement.dataset.testid = "selected-map-point";
         markerElement.setAttribute("aria-hidden", "true");
         selectedMarker.current = new gl.Marker({ element: markerElement });
         instance.on("movestart", (event) => {
@@ -811,6 +800,7 @@ function useDiscoveryMap({
 
   return {
     container,
+    zoomControls,
     configured: Boolean(token),
     error,
     zoomIn() {
@@ -825,21 +815,30 @@ function useDiscoveryMap({
 }
 
 export function DiscoveryMap(props: Readonly<Props>) {
-  const { container, configured, error, zoomIn, zoomOut } =
+  const { container, zoomControls, configured, error, zoomIn, zoomOut } =
     useDiscoveryMap(props);
 
   if (!configured) {
     return (
-      <div className="map-fallback" role="status">
+      <div className={styles.mapFallback} role="status">
         Map is not configured. Explore editions in the list.
       </div>
     );
   }
   return (
-    <div className="map-shell">
-      <div ref={container} className="map-canvas" aria-label="Event map" />
+    <div className={styles.mapShell}>
+      <div
+        ref={container}
+        className={styles.mapCanvas}
+        aria-label="Event map"
+      />
       {!error && (
-        <div className={styles.controls} role="group" aria-label="Map controls">
+        <div
+          ref={zoomControls}
+          className={styles.controls}
+          role="group"
+          aria-label="Map controls"
+        >
           <button type="button" onClick={zoomIn} aria-label="Zoom in">
             <Icon name="plus" />
           </button>
@@ -849,7 +848,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
         </div>
       )}
       {error && (
-        <div className="map-fallback" role="status">
+        <div className={styles.mapFallback} role="status">
           {error}
         </div>
       )}
