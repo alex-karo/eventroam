@@ -19,11 +19,13 @@ import { useDiscoveryCatalog } from "./hooks/use-discovery-catalog";
 import { useDiscoveryFilters } from "./hooks/use-discovery-filters";
 import { useDiscoveryVisit } from "./hooks/use-discovery-visit";
 import { useSelectedEdition } from "./hooks/use-selected-edition";
+import type { MapLayout } from "./map/discovery-map";
 import { filterSummaries, type Filters } from "./model/discovery";
 import { previewFilters } from "./model/filter-feedback";
 import { filterMapArea, type MapArea } from "./model/map-area";
 
 const searchErrorId = "search-error";
+const wideLayout = "(min-width: 741px)";
 
 export function Discovery({
   apexHref,
@@ -59,7 +61,48 @@ export function Discovery({
   const invalidUrl = urlError !== null;
   const viewToggle = useRef<HTMLButtonElement>(null);
   const selection = useSelectedEdition(() => viewToggle.current);
-  const { selectedId } = selection;
+  const { selectedId, panelRef } = selection;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const monthsRef = useRef<HTMLDivElement>(null);
+  const resultsPanelRef = useRef<HTMLDivElement>(null);
+  const mapLayout = useMemo<MapLayout>(
+    () => ({
+      readViewport(canvas) {
+        const wide = window.matchMedia(wideLayout).matches;
+        if (!wide) {
+          return { viewport: canvas, wide, cardRect: null };
+        }
+
+        const results = resultsPanelRef.current?.getBoundingClientRect();
+        const toolbar = toolbarRef.current?.getBoundingClientRect();
+        const months = monthsRef.current?.getBoundingClientRect();
+        const card = panelRef.current;
+        return {
+          viewport: {
+            left: Math.max(canvas.left, results?.right ?? canvas.left),
+            right: canvas.right,
+            top: Math.max(canvas.top, toolbar?.bottom ?? canvas.top),
+            bottom: Math.min(canvas.bottom, months?.top ?? canvas.bottom),
+          },
+          wide,
+          cardRect: card?.getClientRects().length
+            ? card.getBoundingClientRect()
+            : null,
+        };
+      },
+      readFitLeftPadding(canvasWidth) {
+        const root = rootRef.current;
+        if (!root || !window.matchMedia(wideLayout).matches) {
+          return 40;
+        }
+        const resultsWidth =
+          getComputedStyle(root).getPropertyValue("--results-width");
+        return Math.min(canvasWidth / 2, Number.parseFloat(resultsWidth) + 48);
+      },
+    }),
+    [panelRef],
+  );
   const visit = useDiscoveryVisit({
     initialView,
     applied,
@@ -144,10 +187,11 @@ export function Discovery({
   const clearFilters = () => filters.clear(visit.pushFilters);
 
   return (
-    <div className="discovery">
+    <div ref={rootRef} className="discovery">
       <SiteHeader scope={scope} catalogHref={catalogHref} />
       <div className="discovery-stage">
         <DiscoveryToolbar
+          toolbarRef={toolbarRef}
           scope={scope}
           applied={applied}
           vocabulary={catalog}
@@ -177,7 +221,7 @@ export function Discovery({
             previewCount={preview?.count ?? null}
           />
         )}
-        <div className="discovery-months">
+        <div ref={monthsRef} className="discovery-months">
           <MonthStrip
             now={visit.visitReady ? new Date() : null}
             from={applied.from}
@@ -193,6 +237,8 @@ export function Discovery({
           />
         </div>
         <DiscoveryResults
+          panelRef={resultsPanelRef}
+          mapLayout={mapLayout}
           scope={scope}
           results={results}
           initialFitSummaries={

@@ -8,6 +8,7 @@ import { filterSelections } from "../model/filter-feedback";
 import { filterGroups, type FilterGroup } from "./filter-groups";
 
 export function DiscoveryToolbar({
+  toolbarRef,
   scope,
   applied,
   vocabulary,
@@ -22,6 +23,7 @@ export function DiscoveryToolbar({
   onOpenPanel,
   onClear,
 }: Readonly<{
+  toolbarRef: RefObject<HTMLDivElement | null>;
   scope: HomeScope;
   applied: Filters;
   vocabulary: DiscoveryVocabulary;
@@ -39,7 +41,7 @@ export function DiscoveryToolbar({
   const { item } = catalogLabels[scope];
   const active = filterSelections(applied, vocabulary);
   return (
-    <div className="discovery-controls">
+    <div ref={toolbarRef} className="discovery-controls">
       <form
         className="name-search"
         role="search"

@@ -155,6 +155,47 @@ async function setup() {
   return { view, rows, props };
 }
 
+test("the initial map fit reads the results width at the current breakpoint", async () => {
+  const { view } = await setup();
+  const root = view.container.firstElementChild as HTMLElement;
+  root.style.setProperty("--results-width", "300px");
+  const { readFitLeftPadding } = mock.props!.layout;
+
+  expect(readFitLeftPadding(800)).toBe(40);
+
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  expect(readFitLeftPadding(800)).toBe(348);
+
+  root.style.setProperty("--results-width", "360px");
+  expect(readFitLeftPadding(800)).toBe(400);
+});
+
+test("the desktop map viewport leaves room for the visible discovery panels", async () => {
+  const { view } = await setup();
+  const panels = [
+    [".results-panel", new DOMRect(30, 66, 200, 465)],
+    [".discovery-controls", new DOMRect(237, 40, 575, 60)],
+    [".discovery-months", new DOMRect(120, 550, 690, 45)],
+  ] as const;
+  for (const [selector, rect] of panels) {
+    vi.spyOn(
+      view.container.querySelector(selector)!,
+      "getBoundingClientRect",
+    ).mockReturnValue(rect);
+  }
+  const canvas = new DOMRect(20, 30, 800, 600);
+  const { readViewport } = mock.props!.layout;
+  expect(readViewport(canvas).viewport).toBe(canvas);
+
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  expect(readViewport(canvas).viewport).toEqual({
+    left: 230,
+    right: 820,
+    top: 100,
+    bottom: 550,
+  });
+});
+
 test("the default area limits rows and pending counts while the map keeps all filter results", async () => {
   window.history.replaceState({}, "", "/?country=PT&place=Lisbon");
   const { view, rows } = await setup();

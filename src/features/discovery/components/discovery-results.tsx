@@ -3,7 +3,7 @@ import { catalogLabels } from "@/site/site";
 import type { ReactNode, RefObject } from "react";
 import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
-import { DiscoveryMap } from "../map/discovery-map";
+import { DiscoveryMap, type MapLayout } from "../map/discovery-map";
 import type { CatalogStatus } from "../hooks/use-discovery-catalog";
 import { hasMapPoint, type MapArea } from "../model/map-area";
 import type { useDiscoveryVisit } from "../hooks/use-discovery-visit";
@@ -29,6 +29,8 @@ type ResultsVisit = Pick<
 >;
 
 export function DiscoveryResults({
+  panelRef,
+  mapLayout,
   scope,
   results,
   initialFitSummaries,
@@ -47,6 +49,8 @@ export function DiscoveryResults({
   notices,
   today,
 }: Readonly<{
+  panelRef: RefObject<HTMLDivElement | null>;
+  mapLayout: MapLayout;
   scope: HomeScope;
   results: DiscoverySummary[];
   initialFitSummaries: DiscoverySummary[];
@@ -67,7 +71,7 @@ export function DiscoveryResults({
 }>) {
   const { item, title } = catalogLabels[scope];
   const { view, followMap, listColumn, listLimit, showMore } = visit;
-  const { selectedId, panelRef } = selection;
+  const { selectedId, panelRef: cardRef } = selection;
   const catalogReady = catalogStatus === "ready";
   const itemLabel = listResults.length === 1 ? item : `${item}s`;
   return (
@@ -75,7 +79,7 @@ export function DiscoveryResults({
       className={`discovery-results-shell view-${view}`}
       data-selected={selectedId !== null}
     >
-      <div className="results-panel">
+      <div ref={panelRef} className="results-panel">
         <div className="results-heading">
           <h1>
             <span className="results-total">
@@ -161,7 +165,8 @@ export function DiscoveryResults({
             initialFitSummaries={initialFitSummaries}
             selectedId={selectedId}
             onSelect={(id) => onSelect(id, "map")}
-            cardRef={panelRef}
+            cardRef={cardRef}
+            layout={mapLayout}
             restoreCamera={visit.restoreCamera}
             preserveSelectionCamera={visit.preserveSelectionCamera}
             onCameraInteraction={() => visit.setPreserveSelectionCamera(true)}
@@ -175,7 +180,7 @@ export function DiscoveryResults({
         scope={scope}
         key={selectedId}
         detailState={selection.state}
-        panelRef={panelRef}
+        panelRef={cardRef}
         onClose={selection.close}
         onRetry={(id) => void selection.select(id)}
         now={today}
