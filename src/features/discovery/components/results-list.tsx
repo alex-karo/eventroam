@@ -5,6 +5,7 @@ import { Icon } from "@/components/catalog/icons";
 import { durationDays } from "@/catalog/domain/dates";
 import { placeName, dateRangeParts } from "@/components/catalog/format";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
+import { hasMapPoint } from "../model/map-area";
 
 export function ResultsList({
   scope = "festivals",
@@ -40,8 +41,7 @@ export function ResultsList({
                 edition.endsOn,
               );
               const days = durationDays(edition.startsOn, edition.endsOn);
-              const notMapped =
-                edition.latitude === null || edition.longitude === null;
+              const notMapped = !hasMapPoint(edition);
               return (
                 <li
                   key={edition.id}

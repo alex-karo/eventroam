@@ -21,8 +21,6 @@ const mock = vi.hoisted(() => ({
   area: null as MapArea | null,
 }));
 vi.mock("./map/discovery-map", () => ({
-  hasMapPoint: (row: { latitude: number | null; longitude: number | null }) =>
-    row.latitude !== null && row.longitude !== null,
   DiscoveryMap: function MapStub(props: ComponentProps<typeof DiscoveryMap>) {
     mock.props = props;
     const { onAreaChange, restoreCamera } = props;

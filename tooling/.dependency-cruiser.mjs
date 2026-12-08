@@ -19,6 +19,12 @@ const config = {
       from: { pathNot: "\\.test\\.[cm]?[jt]sx?$|^src/test/" },
       to: { path: "\\.test\\.[cm]?[jt]sx?$|^src/test/" },
     },
+    {
+      name: "no-feature-to-app",
+      severity: "error",
+      from: { path: "^src/features/" },
+      to: { path: "^src/app/" },
+    },
   ],
   options: {
     doNotFollow: { path: "node_modules" },

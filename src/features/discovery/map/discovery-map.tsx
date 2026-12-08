@@ -15,7 +15,7 @@ import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import type { Camera } from "@/site/discovery-context";
 import { mapboxRequest } from "@/site/mapbox";
-import type { MapArea } from "../model/map-area";
+import { hasMapPoint, type MapArea } from "../model/map-area";
 import { selectionOffset } from "./selection-visibility";
 import styles from "./discovery-map.module.css";
 
@@ -52,10 +52,6 @@ function isAreaMovement(event: {
   );
 }
 
-export function hasMapPoint(summary: DiscoverySummary) {
-  return summary.latitude !== null && summary.longitude !== null;
-}
-
 export function mapFeatures(
   summaries: DiscoverySummary[],
 ): FeatureCollection<Point> {
@@ -66,7 +62,7 @@ export function mapFeatures(
       id: summary.id,
       geometry: {
         type: "Point",
-        coordinates: [summary.longitude!, summary.latitude!],
+        coordinates: [summary.longitude, summary.latitude],
       },
       properties: {
         id: summary.id,
@@ -82,7 +78,7 @@ export function mapBounds(summaries: DiscoverySummary[]) {
     return null;
   }
   const longitudes = located
-    .map((summary) => (((summary.longitude! + 180) % 360) + 360) % 360)
+    .map((summary) => (((summary.longitude + 180) % 360) + 360) % 360)
     .sort((a, b) => a - b);
   let largestGap = -1;
   let afterGap = 0;
@@ -100,8 +96,8 @@ export function mapBounds(summaries: DiscoverySummary[]) {
   return {
     west,
     east,
-    south: Math.min(...located.map((summary) => summary.latitude!)),
-    north: Math.max(...located.map((summary) => summary.latitude!)),
+    south: Math.min(...located.map((summary) => summary.latitude)),
+    north: Math.max(...located.map((summary) => summary.latitude)),
   };
 }
 
@@ -132,7 +128,7 @@ function updateEditionPreview(
     return;
   }
   preview
-    .setLngLat([summary.longitude!, summary.latitude!])
+    .setLngLat([summary.longitude, summary.latitude])
     .setDOMContent(previewContent(summary))
     .addTo(instance);
 }
@@ -147,9 +143,9 @@ function placeSelectedMarker(
     return null;
   }
   const longitude =
-    summary.longitude! +
-    360 * Math.round((instance.getCenter().lng - summary.longitude!) / 360);
-  const coords: [number, number] = [longitude, summary.latitude!];
+    summary.longitude +
+    360 * Math.round((instance.getCenter().lng - summary.longitude) / 360);
+  const coords: [number, number] = [longitude, summary.latitude];
   marker?.setLngLat(coords).addTo(instance);
   return coords;
 }

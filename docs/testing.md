@@ -58,4 +58,4 @@ Ingestion tests supply direct role responses through `generateRole` or `generate
 
 ## Dependency checks
 
-Run `pnpm run deps:check` to check runtime dependencies in `src/` and `commands/` for circular dependencies, unresolved imports, and production imports of test code. Type-only imports and other dependencies erased by TypeScript compilation are excluded. CI runs the same check.
+Run `pnpm run deps:check` to check runtime dependencies in `src/` and `commands/` for circular dependencies, unresolved imports, production imports of test code, and feature imports of app routes. Type-only imports and other dependencies erased by TypeScript compilation are excluded. CI runs the same check.
