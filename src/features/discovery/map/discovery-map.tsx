@@ -143,7 +143,7 @@ function previewContent(summary: DiscoverySummary, detail: string) {
   const content = document.createElement("div");
   content.className = styles.previewContent;
   const name = document.createElement("strong");
-  name.textContent = summary.eventName;
+  name.textContent = summary.name?.trim() || summary.eventName;
   content.append(name);
   if (detail) {
     const topic = document.createElement("span");
@@ -920,7 +920,6 @@ function useDiscoveryMap({
     zoomControls,
     configured: Boolean(token),
     error,
-    data,
     group,
     model,
     closeGroup: () => dismissGroup(true),
@@ -947,7 +946,6 @@ export function DiscoveryMap(props: Readonly<Props>) {
     error,
     zoomIn,
     zoomOut,
-    data,
     group,
     model,
     closeGroup,
@@ -984,7 +982,11 @@ export function DiscoveryMap(props: Readonly<Props>) {
         </div>
       )}
       {!error && props.legendHost && (
-        <MapLegend data={data} model={model} host={props.legendHost} />
+        <MapLegend
+          topics={props.mapTopics.terms}
+          genres={props.festivalGenres?.terms}
+          host={props.legendHost}
+        />
       )}
       {!error && group && (
         <FestivalGroupExpansion

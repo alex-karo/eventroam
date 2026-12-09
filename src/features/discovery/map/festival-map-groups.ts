@@ -8,11 +8,14 @@ export type FestivalGroup = {
   trigger: HTMLButtonElement;
   count: number;
   id: number;
-  ring: ReturnType<EditionMapModel["ring"]>;
 };
 
-function groupButton(group: FestivalGroup, model: EditionMapModel) {
-  const { count, trigger, ring } = group;
+function groupButton(
+  group: FestivalGroup,
+  model: EditionMapModel,
+  ring: ReturnType<EditionMapModel["ring"]>,
+) {
+  const { count, trigger } = group;
   const categories = ring.shown.map(({ slug }) => model.name(slug));
   if (ring.activeOtherNames) {
     categories.push(ring.activeOtherNames);
@@ -108,9 +111,8 @@ export function mountFestivalGroups(
         trigger,
         id,
         count: Number(properties.point_count),
-        ring: model.ring(properties),
       };
-      groupButton(group, model);
+      groupButton(group, model, model.ring(properties));
       trigger.addEventListener("click", (event) => {
         event.stopPropagation();
         onOpen(group);

@@ -7,6 +7,16 @@ export const scheduleStatusLabels = {
   scheduled: "Scheduled",
 };
 
+const dayAndMonth = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+export function formatDayAndMonth(date: string) {
+  return dayAndMonth.format(new Date(`${date}T12:00:00Z`));
+}
+
 export function formatDate(date: string) {
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -22,11 +32,7 @@ export function dateRangeParts(start: string, end: string) {
   const first =
     start.slice(0, 7) === end.slice(0, 7)
       ? String(Number(start.slice(-2)))
-      : new Intl.DateTimeFormat("en-GB", {
-          day: "numeric",
-          month: "short",
-          timeZone: "UTC",
-        }).format(new Date(`${start}T12:00:00Z`));
+      : formatDayAndMonth(start);
   return [first, formatDate(end)];
 }
 export function dateRange(start: string, end: string) {

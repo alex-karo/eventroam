@@ -22,11 +22,9 @@ export function updateFestivalFlag(
   const name = document.createElement("strong");
   name.textContent = edition.eventName;
   flag.append(name);
-  if (detailLabel) {
-    const detail = document.createElement("span");
-    detail.textContent = detailLabel;
-    flag.append(detail);
-  }
+  const detail = document.createElement("span");
+  detail.textContent = model.caption(edition, detailLabel);
+  flag.append(detail);
   element.dataset.activeGenre = String(hasActiveCategory);
   element.replaceChildren(icon, flag);
 }
@@ -58,13 +56,13 @@ export function positionFestivalFlag(
   if (!flag || !context) {
     return;
   }
-  const [name, genre] = Array.from(flag.children);
+  const [name, detail] = Array.from(flag.children);
   const pixelRatio = window.devicePixelRatio > 1 ? 2 : 1;
   element.dataset.flagSide = onLeft ? "left" : "right";
   drawFestivalLabel(
     context,
     name.textContent ?? "",
-    genre?.textContent ?? "",
+    detail.textContent ?? "",
     pixelRatio,
     {
       color: getComputedStyle(flag).getPropertyValue("--accent").trim(),

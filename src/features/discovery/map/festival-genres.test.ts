@@ -114,7 +114,22 @@ test("music topics use genre symbols and other topics use their family symbol", 
     marker: { slug: "food-and-drink" },
     detailLabel: "Wine",
   });
-  expect(model().point(wine)).toMatchObject({ jazz: 0, otherCategoryCount: 0 });
+  const filtered = editionMapModel(
+    { terms, selected: ["jazz"] },
+    { ...topics, selected: ["food-and-drink"] },
+  );
+  expect(filtered.editionMarker(wine)).toEqual({
+    marker: expect.objectContaining({ slug: "food-and-drink" }),
+    detailLabel: "Food & drink",
+    detailNames: "Wine",
+    hasActiveCategory: false,
+  });
+  expect(filtered.point(wine)).toMatchObject({
+    jazz: 0,
+    jazzSelected: 0,
+    otherCategoryCount: 0,
+    hasActiveCategory: false,
+  });
   expect(
     model().editionMarker(build.summary({ genres: ["jazz"] })),
   ).toMatchObject({

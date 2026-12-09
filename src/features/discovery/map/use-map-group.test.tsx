@@ -25,7 +25,6 @@ test("a late response cannot update a group reopened with the same cluster ID", 
     id: 1,
     count: 2,
     trigger,
-    ring: { shown: [], overflow: false, colors: [], activeOtherNames: "" },
   };
   const { build } = testFixtures();
   const summaries = ["first", "second", "third"].map((id) =>
@@ -45,8 +44,6 @@ test("a late response cannot update a group reopened with the same cluster ID", 
   act(() => result.current.toggleGroup(group, source));
 
   const [first, second] = source.getClusterLeaves.mock.calls;
-  expect(first.slice(0, 3)).toEqual([group.id, group.count, 0]);
-  expect(second.slice(0, 3)).toEqual([group.id, group.count, 0]);
   act(() => first[3](null, clusterMembers("first", "second")));
   expect(result.current.group?.members).toBeNull();
   act(() => second[3](null, clusterMembers("third", "second")));

@@ -1,185 +1,42 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { dateRange } from "@/components/catalog/format";
+import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import type { MapLayout } from "./discovery-map";
 import type { EditionMapModel } from "./festival-genres";
-import { FestivalGroupPanel, MarkerSymbol } from "./festival-map-overlays";
+import {
+  layoutGroup,
+  markerRadius,
+  positionGroupLabels,
+  type GroupLabel,
+  type LabelPosition,
+} from "./festival-group-layout";
+import { MarkerSymbol } from "./festival-map-overlays";
 import type { Rect } from "./selection-visibility";
 import type { OpenFestivalGroup } from "./use-map-group";
 import styles from "./festival-map.module.css";
 
-type Point = { x: number; y: number };
-type NamePosition = Point & { showGenre: boolean };
-type Layout = {
-  center: Point;
-  markers: Point[];
-  bounds: Rect;
-  obstacles: Rect[];
-};
-
-const markerRadius = 22;
-const markerSpacing = 50;
-
-function contains(bounds: Rect, box: Rect) {
-  return (
-    box.left >= bounds.left &&
-    box.right <= bounds.right &&
-    box.top >= bounds.top &&
-    box.bottom <= bounds.bottom
-  );
-}
-
-function overlaps(a: Rect, b: Rect) {
-  return (
-    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
-  );
-}
-
-function square({ x, y }: Point, radius: number): Rect {
-  return {
-    left: x - radius,
-    right: x + radius,
-    top: y - radius,
-    bottom: y + radius,
+function measureLabel(name: HTMLElement): GroupLabel {
+  const icon = name.previousElementSibling;
+  const [title, detail] = Array.from(name.children) as HTMLElement[];
+  const titleSize = {
+    width: title.offsetWidth + 12,
+    height: title.offsetHeight + 6,
   };
-}
-
-function layoutGroup(
-  center: Point,
-  bounds: Rect,
-  count: number,
-  obstacles: Rect[],
-): Layout | null {
-  if (count < 2 || count > 12) {
-    return null;
-  }
-  const inward = Math.atan2(
-    (bounds.top + bounds.bottom) / 2 - center.y,
-    (bounds.left + bounds.right) / 2 - center.x,
-  );
-  const fullCircleStep = (2 * Math.PI) / count;
-  const minimumRadius = Math.max(
-    66,
-    Math.ceil(markerSpacing / (2 * Math.sin(Math.PI / count))),
-  );
-  const circles = [0, 24, 44].flatMap((shift) =>
-    [-Math.PI / 2, (fullCircleStep - Math.PI) / 2].map((start) => ({
-      origin: {
-        x: center.x + Math.cos(inward) * shift,
-        y: center.y + Math.sin(inward) * shift,
-      },
-      start,
-      step: fullCircleStep,
-    })),
-  );
-  for (let radius = minimumRadius; radius <= 230; radius += 8) {
-    const fanStep = 2 * Math.asin(markerSpacing / (2 * radius));
-    const spreads = [
-      ...circles,
-      ...[0, 15, -15, 30, -30, 45, -45].map((degrees) => ({
-        origin: center,
-        start: inward + (degrees * Math.PI) / 180 - (fanStep * (count - 1)) / 2,
-        step: fanStep,
-      })),
-    ];
-    for (const { origin, start, step } of spreads) {
-      const markers = Array.from({ length: count }, (_, index) => {
-        const angle = start + step * index;
-        return {
-          x: origin.x + radius * Math.cos(angle),
-          y: origin.y + radius * Math.sin(angle),
-        };
-      });
-      if (
-        markers.every(
-          ({ x, y }) =>
-            Math.hypot(x - center.x, y - center.y) >= 48 &&
-            contains(bounds, square({ x, y }, markerRadius)) &&
-            obstacles.every(
-              (rect) =>
-                Math.hypot(
-                  Math.max(rect.left - x, x - rect.right, 0),
-                  Math.max(rect.top - y, y - rect.bottom, 0),
-                ) >= markerRadius,
-            ),
-        )
-      ) {
-        return { center, markers, bounds, obstacles };
-      }
-    }
-  }
-  return null;
-}
-
-function positionNames(
-  layout: Layout,
-  names: HTMLElement[],
-): (NamePosition | null)[] {
-  const { center, markers, bounds, obstacles } = layout;
-  const markerTargets = markers.map((point) => square(point, markerRadius));
-  const occupied = [...obstacles, square(center, 26)];
-  const labelGap = 2;
-  const spacing = 4;
-  return names.map((name, index) => {
-    const { x, y } = markers[index];
-    const icon = name.previousElementSibling;
-    const iconWidth = icon?.getBoundingClientRect().width ?? markerRadius * 2;
-    const offset = iconWidth / 2 + labelGap;
-    const [title, genre] = Array.from(name.children) as HTMLElement[];
-    function findBox(width: number, height: number) {
-      const left = x - offset - width;
-      const right = x + offset;
-      const sides = x < center.x ? [left, right] : [right, left];
-      const sidePositions = sides.flatMap((left) =>
-        [0, -14, 14].map((offset) => ({ left, top: y - height / 2 + offset })),
-      );
-      const alignedLeft = Math.max(
-        bounds.left,
-        Math.min(x - width / 2, bounds.right - width),
-      );
-      const above = { left: alignedLeft, top: y - offset - height };
-      const below = { left: alignedLeft, top: y + offset };
-      const ends = y < center.y ? [above, below] : [below, above];
-      return [...sidePositions, ...ends]
-        .map(({ left, top }) => ({
-          left,
-          top,
-          right: left + width,
-          bottom: top + height,
-        }))
-        .find(
-          (box) =>
-            contains(bounds, box) &&
-            occupied.every((rect) => !overlaps(box, rect)) &&
-            markerTargets.every(
-              (target, markerIndex) =>
-                markerIndex === index || !overlaps(box, target),
-            ),
-        );
-    }
-    const withGenre =
-      genre &&
-      findBox(
-        Math.max(title.offsetWidth, genre.offsetWidth) + 12,
-        title.offsetHeight + genre.offsetHeight + 6,
-      );
-    const box =
-      withGenre ?? findBox(title.offsetWidth + 12, title.offsetHeight + 6);
-    if (!box) {
-      return null;
-    }
-    occupied.push({
-      left: box.left - spacing,
-      top: box.top - spacing,
-      right: box.right + spacing,
-      bottom: box.bottom + spacing,
-    });
-    return {
-      x: box.left - x + markerRadius,
-      y: box.top - y + markerRadius,
-      showGenre: Boolean(withGenre),
-    };
-  });
+  return {
+    iconWidth: icon?.getBoundingClientRect().width ?? markerRadius * 2,
+    title: titleSize,
+    full: detail && {
+      width: Math.max(titleSize.width, detail.offsetWidth + 12),
+      height: titleSize.height + detail.offsetHeight,
+    },
+  };
 }
 
 function RadialMarkers({
@@ -188,13 +45,23 @@ function RadialMarkers({
   model,
   onSelect,
 }: Readonly<{
-  layout: Layout;
+  layout: NonNullable<ReturnType<typeof layoutGroup>>;
   members: DiscoverySummary[];
   model: EditionMapModel;
   onSelect: (id: string) => void;
 }>) {
   const layer = useRef<HTMLDivElement>(null);
-  const [namePositions, setNamePositions] = useState<(NamePosition | null)[]>(
+  const [offset, setOffset] = useState(0);
+  const { center, markers, bounds, pageSize } = layout;
+  const start = Math.floor(offset / pageSize) * pageSize;
+  const page = useMemo(
+    () => members.slice(start, start + pageSize),
+    [members, start, pageSize],
+  );
+  const more = markers[pageSize];
+  const end = Math.min(start + pageSize, members.length);
+  const next = end < members.length ? end : 0;
+  const [namePositions, setNamePositions] = useState<(LabelPosition | null)[]>(
     [],
   );
   useLayoutEffect(() => {
@@ -204,15 +71,15 @@ function RadialMarkers({
     const names = Array.from(
       layer.current.querySelectorAll<HTMLElement>(`.${styles.spokeName}`),
     );
-    const position = () => setNamePositions(positionNames(layout, names));
+    const position = () =>
+      setNamePositions(positionGroupLabels(layout, names.map(measureLabel)));
     position();
     const observer = new ResizeObserver(position);
     names.forEach((name) => observer.observe(name));
     return () => observer.disconnect();
-  }, [layout, members, model]);
+  }, [layout, model, page]);
 
-  const { center, markers, bounds } = layout;
-  const lines = markers
+  const lines = [...markers.slice(0, page.length), ...(more ? [more] : [])]
     .map(({ x, y }) => {
       const gap = 24 / Math.hypot(x - center.x, y - center.y);
       return `M${center.x + (x - center.x) * gap} ${center.y + (y - center.y) * gap}L${x} ${y}`;
@@ -224,11 +91,12 @@ function RadialMarkers({
         <path d={lines} />
         <path d={lines} />
       </svg>
-      {members.map((edition, index) => {
+      {page.map((edition, index) => {
         const { marker, detailLabel, detailNames, hasActiveCategory } =
           model.editionMarker(edition);
         const { x, y } = markers[index];
-        const name = edition.eventName;
+        const title = edition.name?.trim() || edition.eventName;
+        const name = edition.eventName || title;
         const date = dateRange(edition.startsOn, edition.endsOn);
         const namePosition = namePositions[index];
         const labelOffset =
@@ -258,24 +126,46 @@ function RadialMarkers({
                   : undefined
               }
               data-placed={Boolean(namePosition)}
-              data-show-genre={Boolean(namePosition?.showGenre)}
+              data-show-detail={Boolean(namePosition?.showDetail)}
               aria-hidden="true"
             >
               <span>{name}</span>
-              {detailLabel && <small>{detailLabel}</small>}
+              <small>{model.caption(edition, detailLabel)}</small>
             </span>
             <span
               className={`${styles.spokeCaption} ${y - bounds.top < 111 ? styles.spokeCaptionBelow : ""}`}
               style={{ marginLeft: labelOffset }}
               aria-hidden="true"
             >
-              {!namePosition && <strong>{name}</strong>}
-              {detailNames && <span>{detailNames}</span>}
+              <strong>{title}</strong>
               <span>{date}</span>
+              {detailNames && <span>{detailNames}</span>}
+              {edition.dateState === "provisional" && (
+                <span>Tentative dates</span>
+              )}
             </span>
           </button>
         );
       })}
+      {more && (
+        <button
+          type="button"
+          className={`${styles.spokeMarker} ${styles.moreSpokes}`}
+          style={{ left: more.x, top: more.y }}
+          aria-label={`Show group markers ${next + 1}–${Math.min(next + pageSize, members.length)} of ${members.length}`}
+          onClick={(event) => {
+            setOffset(next);
+            if (event.detail === 0) {
+              layer.current?.parentElement?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <Icon name="arrow-right" />
+          <span>
+            {end}/{members.length}
+          </span>
+        </button>
+      )}
     </div>
   );
 }
@@ -296,15 +186,13 @@ export function FestivalGroupExpansion({
   onSelect: (id: string) => void;
 }>) {
   const overlay = useRef<HTMLElement>(null);
-  const [layout, setLayout] = useState<Layout | null | undefined>(undefined);
+  const [layout, setLayout] = useState<
+    ReturnType<typeof layoutGroup> | undefined
+  >(undefined);
   const { members, trigger } = group;
-  const isExpanded = Boolean(layout);
-
   useLayoutEffect(() => {
-    if (isExpanded) {
-      overlay.current?.focus({ preventScroll: true });
-    }
-  }, [isExpanded]);
+    overlay.current?.focus({ preventScroll: true });
+  }, []);
 
   useLayoutEffect(() => {
     const shell = overlay.current?.parentElement;
@@ -334,7 +222,9 @@ export function FestivalGroupExpansion({
           },
           local(viewport, 6),
           members.length,
-          zoomControls ? [local(zoomControls.getBoundingClientRect(), -4)] : [],
+          zoomControls
+            ? local(zoomControls.getBoundingClientRect(), -4)
+            : undefined,
         ),
       );
     };
@@ -346,18 +236,6 @@ export function FestivalGroupExpansion({
     }
     return () => observer.disconnect();
   }, [controls, members, readViewport, trigger]);
-
-  if (layout === null) {
-    return (
-      <FestivalGroupPanel
-        group={group}
-        model={model}
-        readViewport={readViewport}
-        onClose={onClose}
-        onSelect={onSelect}
-      />
-    );
-  }
 
   return (
     <section
@@ -381,6 +259,13 @@ export function FestivalGroupExpansion({
           model={model}
           onSelect={onSelect}
         />
+      )}
+      {layout === null && (
+        <span className={styles.groupStatus} role="status">
+          {members?.length
+            ? "Move the group toward the center of the map and try again."
+            : "Could not load this group. Close it and try again."}
+        </span>
       )}
     </section>
   );

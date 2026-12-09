@@ -1,5 +1,6 @@
 import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
 import type { GeoJSONSourceSpecification } from "mapbox-gl/esm";
+import { formatDayAndMonth } from "@/components/catalog/format";
 import { termLineage } from "../model/discovery";
 import { festivalLabelImage } from "./festival-map-label";
 import {
@@ -156,41 +157,47 @@ export function editionMapModel(
     : topics;
   const groupStyles = genres ? genreStyles : topicStyles;
   const neutral = genres ? neutralGenre : neutralTopic;
-  const musicGenres = (summary: DiscoverySummary) =>
-    topics.matching(summary.topics).has("music")
+  function clusterCategories(summary: DiscoverySummary) {
+    if (!genres) {
+      return summary.topics;
+    }
+    return topics.matching(summary.topics).has("music")
       ? (summary.genres ?? [])
       : undefined;
-  const groupCategories = (summary: DiscoverySummary) =>
-    genres ? (musicGenres(summary) ?? []) : summary.topics;
+  }
 
-  function editionMarker(summary: DiscoverySummary) {
-    const music = genres ? musicGenres(summary) : undefined;
-    const assigned = genres ? (music ?? []) : summary.topics;
-    const active = groups.active(assigned);
-    const appearance =
-      genres && !music
-        ? topics.appearance(summary.topics, topics.active(summary.topics))
-        : groups.appearance(assigned, active);
+  function editionAppearance(summary: DiscoverySummary) {
+    const assigned = clusterCategories(summary);
+    const active = assigned ? groups.active(assigned) : [];
+    const appearance = assigned
+      ? groups.appearance(assigned, active)
+      : topics.appearance(summary.topics, topics.active(summary.topics));
     return {
-      ...appearance,
-      hasActiveCategory: active.length > 0,
-      families: new Set(assigned.map(groups.family)),
+      appearance: { ...appearance, hasActiveCategory: active.length > 0 },
+      assigned: assigned ?? [],
       active,
-      activeFamilies: new Set(active.map(groups.family)),
     };
   }
 
+  function editionMarker(summary: DiscoverySummary) {
+    return editionAppearance(summary).appearance;
+  }
+
+  function caption(summary: DiscoverySummary, detail: string) {
+    const date = formatDayAndMonth(summary.startsOn);
+    return detail ? `${date} · ${detail}` : date;
+  }
+
   function point(summary: DiscoverySummary) {
-    const {
-      marker,
-      detailLabel,
-      hasActiveCategory,
-      families,
-      active,
-      activeFamilies,
-    } = editionMarker(summary);
+    const { appearance, assigned, active } = editionAppearance(summary);
+    const { marker, detailLabel, hasActiveCategory } = appearance;
+    const families = new Set(assigned.map(groups.family));
+    const activeFamilies = new Set(active.map(groups.family));
     return {
-      labelImage: festivalLabelImage(summary.eventName, detailLabel),
+      labelImage: festivalLabelImage(
+        summary.eventName,
+        caption(summary, detailLabel),
+      ),
       markerIcon: marker.slug,
       markerColor: marker.color,
       splitMarker: "pair" in marker,
@@ -243,15 +250,12 @@ export function editionMapModel(
 
   return {
     name: groups.name,
-    topicName: topics.name,
     editionLabel: genres ? "festival editions" : "conference editions",
     isFestival: genres !== undefined,
-    categoryLabel: genres ? "Genre" : "Topic",
     categoriesLabel: genres ? "genres" : "topics",
     groupStyles,
-    groupCategories,
-    matchingCategories: groups.matching,
     editionMarker,
+    caption,
     point,
     ring,
   };
