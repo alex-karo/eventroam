@@ -194,7 +194,12 @@ export function addFestivalLabelImages(map: Map) {
     ];
     if (drawFestivalLabel(context, name, genre, pixelRatio)) {
       const { width, height } = context.canvas;
-      const image = context.getImageData(0, 0, width, height);
+      let image: ImageData;
+      try {
+        image = context.getImageData(0, 0, width, height);
+      } catch {
+        return;
+      }
       map.addImage(id, image, { pixelRatio });
     }
   });

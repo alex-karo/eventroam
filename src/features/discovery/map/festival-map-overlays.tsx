@@ -10,17 +10,24 @@ import {
   neutralGenre,
   type FestivalGenreModel,
 } from "./festival-genres";
+import { symbolTransform } from "./map-marker-symbol";
+import {
+  neutralTopic,
+  topicStyles,
+  type MapSymbol,
+  type TopicMarkerModel,
+} from "./map-topics";
 import styles from "./festival-map.module.css";
 
 export type OpenFestivalGroup = FestivalGroup & {
   members: DiscoverySummary[] | null;
 };
 
-export function GenreSymbol({
-  genre,
+export function MarkerSymbol({
+  symbol,
   className,
 }: Readonly<{
-  genre: (typeof genreStyles)[number] | typeof neutralGenre;
+  symbol: MapSymbol;
   className?: string;
 }>) {
   return (
@@ -32,17 +39,10 @@ export function GenreSymbol({
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={{ backgroundColor: genre.color }}
+      style={{ backgroundColor: symbol.color }}
       aria-hidden="true"
     >
-      <path
-        d={genre.path}
-        transform={
-          "offset" in genre
-            ? `translate(${genre.offset.x} ${genre.offset.y})`
-            : undefined
-        }
-      />
+      <path d={symbol.path} transform={symbolTransform(symbol)} />
     </svg>
   );
 }
@@ -69,11 +69,16 @@ export function FestivalGroupPanel({
     const candidates = new Set(ring.shown.map(({ slug }) => String(slug)));
     const places = new Set<string>();
     const rows = (members ?? []).map((edition) => {
-      const assigned = edition.genres ?? [];
+      const assigned = model.musicGenres(edition);
       assigned.forEach((slug) => candidates.add(slug));
       const place = placeName(edition, true);
       places.add(place);
-      return { edition, place, matching: model.matchingGenres(assigned) };
+      return {
+        edition,
+        place,
+        matching: model.matchingGenres(assigned),
+        detailNames: model.editionMarker(edition).detailNames,
+      };
     });
     const counts = new Map<string, number>();
     for (const { matching } of rows) {
@@ -194,7 +199,7 @@ export function FestivalGroupPanel({
         <ul className={styles.groupRows}>
           {rows
             .filter(({ matching }) => !genre || matching.has(genre))
-            .map(({ edition, place }) => (
+            .map(({ edition, place, detailNames }) => (
               <li key={edition.id}>
                 <button type="button" onClick={() => onSelect(edition.id)}>
                   <span>
@@ -209,9 +214,7 @@ export function FestivalGroupPanel({
                     {edition.dateState === "provisional" && (
                       <span className={styles.tentative}>Tentative dates</span>
                     )}
-                    {!!edition.genres?.length && (
-                      <span>{model.genreNames(edition.genres)}</span>
-                    )}
+                    {detailNames && <span>{detailNames}</span>}
                   </span>
                   <Icon name="arrow-right" />
                 </button>
@@ -223,31 +226,59 @@ export function FestivalGroupPanel({
   );
 }
 
-export function FestivalGenreKey({
+export function MapLegend({
   data,
-  model,
+  genres,
+  topics,
 }: Readonly<{
   data: FeatureCollection<Point>;
-  model: FestivalGenreModel;
+  genres: FestivalGenreModel | undefined;
+  topics: TopicMarkerModel;
 }>) {
-  const entries = useMemo(() => {
+  const { entries, hasGenres } = useMemo(() => {
+    const icons = new Set(
+      data.features.map(({ properties }) => properties?.markerIcon),
+    );
     const canGroup = data.features.length > 1;
-    const styled = genreStyles.filter(({ slug }) =>
-      data.features.some(
-        ({ properties }) =>
-          properties?.genreIcon === slug ||
-          (canGroup && properties?.[slug] === 1),
-      ),
+    const styled = genreStyles.filter(
+      ({ slug }) =>
+        icons.has(slug) ||
+        (canGroup &&
+          data.features.some(({ properties }) => properties?.[slug] === 1)),
     );
     const hasNeutral =
       styled.length > 3 ||
-      data.features.some(
-        ({ properties }) =>
-          properties?.genreIcon === neutralGenre.slug ||
-          (canGroup && properties?.otherGenreCount === 1),
-      );
-    return hasNeutral ? [...styled, neutralGenre] : styled;
-  }, [data]);
+      icons.has(neutralGenre.slug) ||
+      (canGroup &&
+        data.features.some(
+          ({ properties }) => properties?.otherGenreCount === 1,
+        ));
+    const topicEntries = topicStyles
+      .filter(({ slug }) => icons.has(slug))
+      .map((symbol) => ({ symbol, title: topics.name(symbol.slug) }))
+      .sort((a, b) => a.title.localeCompare(b.title, "en"));
+    if (icons.has(neutralTopic.slug)) {
+      topicEntries.push({
+        symbol: neutralTopic,
+        title: "Mixed / other topics",
+      });
+    }
+    const genreEntries = genres
+      ? [
+          ...styled.map((symbol) => ({
+            symbol,
+            title: genres.name(symbol.slug),
+          })),
+          ...(hasNeutral
+            ? [{ symbol: neutralGenre, title: "Mixed / other music" }]
+            : []),
+        ]
+      : [];
+    return {
+      entries: [...topicEntries, ...genreEntries],
+      hasGenres: genreEntries.length > 0,
+    };
+  }, [data, genres, topics]);
   if (!entries.length) {
     return null;
   }
@@ -255,16 +286,17 @@ export function FestivalGenreKey({
     <details className={styles.genreKey}>
       <summary>Legend</summary>
       <ul>
-        {entries.map((genre) => (
-          <li key={genre.slug}>
-            <GenreSymbol genre={genre} />
-            {genre.slug === neutralGenre.slug
-              ? "Mixed / other"
-              : model.name(genre.slug)}
+        {entries.map(({ symbol, title }) => (
+          <li key={symbol.slug}>
+            <MarkerSymbol symbol={symbol} />
+            {title}
           </li>
         ))}
       </ul>
-      <p>Ring colors show which genres are present.</p>
+      {hasGenres && <p>Ring colors show which genres are present.</p>}
+      {genres && data.features.length > 1 && (
+        <p>A gray ring can mark a group with no music genres.</p>
+      )}
     </details>
   );
 }

@@ -5,7 +5,7 @@ import type { MapLayout } from "./discovery-map";
 import type { FestivalGenreModel } from "./festival-genres";
 import {
   FestivalGroupPanel,
-  GenreSymbol,
+  MarkerSymbol,
   type OpenFestivalGroup,
 } from "./festival-map-overlays";
 import type { Rect } from "./selection-visibility";
@@ -228,13 +228,12 @@ function RadialMarkers({
         <path d={lines} />
       </svg>
       {members.map((edition, index) => {
-        const { marker, genreLabel, hasActiveGenre } =
+        const { marker, detailLabel, detailNames, hasActiveGenre } =
           model.editionMarker(edition);
         const { x, y } = markers[index];
         const name = edition.name
           ? `${edition.eventName} · ${edition.name}`
           : edition.eventName;
-        const genres = model.genreNames(edition.genres ?? []);
         const date = dateRange(edition.startsOn, edition.endsOn);
         const namePosition = namePositions[index];
         const labelOffset =
@@ -245,11 +244,11 @@ function RadialMarkers({
             type="button"
             className={styles.spokeMarker}
             style={{ left: x, top: y }}
-            aria-label={[name, genres, date].filter(Boolean).join(", ")}
+            aria-label={[name, detailNames, date].filter(Boolean).join(", ")}
             onClick={() => onSelect(edition.id)}
           >
-            <GenreSymbol
-              genre={marker}
+            <MarkerSymbol
+              symbol={marker}
               className={
                 hasActiveGenre ? styles.activeGenreSymbol : styles.genreSymbol
               }
@@ -266,7 +265,7 @@ function RadialMarkers({
               aria-hidden="true"
             >
               <span>{name}</span>
-              {genreLabel && <small>{genreLabel}</small>}
+              {detailLabel && <small>{detailLabel}</small>}
             </span>
             <span
               className={`${styles.spokeCaption} ${y - bounds.top < 111 ? styles.spokeCaptionBelow : ""}`}
@@ -274,7 +273,7 @@ function RadialMarkers({
               aria-hidden="true"
             >
               <strong>{name}</strong>
-              {genres && <span>{genres}</span>}
+              {detailNames && <span>{detailNames}</span>}
               <span>{date}</span>
             </span>
           </button>

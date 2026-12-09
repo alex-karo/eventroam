@@ -1,6 +1,7 @@
 import type mapboxgl from "mapbox-gl";
 import { genreStyles, neutralGenre } from "./festival-genres";
 import { addFestivalLabelImages } from "./festival-map-label";
+import { neutralTopic, topicStyles, type MapSymbol } from "./map-topics";
 
 export const festivalMaxZoom = 22;
 export const festivalLabelLayer = "festival-labels";
@@ -15,36 +16,41 @@ export function festivalLabelFilter(
     : [...singlePoint];
 }
 
-function addGenreImages(map: mapboxgl.Map) {
+function addMarkerImages(map: mapboxgl.Map, symbols: readonly MapSymbol[]) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 36;
-  const context = canvas.getContext("2d")!;
+  const context = canvas.getContext("2d");
+  if (!context || typeof Path2D !== "function") {
+    return false;
+  }
   context.scale(1.5, 1.5);
   context.strokeStyle = "#fff";
   context.lineWidth = 2;
   context.lineCap = "round";
   context.lineJoin = "round";
-  for (const genre of [...genreStyles, neutralGenre]) {
+  for (const symbol of symbols) {
     context.clearRect(0, 0, 24, 24);
     context.save();
-    if ("offset" in genre) {
-      context.translate(genre.offset.x, genre.offset.y);
+    if (symbol.offset) {
+      context.translate(symbol.offset.x, symbol.offset.y);
     }
-    context.stroke(new Path2D(genre.path));
+    context.stroke(new Path2D(symbol.path));
     context.restore();
-    map.addImage(
-      `festival-genre-${genre.slug}`,
-      context.getImageData(0, 0, 36, 36),
-      { pixelRatio: 2 },
-    );
+    let pixels: ImageData;
+    try {
+      pixels = context.getImageData(0, 0, 36, 36);
+    } catch {
+      return false;
+    }
+    map.addImage(`edition-marker-${symbol.slug}`, pixels, { pixelRatio: 2 });
   }
+  return true;
 }
 
-export function addFestivalMapLayers(
+function addFestivalLabelAndGroupLayers(
   map: mapboxgl.Map,
   selectedId: string | null,
 ) {
-  addGenreImages(map);
   addFestivalLabelImages(map);
   map.addLayer({
     id: festivalGroupLayer,
@@ -52,18 +58,6 @@ export function addFestivalMapLayers(
     source: "editions",
     filter: ["has", "point_count"],
     paint: { "circle-opacity": 0, "circle-radius": 22 },
-  });
-  map.addLayer({
-    id: "festival-points",
-    type: "circle",
-    source: "editions",
-    filter: [...singlePoint],
-    paint: {
-      "circle-color": ["get", "genreColor"],
-      "circle-radius": ["case", ["get", "hasActiveGenre"], 15, 13],
-      "circle-stroke-color": "#fff",
-      "circle-stroke-width": 2,
-    },
   });
   map.addLayer({
     id: festivalLabelLayer,
@@ -79,15 +73,47 @@ export function addFestivalMapLayers(
       "text-padding": 3,
     },
   });
+}
+
+export function addMapPointLayers(
+  map: mapboxgl.Map,
+  selectedId: string | null,
+  festival: boolean,
+) {
   map.addLayer({
-    id: "festival-icons",
+    id: "edition-points",
+    type: "circle",
+    source: "editions",
+    filter: [...singlePoint],
+    paint: {
+      "circle-color": ["get", "markerColor"],
+      "circle-radius": festival
+        ? ["case", ["get", "hasActiveGenre"], 15, 13]
+        : 13,
+      "circle-stroke-color": "#fff",
+      "circle-stroke-width": 2,
+    },
+  });
+  if (festival) {
+    addFestivalLabelAndGroupLayers(map, selectedId);
+  }
+  const hasIcons = addMarkerImages(map, [
+    ...topicStyles,
+    neutralTopic,
+    ...(festival ? [...genreStyles, neutralGenre] : []),
+  ]);
+  if (!hasIcons) {
+    return;
+  }
+  map.addLayer({
+    id: "edition-icons",
     type: "symbol",
     source: "editions",
     filter: [...singlePoint],
     layout: {
       "icon-image": [
         "image",
-        ["concat", "festival-genre-", ["get", "genreIcon"]],
+        ["concat", "edition-marker-", ["get", "markerIcon"]],
       ],
       "icon-allow-overlap": true,
       "icon-padding": 4,

@@ -247,6 +247,7 @@ export function Discovery({
           mapLayout={mapLayout}
           scope={scope}
           results={results}
+          mapTopics={{ terms: catalog.topics, selected: applied.topics }}
           festivalGenres={
             scope === "festivals"
               ? { terms: catalog.genres ?? [], selected: applied.genres }

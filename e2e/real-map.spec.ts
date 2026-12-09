@@ -642,8 +642,8 @@ test("an eleven-edition festival group opens labelled map markers", async ({
       "electronic",
       "electronic",
       "rock",
-      "pop",
-      "metal",
+      "classical",
+      "hip-hop-rap",
       "",
     ];
     await route.fulfill({
@@ -658,6 +658,7 @@ test("an eleven-edition festival group opens labelled map markers", async ({
             startsOn: "2027-08-20",
             endsOn: "2027-08-22",
             dateState: "provisional",
+            topics: genre ? ["music"] : ["arts"],
             genres: genre ? [genre] : [],
           })),
         ],
@@ -670,10 +671,21 @@ test("an eleven-edition festival group opens labelled map markers", async ({
   });
   await expect(button).toBeVisible();
   const legend = page.getByText("Legend", { exact: true });
+  const legendItems = page
+    .locator("details")
+    .filter({ has: legend })
+    .getByRole("listitem");
   const ringInfo = page.getByText("Ring colors show which genres are present.");
   await expect(ringInfo).toBeHidden();
   await legend.click();
   await expect(ringInfo).toBeVisible();
+  for (const style of ["Arts", "Classical", "Hip-hop / rap"]) {
+    await expect(legendItems.filter({ hasText: style })).toBeVisible();
+  }
+  const artsIcon = await legendItems
+    .filter({ hasText: "Arts" })
+    .locator("svg path")
+    .getAttribute("d");
   await legend.click();
   await expect(ringInfo).toBeHidden();
   const before = await camera(page);
@@ -684,8 +696,11 @@ test("an eleven-edition festival group opens labelled map markers", async ({
     await page.keyboard.press("Enter");
   }
   const panel = page.getByRole("region", { name: "11 festival editions" });
-  const marker = panel.getByRole("button", { name: /Lisbon festival 10/ });
+  const marker = panel.getByRole("button", {
+    name: /Lisbon festival 10, Arts/,
+  });
   await expect(marker).toBeVisible();
+  await expect(marker.locator("svg path")).toHaveAttribute("d", artsIcon!);
   await expect(panel.getByRole("button")).toHaveCount(11);
   await expect(panel.getByRole("listitem")).toHaveCount(0);
   if (info.project.name === "desktop") {
@@ -894,7 +909,9 @@ test("large festival groups open a complete list", async ({ page }) => {
   await expect(list.getByRole("listitem")).toHaveText(/Grouped edition 13/);
 });
 
-test("IT conference clusters still expand the camera", async ({ page }) => {
+test("IT conferences show topic symbols and their clusters expand the camera", async ({
+  page,
+}) => {
   const helsinki = { longitude: 24.94, latitude: 60.17 };
   await startAtCamera(page, { ...helsinki, zoom: 7 });
   await page.route("**/api/discovery", async (route) => {
@@ -914,6 +931,8 @@ test("IT conference clusters still expand the camera", async ({ page }) => {
             ...helsinki,
             id: "nearby",
             longitude: helsinki.longitude + 0.01,
+            eventName: "Nearby Security Conference",
+            topics: ["security"],
           },
         ],
       },
@@ -928,7 +947,68 @@ test("IT conference clusters still expand the camera", async ({ page }) => {
   const map = (await eventMap(page).boundingBox())!;
   await page.mouse.click(map.x + map.width / 2, map.y + map.height / 2);
   await expect.poll(async () => (await camera(page)).zoom).toBeGreaterThan(7);
-  await expect(page.getByText("Legend", { exact: true })).toHaveCount(0);
+  const legend = page.getByText("Legend", { exact: true });
+  await legend.click();
+  const legendItems = page
+    .locator("details")
+    .filter({ has: legend })
+    .getByRole("listitem");
+  const qa = legendItems
+    .filter({ hasText: "Testing & QA" })
+    .locator("svg path");
+  const security = legendItems
+    .filter({ hasText: "Security" })
+    .locator("svg path");
+  const qaIcon = await qa.getAttribute("d");
+  await expect(security).toBeVisible();
+  expect(await security.getAttribute("d")).not.toBe(qaIcon);
+  await legend.click();
+  await page
+    .getByRole("button", { name: "Show on map: Fictional Cloud QA 2027" })
+    .click();
+  await expect(preview(page).getByRole("heading")).toHaveText(
+    "Fictional Cloud QA",
+  );
+  await expect(
+    page.getByTestId("selected-map-point").locator("svg path"),
+  ).toHaveAttribute("d", qaIcon!);
+});
+
+test("the IT Legend scrolls inside a short mobile map", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "mobile", "This checks the mobile layout.");
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.route("**/api/discovery", async (route) => {
+    const response = await route.fetch();
+    const catalog: DiscoveryCatalog = await response.json();
+    const sample = catalog.summaries.find(
+      ({ eventSlug, year }) =>
+        eventSlug === "fictional-cloud-qa" && year === 2027,
+    )!;
+    await route.fulfill({
+      json: {
+        ...catalog,
+        summaries: catalog.topics
+          .filter(({ parentSlug }) => !parentSlug)
+          .map(({ slug }) => ({ ...sample, id: slug, topics: [slug] })),
+      },
+    });
+  });
+  await page.goto(
+    "http://it.localhost:3137/?from=2027-03-01&to=2027-03-31&view=map",
+  );
+  const legend = page.getByText("Legend", { exact: true });
+  await legend.click();
+  const panel = page.locator("details").filter({ has: legend });
+  await expect
+    .poll(() =>
+      panel.evaluate((element) => element.scrollHeight > element.clientHeight),
+    )
+    .toBe(true);
+  const lastTopic = panel.getByRole("listitem").last();
+  await lastTopic.scrollIntoViewIfNeeded();
+  await expect(lastTopic).toBeInViewport();
 });
 
 test("refreshing the staged catalog closes a group with replaced members", async ({

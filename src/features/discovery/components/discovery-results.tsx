@@ -5,6 +5,7 @@ import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import { DiscoveryMap, type MapLayout } from "../map/discovery-map";
 import type { FestivalGenres } from "../map/festival-genres";
+import type { MapTopics } from "../map/map-topics";
 import type { CatalogStatus } from "../hooks/use-discovery-catalog";
 import { hasMapPoint, type MapArea } from "../model/map-area";
 import type { useDiscoveryVisit } from "../hooks/use-discovery-visit";
@@ -36,6 +37,7 @@ export function DiscoveryResults({
   mapLayout,
   scope,
   results,
+  mapTopics,
   festivalGenres,
   initialFitSummaries,
   catalogStatus,
@@ -57,6 +59,7 @@ export function DiscoveryResults({
   mapLayout: MapLayout;
   scope: HomeScope;
   results: DiscoverySummary[];
+  mapTopics: MapTopics;
   festivalGenres?: FestivalGenres;
   initialFitSummaries: DiscoverySummary[];
   catalogStatus: CatalogStatus;
@@ -171,6 +174,7 @@ export function DiscoveryResults({
         {visit.visitReady && (
           <DiscoveryMap
             summaries={results}
+            mapTopics={mapTopics}
             festivalGenres={festivalGenres}
             onOpenGroup={() => selection.close({ restoreFocus: false })}
             initialFitSummaries={initialFitSummaries}

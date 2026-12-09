@@ -11,16 +11,13 @@ import {
 } from "react";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import type mapboxgl from "mapbox-gl";
-import type { FeatureCollection, Point } from "geojson";
+import type { FeatureCollection, GeoJsonProperties, Point } from "geojson";
 import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import type { Camera } from "@/site/discovery-context";
 import { mapboxRequest } from "@/site/mapbox";
 import { hasMapPoint, type MapArea } from "../model/map-area";
-import {
-  FestivalGenreKey,
-  type OpenFestivalGroup,
-} from "./festival-map-overlays";
+import { MapLegend, type OpenFestivalGroup } from "./festival-map-overlays";
 import { FestivalGroupExpansion } from "./festival-group-expansion";
 import {
   festivalClusterProperties,
@@ -30,7 +27,7 @@ import {
 } from "./festival-genres";
 import { mountFestivalGroups, type FestivalGroup } from "./festival-map-groups";
 import {
-  addFestivalMapLayers,
+  addMapPointLayers,
   festivalLabelFilter,
   festivalLabelLayer,
   festivalMaxZoom,
@@ -39,6 +36,12 @@ import {
   positionFestivalFlag,
   updateFestivalFlag,
 } from "./selected-festival-marker";
+import { createMarkerSymbol } from "./map-marker-symbol";
+import {
+  topicMarkerModel,
+  type MapTopics,
+  type TopicMarkerModel,
+} from "./map-topics";
 import { selectionOffset, type Rect } from "./selection-visibility";
 import styles from "./discovery-map.module.css";
 import festivalStyles from "./festival-map.module.css";
@@ -54,6 +57,7 @@ export type MapLayout = {
 
 type Props = {
   summaries: DiscoverySummary[];
+  mapTopics: MapTopics;
   festivalGenres?: FestivalGenres;
   onOpenGroup?: () => void;
   initialFitSummaries: DiscoverySummary[];
@@ -90,7 +94,7 @@ function isAreaMovement(event: {
 
 export function mapFeatures(
   summaries: DiscoverySummary[],
-  genres?: FestivalGenreModel,
+  pointProperties?: (summary: DiscoverySummary) => GeoJsonProperties,
 ): FeatureCollection<Point> {
   return {
     type: "FeatureCollection",
@@ -103,7 +107,7 @@ export function mapFeatures(
       },
       properties: {
         id: summary.id,
-        ...genres?.point(summary),
+        ...pointProperties?.(summary),
       },
     })),
   };
@@ -139,12 +143,17 @@ export function mapBounds(summaries: DiscoverySummary[]) {
   };
 }
 
-function previewContent(summary: DiscoverySummary) {
+function previewContent(summary: DiscoverySummary, detail: string) {
   const content = document.createElement("div");
   content.className = styles.previewContent;
   const name = document.createElement("strong");
   name.textContent = summary.eventName;
   content.append(name);
+  if (detail) {
+    const topic = document.createElement("span");
+    topic.textContent = detail;
+    content.append(topic);
+  }
   const dates = document.createElement("span");
   dates.textContent = dateRange(summary.startsOn, summary.endsOn);
   content.append(dates);
@@ -160,6 +169,7 @@ function updateEditionPreview(
   instance: mapboxgl.Map | null,
   preview: mapboxgl.Popup | null,
   summary: DiscoverySummary | undefined,
+  detail: string,
 ) {
   if (!instance || !preview || !summary || !hasMapPoint(summary)) {
     preview?.remove();
@@ -167,7 +177,7 @@ function updateEditionPreview(
   }
   preview
     .setLngLat([summary.longitude, summary.latitude])
-    .setDOMContent(previewContent(summary))
+    .setDOMContent(previewContent(summary, detail))
     .addTo(instance);
 }
 
@@ -175,7 +185,13 @@ function placeSelectedMarker(
   instance: mapboxgl.Map | null,
   marker: mapboxgl.Marker | null,
   summary: DiscoverySummary | undefined,
-  genreModel: FestivalGenreModel | undefined,
+  {
+    genreModel,
+    topicModel,
+  }: {
+    genreModel: FestivalGenreModel | undefined;
+    topicModel: TopicMarkerModel;
+  },
 ) {
   if (!instance || !marker || !summary || !hasMapPoint(summary)) {
     marker?.remove();
@@ -185,8 +201,12 @@ function placeSelectedMarker(
     summary.longitude +
     360 * Math.round((instance.getCenter().lng - summary.longitude) / 360);
   const coords: [number, number] = [longitude, summary.latitude];
+  const element = marker.getElement();
   if (genreModel) {
-    updateFestivalFlag(marker.getElement(), summary, genreModel);
+    updateFestivalFlag(element, summary, genreModel);
+  } else {
+    const { marker: symbol } = topicModel.editionMarker(summary.topics);
+    element.replaceChildren(createMarkerSymbol(symbol));
   }
   marker.setLngLat(coords).addTo(instance);
   return coords;
@@ -422,12 +442,6 @@ function useMapCamera(
   };
 }
 
-function selectedPointRadius(
-  selectedId: string | null,
-): mapboxgl.ExpressionSpecification {
-  return ["case", ["==", ["get", "id"], selectedId ?? ""], 6, 4.5];
-}
-
 function addEditionLayers(
   instance: mapboxgl.Map,
   data: FeatureCollection<Point>,
@@ -447,12 +461,11 @@ function addEditionLayers(
       : { clusterMaxZoom: 13 }),
     clusterRadius: 32,
   });
-  if (festival) {
-    addFestivalMapLayers(instance, selectedId);
-  } else {
-    addDefaultEditionLayers(instance, selectedId);
+  if (!festival) {
+    addClusterZoomLayers(instance);
   }
-  // An invisible circle keeps the visual point small but gives it a usable target.
+  addMapPointLayers(instance, selectedId, festival);
+  // Give each marker a 44 px target.
   instance.addLayer({
     id: "point-hit-targets",
     type: "circle",
@@ -466,10 +479,7 @@ function addEditionLayers(
   });
 }
 
-function addDefaultEditionLayers(
-  instance: mapboxgl.Map,
-  selectedId: string | null,
-) {
+function addClusterZoomLayers(instance: mapboxgl.Map) {
   instance.addLayer({
     id: "clusters",
     type: "circle",
@@ -502,18 +512,6 @@ function addDefaultEditionLayers(
       "circle-color": "#000000",
       "circle-opacity": 0,
       "circle-radius": 22,
-    },
-  });
-  instance.addLayer({
-    id: "points",
-    type: "circle",
-    source: "editions",
-    filter: ["!", ["has", "point_count"]],
-    paint: {
-      "circle-color": "#5144b5",
-      "circle-radius": selectedPointRadius(selectedId),
-      "circle-stroke-color": "#ffffff",
-      "circle-stroke-width": 1.5,
     },
   });
 }
@@ -597,6 +595,7 @@ function bindEditionInteractions(
 
 function useDiscoveryMap({
   summaries,
+  mapTopics: { terms: topicTerms, selected: selectedTopics },
   festivalGenres,
   onOpenGroup,
   initialFitSummaries,
@@ -620,16 +619,28 @@ function useDiscoveryMap({
   const festival = festivalGenres !== undefined;
   const terms = festivalGenres?.terms;
   const selectedGenres = festivalGenres?.selected;
+  const topicModel = useMemo(
+    () => topicMarkerModel({ terms: topicTerms, selected: selectedTopics }),
+    [topicTerms, selectedTopics],
+  );
   const genreModel = useMemo(
     () =>
       terms && selectedGenres
-        ? festivalGenreModel({ terms, selected: selectedGenres })
+        ? festivalGenreModel({ terms, selected: selectedGenres }, topicModel)
         : undefined,
-    [terms, selectedGenres],
+    [terms, selectedGenres, topicModel],
   );
   const data = useMemo(
-    () => mapFeatures(summaries, genreModel),
-    [summaries, genreModel],
+    () =>
+      mapFeatures(
+        summaries,
+        genreModel?.point ??
+          ((summary) => {
+            const { marker } = topicModel.editionMarker(summary.topics);
+            return { markerIcon: marker.slug, markerColor: marker.color };
+          }),
+      ),
+    [summaries, genreModel, topicModel],
   );
   const readEditionData = useEffectEvent(() => data);
   const readGenreModel = useEffectEvent(() => genreModel);
@@ -680,7 +691,7 @@ function useDiscoveryMap({
   });
   const latestSummaries = useRef(summaries);
   const latestSelected = useRef(selectedId);
-  const latestGenreModel = useRef(genreModel);
+  const latestMarkerModels = useRef({ genreModel, topicModel });
   const selectedMarker = useRef<mapboxgl.Marker | null>(null);
   const pendingAreaReport = useRef<{ revealSelection: boolean } | null>(null);
   const cameraChanged = useEffectEvent(onCameraChange);
@@ -711,7 +722,7 @@ function useDiscoveryMap({
       instance,
       selectedMarker.current,
       summary,
-      latestGenreModel.current,
+      latestMarkerModels.current,
     );
   }, []);
   const positionFlag = useCallback(() => {
@@ -785,8 +796,8 @@ function useDiscoveryMap({
     latestSelected.current = selectedId;
   }, [selectedId]);
   useEffect(() => {
-    latestGenreModel.current = genreModel;
-  }, [genreModel]);
+    latestMarkerModels.current = { genreModel, topicModel };
+  }, [genreModel, topicModel]);
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
   const style =
     process.env.NEXT_PUBLIC_MAPBOX_STYLE ||
@@ -795,7 +806,7 @@ function useDiscoveryMap({
     reportArea();
   }, [followMap, error, token]);
 
-  function showPreview(id: string | null) {
+  const showPreview = useEffectEvent((id: string | null) => {
     if (id !== null && (latestSelected.current || openGroup.current)) {
       return;
     }
@@ -803,8 +814,13 @@ function useDiscoveryMap({
       id === null
         ? undefined
         : latestSummaries.current.find((item) => item.id === id);
-    updateEditionPreview(map.current, popup.current, summary);
-  }
+    const detail =
+      summary && !festival
+        ? latestMarkerModels.current.topicModel.editionMarker(summary.topics)
+            .names
+        : "";
+    updateEditionPreview(map.current, popup.current, summary, detail);
+  });
 
   useEffect(() => {
     if (!token || !container.current) {
@@ -910,7 +926,7 @@ function useDiscoveryMap({
               dismissGroup();
               select(id);
             },
-            showPreview,
+            (id) => showPreview(id),
             () => dismissGroup(),
           );
           if (festival) {
@@ -988,12 +1004,6 @@ function useDiscoveryMap({
     const instance = map.current;
     if (festival && instance?.getLayer(festivalLabelLayer)) {
       instance.setFilter(festivalLabelLayer, festivalLabelFilter(selectedId));
-    } else if (instance?.getLayer("points")) {
-      instance.setPaintProperty(
-        "points",
-        "circle-radius",
-        selectedPointRadius(selectedId),
-      );
     }
     showPreview(null);
     revealSelection();
@@ -1024,6 +1034,7 @@ function useDiscoveryMap({
     data,
     group,
     genreModel,
+    topicModel,
     closeGroup: () => dismissGroup(true),
     selectGroupEdition(id: string) {
       dismissGroup(true);
@@ -1051,6 +1062,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
     data,
     group,
     genreModel,
+    topicModel,
     closeGroup,
     selectGroupEdition,
   } = useDiscoveryMap(props);
@@ -1084,8 +1096,8 @@ export function DiscoveryMap(props: Readonly<Props>) {
           </button>
         </div>
       )}
-      {!error && genreModel && (
-        <FestivalGenreKey data={data} model={genreModel} />
+      {!error && (
+        <MapLegend data={data} genres={genreModel} topics={topicModel} />
       )}
       {!error && genreModel && group && (
         <FestivalGroupExpansion

@@ -1,6 +1,7 @@
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import type { FestivalGenreModel } from "./festival-genres";
 import { drawFestivalLabel } from "./festival-map-label";
+import { createMarkerSymbol } from "./map-marker-symbol";
 import type { Rect } from "./selection-visibility";
 import styles from "./festival-map.module.css";
 
@@ -9,34 +10,21 @@ export function updateFestivalFlag(
   edition: DiscoverySummary,
   model: FestivalGenreModel,
 ) {
-  const { marker, genreLabel, hasActiveGenre } = model.editionMarker(edition);
-  const ns = "http://www.w3.org/2000/svg";
-  const icon = document.createElementNS(ns, "svg");
+  const { marker, detailLabel, hasActiveGenre } = model.editionMarker(edition);
+  const icon = createMarkerSymbol(marker);
   icon.classList.add(
     hasActiveGenre ? styles.activeGenreSymbol : styles.genreSymbol,
   );
-  icon.style.backgroundColor = marker.color;
-  icon.setAttribute("viewBox", "0 0 24 24");
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", marker.path);
-  if ("offset" in marker) {
-    path.setAttribute(
-      "transform",
-      `translate(${marker.offset.x} ${marker.offset.y})`,
-    );
-  }
-  icon.append(path);
-
   const flag = document.createElement("canvas");
   flag.className = styles.festivalFlag;
   flag.dataset.testid = "selected-festival-flag";
   const name = document.createElement("strong");
   name.textContent = edition.eventName;
   flag.append(name);
-  if (genreLabel) {
-    const genre = document.createElement("span");
-    genre.textContent = genreLabel;
-    flag.append(genre);
+  if (detailLabel) {
+    const detail = document.createElement("span");
+    detail.textContent = detailLabel;
+    flag.append(detail);
   }
   element.dataset.activeGenre = String(hasActiveGenre);
   element.replaceChildren(icon, flag);
