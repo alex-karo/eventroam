@@ -30,13 +30,17 @@ export function initializeAnalytics() {
     mask_personal_data_properties: true,
     disable_session_recording: true,
     autocapture: false,
-    capture_exceptions: false,
-    capture_performance: false,
+    capture_exceptions: true,
+    capture_performance: {
+      web_vitals: true,
+      web_vitals_attribution: false,
+      network_timing: false,
+    },
     capture_heatmaps: false,
     capture_dead_clicks: false,
     rageclick: false,
     capture_pageview: "history_change",
-    capture_pageleave: false,
+    capture_pageleave: true,
     disable_surveys: true,
     disable_conversations: true,
     disable_product_tours: true,
@@ -47,6 +51,20 @@ export function initializeAnalytics() {
     },
     debug: process.env.NODE_ENV === "development",
   });
+}
+
+export function reportClientError(error: unknown) {
+  if (
+    !(error instanceof Error) ||
+    "digest" in error ||
+    getAnalyticsChoice() !== "accepted"
+  ) {
+    return;
+  }
+  initializeAnalytics();
+  if (initialized) {
+    posthog.captureException(error);
+  }
 }
 
 export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {

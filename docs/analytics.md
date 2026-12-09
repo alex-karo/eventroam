@@ -8,7 +8,7 @@ tags: [analytics, posthog]
 
 # Analytics
 
-Set `NEXT_PUBLIC_POSTHOG_KEY` to the project token and `NEXT_PUBLIC_POSTHOG_HOST` to the ingestion host. Leave both empty to disable PostHog. Browser settings are compiled at build time; rebuild after changing them. The website uses `cookieless_mode: "on_reject"` and `opt_out_capturing_by_default: true`. Basic cookieless events run before a choice and after Basic statistics. Allow cookies enables a persistent random browser identifier for return-visit analysis. A bottom banner offers Disable analytics, Basic statistics, Allow cookies, and a Privacy policy link. Full opt-out blocks all new analytics events. It records page views and explicit discovery and promo actions. Profiles, session recordings, automatic interaction events, browser errors, performance events, and surveys are disabled. URL properties exclude query strings and fragments; search events contain counts, not search text.
+Set `NEXT_PUBLIC_POSTHOG_KEY` to the project token and `NEXT_PUBLIC_POSTHOG_HOST` to the ingestion host. Leave both empty to disable PostHog. Rebuild the web image after changing these browser settings. Basic statistics runs before a choice and after **Basic statistics**. It records page views, page exits, Web Vitals, and explicit discovery and promo actions without a persistent browser ID. **Allow cookies** enables a persistent random browser ID for return-visit analysis and enables browser error reports. A report contains an error category and a location in the production JavaScript bundle. **Disable analytics** blocks all new analytics events. Profiles, session recordings, automatic interaction events, and surveys are disabled. URL properties exclude query strings and fragments. Search events contain result counts.
 
 For each target project, enable **Settings > Project > Web analytics > Enable cookieless tracking** in the matching PostHog project. Without this setting, ingestion drops cookieless events. See [PostHog cookieless tracking](https://posthog.com/tutorials/cookieless-tracking). The daily visitor hash limits repeat-visit analysis; weekly and monthly visitor counts can count the same person more than once.
 
@@ -25,7 +25,7 @@ Use these public links to separate GitHub traffic:
 - Profile: https://eventroam.org/?utm_source=github&utm_medium=profile&utm_campaign=eventroam
 - Repository README: https://eventroam.org/?utm_source=github&utm_medium=readme&utm_campaign=eventroam&utm_content=eventroam
 
-PostHog captures the UTM parameters on page views. Use the UTM event properties to compare campaign traffic. Basic cookieless analytics does not use a permanent browser ID. Advertising click IDs and search terms from referrers are removed.
+PostHog captures UTM parameters on page views in both Basic statistics and Allow cookies. To verify a tagged visit, filter `$pageview` events by the event properties `utm_source = github` and `utm_medium = readme`. The Web Analytics dashboard shows the tags of the session's first page. For a dashboard test, start a new browser session and open the tagged link first. Advertising click IDs and search terms from referrers are removed.
 
 To disable all new browser analytics, open the link once on each deployed host.
 

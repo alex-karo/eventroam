@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("posthog-js", () => ({
   default: {
     init: vi.fn(),
+    captureException: vi.fn(),
     opt_in_capturing: vi.fn(),
     opt_out_capturing: vi.fn(),
   },
@@ -23,7 +24,10 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
   vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "https://analytics.example.test");
   vi.stubEnv("NODE_ENV", "test");
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}")),
+  );
 });
 afterEach(async () => {
   await client?.shutdown();
@@ -49,6 +53,9 @@ async function initialize() {
     );
     return client!;
   });
+  vi.mocked(posthog.captureException).mockImplementation((error) =>
+    client!.captureException(error),
+  );
   vi.mocked(posthog.opt_in_capturing).mockImplementation((options) =>
     client!.opt_in_capturing(options),
   );
@@ -76,7 +83,7 @@ test("pending and rejected visitors get cookieless events with limited payloads"
   window.history.replaceState(
     null,
     "",
-    "/?q=private-search&utm_source=github&gclid=private-ad&fbclid=private-social#private-fragment",
+    "/?q=private-search&utm_source=github&utm_medium=readme&utm_campaign=eventroam&utm_content=eventroam&gclid=private-ad&fbclid=private-social#private-fragment",
   );
   await initialize();
   expectCookieless();
@@ -92,7 +99,13 @@ test("pending and rejected visitors get cookieless events with limited payloads"
   ]) {
     expect(JSON.stringify(page)).not.toContain(secret);
   }
-  expect(page?.properties.utm_source).toBe("github");
+  const campaign = {
+    utm_source: "github",
+    utm_medium: "readme",
+    utm_campaign: "eventroam",
+    utm_content: "eventroam",
+  };
+  expect(page?.properties).toMatchObject(campaign);
   expect(
     client!.capture("$pageview", { ph_keyword: "private-term" })?.properties
       .ph_keyword,
@@ -106,7 +119,97 @@ test("pending and rejected visitors get cookieless events with limited payloads"
   const { chooseAnalytics } = await import("./site/analytics-client");
   chooseAnalytics("rejected");
   expectCookieless();
+  expect(client!.capture("$pageview")?.properties).toMatchObject(campaign);
   expect(client!.get_explicit_consent_status()).toBe("denied");
+});
+
+test("page leaves and Web Vitals work without cookies and respect full opt-out", async () => {
+  await initialize();
+  expect(client!.config.capture_pageleave).toBe(true);
+  expect(client!.config.capture_performance).toEqual({
+    web_vitals: true,
+    web_vitals_attribution: false,
+    network_timing: false,
+  });
+  const url = `${window.location.origin}/?private-query#private-fragment`;
+  expect(
+    client!.capture("$pageleave", { $current_url: url })?.properties,
+  ).toMatchObject({
+    distinct_id: "$posthog_cookieless",
+    $current_url: `${window.location.origin}/`,
+  });
+  const vitals = client!.capture("$web_vitals", {
+    $web_vitals_LCP_value: 350,
+    $web_vitals_LCP_event: {
+      $current_url: url,
+      navigationURL: url,
+      attribution: { target: "private-selector" },
+      value: 350,
+    },
+  });
+  expect(vitals?.properties).toMatchObject({
+    distinct_id: "$posthog_cookieless",
+    $web_vitals_LCP_value: 350,
+    $web_vitals_LCP_event: {
+      $current_url: `${window.location.origin}/`,
+      navigationURL: `${window.location.origin}/`,
+      value: 350,
+    },
+  });
+  expect(JSON.stringify(vitals)).not.toContain("private-");
+
+  const { chooseAnalytics } = await import("./site/analytics-client");
+  chooseAnalytics("disabled");
+  expect(client!.capture("$pageleave")).toBeUndefined();
+  expect(client!.capture("$web_vitals")).toBeUndefined();
+});
+
+test("browser error reports use one safe code location and require Allow cookies", async () => {
+  window.history.replaceState(null, "", "/?utm_source=private-campaign");
+  const posthog = await initialize();
+  const { chooseAnalytics, reportClientError } =
+    await import("./site/analytics-client");
+  const chunk = `${window.location.origin}/_next/static/chunks/0cz1d0mv5g_q7.js`;
+  const error = new TypeError("private-message", {
+    cause: new Error("private-cause"),
+  });
+  error.stack = [
+    "TypeError: private-message",
+    `    at privateFunction (${chunk}?private-query#private-fragment:1:42)`,
+    `    at caller (${chunk}:3:200)`,
+  ].join("\n");
+
+  expect(client!.captureException(error)).toBeUndefined();
+  chooseAnalytics("rejected");
+  expect(client!.captureException(error)).toBeUndefined();
+  chooseAnalytics("accepted");
+  reportClientError(error);
+  expect(posthog.captureException).toHaveBeenCalledOnce();
+  const report = vi.mocked(posthog.captureException).mock.results[0]?.value;
+  expect(JSON.stringify(report)).not.toContain("private");
+  expect(report).toMatchObject({
+    event: "$exception",
+    properties: {
+      $process_person_profile: false,
+      $exception_list: [
+        {
+          type: "TypeError",
+          value: "Frontend error",
+          stacktrace: {
+            frames: [{ filename: chunk, lineno: 1, colno: 42, function: "?" }],
+          },
+        },
+      ],
+    },
+  });
+  expect(client!.captureException("private-rejection")).toBeUndefined();
+  reportClientError(Object.assign(error, { digest: "server-error" }));
+  expect(posthog.captureException).toHaveBeenCalledOnce();
+
+  localStorage.setItem("eventroam.analytics.choice", "0");
+  expect(client!.captureException(error)).toBeUndefined();
+  chooseAnalytics("disabled");
+  expect(client!.captureException(error)).toBeUndefined();
 });
 
 test("Accept creates a persistent ID; Reject removes it; accepting again creates a new ID", async () => {

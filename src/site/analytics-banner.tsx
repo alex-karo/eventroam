@@ -56,7 +56,7 @@ export function AnalyticsBanner() {
     >
       <p>
         We use basic statistics to improve Eventroam. Allow cookies to help us
-        understand return visits, keep basic statistics, or disable analytics.{" "}
+        understand return visits and diagnose browser errors.{" "}
         <a href="/privacy">Learn more</a>
       </p>
       <div className="analytics-banner-actions">
