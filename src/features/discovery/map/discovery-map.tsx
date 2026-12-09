@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -16,8 +17,31 @@ import { Icon } from "@/components/catalog/icons";
 import type { Camera } from "@/site/discovery-context";
 import { mapboxRequest } from "@/site/mapbox";
 import { hasMapPoint, type MapArea } from "../model/map-area";
+import {
+  FestivalGenreKey,
+  type OpenFestivalGroup,
+} from "./festival-map-overlays";
+import { FestivalGroupExpansion } from "./festival-group-expansion";
+import {
+  festivalClusterProperties,
+  festivalGenreModel,
+  type FestivalGenreModel,
+  type FestivalGenres,
+} from "./festival-genres";
+import { mountFestivalGroups, type FestivalGroup } from "./festival-map-groups";
+import {
+  addFestivalMapLayers,
+  festivalLabelFilter,
+  festivalLabelLayer,
+  festivalMaxZoom,
+} from "./festival-map-layers";
+import {
+  positionFestivalFlag,
+  updateFestivalFlag,
+} from "./selected-festival-marker";
 import { selectionOffset, type Rect } from "./selection-visibility";
 import styles from "./discovery-map.module.css";
+import festivalStyles from "./festival-map.module.css";
 
 export type MapLayout = {
   readViewport: (canvas: Rect) => {
@@ -30,6 +54,8 @@ export type MapLayout = {
 
 type Props = {
   summaries: DiscoverySummary[];
+  festivalGenres?: FestivalGenres;
+  onOpenGroup?: () => void;
   initialFitSummaries: DiscoverySummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -64,6 +90,7 @@ function isAreaMovement(event: {
 
 export function mapFeatures(
   summaries: DiscoverySummary[],
+  genres?: FestivalGenreModel,
 ): FeatureCollection<Point> {
   return {
     type: "FeatureCollection",
@@ -76,6 +103,7 @@ export function mapFeatures(
       },
       properties: {
         id: summary.id,
+        ...genres?.point(summary),
       },
     })),
   };
@@ -147,8 +175,9 @@ function placeSelectedMarker(
   instance: mapboxgl.Map | null,
   marker: mapboxgl.Marker | null,
   summary: DiscoverySummary | undefined,
+  genreModel: FestivalGenreModel | undefined,
 ) {
-  if (!instance || !summary || !hasMapPoint(summary)) {
+  if (!instance || !marker || !summary || !hasMapPoint(summary)) {
     marker?.remove();
     return null;
   }
@@ -156,7 +185,10 @@ function placeSelectedMarker(
     summary.longitude +
     360 * Math.round((instance.getCenter().lng - summary.longitude) / 360);
   const coords: [number, number] = [longitude, summary.latitude];
-  marker?.setLngLat(coords).addTo(instance);
+  if (genreModel) {
+    updateFestivalFlag(marker.getElement(), summary, genreModel);
+  }
+  marker.setLngLat(coords).addTo(instance);
   return coords;
 }
 
@@ -260,7 +292,12 @@ function fitMapToResults(
   element: HTMLDivElement,
   bounds: NonNullable<ReturnType<typeof mapBounds>>,
   leftPadding: number,
+  readViewport?: MapLayout["readViewport"],
 ) {
+  const rect = element.getBoundingClientRect();
+  const layout = readViewport?.(rect);
+  const top = Math.min(110, Math.max(20, element.clientHeight / 6));
+  const bottom = Math.min(80, element.clientHeight / 6);
   instance.fitBounds(
     [
       [bounds.west, bounds.south],
@@ -268,9 +305,13 @@ function fitMapToResults(
     ],
     {
       padding: {
-        top: Math.min(110, Math.max(20, element.clientHeight / 6)),
+        top: layout?.wide
+          ? Math.max(top, layout.viewport.top - rect.top + 26)
+          : top,
         right: Math.min(64, element.clientWidth / 8),
-        bottom: Math.min(80, element.clientHeight / 6),
+        bottom: layout?.wide
+          ? Math.max(bottom, rect.bottom - layout.viewport.bottom + 26)
+          : bottom,
         left: leftPadding,
       },
       maxZoom:
@@ -305,6 +346,7 @@ function useMapCamera(
     | "preserveSelectionCamera"
     | "onCameraInteraction"
   >,
+  readFestivalViewport?: MapLayout["readViewport"],
 ) {
   const initialFitPending = useRef(true);
   const summariesForFirstFit = useRef(initialFitSummaries);
@@ -351,10 +393,11 @@ function useMapCamera(
         element,
         bounds,
         readFitLeftPadding(element.clientWidth),
+        readFestivalViewport,
       );
     }
     return true;
-  }, [map, container, readFitLeftPadding]);
+  }, [map, container, readFitLeftPadding, readFestivalViewport]);
 
   const restoreIfReady = useCallback(
     (camera: Camera | null) => {
@@ -387,16 +430,46 @@ function selectedPointRadius(
 
 function addEditionLayers(
   instance: mapboxgl.Map,
-  summaries: DiscoverySummary[],
+  data: FeatureCollection<Point>,
   selectedId: string | null,
+  festival: boolean,
 ) {
   instance.addSource("editions", {
     type: "geojson",
-    data: mapFeatures(summaries),
+    data,
     cluster: true,
-    clusterMaxZoom: 13,
+    ...(festival
+      ? {
+          maxzoom: festivalMaxZoom,
+          clusterMaxZoom: festivalMaxZoom,
+          clusterProperties: festivalClusterProperties,
+        }
+      : { clusterMaxZoom: 13 }),
     clusterRadius: 32,
   });
+  if (festival) {
+    addFestivalMapLayers(instance, selectedId);
+  } else {
+    addDefaultEditionLayers(instance, selectedId);
+  }
+  // An invisible circle keeps the visual point small but gives it a usable target.
+  instance.addLayer({
+    id: "point-hit-targets",
+    type: "circle",
+    source: "editions",
+    filter: ["!", ["has", "point_count"]],
+    paint: {
+      "circle-color": "#000000",
+      "circle-opacity": 0,
+      "circle-radius": 22,
+    },
+  });
+}
+
+function addDefaultEditionLayers(
+  instance: mapboxgl.Map,
+  selectedId: string | null,
+) {
   instance.addLayer({
     id: "clusters",
     type: "circle",
@@ -443,29 +516,21 @@ function addEditionLayers(
       "circle-stroke-width": 1.5,
     },
   });
-  // An invisible circle keeps the visual point small but gives it a usable target.
-  instance.addLayer({
-    id: "point-hit-targets",
-    type: "circle",
-    source: "editions",
-    filter: ["!", ["has", "point_count"]],
-    paint: {
-      "circle-color": "#000000",
-      "circle-opacity": 0,
-      "circle-radius": 22,
-    },
-  });
 }
 
 function bindEditionInteractions(
   instance: mapboxgl.Map,
+  festival: boolean,
   onSelect: (id: string) => void,
   onPreview: (id: string | null) => void,
+  onEmptyClick: () => void,
 ) {
+  const layers = [
+    "point-hit-targets",
+    festival ? festivalLabelLayer : "cluster-hit-targets",
+  ];
   const nearestFeature = (point: mapboxgl.Point) => {
-    const features = instance.queryRenderedFeatures(point, {
-      layers: ["point-hit-targets", "cluster-hit-targets"],
-    });
+    const features = instance.queryRenderedFeatures(point, { layers });
     const distance = (feature: (typeof features)[number]) => {
       const coordinates = (feature.geometry as Point).coordinates;
       const projected = instance.project(coordinates as [number, number]);
@@ -491,6 +556,9 @@ function bindEditionInteractions(
   instance.on("click", (event) => {
     const feature = nearestFeature(event.point);
     if (!feature) {
+      if (festival) {
+        onEmptyClick();
+      }
       return;
     }
     const clusterId = feature.properties?.cluster_id;
@@ -517,7 +585,7 @@ function bindEditionInteractions(
   instance.on("mouseleave", "point-hit-targets", () => {
     onPreview(null);
   });
-  for (const layer of ["point-hit-targets", "cluster-hit-targets"]) {
+  for (const layer of layers) {
     instance.on("mouseenter", layer, () => {
       instance.getCanvas().style.cursor = "pointer";
     });
@@ -529,6 +597,8 @@ function bindEditionInteractions(
 
 function useDiscoveryMap({
   summaries,
+  festivalGenres,
+  onOpenGroup,
   initialFitSummaries,
   selectedId,
   onSelect,
@@ -547,8 +617,70 @@ function useDiscoveryMap({
   const map = useRef<mapboxgl.Map | null>(null);
   const popup = useRef<mapboxgl.Popup | null>(null);
   const select = useEffectEvent(onSelect);
+  const festival = festivalGenres !== undefined;
+  const terms = festivalGenres?.terms;
+  const selectedGenres = festivalGenres?.selected;
+  const genreModel = useMemo(
+    () =>
+      terms && selectedGenres
+        ? festivalGenreModel({ terms, selected: selectedGenres })
+        : undefined,
+    [terms, selectedGenres],
+  );
+  const data = useMemo(
+    () => mapFeatures(summaries, genreModel),
+    [summaries, genreModel],
+  );
+  const readEditionData = useEffectEvent(() => data);
+  const readGenreModel = useEffectEvent(() => genreModel);
+  const groups = useRef<ReturnType<typeof mountFestivalGroups> | null>(null);
+  const openGroup = useRef<{ group: FestivalGroup } | null>(null);
+  const [group, setGroup] = useState<OpenFestivalGroup | null>(null);
+  const dismissGroup = useCallback((restoreFocus = false) => {
+    const current = openGroup.current?.group;
+    if (!current) {
+      return;
+    }
+    openGroup.current = null;
+    current.trigger.setAttribute("aria-expanded", "false");
+    setGroup(null);
+    if (restoreFocus && current.trigger.isConnected) {
+      current.trigger.focus({ preventScroll: true });
+    }
+  }, []);
+  const inspectGroup = useEffectEvent((next: FestivalGroup) => {
+    const source = map.current?.getSource<mapboxgl.GeoJSONSource>("editions");
+    if (!source) {
+      return;
+    }
+    if (openGroup.current?.group.id === next.id) {
+      dismissGroup(true);
+      return;
+    }
+    dismissGroup();
+    onOpenGroup?.();
+    popup.current?.remove();
+    const pending = { group: next };
+    openGroup.current = pending;
+    next.trigger.setAttribute("aria-expanded", "true");
+    setGroup({ ...next, members: null });
+    source.getClusterLeaves(next.id, next.count, 0, (error, features) => {
+      if (openGroup.current !== pending) {
+        return;
+      }
+      const ids = new Set(
+        error ? [] : features?.map((feature) => feature.properties?.id),
+      );
+      const members = summaries.filter((summary) => ids.has(summary.id));
+      setGroup({
+        ...next,
+        members: members.length === next.count ? members : [],
+      });
+    });
+  });
   const latestSummaries = useRef(summaries);
   const latestSelected = useRef(selectedId);
+  const latestGenreModel = useRef(genreModel);
   const selectedMarker = useRef<mapboxgl.Marker | null>(null);
   const pendingAreaReport = useRef<{ revealSelection: boolean } | null>(null);
   const cameraChanged = useEffectEvent(onCameraChange);
@@ -558,20 +690,46 @@ function useDiscoveryMap({
     preserveCurrentCamera,
     fitInitially,
     restoreIfReady,
-  } = useMapCamera(map, container, {
-    initialFitSummaries,
-    layout,
-    restoreCamera,
-    preserveSelectionCamera,
-    onCameraInteraction,
-  });
+  } = useMapCamera(
+    map,
+    container,
+    {
+      initialFitSummaries,
+      layout,
+      restoreCamera,
+      preserveSelectionCamera,
+      onCameraInteraction,
+    },
+    festival ? readViewport : undefined,
+  );
   const updateSelectedMarker = useCallback(() => {
     const instance = map.current;
     const summary = latestSummaries.current.find(
       (item) => item.id === latestSelected.current,
     );
-    return placeSelectedMarker(instance, selectedMarker.current, summary);
+    return placeSelectedMarker(
+      instance,
+      selectedMarker.current,
+      summary,
+      latestGenreModel.current,
+    );
   }, []);
+  const positionFlag = useCallback(() => {
+    const instance = map.current;
+    const marker = selectedMarker.current;
+    if (!festival || !instance || !marker?.getElement().isConnected) {
+      return;
+    }
+    const canvas = instance.getContainer().getBoundingClientRect();
+    const { viewport, wide, cardRect } = readViewport(canvas);
+    const { x, y } = instance.project(marker.getLngLat());
+    positionFestivalFlag(
+      marker.getElement(),
+      { x: canvas.left + x, y: canvas.top + y },
+      viewport,
+      wide ? cardRect : (zoomControls.current?.getBoundingClientRect() ?? null),
+    );
+  }, [festival, readViewport]);
   const revealSelection = useCallback(() => {
     if (pendingAreaReport.current) {
       pendingAreaReport.current.revealSelection = true;
@@ -587,7 +745,8 @@ function useDiscoveryMap({
         zoomControls.current,
       );
     }
-  }, [readViewport, shouldPreserveCamera, updateSelectedMarker]);
+    positionFlag();
+  }, [positionFlag, readViewport, shouldPreserveCamera, updateSelectedMarker]);
   const reportAreaOnRender = useCallback(() => {
     const instance = map.current;
     if (!instance || pendingAreaReport.current) {
@@ -625,6 +784,9 @@ function useDiscoveryMap({
   useEffect(() => {
     latestSelected.current = selectedId;
   }, [selectedId]);
+  useEffect(() => {
+    latestGenreModel.current = genreModel;
+  }, [genreModel]);
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
   const style =
     process.env.NEXT_PUBLIC_MAPBOX_STYLE ||
@@ -634,7 +796,7 @@ function useDiscoveryMap({
   }, [followMap, error, token]);
 
   function showPreview(id: string | null) {
-    if (id !== null && latestSelected.current) {
+    if (id !== null && (latestSelected.current || openGroup.current)) {
       return;
     }
     const summary =
@@ -666,21 +828,29 @@ function useDiscoveryMap({
           style,
           center: [0, 20],
           zoom: 1.25,
+          ...(festival ? { maxZoom: festivalMaxZoom } : {}),
           attributionControl: true,
           transformRequest: mapboxRequest,
         });
         map.current = instance;
         const markerElement = document.createElement("div");
-        markerElement.className = styles.selectedMapPoint;
+        markerElement.className = festival
+          ? festivalStyles.selectedFestivalMarker
+          : styles.selectedMapPoint;
         markerElement.dataset.testid = "selected-map-point";
         markerElement.setAttribute("aria-hidden", "true");
         selectedMarker.current = new gl.Marker({ element: markerElement });
         instance.on("movestart", (event) => {
           if (isAreaMovement(event)) {
+            dismissGroup();
             preserveCurrentCamera();
           }
         });
+        if (festival) {
+          instance.on("zoomstart", () => dismissGroup());
+        }
         instance.on("moveend", (event) => {
+          positionFlag();
           if (!instance || isInitialFitPending()) {
             return;
           }
@@ -729,10 +899,29 @@ function useDiscoveryMap({
           }
           addEditionLayers(
             instance,
-            latestSummaries.current,
+            readEditionData(),
             latestSelected.current,
+            festival,
           );
-          bindEditionInteractions(instance, (id) => select(id), showPreview);
+          bindEditionInteractions(
+            instance,
+            festival,
+            (id) => {
+              dismissGroup();
+              select(id);
+            },
+            showPreview,
+            () => dismissGroup(),
+          );
+          if (festival) {
+            groups.current = mountFestivalGroups(
+              instance,
+              gl.Marker,
+              (rect) => readViewport(rect).viewport,
+              () => readGenreModel(),
+              (next) => inspectGroup(next),
+            );
+          }
           fitInitially();
           reportAreaOnRender();
           showPreview(null);
@@ -746,6 +935,9 @@ function useDiscoveryMap({
     void start();
     return () => {
       disposed = true;
+      openGroup.current = null;
+      groups.current?.remove();
+      groups.current = null;
       pendingAreaReport.current = null;
       observer?.disconnect();
       popup.current?.remove();
@@ -761,23 +953,42 @@ function useDiscoveryMap({
     style,
     fitInitially,
     isInitialFitPending,
+    positionFlag,
     revealSelection,
     preserveCurrentCamera,
     reportAreaOnRender,
+    festival,
+    readViewport,
+    dismissGroup,
   ]);
 
   useEffect(() => {
     const source = map.current?.getSource<mapboxgl.GeoJSONSource>("editions");
-    source?.setData(mapFeatures(summaries));
+    dismissGroup();
+    groups.current?.clear();
+    source?.setData(data);
     if (fitInitially()) {
       reportAreaOnRender();
     }
     showPreview(null);
     updateSelectedMarker();
-  }, [summaries, fitInitially, reportAreaOnRender, updateSelectedMarker]);
+    positionFlag();
+  }, [
+    data,
+    dismissGroup,
+    fitInitially,
+    positionFlag,
+    reportAreaOnRender,
+    updateSelectedMarker,
+  ]);
   useEffect(() => {
+    if (selectedId) {
+      dismissGroup();
+    }
     const instance = map.current;
-    if (instance?.getLayer("points")) {
+    if (festival && instance?.getLayer(festivalLabelLayer)) {
+      instance.setFilter(festivalLabelLayer, festivalLabelFilter(selectedId));
+    } else if (instance?.getLayer("points")) {
       instance.setPaintProperty(
         "points",
         "circle-radius",
@@ -791,7 +1002,14 @@ function useDiscoveryMap({
       observer.observe(cardRef.current);
     }
     return () => observer.disconnect();
-  }, [selectedId, preserveSelectionCamera, cardRef, revealSelection]);
+  }, [
+    selectedId,
+    festival,
+    preserveSelectionCamera,
+    cardRef,
+    revealSelection,
+    dismissGroup,
+  ]);
   useEffect(() => {
     if (restoreIfReady(restoreCamera)) {
       reportAreaOnRender();
@@ -803,6 +1021,14 @@ function useDiscoveryMap({
     zoomControls,
     configured: Boolean(token),
     error,
+    data,
+    group,
+    genreModel,
+    closeGroup: () => dismissGroup(true),
+    selectGroupEdition(id: string) {
+      dismissGroup(true);
+      onSelect(id);
+    },
     zoomIn() {
       preserveCurrentCamera();
       map.current?.zoomIn({}, { followMapArea: true });
@@ -815,8 +1041,19 @@ function useDiscoveryMap({
 }
 
 export function DiscoveryMap(props: Readonly<Props>) {
-  const { container, zoomControls, configured, error, zoomIn, zoomOut } =
-    useDiscoveryMap(props);
+  const {
+    container,
+    zoomControls,
+    configured,
+    error,
+    zoomIn,
+    zoomOut,
+    data,
+    group,
+    genreModel,
+    closeGroup,
+    selectGroupEdition,
+  } = useDiscoveryMap(props);
 
   if (!configured) {
     return (
@@ -826,7 +1063,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
     );
   }
   return (
-    <div className={styles.mapShell}>
+    <div className={styles.mapShell} data-festival-group={group !== null}>
       <div
         ref={container}
         className={styles.mapCanvas}
@@ -846,6 +1083,20 @@ export function DiscoveryMap(props: Readonly<Props>) {
             <Icon name="minus" />
           </button>
         </div>
+      )}
+      {!error && genreModel && (
+        <FestivalGenreKey data={data} model={genreModel} />
+      )}
+      {!error && genreModel && group && (
+        <FestivalGroupExpansion
+          key={group.id}
+          group={group}
+          model={genreModel}
+          readViewport={props.layout.readViewport}
+          controls={zoomControls}
+          onClose={closeGroup}
+          onSelect={selectGroupEdition}
+        />
       )}
       {error && (
         <div className={styles.mapFallback} role="status">

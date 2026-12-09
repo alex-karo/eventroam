@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from "react";
 import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import { DiscoveryMap, type MapLayout } from "../map/discovery-map";
+import type { FestivalGenres } from "../map/festival-genres";
 import type { CatalogStatus } from "../hooks/use-discovery-catalog";
 import { hasMapPoint, type MapArea } from "../model/map-area";
 import type { useDiscoveryVisit } from "../hooks/use-discovery-visit";
@@ -35,6 +36,7 @@ export function DiscoveryResults({
   mapLayout,
   scope,
   results,
+  festivalGenres,
   initialFitSummaries,
   catalogStatus,
   onCatalogRetry,
@@ -55,6 +57,7 @@ export function DiscoveryResults({
   mapLayout: MapLayout;
   scope: HomeScope;
   results: DiscoverySummary[];
+  festivalGenres?: FestivalGenres;
   initialFitSummaries: DiscoverySummary[];
   catalogStatus: CatalogStatus;
   onCatalogRetry: () => void;
@@ -168,6 +171,8 @@ export function DiscoveryResults({
         {visit.visitReady && (
           <DiscoveryMap
             summaries={results}
+            festivalGenres={festivalGenres}
+            onOpenGroup={() => selection.close({ restoreFocus: false })}
             initialFitSummaries={initialFitSummaries}
             selectedId={selectedId}
             onSelect={(id) => onSelect(id, "map")}

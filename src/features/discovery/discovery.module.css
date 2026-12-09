@@ -375,6 +375,13 @@
   .discoveryResultsShell.viewMap .discoveryNotices {
     padding: 8px;
   }
+  .viewMap:has([data-festival-group="true"]) .resultsPanel {
+    height: auto;
+    min-height: 0;
+  }
+  .viewMap:has([data-festival-group="true"]) .listColumn {
+    display: none;
+  }
   .discovery:has(.previewPlacement) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

@@ -247,6 +247,11 @@ export function Discovery({
           mapLayout={mapLayout}
           scope={scope}
           results={results}
+          festivalGenres={
+            scope === "festivals"
+              ? { terms: catalog.genres ?? [], selected: applied.genres }
+              : undefined
+          }
           initialFitSummaries={
             initialWorldOverview ? [] : initialCatalog.summaries
           }

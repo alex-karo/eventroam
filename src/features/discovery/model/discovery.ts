@@ -207,6 +207,19 @@ export function sizeBand(size: number | null): SizeBand | null {
   }
   return "gte-50000";
 }
+export function termLineage(
+  slug: string,
+  parents: ReadonlyMap<string, string | null | undefined>,
+): string[] {
+  const lineage = new Set<string>();
+  let current: string | null | undefined = slug;
+  while (current && !lineage.has(current)) {
+    lineage.add(current);
+    current = parents.get(current);
+  }
+  return [...lineage];
+}
+
 function matchesTerms(
   assigned: string[],
   selected: string[],
@@ -218,18 +231,9 @@ function matchesTerms(
   const parents = new Map(
     vocabulary.map(({ slug, parentSlug }) => [slug, parentSlug]),
   );
-  return assigned.some((term) => {
-    let slug: string | null = term;
-    const seen = new Set<string>();
-    while (slug && !seen.has(slug)) {
-      if (selected.includes(slug)) {
-        return true;
-      }
-      seen.add(slug);
-      slug = parents.get(slug) ?? null;
-    }
-    return false;
-  });
+  return assigned.some((term) =>
+    termLineage(term, parents).some((slug) => selected.includes(slug)),
+  );
 }
 
 export function matchSummary(

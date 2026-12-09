@@ -104,7 +104,11 @@ Festivals uses the same tree and selection controls for Topic and Music. On IT, 
 
 ### Map and preview
 
-Use a light map with low visual noise. Keep place names readable. Use Violet for event points and clusters, with a thin white border. The selected point has a larger circle and an extra Violet ring with a white gap. Keep its outer diameter at 20 px. Check contrast against land and water. Preserve cluster counts, location precision, and accessible selection behavior.
+Use a light map with low visual noise. Keep place names readable. On IT, use Violet for points and groups. The selected IT point has a larger circle and an extra Violet ring with a white gap. Keep its outer diameter at 20 px.
+
+On Festivals, use genre icons for single editions. Put names and genres close to the icon when there is space. Use a compact Legend control to explain the map symbols. Use one translucent background that follows the width of each line. For a selected festival, keep the genre icon and attach a Violet flag with the name and genre text. Show the flag for selections from both the map and the list.
+
+Use a ring around the edition count to show which genres occur in a group. Open group members around the ring and connect their markers to it. Put each name beside its marker where there is room. Add the genre on a second line when both lines fit. Keep the current zoom. Open a list for groups that do not fit. Keep genre choices in the list local to the group. Check contrast against land and water. Preserve cluster counts, location precision, and accessible selection behavior.
 
 Use a compact white preview with dates, place, and the estimated number of people when known. Show topics first, followed by music genres on Festivals or technologies on IT. Show known conference attendance. Use the locality and country. If the locality is absent, use the administrative area or venue. Show the short event description when available. Keep date qualifications, status labels other than Scheduled, past status, and missing map information visible. Align each fact icon with the first line of text. Use a primary Violet View festival or View conference link with the new-page icon. Show at most three external links as named icons in the footer, with one link per type and no duplicate URLs. The link order is official site, tickets, Facebook, Instagram, YouTube, TikTok, X. Both the title and the main preview link open the Edition in a new tab. Provide clear loading and error states.
 

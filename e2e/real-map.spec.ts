@@ -1,5 +1,10 @@
+import type { DiscoveryCatalog } from "../src/catalog/read/contracts";
 import { expect, test, type Page } from "./fixtures";
-import { collapseDevBadge, openEdition } from "./discovery-controls";
+import {
+  collapseDevBadge,
+  openEdition,
+  openFilter,
+} from "./discovery-controls";
 
 const earlySummer = "/?from=2027-06-01&to=2027-07-14";
 const preview = (page: Page) =>
@@ -407,6 +412,8 @@ test("clustered selection stays visible and preserves the camera when opening de
   await expect(
     preview(page).getByRole("link", { name: "View festival", exact: true }),
   ).toBeVisible();
+  await expectClearSelection(page);
+  const beforeDetails = await camera(page);
   const details = await openEdition(page, "Fictional Atlantic Sounds 2027");
   await expect(
     details.getByLabel("Edition location map").locator("canvas"),
@@ -418,25 +425,24 @@ test("clustered selection stays visible and preserves the camera when opening de
       includeHidden: true,
     }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => camera(page)).toMatchObject({ zoom: selected.zoom });
-  const restored = await camera(page);
-  expect(restored.latitude).toBeCloseTo(selected.latitude, 5);
-  expect(restored.longitude).toBeCloseTo(selected.longitude, 5);
-  const marker = (await point.boundingBox())!;
-  const selectedMap = (await eventMap(page).boundingBox())!;
-  await page.keyboard.press("Escape");
-  const fullMap = (await eventMap(page).boundingBox())!;
-  await page.mouse.click(
-    marker.x + marker.width / 2,
-    marker.y + marker.height / 2 + (fullMap.height - selectedMap.height) / 2,
-  );
   await expect
-    .poll(async () => (await camera(page)).zoom)
-    .toBeGreaterThan(selected.zoom);
-  await expect(outsideCluster).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "2 festivals in map area",
-  );
+    .poll(() => camera(page))
+    .toMatchObject({ zoom: beforeDetails.zoom });
+  const restored = await camera(page);
+  expect(restored.latitude).toBeCloseTo(beforeDetails.latitude, 5);
+  expect(restored.longitude).toBeCloseTo(beforeDetails.longitude, 5);
+  await page.keyboard.press("Escape");
+  const heading = page.getByRole("heading", { level: 1 });
+  const area = await heading.textContent();
+  const beforeGroup = await camera(page);
+  await page.getByRole("button", { name: /^2 festival editions/ }).click();
+  const group = page.getByRole("region", { name: "2 festival editions" });
+  await expect(
+    group.getByRole("button", { name: /Fictional Atlantic Sounds/ }),
+  ).toBeVisible();
+  expect(await camera(page)).toEqual(beforeGroup);
+  await expect(heading).toHaveText(area!);
+  await expect(outsideCluster).toHaveCount(1);
 });
 
 test("marker hover resumes after close and unlocated selection leaves the camera unchanged", async ({
@@ -586,4 +592,380 @@ test.describe("with the analytics banner", () => {
     await expect(banner).toHaveCount(0);
     await expectClearSelection(page);
   });
+});
+
+const festivalMapYear = "/?from=2027-01-01&to=2027-12-31&view=map";
+const lisbon = { longitude: -9.1393, latitude: 38.7223 };
+
+async function startAtCamera(
+  page: Page,
+  initial: typeof lisbon & { zoom: number },
+) {
+  await page.addInitScript((camera) => {
+    const token = "real-map-test";
+    history.replaceState({ ...history.state, eventroamDiscovery: token }, "");
+    sessionStorage.setItem(
+      `eventroam:discovery:${location.origin}:${token}`,
+      JSON.stringify({
+        rootUrl: location.pathname + location.search,
+        camera,
+        scroll: 0,
+        selectedId: null,
+        followMap: true,
+      }),
+    );
+  }, initial);
+}
+
+test("an eleven-edition festival group opens labelled map markers", async ({
+  page,
+}, info) => {
+  await startAtCamera(page, { ...lisbon, zoom: 8 });
+  await page.route("**/api/discovery", async (route) => {
+    const response = await route.fetch();
+    const catalog: DiscoveryCatalog = await response.json();
+    const sample = catalog.summaries.find(
+      ({ eventSlug, year }) =>
+        eventSlug === "fictional-atlantic-sounds" && year === 2027,
+    )!;
+    const group = {
+      ...sample,
+      ...lisbon,
+      locality: "Lisbon",
+      genres: ["deep-house", "jazz", "ambient"],
+    };
+    const genres = [
+      "jazz",
+      "jazz",
+      "folk",
+      "folk",
+      "electronic",
+      "electronic",
+      "rock",
+      "pop",
+      "metal",
+      "",
+    ];
+    await route.fulfill({
+      json: {
+        ...catalog,
+        summaries: [
+          group,
+          ...genres.map((genre, index) => ({
+            ...group,
+            id: `group-${index}`,
+            eventName: `Lisbon festival ${String(index + 1).padStart(2, "0")}`,
+            startsOn: "2027-08-20",
+            endsOn: "2027-08-22",
+            dateState: "provisional",
+            genres: genre ? [genre] : [],
+          })),
+        ],
+      },
+    });
+  });
+  await page.goto(festivalMapYear);
+  const button = page.getByRole("button", {
+    name: /^11 festival editions, Electronic, Jazz, Folk, Other genres$/,
+  });
+  await expect(button).toBeVisible();
+  const legend = page.getByText("Legend", { exact: true });
+  const ringInfo = page.getByText("Ring colors show which genres are present.");
+  await expect(ringInfo).toBeHidden();
+  await legend.click();
+  await expect(ringInfo).toBeVisible();
+  await legend.click();
+  await expect(ringInfo).toBeHidden();
+  const before = await camera(page);
+  if (info.project.name === "mobile") {
+    await button.tap();
+  } else {
+    await button.focus();
+    await page.keyboard.press("Enter");
+  }
+  const panel = page.getByRole("region", { name: "11 festival editions" });
+  const marker = panel.getByRole("button", { name: /Lisbon festival 10/ });
+  await expect(marker).toBeVisible();
+  await expect(panel.getByRole("button")).toHaveCount(11);
+  await expect(panel.getByRole("listitem")).toHaveCount(0);
+  if (info.project.name === "desktop") {
+    await expect(panel).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      panel.getByRole("button", { name: /Fictional Atlantic Sounds/ }),
+    ).toBeFocused();
+  }
+  const mapArea = (await eventMap(page).boundingBox())!;
+  for (const target of await panel.getByRole("button").all()) {
+    const bounds = (await target.boundingBox())!;
+    expect(bounds.x).toBeGreaterThan(mapArea.x);
+    expect(bounds.x + bounds.width).toBeLessThan(mapArea.x + mapArea.width);
+    expect(bounds.y).toBeGreaterThan(mapArea.y);
+    expect(bounds.y + bounds.height).toBeLessThan(mapArea.y + mapArea.height);
+  }
+  expect(await camera(page)).toEqual(before);
+  await expect(page).toHaveURL(festivalMapYear);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "11 festivals in map area",
+  );
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await panel
+    .getByRole("button", { name: /Fictional Atlantic Sounds/ })
+    .click();
+  await expect(preview(page).getByRole("heading")).toHaveText(
+    "Fictional Atlantic Sounds",
+  );
+  await expect(panel).toBeHidden();
+  const flag = page.getByTestId("selected-festival-flag");
+  await expect(flag).toBeVisible();
+  await expect(flag).toHaveText("Fictional Atlantic Sounds3 genres");
+  await expect(
+    page.getByTestId("selected-map-point").locator("svg"),
+  ).toBeVisible();
+  expect((await camera(page)).zoom).toBe(before.zoom);
+  await preview(page).getByRole("button", { name: "Close details" }).click();
+  await expect(flag).toHaveCount(0);
+  await button.click();
+  await openFilter(page, "Music");
+  await page.getByRole("checkbox", { name: "Electronic", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Ambient", exact: true }).check();
+  await page.getByRole("button", { name: /^Show 3 events$/ }).click();
+  await expect(panel).toBeHidden();
+  const filtered = page.getByRole("button", {
+    name: "3 festival editions, Electronic, Jazz, Ambient, Other genres",
+  });
+  await filtered.click();
+  await expect(
+    page
+      .getByRole("region", { name: "3 festival editions" })
+      .getByRole("button"),
+  ).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await openFilter(page, "Music");
+  await page
+    .getByRole("checkbox", { name: "Electronic", exact: true })
+    .uncheck();
+  await page.getByRole("button", { name: /^Show 1 event$/ }).click();
+  await expect(filtered).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "1 festival in map area",
+  );
+  const heading = preview(page).getByRole("heading");
+  await expect(async () => {
+    const map = (await eventMap(page).boundingBox())!;
+    // Click the title beyond the 22 px marker target. It can sit on either side.
+    for (const offset of [60, -60]) {
+      await page.mouse.click(
+        map.x + map.width / 2 + offset,
+        map.y + map.height / 2 - 6,
+      );
+      if (await heading.isVisible()) {
+        break;
+      }
+    }
+    await expect(heading).toHaveText("Fictional Atlantic Sounds", {
+      timeout: 500,
+    });
+  }).toPass({ timeout: 5_000 });
+  await expect(flag).toHaveText("Fictional Atlantic SoundsAmbient");
+});
+
+test("festival groups keep identical coordinates together at maximum zoom", async ({
+  page,
+}, info) => {
+  await startAtCamera(page, { ...lisbon, zoom: 18 });
+  await page.route("**/api/discovery", async (route) => {
+    const response = await route.fetch();
+    const catalog: DiscoveryCatalog = await response.json();
+    const sample = catalog.summaries.find(
+      ({ eventSlug, year }) =>
+        eventSlug === "fictional-atlantic-sounds" && year === 2027,
+    )!;
+    const same = { ...sample, ...lisbon, genres: ["jazz"], locality: "Lisbon" };
+    await route.fulfill({
+      json: {
+        ...catalog,
+        summaries: [
+          same,
+          {
+            ...same,
+            id: "second",
+            eventName: "Same coordinates",
+            genres: ["jazz"],
+          },
+          {
+            ...same,
+            id: "nearby",
+            eventName: "Nearby coordinates",
+            genres: ["folk"],
+            longitude: lisbon.longitude + 0.00006,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(festivalMapYear);
+  const group = page.getByRole("button", { name: /^3 festival editions/ });
+  await group.click();
+  await expect(
+    page
+      .getByRole("region", { name: "3 festival editions" })
+      .getByRole("button"),
+  ).toHaveCount(3);
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  await page.keyboard.press("Escape");
+  for (let zoom = 19; zoom <= 22; zoom++) {
+    await zoomIn.click();
+    await expect
+      .poll(async () => (await camera(page)).zoom)
+      .toBeCloseTo(zoom, 5);
+  }
+  await expect(group).toHaveCount(0);
+  await page.getByRole("button", { name: /^2 festival editions/ }).click();
+  const panel = page.getByRole("region", { name: "2 festival editions" });
+  await expect(panel.getByRole("button")).toHaveCount(2);
+  const firstMarker = panel.getByRole("button", {
+    name: /^Fictional Atlantic Sounds,/,
+  });
+  const firstName = firstMarker.locator('[data-placed="true"]');
+  await expect(firstName.locator("span")).toHaveText(
+    "Fictional Atlantic Sounds",
+  );
+  await expect(firstName.locator("small")).toBeVisible();
+  await expect(firstName.locator("small")).toHaveText("Jazz");
+  await expect(
+    panel
+      .getByRole("button", { name: /^Same coordinates,/ })
+      .locator('[data-placed="true"] > span'),
+  ).toHaveText("Same coordinates");
+  if (info.project.name === "desktop") {
+    await firstMarker.hover();
+    const captionName = firstMarker.locator("strong");
+    await expect(captionName).toBeVisible();
+    await expect(captionName).toHaveText("Fictional Atlantic Sounds");
+  }
+  await expect(
+    panel.getByRole("button", { name: /Nearby coordinates/ }),
+  ).toHaveCount(0);
+  await firstName.click();
+  await expect(preview(page).getByRole("heading")).toHaveText(
+    "Fictional Atlantic Sounds",
+  );
+});
+
+test("large festival groups open a complete list", async ({ page }) => {
+  await startAtCamera(page, { ...lisbon, zoom: 8 });
+  await page.route("**/api/discovery", async (route) => {
+    const response = await route.fetch();
+    const catalog: DiscoveryCatalog = await response.json();
+    const sample = catalog.summaries.find(
+      ({ eventSlug, year }) =>
+        eventSlug === "fictional-atlantic-sounds" && year === 2027,
+    )!;
+    await route.fulfill({
+      json: {
+        ...catalog,
+        summaries: Array.from({ length: 13 }, (_, index) => ({
+          ...sample,
+          ...lisbon,
+          id: `edition-${index}`,
+          eventName: `Grouped edition ${index + 1}`,
+          genres: index === 12 ? ["ambient"] : ["jazz"],
+          dateState: "provisional",
+        })),
+      },
+    });
+  });
+  await page.goto(festivalMapYear);
+  await page.getByRole("button", { name: /^13 festival editions/ }).click();
+  const list = page.getByRole("region", { name: "13 festival editions" });
+  await expect(list.getByRole("listitem")).toHaveCount(13);
+  await expect(
+    list.getByRole("button", { name: "Close festival group" }),
+  ).toBeFocused();
+  const last = list.getByRole("button", { name: /^Grouped edition 13/ });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expect(last).toContainText("Tentative dates");
+  await list.getByRole("combobox", { name: "Genre" }).selectOption("ambient");
+  await expect(list.getByRole("listitem")).toHaveText(/Grouped edition 13/);
+});
+
+test("IT conference clusters still expand the camera", async ({ page }) => {
+  const helsinki = { longitude: 24.94, latitude: 60.17 };
+  await startAtCamera(page, { ...helsinki, zoom: 7 });
+  await page.route("**/api/discovery", async (route) => {
+    const response = await route.fetch();
+    const catalog: DiscoveryCatalog = await response.json();
+    const sample = catalog.summaries.find(
+      ({ eventSlug, year }) =>
+        eventSlug === "fictional-cloud-qa" && year === 2027,
+    )!;
+    await route.fulfill({
+      json: {
+        ...catalog,
+        summaries: [
+          { ...sample, ...helsinki },
+          {
+            ...sample,
+            ...helsinki,
+            id: "nearby",
+            longitude: helsinki.longitude + 0.01,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(
+    "http://it.localhost:3137/?from=2027-03-01&to=2027-03-31&view=map",
+  );
+  await expect(
+    page.getByRole("checkbox", { name: "Follow map" }),
+  ).toBeEnabled();
+  const map = (await eventMap(page).boundingBox())!;
+  await page.mouse.click(map.x + map.width / 2, map.y + map.height / 2);
+  await expect.poll(async () => (await camera(page)).zoom).toBeGreaterThan(7);
+  await expect(page.getByText("Legend", { exact: true })).toHaveCount(0);
+});
+
+test("refreshing the staged catalog closes a group with replaced members", async ({
+  page,
+}) => {
+  await startAtCamera(page, { longitude: 0, latitude: 42, zoom: 1.75 });
+  const refresh = Promise.withResolvers<void>();
+  await page.route("**/api/discovery", async (route) => {
+    await refresh.promise;
+    const response = await route.fetch();
+    const catalog: DiscoveryCatalog = await response.json();
+    await route.fulfill({
+      json: {
+        ...catalog,
+        summaries: catalog.summaries.filter(
+          ({ eventSlug, year }) =>
+            eventSlug === "fictional-atlantic-sounds" && year === 2027,
+        ),
+      },
+    });
+  });
+  try {
+    await page.goto(festivalMapYear);
+    await page.getByRole("button", { name: /^[23] festival editions/ }).click();
+    const panel = page.getByRole("region", { name: /^[23] festival editions/ });
+    await expect(
+      panel.getByRole("button", { name: /Fictional Rhône Sessions/ }),
+    ).toBeVisible();
+    refresh.resolve();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "1 festival in map area",
+    );
+    await expect(panel).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: /^[23] festival editions/ }),
+    ).toHaveCount(0);
+  } finally {
+    refresh.resolve();
+  }
 });
