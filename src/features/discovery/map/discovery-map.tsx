@@ -681,37 +681,7 @@ function useDiscoveryMap({
         markerElement.dataset.testid = "selected-map-point";
         markerElement.setAttribute("aria-hidden", "true");
         selectedMarker.current = new gl.Marker({ element: markerElement });
-        instance.on("movestart", (event) => {
-          if (isAreaMovement(event)) {
-            preserveCurrentCamera();
-          }
-        });
-        instance.on("moveend", (event) => {
-          if (isInitialFitPending()) {
-            return;
-          }
-          const center = instance.getCenter();
-          cameraChanged({
-            longitude: center.lng,
-            latitude: center.lat,
-            zoom: instance.getZoom(),
-          });
-          if (isAreaMovement(event)) {
-            reportAreaOnRender();
-          }
-        });
-        instance.on("render", () => {
-          const pending = pendingAreaReport.current;
-          if (!pending) {
-            return;
-          }
-          // Mapbox changes between globe and flat projections during rendering.
-          pendingAreaReport.current = null;
-          reportArea();
-          if (pending.revealSelection) {
-            revealSelection();
-          }
-        });
+        bindCameraEvents(instance);
         popup.current = new gl.Popup({
           closeButton: false,
           closeOnClick: false,
@@ -755,6 +725,41 @@ function useDiscoveryMap({
         setError("Map is unavailable. Use the list to explore editions.");
       }
     }
+
+    function bindCameraEvents(instance: mapboxgl.Map) {
+      instance.on("movestart", (event) => {
+        if (isAreaMovement(event)) {
+          preserveCurrentCamera();
+        }
+      });
+      instance.on("moveend", (event) => {
+        if (isInitialFitPending()) {
+          return;
+        }
+        const center = instance.getCenter();
+        cameraChanged({
+          longitude: center.lng,
+          latitude: center.lat,
+          zoom: instance.getZoom(),
+        });
+        if (isAreaMovement(event)) {
+          reportAreaOnRender();
+        }
+      });
+      instance.on("render", () => {
+        const pending = pendingAreaReport.current;
+        if (!pending) {
+          return;
+        }
+        // Mapbox changes between globe and flat projections during rendering.
+        pendingAreaReport.current = null;
+        reportArea();
+        if (pending.revealSelection) {
+          revealSelection();
+        }
+      });
+    }
+
     void start();
     return () => {
       disposed = true;
