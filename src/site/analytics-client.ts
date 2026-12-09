@@ -14,7 +14,11 @@ let sdk: PostHog | undefined;
 let started = false;
 let disabling = false;
 type EntryPage = { url: URL; title: string; cookiesAllowed: boolean };
-let entryPage: EntryPage | undefined;
+const entryPageview: {
+  pending?: EntryPage;
+  sending: boolean;
+  previous?: { id: string; path: string };
+} = { sending: false };
 let pendingCaptures: Array<{
   event: string;
   properties: Properties;
@@ -27,7 +31,7 @@ export function rememberAnalyticsEntry() {
   }
   const choice = getAnalyticsChoice();
   if (choice !== "disabled") {
-    entryPage = {
+    entryPageview.pending = {
       url: new URL(window.location.href),
       title: document.title,
       cookiesAllowed: choice === "accepted",
@@ -91,15 +95,23 @@ export function captureAnalytics(event: string, properties: Properties) {
   }
 }
 
-function applyEntryPage(
+function applyEntryPageview(
   properties: Properties,
   entry: EntryPage,
-  restoreTitle: boolean,
+  restored: boolean,
 ) {
   properties.$current_url = entry.url.origin + entry.url.pathname;
   properties.$pathname = entry.url.pathname;
-  if (restoreTitle && entry.title) {
-    properties.title = entry.title;
+  if (restored) {
+    if (entry.title) {
+      properties.title = entry.title;
+    }
+    if (typeof properties.$pageview_id === "string") {
+      entryPageview.previous = {
+        id: properties.$pageview_id,
+        path: entry.url.pathname,
+      };
+    }
   }
   for (const key of [
     "utm_source",
@@ -117,18 +129,62 @@ function applyEntryPage(
   }
 }
 
-function initializeAnalytics(posthog: PostHog, token: string, apiHost: string) {
-  let sendingEntry: EntryPage | undefined;
-  let restoredView: { id: string; path: string } | undefined;
-  function captureEntry(client: Pick<PostHog, "capture">, entry: EntryPage) {
-    entryPage = undefined;
-    sendingEntry = entry;
-    try {
-      client.capture("$pageview", {}, { send_instantly: true });
-    } finally {
-      sendingEntry = undefined;
-    }
+function captureEntryAfterNavigation(client: Pick<PostHog, "capture">) {
+  const entry = entryPageview.pending;
+  const choice = getAnalyticsChoice();
+  if (
+    !entry ||
+    entry.url.pathname === window.location.pathname ||
+    choice === "disabled" ||
+    entry.cookiesAllowed !== (choice === "accepted")
+  ) {
+    return;
   }
+  entryPageview.sending = true;
+  try {
+    client.capture("$pageview", {}, { send_instantly: true });
+  } finally {
+    entryPageview.sending = false;
+    entryPageview.pending = undefined;
+  }
+}
+
+function scheduleLivePageview(
+  posthog: PostHog,
+  choice: AnalyticsChoice,
+  path: string,
+) {
+  // The SDK already assigned an ID to the entry view. Send the live page next.
+  queueMicrotask(() => {
+    if (getAnalyticsChoice() === choice && window.location.pathname === path) {
+      posthog.capture("$pageview", {}, { send_instantly: true });
+    }
+  });
+}
+
+function restoreEntryPageview(
+  posthog: PostHog,
+  properties: Properties,
+  choice: AnalyticsChoice,
+) {
+  const { previous, sending, pending: entry } = entryPageview;
+  if (previous?.id && properties.$prev_pageview_id === previous.id) {
+    properties.$prev_pageview_pathname = previous.path;
+    entryPageview.previous = undefined;
+  }
+  entryPageview.pending = undefined;
+  if (entry?.cookiesAllowed !== (choice === "accepted")) {
+    return;
+  }
+  const livePath = window.location.pathname;
+  const displacedView = !sending && livePath !== entry.url.pathname;
+  if (displacedView && !properties.navigation_type) {
+    scheduleLivePageview(posthog, choice, livePath);
+  }
+  applyEntryPageview(properties, entry, sending || displacedView);
+}
+
+function initializeAnalytics(posthog: PostHog, token: string, apiHost: string) {
   posthog.init(token, {
     api_host: apiHost,
     defaults: "2026-01-30",
@@ -151,61 +207,17 @@ function initializeAnalytics(posthog: PostHog, token: string, apiHost: string) {
     disable_conversations: true,
     disable_product_tours: true,
     advanced_disable_flags: true,
-    loaded: (client) => {
-      const choice = getAnalyticsChoice();
-      if (
-        entryPage &&
-        entryPage.url.pathname !== window.location.pathname &&
-        choice !== "disabled" &&
-        entryPage.cookiesAllowed === (choice === "accepted")
-      ) {
-        captureEntry(client, entryPage);
-      }
-    },
+    loaded: captureEntryAfterNavigation,
     before_send: (event) => {
       clearCookielessSessionStorage();
       const choice = getAnalyticsChoice();
       if (choice === "disabled") {
-        entryPage = undefined;
+        entryPageview.pending = undefined;
       }
       const capture = disabling ? null : limitAnalyticsEvent(event);
-      if (capture?.event !== "$pageview") {
-        return capture;
+      if (capture?.event === "$pageview") {
+        restoreEntryPageview(posthog, capture.properties, choice);
       }
-      const { properties } = capture;
-      if (
-        restoredView?.id &&
-        properties.$prev_pageview_id === restoredView.id
-      ) {
-        properties.$prev_pageview_pathname = restoredView.path;
-        restoredView = undefined;
-      }
-      const entry = sendingEntry ?? entryPage;
-      entryPage = undefined;
-      if (entry?.cookiesAllowed !== (choice === "accepted")) {
-        return capture;
-      }
-      const livePath = window.location.pathname;
-      const displacedView = !sendingEntry && livePath !== entry.url.pathname;
-      if (displacedView && !properties.navigation_type) {
-        // The SDK already assigned an ID to this view. Send the live page next.
-        queueMicrotask(() => {
-          if (
-            getAnalyticsChoice() === choice &&
-            window.location.pathname === livePath
-          ) {
-            posthog.capture("$pageview", {}, { send_instantly: true });
-          }
-        });
-      }
-      const restored = Boolean(sendingEntry) || displacedView;
-      if (restored && typeof properties.$pageview_id === "string") {
-        restoredView = {
-          id: properties.$pageview_id,
-          path: entry.url.pathname,
-        };
-      }
-      applyEntryPage(properties, entry, restored);
       return capture;
     },
     debug: process.env.NODE_ENV === "development",
@@ -219,18 +231,11 @@ export function syncAnalyticsStorage(event: StorageEvent) {
   ) {
     return;
   }
-  const withdrawn = event.key === null || event.newValue === "disabled";
-  if (withdrawn) {
-    entryPage = undefined;
-  }
-  if (withdrawn || event.oldValue === "1") {
-    pendingCaptures?.splice(0);
-  }
-  if (!sdk && getAnalyticsChoice() !== "accepted") {
-    clearUnloadedIdentity();
-  } else {
-    clearCookielessSessionStorage();
-  }
+  discardPendingAnalytics({
+    disabled: event.key === null || event.newValue === "disabled",
+    cookiesWithdrawn: event.oldValue === "1",
+  });
+  clearIdentityForChoice(getAnalyticsChoice());
 }
 
 export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {
@@ -239,11 +244,12 @@ export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {
   try {
     if (disabling) {
       setAnalyticsChoice(choice);
-      pendingCaptures?.splice(0);
-      entryPage = undefined;
-    } else if (getAnalyticsChoice() === "accepted" && choice === "rejected") {
-      pendingCaptures?.splice(0);
     }
+    discardPendingAnalytics({
+      disabled: disabling,
+      cookiesWithdrawn:
+        choice === "rejected" && getAnalyticsChoice() === "accepted",
+    });
     if (sdk) {
       if (choice === "accepted") {
         sdk.opt_in_capturing({ captureEventName: false });
@@ -253,12 +259,31 @@ export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {
     }
   } finally {
     setAnalyticsChoice(choice);
-    if (!sdk && choice !== "accepted") {
-      clearUnloadedIdentity();
-    } else {
-      clearCookielessSessionStorage();
-    }
+    clearIdentityForChoice(choice);
     disabling = false;
+  }
+}
+
+function discardPendingAnalytics({
+  disabled,
+  cookiesWithdrawn,
+}: {
+  disabled: boolean;
+  cookiesWithdrawn: boolean;
+}) {
+  if (disabled) {
+    entryPageview.pending = undefined;
+  }
+  if (disabled || cookiesWithdrawn) {
+    pendingCaptures?.splice(0);
+  }
+}
+
+function clearIdentityForChoice(choice: AnalyticsChoice) {
+  if (!sdk && choice !== "accepted") {
+    clearUnloadedIdentity();
+  } else {
+    clearCookielessSessionStorage();
   }
 }
 

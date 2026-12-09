@@ -287,23 +287,45 @@ test("accepting cookies on the destination does not attach an ID to the earlier 
   });
 });
 
-test("withdrawal in another tab clears pending events even when the choice is restored", async () => {
-  const posthog = await initialize(async () => {
-    const { captureAnalytics, syncAnalyticsStorage } =
-      await import("./site/analytics-client");
-    const key = "eventroam.analytics.choice";
-    localStorage.setItem(key, "0");
-    captureAnalytics("discovery_view_changed", { view: "list" });
-    localStorage.setItem(key, "disabled");
-    localStorage.setItem(key, "0");
-    syncAnalyticsStorage(
-      new StorageEvent("storage", {
-        key,
-        oldValue: "0",
-        newValue: "disabled",
-        storageArea: localStorage,
-      }),
+test.each([
+  { previous: "0", next: "disabled" },
+  { previous: "1", next: "0" },
+])(
+  "another tab clears pending events on $previous to $next even when the choice is restored",
+  async ({ previous, next }) => {
+    const posthog = await initialize(async () => {
+      const { captureAnalytics, syncAnalyticsStorage } =
+        await import("./site/analytics-client");
+      const key = "eventroam.analytics.choice";
+      localStorage.setItem(key, previous);
+      captureAnalytics("discovery_view_changed", { view: "list" });
+      localStorage.setItem(key, next);
+      localStorage.setItem(key, previous);
+      syncAnalyticsStorage(
+        new StorageEvent("storage", {
+          key,
+          oldValue: previous,
+          newValue: next,
+          storageArea: localStorage,
+        }),
+      );
+      captureAnalytics("discovery_view_changed", { view: "map" });
+    });
+    expect(posthog.capture).toHaveBeenCalledExactlyOnceWith(
+      "discovery_view_changed",
+      expect.objectContaining({ view: "map" }),
     );
+  },
+);
+
+test("revoking cookies clears pending events even when the user accepts again", async () => {
+  const posthog = await initialize(async () => {
+    const { captureAnalytics, chooseAnalytics } =
+      await import("./site/analytics-client");
+    chooseAnalytics("accepted");
+    captureAnalytics("discovery_view_changed", { view: "list" });
+    chooseAnalytics("rejected");
+    chooseAnalytics("accepted");
     captureAnalytics("discovery_view_changed", { view: "map" });
   });
   expect(posthog.capture).toHaveBeenCalledExactlyOnceWith(
