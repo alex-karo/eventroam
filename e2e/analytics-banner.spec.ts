@@ -4,6 +4,37 @@ import { preferenceKey } from "../src/site/analytics";
 
 test.use({ showAnalyticsBanner: true });
 
+test("the analytics banner opens without moving the results panel", async ({
+  page,
+}) => {
+  const loadScripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await loadScripts.promise;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  const banner = page.getByRole("complementary", { name: "Analytics choice" });
+  const panel = page.getByTestId("results-panel");
+  await expect(panel).toHaveCSS("overflow", "hidden");
+  await expect(banner).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const firstPaintTop = (await panel.boundingBox())!.y;
+
+  loadScripts.resolve();
+  await expect(banner).toBeVisible();
+  await expect(page.getByText("Loading all events…")).toHaveCount(0);
+  expect((await panel.boundingBox())!.y).toBeCloseTo(firstPaintTop, 0);
+
+  await expect(page.locator("html")).toHaveCSS(
+    "scroll-padding-bottom",
+    /^[1-9]\d*px$/,
+  );
+  const footerLink = page.getByRole("link", { name: "Privacy policy" });
+  await footerLink.evaluate((link) => link.scrollIntoView({ block: "end" }));
+  const { y, height } = (await footerLink.boundingBox())!;
+  expect(y + height).toBeLessThanOrEqual((await banner.boundingBox())!.y);
+});
+
 for (const [label, value] of [
   ["Disable analytics", "disabled"],
   ["Basic statistics", "0"],

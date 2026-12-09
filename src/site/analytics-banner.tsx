@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getAnalyticsChoice, type AnalyticsChoice } from "@/site/analytics";
-import { chooseAnalytics, initializeAnalytics } from "@/site/analytics-client";
+import {
+  chooseAnalytics,
+  clearCookielessSessionStorage,
+  startAnalytics,
+} from "@/site/analytics-client";
 
 export function AnalyticsBanner() {
   const [choice, setChoice] = useState<AnalyticsChoice | "loading">("loading");
@@ -11,9 +15,10 @@ export function AnalyticsBanner() {
   useEffect(() => {
     const sync = () => {
       setChoice(getAnalyticsChoice());
-      initializeAnalytics();
+      clearCookielessSessionStorage();
     };
     sync();
+    startAnalytics();
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
@@ -45,7 +50,6 @@ export function AnalyticsBanner() {
   function choose(next: Exclude<AnalyticsChoice, null>) {
     chooseAnalytics(next);
     setChoice(next);
-    initializeAnalytics();
   }
 
   return (

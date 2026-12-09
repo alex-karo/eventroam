@@ -1,3 +1,6 @@
+html:has(> body > .discoveryPage) {
+  scroll-padding-bottom: var(--analytics-banner-height, 0px);
+}
 .discoveryPage {
   width: 100%;
   margin: 0;
@@ -101,7 +104,7 @@
   --results-width: 360px;
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - var(--analytics-banner-height, 0px));
+  height: 100dvh;
   min-height: 600px;
 }
 .discoveryStage {
@@ -157,11 +160,14 @@
 .resultsArea {
   display: block;
   min-height: 16px;
+  overflow: hidden;
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: normal;
   line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .followMap {
   display: flex;

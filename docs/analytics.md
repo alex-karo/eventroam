@@ -35,6 +35,10 @@ To disable all new browser analytics, open the link once on each deployed host.
 
 Set the choice on each origin. Use `?analytics=on` to allow cookies or `?analytics=basic` to restore basic capture. Clearing site storage returns to basic mode and shows the banner. If storage is blocked, the banner choice applies to the current page only. Events collected before opt-out can finish delivery and remain in PostHog.
 
+On the catalog home pages, the banner covers the bottom of the viewport. The map and results keep their height when the banner opens. Scroll the page to reach the footer while the banner is open.
+
+The SDK loads after the first page paint. Visitors can use the banner while it loads. Analytics keeps the entry page and its campaign if the visitor navigates within the site before the SDK is ready.
+
 Let the SDK handle consent transitions and page views. See the [analytics client](../src/site/analytics-client.ts) for consent behavior and SDK settings. Choices apply per origin and propagate to other open tabs. Rejection or full opt-out removes stored analytics identity. Keep search text, private evidence, query strings, and URL fragments out of analytics events.
 
 ## Current storage settings

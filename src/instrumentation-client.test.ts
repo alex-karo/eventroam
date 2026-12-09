@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("posthog-js", () => ({
   default: {
     init: vi.fn(),
+    capture: vi.fn(),
     opt_in_capturing: vi.fn(),
     opt_out_capturing: vi.fn(),
   },
@@ -11,6 +12,8 @@ vi.mock("posthog-js", () => ({
 
 let instanceNumber = 0;
 let client: import("posthog-js").PostHog | undefined;
+const frames: FrameRequestCallback[] = [];
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
@@ -24,6 +27,10 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "https://analytics.example.test");
   vi.stubEnv("NODE_ENV", "test");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+  frames.length = 0;
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+    frames.push(callback),
+  );
 });
 afterEach(async () => {
   await client?.shutdown();
@@ -33,7 +40,13 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function initialize() {
+function nextFrame() {
+  for (const callback of frames.splice(0)) {
+    callback(performance.now());
+  }
+}
+
+async function initialize(beforeLoad?: () => void | Promise<void>) {
   const { PostHog } =
     await vi.importActual<typeof import("posthog-js")>("posthog-js");
   const { default: posthog } = await import("posthog-js");
@@ -55,7 +68,19 @@ async function initialize() {
   vi.mocked(posthog.opt_out_capturing).mockImplementation(() =>
     client!.opt_out_capturing(),
   );
+  vi.mocked(posthog.capture).mockImplementation((...args) =>
+    client!.capture(...args),
+  );
+  const previousStarts = vi.mocked(posthog.init).mock.calls.length;
   await import("./instrumentation-client");
+  expect(frames).toHaveLength(0);
+  const { startAnalytics } = await import("./site/analytics-client");
+  startAnalytics();
+  nextFrame();
+  expect(posthog.init).toHaveBeenCalledTimes(previousStarts);
+  await beforeLoad?.();
+  nextFrame();
+  await vi.dynamicImportSettled();
   return posthog;
 }
 
@@ -111,7 +136,7 @@ test("pending and rejected visitors get cookieless events with limited payloads"
 
 test("Accept creates a persistent ID; Reject removes it; accepting again creates a new ID", async () => {
   await initialize();
-  const { chooseAnalytics, initializeAnalytics } =
+  const { chooseAnalytics, startAnalytics } =
     await import("./site/analytics-client");
   chooseAnalytics("accepted");
   const id = client!.get_distinct_id();
@@ -129,9 +154,83 @@ test("Accept creates a persistent ID; Reject removes it; accepting again creates
   expectCookieless();
   chooseAnalytics("accepted");
   expect(client!.get_distinct_id()).not.toBe(id);
-  initializeAnalytics();
+  startAnalytics();
+  expect(frames).toHaveLength(0);
   const { default: posthog } = await import("posthog-js");
   expect(posthog.init).toHaveBeenCalledOnce();
+});
+
+test("the first pageview keeps the entry URL and campaign after early navigation", async () => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  window.history.replaceState(null, "", "/?utm_source=github&q=private");
+  const { PostHog } =
+    await vi.importActual<typeof import("posthog-js")>("posthog-js");
+  const capture = vi.spyOn(PostHog.prototype, "capture");
+  await initialize(async () => {
+    const { captureAnalytics } = await import("./site/analytics-client");
+    captureAnalytics("discovery_view_changed", { view: "list" });
+    window.history.pushState(null, "", "/privacy");
+  });
+  await vi.waitFor(() => {
+    const pages = capture.mock.results
+      .flatMap((result, index) =>
+        capture.mock.contexts[index] === client ? [result.value] : [],
+      )
+      .filter((event) => event?.event === "$pageview");
+    expect(pages).toHaveLength(2);
+    expect(pages[0]?.properties?.$current_url).toBe(
+      window.location.origin + "/",
+    );
+    expect(pages[0]?.properties?.utm_source).toBe("github");
+    expect(pages[1]?.properties?.$current_url).toBe(
+      window.location.origin + "/privacy",
+    );
+    expect(pages[0]?.properties?.distinct_id).toBe("$posthog_cookieless");
+  });
+  expect(capture).toHaveBeenCalledWith(
+    "discovery_view_changed",
+    expect.objectContaining({ $pathname: "/", view: "list" }),
+  );
+});
+
+test("disabling analytics before the SDK loads drops pending events and the pageview", async () => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const posthog = await initialize(async () => {
+    const { captureAnalytics, chooseAnalytics } =
+      await import("./site/analytics-client");
+    captureAnalytics("discovery_view_changed", { view: "list" });
+    chooseAnalytics("disabled");
+  });
+  expect(localStorage.getItem("eventroam.analytics.choice")).toBe("disabled");
+  expect(posthog.capture).not.toHaveBeenCalled();
+  expect(client!.capture("$pageview")).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("accepting cookies before the SDK loads does not identify earlier events", async () => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const { PostHog } =
+    await vi.importActual<typeof import("posthog-js")>("posthog-js");
+  const capture = vi.spyOn(PostHog.prototype, "capture");
+  const posthog = await initialize(async () => {
+    const { captureAnalytics, chooseAnalytics } =
+      await import("./site/analytics-client");
+    captureAnalytics("discovery_view_changed", { view: "list" });
+    chooseAnalytics("accepted");
+  });
+  expect(posthog.capture).not.toHaveBeenCalled();
+  await vi.waitFor(() => {
+    const pageviews = capture.mock.results.flatMap((result, index) =>
+      capture.mock.contexts[index] === client &&
+      result.value?.event === "$pageview"
+        ? [result.value]
+        : [],
+    );
+    expect(pageviews).toHaveLength(1);
+    expect(pageviews[0]?.properties?.distinct_id).not.toBe(
+      "$posthog_cookieless",
+    );
+  });
 });
 
 test("saved acceptance restores the same ID on reload", async () => {

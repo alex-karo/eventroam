@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type mapboxgl from "mapbox-gl";
+import type * as mapboxgl from "mapbox-gl/esm";
 import { mapboxRequest } from "@/site/mapbox";
 import styles from "./location-map.module.css";
 
@@ -32,7 +32,7 @@ export function LocationMap({
     let observer: ResizeObserver | undefined;
     async function start() {
       try {
-        const gl = (await import("mapbox-gl")).default;
+        const gl = await import("mapbox-gl/esm");
         if (disposed || !container.current) {
           return;
         }

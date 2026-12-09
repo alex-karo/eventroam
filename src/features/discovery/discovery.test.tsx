@@ -30,8 +30,6 @@ vi.mock("./map/discovery-map", () => ({
     return <div aria-label="Map stub" />;
   },
 }));
-vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
-
 beforeEach(() => {
   sessionStorage.clear();
   window.history.replaceState({}, "", "/");

@@ -9,7 +9,7 @@ import {
   type RefObject,
 } from "react";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
-import type mapboxgl from "mapbox-gl";
+import type * as mapboxgl from "mapbox-gl/esm";
 import type { FeatureCollection, Point } from "geojson";
 import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
@@ -289,7 +289,7 @@ function jumpToCamera(instance: mapboxgl.Map, camera: Camera) {
 }
 
 function useMapCamera(
-  map: RefObject<mapboxgl.Map | null>,
+  loadedMap: RefObject<mapboxgl.Map | null>,
   container: RefObject<HTMLDivElement | null>,
   {
     initialFitSummaries,
@@ -326,11 +326,11 @@ function useMapCamera(
   const shouldPreserveCamera = useCallback(() => preserveCamera.current, []);
   const isInitialFitPending = useCallback(() => initialFitPending.current, []);
   const fitInitially = useCallback(() => {
-    const instance = map.current;
+    const instance = loadedMap.current;
     const element = container.current;
     if (
       !initialFitPending.current ||
-      !instance?.getSource("editions") ||
+      !instance ||
       !element?.clientWidth ||
       !element.clientHeight
     ) {
@@ -354,20 +354,20 @@ function useMapCamera(
       );
     }
     return true;
-  }, [map, container, readFitLeftPadding]);
+  }, [loadedMap, container, readFitLeftPadding]);
 
   const restoreIfReady = useCallback(
     (camera: Camera | null) => {
       cameraToRestore.current = camera;
-      const instance = map.current;
-      if (!camera || !instance?.getSource("editions")) {
+      const instance = loadedMap.current;
+      if (!camera || !instance) {
         return false;
       }
       initialFitPending.current = false;
       jumpToCamera(instance, camera);
       return true;
     },
-    [map],
+    [loadedMap],
   );
 
   return {
@@ -545,6 +545,7 @@ function useDiscoveryMap({
   const zoomControls = useRef<HTMLDivElement>(null);
   const { readViewport } = layout;
   const map = useRef<mapboxgl.Map | null>(null);
+  const loadedMap = useRef<mapboxgl.Map | null>(null);
   const popup = useRef<mapboxgl.Popup | null>(null);
   const select = useEffectEvent(onSelect);
   const latestSummaries = useRef(summaries);
@@ -558,7 +559,7 @@ function useDiscoveryMap({
     preserveCurrentCamera,
     fitInitially,
     restoreIfReady,
-  } = useMapCamera(map, container, {
+  } = useMapCamera(loadedMap, container, {
     initialFitSummaries,
     layout,
     restoreCamera,
@@ -605,7 +606,7 @@ function useDiscoveryMap({
       error || isInitialFitPending()
         ? null
         : readMapArea(
-            map.current,
+            loadedMap.current,
             container.current,
             readViewport,
             zoomControls.current,
@@ -653,16 +654,22 @@ function useDiscoveryMap({
     let observer: ResizeObserver | null = null;
     async function start() {
       try {
-        const gl = (await import("mapbox-gl")).default;
+        const gl = await import("mapbox-gl/esm");
         if (disposed || !container.current) {
           return;
         }
         if (!gl.supported()) {
           throw new Error("WebGL is unavailable.");
         }
-        gl.accessToken = token!;
+        if (typeof globalThis.scheduler?.yield === "function") {
+          await globalThis.scheduler.yield();
+          if (disposed || !container.current) {
+            return;
+          }
+        }
         instance = new gl.Map({
           container: container.current,
+          accessToken: token,
           style,
           center: [0, 20],
           zoom: 1.25,
@@ -723,7 +730,7 @@ function useDiscoveryMap({
         instance.on("error", () =>
           setError("Map could not load. Use the list to explore editions."),
         );
-        instance.on("load", () => {
+        instance.once("style.load", () => {
           if (!instance || disposed) {
             return;
           }
@@ -732,7 +739,13 @@ function useDiscoveryMap({
             latestSummaries.current,
             latestSelected.current,
           );
+        });
+        instance.on("load", () => {
+          if (!instance || disposed) {
+            return;
+          }
           bindEditionInteractions(instance, (id) => select(id), showPreview);
+          loadedMap.current = instance;
           fitInitially();
           reportAreaOnRender();
           showPreview(null);
@@ -746,6 +759,7 @@ function useDiscoveryMap({
     void start();
     return () => {
       disposed = true;
+      loadedMap.current = null;
       pendingAreaReport.current = null;
       observer?.disconnect();
       popup.current?.remove();

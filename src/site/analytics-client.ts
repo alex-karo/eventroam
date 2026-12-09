@@ -1,4 +1,4 @@
-import posthog from "posthog-js";
+import type { PostHog, Properties } from "posthog-js";
 import {
   getAnalyticsChoice,
   limitAnalyticsEvent,
@@ -10,17 +10,88 @@ import {
 const projectToken = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 const host = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 
-let initialized = false;
+let sdk: PostHog | undefined;
+let started = false;
 let disabling = false;
+let entryPage: { url: URL; title: string } | undefined;
+let pendingCaptures: Array<{
+  event: string;
+  properties: Properties;
+  cookiesAllowed: boolean;
+}> | null = projectToken && host ? [] : null;
 
-export function initializeAnalytics() {
-  clearCookielessSessionStorage();
-  if (initialized || !projectToken || !host) {
+export function rememberAnalyticsEntry() {
+  entryPage = { url: new URL(window.location.href), title: document.title };
+}
+
+export function startAnalytics() {
+  if (started || !projectToken || !host) {
     return;
   }
-  initialized = true;
-  posthog.init(projectToken, {
-    api_host: host,
+  started = true;
+  const { url, title } = entryPage ?? {
+    url: new URL(window.location.href),
+    title: document.title,
+  };
+  entryPage = undefined;
+  // Let the browser paint between these callbacks before requesting the SDK.
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      void import("posthog-js")
+        .then(({ default: posthog }) => {
+          initializeAnalytics(posthog, projectToken, host, url, title);
+          sdk = posthog;
+          const choice = getAnalyticsChoice();
+          for (const capture of pendingCaptures ?? []) {
+            if (
+              choice !== "disabled" &&
+              capture.cookiesAllowed === (choice === "accepted")
+            ) {
+              posthog.capture(capture.event, capture.properties);
+            }
+          }
+        })
+        .catch(() => {
+          // A failed analytics request must not affect the page.
+        })
+        .finally(() => {
+          pendingCaptures = null;
+        });
+    });
+  });
+}
+
+export function captureAnalytics(event: string, properties: Properties) {
+  const choice = getAnalyticsChoice();
+  if (choice === "disabled") {
+    return;
+  }
+  if (sdk) {
+    sdk.capture(event, properties);
+  } else {
+    const { origin, pathname } = window.location;
+    pendingCaptures?.push({
+      event,
+      properties: {
+        ...properties,
+        $current_url: origin + pathname,
+        $pathname: pathname,
+      },
+      cookiesAllowed: choice === "accepted",
+    });
+  }
+}
+
+function initializeAnalytics(
+  posthog: PostHog,
+  token: string,
+  apiHost: string,
+  entryUrl: URL,
+  entryTitle: string,
+) {
+  let firstPageview = true;
+  posthog.init(token, {
+    api_host: apiHost,
     defaults: "2026-01-30",
     cookieless_mode: "on_reject",
     opt_out_capturing_by_default: true,
@@ -41,9 +112,39 @@ export function initializeAnalytics() {
     disable_conversations: true,
     disable_product_tours: true,
     advanced_disable_flags: true,
+    loaded: (client) => {
+      // The SDK tracks the current page. Also capture the entry page if it changed.
+      if (entryUrl.pathname !== window.location.pathname) {
+        client.capture(
+          "$pageview",
+          {
+            $current_url: entryUrl.origin + entryUrl.pathname,
+            $pathname: entryUrl.pathname,
+            title: entryTitle,
+          },
+          { send_instantly: true },
+        );
+      }
+    },
     before_send: (event) => {
       clearCookielessSessionStorage();
-      return disabling ? null : limitAnalyticsEvent(event);
+      const capture = disabling ? null : limitAnalyticsEvent(event);
+      if (firstPageview && capture?.event === "$pageview") {
+        firstPageview = false;
+        for (const key of [
+          "utm_source",
+          "utm_medium",
+          "utm_campaign",
+          "utm_content",
+          "utm_term",
+        ]) {
+          const value = entryUrl.searchParams.get(key);
+          if (value) {
+            capture.properties[key] = value;
+          }
+        }
+      }
+      return capture;
     },
     debug: process.env.NODE_ENV === "development",
   });
@@ -55,13 +156,13 @@ export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {
   try {
     if (disabling) {
       setAnalyticsChoice(choice);
+      pendingCaptures?.splice(0);
     }
-    initializeAnalytics();
-    if (initialized) {
+    if (sdk) {
       if (choice === "accepted") {
-        posthog.opt_in_capturing({ captureEventName: false });
+        sdk.opt_in_capturing({ captureEventName: false });
       } else {
-        posthog.opt_out_capturing();
+        sdk.opt_out_capturing();
       }
     }
   } finally {
@@ -71,7 +172,7 @@ export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {
   }
 }
 
-function clearCookielessSessionStorage() {
+export function clearCookielessSessionStorage() {
   if (getAnalyticsChoice() === "accepted" || !projectToken) {
     return;
   }

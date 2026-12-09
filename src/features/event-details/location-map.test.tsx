@@ -29,15 +29,13 @@ const mock = vi.hoisted(() => {
     supported: vi.fn(() => true),
   };
 });
-vi.mock("mapbox-gl", () => ({
-  default: {
-    Map: mock.Map,
-    Marker: mock.Marker,
-    supported: mock.supported,
-    NavigationControl: vi.fn(function () {
-      return {};
-    }),
-  },
+vi.mock("mapbox-gl/esm", () => ({
+  Map: mock.Map,
+  Marker: mock.Marker,
+  supported: mock.supported,
+  NavigationControl: vi.fn(function () {
+    return {};
+  }),
 }));
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "local-test-token");
@@ -60,6 +58,7 @@ test("map uses saved coordinates, qualified zoom, attribution and no wheel zoom"
   await waitFor(() => expect(mock.Map).toHaveBeenCalled());
   expect(mock.Map).toHaveBeenCalledWith(
     expect.objectContaining({
+      accessToken: "local-test-token",
       center: [-9, 38],
       zoom: locationZoom("locality"),
       scrollZoom: false,

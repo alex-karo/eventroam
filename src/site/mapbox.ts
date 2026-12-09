@@ -1,4 +1,4 @@
-import type { RequestTransformFunction } from "mapbox-gl";
+import type { RequestTransformFunction } from "mapbox-gl/esm";
 
 export const mapboxRequest: RequestTransformFunction = (url) => {
   // Mapbox needs the site origin to check URL-restricted tokens.
