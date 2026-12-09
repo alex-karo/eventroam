@@ -22,6 +22,7 @@ Correct statements that the change makes inaccurate. Add information only when r
 
 - Use the simplest solution that meets the requirements. Name the case that needs each new abstraction, validation rule, or setting.
 - Check the changed behavior through its normal entry point. Include a relevant failure or boundary case when it helps detect a regression.
+- Test the contract of the code under test. Avoid assertions about implementation details that can change without breaking that contract.
 - Before you call a failure a regression, run the same check on the change and its base revision. Use the same inputs and settings. Report the revisions you checked.
 
 Run `pnpm run test:e2e` before handoff when a change affects either public catalog site. Follow the [browser testing guide](docs/testing.md#browser-checks).
