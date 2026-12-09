@@ -272,7 +272,7 @@ function RadialMarkers({
               style={{ marginLeft: labelOffset }}
               aria-hidden="true"
             >
-              <strong>{name}</strong>
+              {!namePosition && <strong>{name}</strong>}
               {detailNames && <span>{detailNames}</span>}
               <span>{date}</span>
             </span>

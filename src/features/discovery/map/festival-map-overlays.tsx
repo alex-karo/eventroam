@@ -174,7 +174,7 @@ export function FestivalGroupPanel({
           ref={close}
           className={styles.groupClose}
           type="button"
-          aria-label={`Close ${model.categoryLabel === "Genre" ? "festival" : "conference"} group`}
+          aria-label={`Close ${model.isFestival ? "festival" : "conference"} group`}
           onClick={onClose}
         >
           <Icon name="close" />
@@ -236,6 +236,42 @@ export function FestivalGroupPanel({
   );
 }
 
+function legendEntries(data: FeatureCollection<Point>, model: EditionMapModel) {
+  const icons = new Set(
+    data.features.flatMap(({ properties }) => {
+      const slug = properties?.markerIcon;
+      return typeof slug === "string" ? [slug, ...markerPairSlugs(slug)] : [];
+    }),
+  );
+  const inRing = (slug: string) =>
+    data.features.length > 1 &&
+    data.features.some(({ properties }) => properties?.[slug] === 1);
+  const groupSymbols = model.groupStyles.filter(
+    ({ slug }) => icons.has(slug) || inRing(slug),
+  );
+  const groupOverflow = groupSymbols.length > 3 || inRing("otherCategoryCount");
+  const topicSymbols = model.isFestival
+    ? topicStyles.filter(({ slug }) => icons.has(slug))
+    : groupSymbols;
+  const topics = topicSymbols
+    .map((symbol) => ({ symbol, title: model.topicName(symbol.slug) }))
+    .sort((a, b) => a.title.localeCompare(b.title, "en"));
+  if (icons.has(neutralTopic.slug) || (!model.isFestival && groupOverflow)) {
+    topics.push({ symbol: neutralTopic, title: "Mixed / other topics" });
+  }
+  if (!model.isFestival) {
+    return topics;
+  }
+  const genres = groupSymbols.map((symbol) => ({
+    symbol,
+    title: model.name(symbol.slug),
+  }));
+  if (groupOverflow || icons.has(neutralGenre.slug)) {
+    genres.push({ symbol: neutralGenre, title: "Mixed / other music" });
+  }
+  return [...topics, ...genres];
+}
+
 export function MapLegend({
   data,
   model,
@@ -247,45 +283,8 @@ export function MapLegend({
 }>) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const { entries, canGroup } = useMemo(() => {
-    const icons = new Set(
-      data.features.flatMap(({ properties }) => {
-        const slug = properties?.markerIcon;
-        return typeof slug === "string" ? [slug, ...markerPairSlugs(slug)] : [];
-      }),
-    );
-    const canGroup = data.features.length > 1;
-    const inRing = (slug: string) =>
-      canGroup &&
-      data.features.some(({ properties }) => properties?.[slug] === 1);
-    const styled = model.groupStyles.filter(
-      ({ slug }) => icons.has(slug) || inRing(slug),
-    );
-    const festival = model.categoryLabel === "Genre";
-    const topicEntries = topicStyles
-      .filter(({ slug }) => icons.has(slug) || (!festival && inRing(slug)))
-      .map((symbol) => ({ symbol, title: model.topics.name(symbol.slug) }))
-      .sort((a, b) => a.title.localeCompare(b.title, "en"));
-    const groupOverflow = styled.length > 3 || inRing("otherCategoryCount");
-    if (icons.has(neutralTopic.slug) || (!festival && groupOverflow)) {
-      topicEntries.push({
-        symbol: neutralTopic,
-        title: "Mixed / other topics",
-      });
-    }
-    const genreEntries = festival
-      ? [
-          ...styled.map((symbol) => ({
-            symbol,
-            title: model.name(symbol.slug),
-          })),
-          ...(groupOverflow || icons.has(neutralGenre.slug)
-            ? [{ symbol: neutralGenre, title: "Mixed / other music" }]
-            : []),
-        ]
-      : [];
-    return { entries: [...topicEntries, ...genreEntries], canGroup };
-  }, [data, model]);
+  const entries = useMemo(() => legendEntries(data, model), [data, model]);
+  const canGroup = data.features.length > 1;
   if (!entries.length) {
     return null;
   }
@@ -347,7 +346,7 @@ export function MapLegend({
           {canGroup && (
             <p>Ring colors show which {model.categoriesLabel} are present.</p>
           )}
-          {canGroup && model.categoryLabel === "Genre" && (
+          {canGroup && model.isFestival && (
             <p>A gray ring can mark a group with no music genres.</p>
           )}
         </div>

@@ -2,15 +2,14 @@ import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
 import type { GeoJSONSourceSpecification } from "mapbox-gl";
 import { termLineage } from "../model/discovery";
 import { festivalLabelImage } from "./festival-map-label";
-import { combineSymbols, type MapMarker } from "./map-marker-symbol";
 import {
-  neutralTopic,
-  topicMarkerModel,
-  topicStyles,
-  type MapTopics,
-} from "./map-topics";
+  combineSymbols,
+  type MapMarker,
+  type MapSymbol,
+} from "./map-marker-symbol";
+import { neutralTopic, topicStyles } from "./map-topics";
 
-export type FestivalGenres = {
+export type MapCategories = {
   terms: DiscoveryTerm[];
   selected: string[];
 };
@@ -75,18 +74,13 @@ export const neutralGenre = {
 const activeOther = "activeOtherCategories";
 const activeFamily = (slug: string) => `${slug}Selected`;
 
-export function editionMapModel(
-  genres: FestivalGenres | undefined,
-  mapTopics: MapTopics,
+function mapCategoryModel(
+  { terms, selected }: MapCategories,
+  styles: readonly MapSymbol[],
+  neutral: MapSymbol,
+  plural: "genres" | "topics",
 ) {
-  const { terms, selected } = genres ?? mapTopics;
-  const topics = topicMarkerModel(mapTopics);
-  const groupStyles = genres ? genreStyles : topicStyles;
-  const neutral = genres ? neutralGenre : neutralTopic;
-  const editionLabel = genres ? "festival editions" : "conference editions";
-  const categoryLabel = genres ? "Genre" : "Topic";
-  const categoriesLabel = genres ? "genres" : "topics";
-  const stylesBySlug = new Map(groupStyles.map((style) => [style.slug, style]));
+  const stylesBySlug = new Map(styles.map((style) => [style.slug, style]));
   const names = new Map(terms.map(({ slug, name }) => [slug, name]));
   const parents = new Map(
     terms.map(({ slug, parentSlug }) => [slug, parentSlug]),
@@ -98,18 +92,16 @@ export function editionMapModel(
   const family = (slug: string) => lineage(slug).at(-1) ?? slug;
   const name = (slug: string) => names.get(slug) ?? slug;
   const style = (slug: string) => stylesBySlug.get(family(slug)) ?? neutral;
-  const categoryNames = (slugs: string[]) => slugs.map(name).join(" · ");
-  const matchingCategories = (slugs: string[]) =>
-    new Set(slugs.flatMap(lineage));
-  const musicGenres = (summary: DiscoverySummary) =>
-    topics.hasTopic(summary.topics, "music")
-      ? (summary.genres ?? [])
-      : undefined;
-  const groupCategories = (summary: DiscoverySummary) =>
-    genres ? (musicGenres(summary) ?? []) : summary.topics;
+  const labels = (slugs: string[]) => slugs.map(name).join(" · ");
+  const matching = (slugs: string[]) => new Set(slugs.flatMap(lineage));
+  const active = (slugs: string[]) => {
+    const matches = matching(slugs);
+    return selected.filter((slug) => matches.has(slug));
+  };
 
-  function genreAppearance(shown: string[], assigned: string[]) {
-    let marker: MapMarker = neutralGenre;
+  function appearance(assigned: string[], active: string[]) {
+    const shown = [...new Set(active.length ? active : assigned)];
+    let marker: MapMarker = neutral;
     if (shown.length === 1) {
       marker = style(shown[0]);
     } else if (shown.length === 2) {
@@ -117,30 +109,60 @@ export function editionMapModel(
     }
     return {
       marker,
-      label: shown.length > 2 ? `${shown.length} genres` : categoryNames(shown),
-      names: categoryNames(assigned),
+      detailLabel:
+        shown.length > 2 ? `${shown.length} ${plural}` : labels(shown),
+      detailNames: labels([...new Set(assigned)]),
     };
   }
 
+  return {
+    family,
+    name,
+    stylesBySlug,
+    style,
+    labels,
+    matching,
+    active,
+    appearance,
+  };
+}
+
+export function editionMapModel(
+  genres: MapCategories | undefined,
+  mapTopics: MapCategories,
+) {
+  const topics = mapCategoryModel(
+    mapTopics,
+    topicStyles,
+    neutralTopic,
+    "topics",
+  );
+  const groups = genres
+    ? mapCategoryModel(genres, genreStyles, neutralGenre, "genres")
+    : topics;
+  const groupStyles = genres ? genreStyles : topicStyles;
+  const neutral = genres ? neutralGenre : neutralTopic;
+  const musicGenres = (summary: DiscoverySummary) =>
+    topics.matching(summary.topics).has("music")
+      ? (summary.genres ?? [])
+      : undefined;
+  const groupCategories = (summary: DiscoverySummary) =>
+    genres ? (musicGenres(summary) ?? []) : summary.topics;
+
   function editionMarker(summary: DiscoverySummary) {
     const music = genres ? musicGenres(summary) : undefined;
-    const assigned = [...new Set(genres ? (music ?? []) : summary.topics)];
-    const families = new Set(assigned.map(family));
-    const matching = matchingCategories(assigned);
-    const active = selected.filter((slug) => matching.has(slug));
-    const activeFamilies = new Set(active.map(family));
-    const shown = active.length ? active : assigned;
-    const { marker, label, names } = music
-      ? genreAppearance(shown, assigned)
-      : topics.editionMarker(summary.topics);
+    const assigned = genres ? (music ?? []) : summary.topics;
+    const active = groups.active(assigned);
+    const appearance =
+      genres && !music
+        ? topics.appearance(summary.topics, topics.active(summary.topics))
+        : groups.appearance(assigned, active);
     return {
-      marker,
-      detailLabel: label,
-      detailNames: names,
+      ...appearance,
       hasActiveCategory: active.length > 0,
-      families,
+      families: new Set(assigned.map(groups.family)),
       active,
-      activeFamilies,
+      activeFamilies: new Set(active.map(groups.family)),
     };
   }
 
@@ -166,10 +188,10 @@ export function editionMapModel(
         ]),
       ),
       otherCategoryCount: Number(
-        [...families].some((slug) => !stylesBySlug.has(slug)),
+        [...families].some((slug) => !groups.stylesBySlug.has(slug)),
       ),
       [activeOther]: active
-        .filter((slug) => style(slug) === neutral)
+        .filter((slug) => groups.style(slug) === neutral)
         .map((slug) => `|${slug}|`)
         .join(""),
     };
@@ -195,7 +217,7 @@ export function editionMapModel(
         ...shown.map(({ color }) => color),
         ...(overflow || shown.length === 0 ? [neutral.color] : []),
       ],
-      activeOtherNames: categoryNames([
+      activeOtherNames: groups.labels([
         ...new Set(
           String(properties[activeOther] ?? "")
             .split("|")
@@ -206,14 +228,15 @@ export function editionMapModel(
   }
 
   return {
-    name,
-    topics,
-    editionLabel,
-    categoryLabel,
-    categoriesLabel,
+    name: groups.name,
+    topicName: topics.name,
+    editionLabel: genres ? "festival editions" : "conference editions",
+    isFestival: genres !== undefined,
+    categoryLabel: genres ? "Genre" : "Topic",
+    categoriesLabel: genres ? "genres" : "topics",
     groupStyles,
     groupCategories,
-    matchingCategories,
+    matchingCategories: groups.matching,
     editionMarker,
     point,
     ring,

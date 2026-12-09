@@ -1,15 +1,4 @@
-import type { DiscoveryTerm } from "@/catalog/read/contracts";
-import { termLineage } from "../model/discovery";
-import {
-  combineSymbols,
-  type MapMarker,
-  type MapSymbol,
-} from "./map-marker-symbol";
-
-export type MapTopics = {
-  terms: DiscoveryTerm[];
-  selected: string[];
-};
+import type { MapSymbol } from "./map-marker-symbol";
 
 // Each symbol uses the same 24 px view box as the music symbols.
 export const topicStyles: readonly MapSymbol[] = [
@@ -51,7 +40,7 @@ export const topicStyles: readonly MapSymbol[] = [
   },
   {
     slug: "general-tech",
-    color: "#57596b",
+    color: "#405575",
     path: "M8 3h8v3h3v3h2v6h-2v3h-3v3H8v-3H5v-3H3V9h2V6h3Zm1 6h6v6H9Z",
   },
   {
@@ -136,46 +125,3 @@ export const neutralTopic: MapSymbol = {
   color: "#57596b",
   path: "M3 4v7l9 9a2 2 0 0 0 2.8 0l5.2-5.2a2 2 0 0 0 0-2.8L11 3H4a1 1 0 0 0-1 1Zm4.5 3.5h.01",
 };
-
-const stylesBySlug = new Map(topicStyles.map((style) => [style.slug, style]));
-
-export function topicMarkerModel({ terms, selected }: MapTopics) {
-  const names = new Map(terms.map(({ slug, name }) => [slug, name]));
-  const parents = new Map(
-    terms.map(({ slug, parentSlug }) => [slug, parentSlug]),
-  );
-  const lineages = new Map(
-    terms.map(({ slug }) => [slug, termLineage(slug, parents)]),
-  );
-  const lineage = (slug: string) => lineages.get(slug) ?? [slug];
-  const name = (slug: string) => names.get(slug) ?? slug;
-  const hasTopic = (assigned: string[], slug: string) =>
-    assigned.some((topic) => lineage(topic).includes(slug));
-
-  function editionMarker(assigned: string[]) {
-    const active = selected.filter((slug) => hasTopic(assigned, slug));
-    const shown = [...new Set(active.length ? active : assigned)];
-    const symbol = (slug: string) => {
-      const family = lineage(slug).at(-1) ?? slug;
-      return stylesBySlug.get(family) ?? neutralTopic;
-    };
-    let marker: MapMarker = neutralTopic;
-    if (shown.length === 1) {
-      marker = symbol(shown[0]);
-    } else if (shown.length === 2) {
-      marker = combineSymbols(symbol(shown[0]), symbol(shown[1]));
-    }
-    return {
-      marker,
-      label:
-        shown.length > 2
-          ? `${shown.length} topics`
-          : shown.map(name).join(" · "),
-      names: [...new Set(assigned)].map(name).join(" · "),
-    };
-  }
-
-  return { name, hasTopic, editionMarker };
-}
-
-export type TopicMarkerModel = ReturnType<typeof topicMarkerModel>;

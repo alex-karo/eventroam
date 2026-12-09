@@ -3,6 +3,12 @@ import type { Map } from "mapbox-gl";
 const prefix = "festival-label:";
 const maxLineWidth = 192;
 const horizontalPadding = 5;
+const nameLineHeight = 16;
+const categoryLineHeight = 14;
+const flagNameLines = 2;
+const flagCategoryLines = 4;
+export const maxFlagHeight =
+  nameLineHeight * flagNameLines + categoryLineHeight * flagCategoryLines;
 const graphemes =
   typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
 
@@ -86,16 +92,16 @@ export function drawFestivalLabel(
     {
       text: name,
       font: "700 12px Arial, sans-serif",
-      height: 16,
+      height: nameLineHeight,
       color: "#151522",
-      maxLines: flag ? 2 : undefined,
+      maxLines: flag ? flagNameLines : undefined,
     },
     {
       text: genre,
       font: "400 11px Arial, sans-serif",
-      height: 14,
+      height: categoryLineHeight,
       color: "#393b4e",
-      maxLines: flag ? 1 : undefined,
+      maxLines: flag ? flagCategoryLines : undefined,
     },
   ].flatMap(({ text, font, height, color, maxLines }) => {
     context.font = font;

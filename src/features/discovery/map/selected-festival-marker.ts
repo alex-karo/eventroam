@@ -1,6 +1,6 @@
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import type { EditionMapModel } from "./festival-genres";
-import { drawFestivalLabel } from "./festival-map-label";
+import { drawFestivalLabel, maxFlagHeight } from "./festival-map-label";
 import { createMarkerSymbol } from "./map-marker-symbol";
 import type { Rect } from "./selection-visibility";
 import styles from "./festival-map.module.css";
@@ -38,10 +38,11 @@ export function positionFestivalFlag(
   obstruction: Rect | null,
 ) {
   let { left, right } = viewport;
+  const flagRadius = maxFlagHeight / 2;
   if (
     obstruction &&
-    point.y + 26 > obstruction.top &&
-    point.y - 26 < obstruction.bottom
+    point.y + flagRadius > obstruction.top &&
+    point.y - flagRadius < obstruction.bottom
   ) {
     if (point.x <= obstruction.left) {
       right = Math.min(right, obstruction.left);
@@ -72,5 +73,7 @@ export function positionFestivalFlag(
     },
   );
   flag.style.width = `${flag.width / pixelRatio}px`;
-  flag.style.height = `${flag.height / pixelRatio}px`;
+  const height = flag.height / pixelRatio;
+  flag.style.height = `${height}px`;
+  return height;
 }

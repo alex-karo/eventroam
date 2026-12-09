@@ -43,3 +43,23 @@ test("selection moves only enough to leave the actual side or bottom card", () =
     }),
   ).toEqual({ x: 0, y: 190 });
 });
+
+test("a tall flag clears the top edge and the card", () => {
+  expect(selectionOffset({ x: 600, y: 78 }, viewport, null, 88)).toEqual({
+    x: 0,
+    y: -17,
+  });
+  expect(
+    selectionOffset(
+      { x: 600, y: 750 },
+      viewport,
+      {
+        left: 410,
+        right: 1390,
+        top: 600,
+        bottom: 840,
+      },
+      88,
+    ),
+  ).toEqual({ x: 0, y: 195 });
+});

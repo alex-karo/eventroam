@@ -896,10 +896,25 @@ test("festival groups keep identical coordinates together at maximum zoom", asyn
       .locator('[data-placed="true"] > span'),
   ).toHaveText("Same coordinates");
   if (info.project.name === "desktop") {
+    const title = firstMarker
+      .getByText("Fictional Atlantic Sounds", {
+        exact: true,
+      })
+      .filter({ visible: true });
+    const detail = firstMarker
+      .getByText("Black Metal · Doom Metal", {
+        exact: true,
+      })
+      .filter({ visible: true });
     await firstMarker.hover();
-    const captionName = firstMarker.locator("strong");
-    await expect(captionName).toBeVisible();
-    await expect(captionName).toHaveText("Fictional Atlantic Sounds");
+    await expect(title).toHaveCount(1);
+    await expect(detail).toHaveCount(2);
+    await page.mouse.move(0, 0);
+    await panel.focus();
+    await page.keyboard.press("Tab");
+    await expect(firstMarker).toBeFocused();
+    await expect(title).toHaveCount(1);
+    await expect(detail).toHaveCount(2);
   }
   await expect(
     panel.getByRole("button", { name: /Nearby coordinates/ }),
@@ -956,6 +971,15 @@ test("large festival groups open a complete list", async ({ page }) => {
 test("IT groups open on the map with topic markers and names", async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.dataset.testid === "selected-festival-flag") {
+        this.canvas.dataset.drawnText = `${this.canvas.dataset.drawnText ?? ""} ${text}`;
+      }
+      Reflect.apply(fillText, this, [text, ...args]);
+    };
+  });
   const helsinki = { longitude: 24.94, latitude: 60.17 };
   await startAtCamera(page, { ...helsinki, zoom: 7 });
   await page.route("**/api/discovery", async (route) => {
@@ -969,7 +993,11 @@ test("IT groups open on the map with topic markers and names", async ({
       json: {
         ...catalog,
         summaries: [
-          { ...sample, ...helsinki, topics: ["testing-qa", "security"] },
+          {
+            ...sample,
+            ...helsinki,
+            topics: ["testing-qa", "engineering-leadership"],
+          },
           {
             ...sample,
             ...helsinki,
@@ -988,7 +1016,7 @@ test("IT groups open on the map with topic markers and names", async ({
     page.getByRole("checkbox", { name: "Follow map" }),
   ).toBeEnabled();
   const group = page.getByRole("button", {
-    name: "2 conference editions, Security, Testing & QA",
+    name: "2 conference editions, Engineering Leadership, Security, Testing & QA",
   });
   await group.click();
   const openGroup = page.getByRole("region", {
@@ -996,7 +1024,7 @@ test("IT groups open on the map with topic markers and names", async ({
   });
   await expect(openGroup.getByRole("button")).toHaveCount(2);
   const paired = openGroup.getByRole("button", {
-    name: /^Fictional Cloud QA, Testing & QA · Security/,
+    name: /^Fictional Cloud QA, Testing & QA · Engineering Leadership/,
   });
   await expect(paired.locator("svg path")).toHaveCount(5);
   await expect(paired.locator('[data-placed="true"] > span')).toHaveText(
@@ -1012,43 +1040,59 @@ test("IT groups open on the map with topic markers and names", async ({
   );
   const selected = page.getByTestId("selected-map-point");
   await expect(selected.locator("svg path")).toHaveCount(5);
-  await expect(selected).toContainText("Testing & QA · Security");
+  await expect(page.getByTestId("selected-festival-flag")).toHaveAttribute(
+    "data-drawn-text",
+    /Testing & QA · Engineering Leadership/,
+  );
 });
 
-test("large IT groups open a list that can filter by topic", async ({
-  page,
-}) => {
-  await startAtCamera(page, { longitude: 24.94, latitude: 60.17, zoom: 7 });
-  await page.route("**/api/discovery", async (route) => {
-    const response = await route.fetch();
-    const catalog: DiscoveryCatalog = await response.json();
-    const sample = catalog.summaries.find(
-      ({ eventSlug, year }) =>
-        eventSlug === "fictional-cloud-qa" && year === 2027,
-    )!;
-    await route.fulfill({
-      json: {
-        ...catalog,
-        summaries: Array.from({ length: 13 }, (_, index) => ({
-          ...sample,
-          id: `conference-${index}`,
-          eventName: `Grouped conference ${index + 1}`,
-          longitude: 24.94,
-          latitude: 60.17,
-          topics: index === 12 ? ["security"] : ["testing-qa"],
-        })),
-      },
+for (const count of [12, 13]) {
+  test(`an IT group of ${count} can open a list that filters by topic`, async ({
+    page,
+  }) => {
+    if (count === 12) {
+      await page.setViewportSize({ width: 320, height: 480 });
+    }
+    await startAtCamera(page, { longitude: 24.94, latitude: 60.17, zoom: 7 });
+    await page.route("**/api/discovery", async (route) => {
+      const response = await route.fetch();
+      const catalog: DiscoveryCatalog = await response.json();
+      const sample = catalog.summaries.find(
+        ({ eventSlug, year }) =>
+          eventSlug === "fictional-cloud-qa" && year === 2027,
+      )!;
+      await route.fulfill({
+        json: {
+          ...catalog,
+          summaries: Array.from({ length: count }, (_, index) => ({
+            ...sample,
+            id: `conference-${index}`,
+            eventName: `Grouped conference ${index + 1}`,
+            longitude: 24.94,
+            latitude: 60.17,
+            topics: index === count - 1 ? ["security"] : ["testing-qa"],
+          })),
+        },
+      });
     });
+    await page.goto(
+      "http://it.localhost:3137/?from=2027-03-01&to=2027-03-31&view=map",
+    );
+    const before = await camera(page);
+    const title = `${count} conference editions`;
+    await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+    const list = page.getByRole("region", { name: title });
+    await expect(list.getByRole("listitem")).toHaveCount(count);
+    await list
+      .getByRole("combobox", { name: "Topic" })
+      .selectOption("security");
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list.getByRole("listitem")).toContainText(
+      `Grouped conference ${count}`,
+    );
+    expect(await camera(page)).toEqual(before);
   });
-  await page.goto(
-    "http://it.localhost:3137/?from=2027-03-01&to=2027-03-31&view=map",
-  );
-  await page.getByRole("button", { name: /^13 conference editions/ }).click();
-  const list = page.getByRole("region", { name: "13 conference editions" });
-  await expect(list.getByRole("listitem")).toHaveCount(13);
-  await list.getByRole("combobox", { name: "Topic" }).selectOption("security");
-  await expect(list.getByRole("listitem")).toHaveText(/Grouped conference 13/);
-});
+}
 
 test("the IT map legend scrolls on a short mobile screen", async ({
   page,

@@ -23,7 +23,7 @@ import {
   editionClusterProperties,
   editionMapModel,
   type EditionMapModel,
-  type FestivalGenres,
+  type MapCategories,
 } from "./festival-genres";
 import { mountFestivalGroups, type FestivalGroup } from "./festival-map-groups";
 import {
@@ -36,7 +36,6 @@ import {
   positionFestivalFlag,
   updateFestivalFlag,
 } from "./selected-festival-marker";
-import type { MapTopics } from "./map-topics";
 import { selectionOffset, type Rect } from "./selection-visibility";
 import styles from "./discovery-map.module.css";
 import festivalStyles from "./festival-map.module.css";
@@ -52,8 +51,8 @@ export type MapLayout = {
 
 type Props = {
   summaries: DiscoverySummary[];
-  mapTopics: MapTopics;
-  festivalGenres?: FestivalGenres;
+  mapTopics: MapCategories;
+  festivalGenres?: MapCategories;
   onOpenGroup?: () => void;
   initialFitSummaries: DiscoverySummary[];
   selectedId: string | null;
@@ -203,6 +202,7 @@ function panSelectionIntoView(
   coords: [number, number] | null,
   readViewport: MapLayout["readViewport"],
   zoomControls: HTMLDivElement | null,
+  flagHeight: number | undefined,
 ) {
   if (!instance || !element?.clientWidth || !element.clientHeight || !coords) {
     return;
@@ -217,6 +217,7 @@ function panSelectionIntoView(
     { x: projected.x + rect.left, y: projected.y + rect.top },
     viewport,
     obstruction ?? null,
+    flagHeight,
   );
   if (Math.abs(offset.x) > 0.5 || Math.abs(offset.y) > 0.5) {
     instance.panTo(coords, {
@@ -442,7 +443,7 @@ function addEditionLayers(
     clusterProperties: editionClusterProperties(model.groupStyles),
     clusterRadius: 32,
   });
-  addMapPointLayers(instance, selectedId, model.categoryLabel === "Genre");
+  addMapPointLayers(instance, selectedId, model.isFestival);
   // Give each marker a 44 px target.
   instance.addLayer({
     id: "point-hit-targets",
@@ -466,6 +467,12 @@ function bindEditionInteractions(
   const layers = ["point-hit-targets", festivalLabelLayer];
   const nearestFeature = (point: mapboxgl.Point) => {
     const features = instance.queryRenderedFeatures(point, { layers });
+    const label = features.find(
+      ({ layer }) => layer?.id === festivalLabelLayer,
+    );
+    if (label) {
+      return label;
+    }
     const distance = (feature: (typeof features)[number]) => {
       const coordinates = (feature.geometry as Point).coordinates;
       const projected = instance.project(coordinates as [number, number]);
@@ -638,7 +645,7 @@ function useDiscoveryMap({
     const canvas = instance.getContainer().getBoundingClientRect();
     const { viewport, wide, cardRect } = readViewport(canvas);
     const { x, y } = instance.project(marker.getLngLat());
-    positionFestivalFlag(
+    return positionFestivalFlag(
       marker.getElement(),
       { x: canvas.left + x, y: canvas.top + y },
       viewport,
@@ -651,6 +658,7 @@ function useDiscoveryMap({
       return;
     }
     const coords = updateSelectedMarker();
+    const flagHeight = positionFlag();
     if (!shouldPreserveCamera()) {
       panSelectionIntoView(
         map.current,
@@ -658,9 +666,9 @@ function useDiscoveryMap({
         coords,
         readViewport,
         zoomControls.current,
+        flagHeight,
       );
     }
-    positionFlag();
   }, [positionFlag, readViewport, shouldPreserveCamera, updateSelectedMarker]);
   const reportAreaOnRender = useCallback(() => {
     const instance = map.current;

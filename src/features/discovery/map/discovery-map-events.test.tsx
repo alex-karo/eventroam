@@ -69,7 +69,7 @@ const mock = vi.hoisted(() => {
     easeTo: vi.fn((_options, data) => move(data)),
     zoomIn: vi.fn((_options, data) => move(data)),
     zoomOut: vi.fn((_options, data) => move(data)),
-    queryRenderedFeatures: vi.fn(() => []),
+    queryRenderedFeatures: vi.fn<() => object[]>(() => []),
     setPaintProperty: vi.fn(),
     remove: vi.fn(),
   };
@@ -116,8 +116,9 @@ beforeEach(() => {
     save: vi.fn(),
     translate: vi.fn(),
     stroke: vi.fn(),
+    fill: vi.fn(),
     restore: vi.fn(),
-    getImageData: vi.fn(),
+    getImageData: vi.fn((_x, _y, width, height) => ({ width, height })),
   } as unknown as CanvasRenderingContext2D);
   vi.stubGlobal(
     "ResizeObserver",
@@ -186,6 +187,60 @@ async function setup({
   props.onAreaChange.mockClear();
   return { props, view };
 }
+
+test("the map registers a split image for a standalone conference with two topics", async () => {
+  const { build } = testFixtures();
+  await setup({
+    summaries: [
+      build.summary({
+        latitude: 35,
+        longitude: -5,
+        topics: ["testing-qa", "security"],
+      }),
+    ],
+  });
+  const slug = "marker-pair:testing-qa+security";
+  expect(mock.map.addSource).toHaveBeenCalledWith(
+    "editions",
+    expect.objectContaining({
+      data: expect.objectContaining({
+        features: [
+          expect.objectContaining({
+            properties: expect.objectContaining({ markerIcon: slug }),
+          }),
+        ],
+      }),
+    }),
+  );
+  act(() => mock.handlers.styleimagemissing({ id: `edition-marker-${slug}` }));
+  expect(mock.map.addImage).toHaveBeenLastCalledWith(
+    `edition-marker-${slug}`,
+    { width: 52, height: 52 },
+    { pixelRatio: 2 },
+  );
+});
+
+test("a visible label takes priority over a nearby marker's hit area", async () => {
+  const { props } = await setup();
+  mock.map.queryRenderedFeatures.mockReturnValueOnce([
+    {
+      layer: { id: "point-hit-targets" },
+      properties: { id: "nearby-marker" },
+      geometry: { type: "Point", coordinates: [340, 140] },
+    },
+    {
+      layer: { id: "festival-labels" },
+      properties: { id: "labelled-marker" },
+      geometry: { type: "Point", coordinates: [305, 140] },
+    },
+  ]);
+  mock.map.project.withImplementation(
+    ([x, y]: [number, number]) => ({ x, y }),
+    () => act(() => mock.handlers.click({ point: { x: 337, y: 140 } })),
+  );
+  expect(props.onSelect).toHaveBeenCalledOnce();
+  expect(props.onSelect).toHaveBeenCalledWith("labelled-marker");
+});
 
 function countrySummaries() {
   const { build } = testFixtures();

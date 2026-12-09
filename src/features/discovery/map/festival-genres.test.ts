@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { testFixtures } from "@/test/fixtures";
 import { editionMapModel, neutralGenre } from "./festival-genres";
-import { topicMarkerModel } from "./map-topics";
+import { neutralTopic } from "./map-topics";
 
 const { build } = testFixtures();
 const terms = [
@@ -140,34 +140,33 @@ test("a topic filter selects its family when a conference has several topics", (
     { slug: "testing-qa", name: "Testing & QA" },
   ];
   const assigned = ["frontend-development", "security"];
-  expect(
-    topicMarkerModel({ terms, selected: [] }).editionMarker(assigned),
-  ).toMatchObject({
+  const it = editionMapModel(undefined, { terms, selected: [] });
+  expect(it.editionMarker(build.summary({ topics: assigned }))).toMatchObject({
     marker: {
       pair: [{ slug: "software-engineering" }, { slug: "security" }],
     },
-    label: "Frontend Development · Security",
+    detailLabel: "Frontend Development · Security",
   });
   expect(
-    topicMarkerModel({ terms, selected: [] }).editionMarker([
-      "frontend-development",
-      "backend-development",
-    ]),
+    it.editionMarker(
+      build.summary({
+        topics: ["frontend-development", "backend-development"],
+      }),
+    ),
   ).toMatchObject({
     marker: { slug: "software-engineering" },
-    label: "Frontend Development · Backend Development",
+    detailLabel: "Frontend Development · Backend Development",
   });
   expect(
-    topicMarkerModel({
+    editionMapModel(undefined, {
       terms,
       selected: ["software-engineering"],
-    }).editionMarker(assigned),
+    }).editionMarker(build.summary({ topics: assigned })),
   ).toMatchObject({
     marker: { slug: "software-engineering" },
-    label: "Software Engineering",
-    names: "Frontend Development · Security",
+    detailLabel: "Software Engineering",
+    detailNames: "Frontend Development · Security",
   });
-  const it = editionMapModel(undefined, { terms, selected: [] });
   const threeTopics = build.summary({ topics: [...assigned, "testing-qa"] });
   expect(it.editionMarker(threeTopics)).toMatchObject({
     marker: { slug: "other-topic" },
@@ -253,4 +252,12 @@ test("a selected child gives its family priority only where the child matches", 
   });
   const ring = genres.ring({ ...marker, folk: 3, rock: 2 });
   expect(ring.shown.map(({ slug }) => slug)).toEqual(["jazz", "folk", "rock"]);
+});
+
+test("the General Tech ring sector differs from the overflow sector", () => {
+  const it = editionMapModel(undefined, { terms: [], selected: [] });
+  const { colors } = it.ring({ "general-tech": 1, otherCategoryCount: 1 });
+  expect(colors).toHaveLength(2);
+  expect(colors.at(-1)).toBe(neutralTopic.color);
+  expect(colors[0]).not.toBe(colors[1]);
 });
