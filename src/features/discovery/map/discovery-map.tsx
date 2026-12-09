@@ -17,7 +17,7 @@ import { Icon } from "@/components/catalog/icons";
 import type { Camera } from "@/site/discovery-context";
 import { mapboxRequest } from "@/site/mapbox";
 import { hasMapPoint, type MapArea } from "../model/map-area";
-import { MapLegend, type OpenFestivalGroup } from "./festival-map-overlays";
+import { MapLegend } from "./festival-map-overlays";
 import { FestivalGroupExpansion } from "./festival-group-expansion";
 import {
   editionClusterProperties,
@@ -37,6 +37,7 @@ import {
   updateFestivalFlag,
 } from "./selected-festival-marker";
 import { selectionOffset, type Rect } from "./selection-visibility";
+import { useMapGroup } from "./use-map-group";
 import styles from "./discovery-map.module.css";
 import festivalStyles from "./festival-map.module.css";
 
@@ -557,49 +558,18 @@ function useDiscoveryMap({
   const readEditionData = useEffectEvent(() => data);
   const readModel = useEffectEvent(() => model);
   const groups = useRef<ReturnType<typeof mountFestivalGroups> | null>(null);
-  const openGroup = useRef<{ group: FestivalGroup } | null>(null);
-  const [group, setGroup] = useState<OpenFestivalGroup | null>(null);
-  const dismissGroup = useCallback((restoreFocus = false) => {
-    const current = openGroup.current?.group;
-    if (!current) {
-      return;
-    }
-    openGroup.current = null;
-    current.trigger.setAttribute("aria-expanded", "false");
-    setGroup(null);
-    if (restoreFocus && current.trigger.isConnected) {
-      current.trigger.focus({ preventScroll: true });
-    }
-  }, []);
+  const { group, toggleGroup, dismissGroup, isGroupOpen } = useMapGroup(
+    summaries,
+    () => {
+      onOpenGroup?.();
+      popup.current?.remove();
+    },
+  );
   const inspectGroup = useEffectEvent((next: FestivalGroup) => {
-    const source = map.current?.getSource<mapboxgl.GeoJSONSource>("editions");
-    if (!source) {
-      return;
-    }
-    if (openGroup.current?.group.id === next.id) {
-      dismissGroup(true);
-      return;
-    }
-    dismissGroup();
-    onOpenGroup?.();
-    popup.current?.remove();
-    const pending = { group: next };
-    openGroup.current = pending;
-    next.trigger.setAttribute("aria-expanded", "true");
-    setGroup({ ...next, members: null });
-    source.getClusterLeaves(next.id, next.count, 0, (error, features) => {
-      if (openGroup.current !== pending) {
-        return;
-      }
-      const ids = new Set(
-        error ? [] : features?.map((feature) => feature.properties?.id),
-      );
-      const members = summaries.filter((summary) => ids.has(summary.id));
-      setGroup({
-        ...next,
-        members: members.length === next.count ? members : [],
-      });
-    });
+    toggleGroup(
+      next,
+      map.current?.getSource<mapboxgl.GeoJSONSource>("editions"),
+    );
   });
   const latestSummaries = useRef(summaries);
   const latestSelected = useRef(selectedId);
@@ -720,7 +690,7 @@ function useDiscoveryMap({
   }, [followMap, error, token]);
 
   const showPreview = useEffectEvent((id: string | null) => {
-    if (id !== null && (latestSelected.current || openGroup.current)) {
+    if (id !== null && (latestSelected.current || isGroupOpen())) {
       return;
     }
     const summary =
@@ -871,7 +841,7 @@ function useDiscoveryMap({
     void start();
     return () => {
       disposed = true;
-      openGroup.current = null;
+      dismissGroup();
       groups.current?.remove();
       groups.current = null;
       loadedMap.current = null;

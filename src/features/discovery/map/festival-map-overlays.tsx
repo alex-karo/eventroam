@@ -3,9 +3,7 @@ import { createPortal } from "react-dom";
 import { dateRange, placeName } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import type { FeatureCollection, Point } from "geojson";
-import type { DiscoverySummary } from "@/catalog/read/contracts";
 import type { MapLayout } from "./discovery-map";
-import type { FestivalGroup } from "./festival-map-groups";
 import { neutralGenre, type EditionMapModel } from "./festival-genres";
 import {
   markerArtwork,
@@ -14,11 +12,8 @@ import {
   type MapMarker,
 } from "./map-marker-symbol";
 import { neutralTopic, topicStyles } from "./map-topics";
+import type { OpenFestivalGroup } from "./use-map-group";
 import styles from "./festival-map.module.css";
-
-export type OpenFestivalGroup = FestivalGroup & {
-  members: DiscoverySummary[] | null;
-};
 
 export function MarkerSymbol({
   symbol,

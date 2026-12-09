@@ -3,12 +3,9 @@ import { dateRange } from "@/components/catalog/format";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import type { MapLayout } from "./discovery-map";
 import type { EditionMapModel } from "./festival-genres";
-import {
-  FestivalGroupPanel,
-  MarkerSymbol,
-  type OpenFestivalGroup,
-} from "./festival-map-overlays";
+import { FestivalGroupPanel, MarkerSymbol } from "./festival-map-overlays";
 import type { Rect } from "./selection-visibility";
+import type { OpenFestivalGroup } from "./use-map-group";
 import styles from "./festival-map.module.css";
 
 type Point = { x: number; y: number };
