@@ -68,6 +68,7 @@ export function Discovery({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const monthsRef = useRef<HTMLDivElement>(null);
   const resultsPanelRef = useRef<HTMLDivElement>(null);
+  const [legendHost, setLegendHost] = useState<HTMLDivElement | null>(null);
   const mapLayout = useMemo<MapLayout>(
     () => ({
       readViewport(canvas) {
@@ -245,8 +246,15 @@ export function Discovery({
         <DiscoveryResults
           panelRef={resultsPanelRef}
           mapLayout={mapLayout}
+          legendHost={legendHost}
           scope={scope}
           results={results}
+          mapTopics={{ terms: catalog.topics, selected: applied.topics }}
+          festivalGenres={
+            scope === "festivals"
+              ? { terms: catalog.genres ?? [], selected: applied.genres }
+              : undefined
+          }
           initialFitSummaries={
             initialWorldOverview ? [] : initialCatalog.summaries
           }
@@ -280,6 +288,7 @@ export function Discovery({
             results={listResults}
             activeArea={activeArea}
             invalidUrl={invalidUrl}
+            legendRef={setLegendHost}
           />
         )}
       </CatalogFooter>

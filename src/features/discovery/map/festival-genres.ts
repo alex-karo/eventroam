@@ -1,0 +1,289 @@
+import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
+import type { GeoJSONSourceSpecification } from "mapbox-gl/esm";
+import { formatDayAndMonth } from "@/components/catalog/format";
+import { termLineage } from "../model/discovery";
+import { festivalLabelImage } from "./festival-map-label";
+import {
+  combineSymbols,
+  type MapMarker,
+  type MapSymbol,
+} from "./map-marker-symbol";
+import { neutralTopic, topicStyles } from "./map-topics";
+
+export type MapCategories = {
+  terms: DiscoveryTerm[];
+  selected: string[];
+};
+
+// Each path uses a 24 px view box. The map and its key share these symbols.
+export const genreStyles = [
+  {
+    slug: "blues",
+    color: "#195682",
+    path: "M4 8h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Zm3 1v3m5-3v3m5-3v3",
+  },
+  {
+    slug: "classical",
+    color: "#684735",
+    path: "M3 5h18v14H3Zm5 0v8m4-8v8m4-8v8M6 13h4m4 0h4M8 13v6m4-6v6m4-6v6",
+  },
+  {
+    slug: "country",
+    color: "#896019",
+    path: "m6 13 2-7 4 2 4-2 2 7M3 11c0 3 3.5 4 9 2 5.5 2 9 1 9-2 2 6-2 8-9 7-7 1-11-1-9-7Z",
+  },
+  { slug: "electronic", color: "#5144b5", path: "M3 12h3l3-7 5 14 3-7h4" },
+  {
+    slug: "folk",
+    color: "#126b60",
+    path: "m12 11 7-7 2 2-7 7c2 4-4 9-7 8-2 0-4-2-4-4 0-3 4-7 7-6l2 2m-5 4 2-2",
+  },
+  {
+    slug: "hip-hop-rap",
+    color: "#8a356d",
+    path: "m9 13-5 5a2 2 0 0 0 3 3l5-5m-4-4 5 5m-4-5a6 6 0 1 1 4 4m-2-9 5 5",
+  },
+  {
+    slug: "jazz",
+    color: "#925100",
+    fill: "#fff",
+    path: `M13.4 1.1Q14 .6 14.6 1.2L14.9 1.4 15.4 1
+      C16.3 0 17.3-.2 18.1.2 19.3.6 20 1.7 19.7 2.8Q19.7 3.6 19.1 4.2
+      L7.6 16.7C7.1 17.3 7.6 18.2 8.3 18.2Q8.8 18.3 9.2 17.7
+      C10.7 16 13.4 14.4 16.2 13.7L17.4 20.6 17 20.3
+      C15 20.9 13.4 21.4 12.1 22.7 10.6 24.2 7.9 24.5 6.1 23.5
+      3.3 22 2.9 18.9 4.4 16.6Q4.9 15.5 5.9 14.5
+      L7.8 12.6 7.4 12.2C7.1 11.9 7.1 11.3 7.5 11Q8 10.4 8.6 11L9.1 11.3
+      L9.7 10.7 9.3 10.3C8.9 10 8.9 9.4 9.3 9Q9.9 8.6 10.5 9.1L10.9 9.5
+      L11.6 8.8 11.2 8.4C10.8 8 10.9 7.5 11.3 7.2Q11.9 6.7 12.4 7.2L12.8 7.6
+      L13.4 6.9 13 6.5C12.7 6.2 12.7 5.6 13 5.3Q13.7 4.8 14.3 5.3L14.6 5.7
+      L17.7 2.9C18 2.5 17.6 1.7 17 2.1L15.5 3.6C15.2 3.8 14.8 3.8 14.5 3.5
+      L13.3 2.4C13 2 13.1 1.4 13.4 1.1Z
+      M17.6 13.1L18.2 13C18.7 12.8 19.1 13.1 19.1 13.7L20.3 20.3
+      C20.5 20.7 20.2 21.4 19.6 21.5H18.9Z`,
+  },
+  {
+    slug: "metal",
+    color: "#34303e",
+    path: "M12 3a8 8 0 0 1 4 15v3H8v-3a8 8 0 0 1 4-15ZM9 11h.01m6 0h.01m-3 7v3",
+  },
+  {
+    slug: "pop",
+    color: "#255680",
+    path: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z",
+  },
+  {
+    slug: "punk",
+    color: "#2f6d2c",
+    path: "M20.7 12a8.7 8.7 0 1 1-17.4 0 8.7 8.7 0 1 1 17.4 0ZM4.3 21.8l8.2-20.3 7.7 20.3M2.2 16l19.7-5.7",
+  },
+  { slug: "rock", color: "#9e3b50", path: "m13 2-9 12h7l-1 8 10-12h-7Z" },
+] as const;
+export const neutralGenre = {
+  slug: "other",
+  color: "#57596b",
+  offset: { x: -0.75, y: 1.25 },
+  path: "M10 17V5l10-2v12M10 8l10-2M10 17a3 2 0 1 1-6 0 3 2 0 0 1 6 0ZM20 15a3 2 0 1 1-6 0 3 2 0 0 1 6 0Z",
+};
+
+const activeOther = "activeOtherCategories";
+const activeFamily = (slug: string) => `${slug}Selected`;
+
+function mapCategoryModel(
+  { terms, selected }: MapCategories,
+  styles: readonly MapSymbol[],
+  neutral: MapSymbol,
+  plural: "genres" | "topics",
+) {
+  const stylesBySlug = new Map(styles.map((style) => [style.slug, style]));
+  const names = new Map(terms.map(({ slug, name }) => [slug, name]));
+  const parents = new Map(
+    terms.map(({ slug, parentSlug }) => [slug, parentSlug]),
+  );
+  const lineages = new Map(
+    terms.map(({ slug }) => [slug, termLineage(slug, parents)]),
+  );
+  const lineage = (slug: string) => lineages.get(slug) ?? [slug];
+  const family = (slug: string) => lineage(slug).at(-1) ?? slug;
+  const name = (slug: string) => names.get(slug) ?? slug;
+  const style = (slug: string) => stylesBySlug.get(family(slug)) ?? neutral;
+  const labels = (slugs: string[]) => slugs.map(name).join(" · ");
+  const matching = (slugs: string[]) => new Set(slugs.flatMap(lineage));
+  const active = (slugs: string[]) => {
+    const matches = matching(slugs);
+    return selected.filter((slug) => matches.has(slug));
+  };
+
+  function appearance(assigned: string[], active: string[]) {
+    const shown = [...new Set(active.length ? active : assigned)];
+    let marker: MapMarker = neutral;
+    if (shown.length === 1) {
+      marker = style(shown[0]);
+    } else if (shown.length === 2) {
+      marker = combineSymbols(style(shown[0]), style(shown[1]));
+    }
+    return {
+      marker,
+      detailLabel:
+        shown.length > 2 ? `${shown.length} ${plural}` : labels(shown),
+      detailNames: labels([...new Set(assigned)]),
+    };
+  }
+
+  return {
+    family,
+    name,
+    stylesBySlug,
+    style,
+    labels,
+    matching,
+    active,
+    appearance,
+  };
+}
+
+export function editionMapModel(
+  genres: MapCategories | undefined,
+  mapTopics: MapCategories,
+) {
+  const topics = mapCategoryModel(
+    mapTopics,
+    topicStyles,
+    neutralTopic,
+    "topics",
+  );
+  const groups = genres
+    ? mapCategoryModel(genres, genreStyles, neutralGenre, "genres")
+    : topics;
+  const groupStyles = genres ? genreStyles : topicStyles;
+  const neutral = genres ? neutralGenre : neutralTopic;
+  function clusterCategories(summary: DiscoverySummary) {
+    if (!genres) {
+      return summary.topics;
+    }
+    return topics.matching(summary.topics).has("music")
+      ? (summary.genres ?? [])
+      : undefined;
+  }
+
+  function editionAppearance(summary: DiscoverySummary) {
+    const assigned = clusterCategories(summary);
+    const active = assigned ? groups.active(assigned) : [];
+    const appearance = assigned
+      ? groups.appearance(assigned, active)
+      : topics.appearance(summary.topics, topics.active(summary.topics));
+    return {
+      appearance: { ...appearance, hasActiveCategory: active.length > 0 },
+      assigned: assigned ?? [],
+      active,
+    };
+  }
+
+  function editionMarker(summary: DiscoverySummary) {
+    return editionAppearance(summary).appearance;
+  }
+
+  function caption(summary: DiscoverySummary, detail: string) {
+    const date = formatDayAndMonth(summary.startsOn);
+    return detail ? `${date} · ${detail}` : date;
+  }
+
+  function point(summary: DiscoverySummary) {
+    const { appearance, assigned, active } = editionAppearance(summary);
+    const { marker, detailLabel, hasActiveCategory } = appearance;
+    const families = new Set(assigned.map(groups.family));
+    const activeFamilies = new Set(active.map(groups.family));
+    return {
+      labelImage: festivalLabelImage(
+        summary.eventName,
+        caption(summary, detailLabel),
+      ),
+      markerIcon: marker.slug,
+      markerColor: marker.color,
+      hasActiveCategory,
+      ...Object.fromEntries(
+        groupStyles.flatMap(({ slug }) => [
+          [slug, Number(families.has(slug))],
+          [activeFamily(slug), Number(activeFamilies.has(slug))],
+        ]),
+      ),
+      otherCategoryCount: Number(
+        [...families].some((slug) => !groups.stylesBySlug.has(slug)),
+      ),
+      [activeOther]: active
+        .filter((slug) => groups.style(slug) === neutral)
+        .map((slug) => `|${slug}|`)
+        .join(""),
+    };
+  }
+
+  function ring(properties: Record<string, unknown>) {
+    const count = (slug: string) => Number(properties[slug] ?? 0);
+    const ranked = groupStyles
+      .filter(({ slug }) => count(slug) > 0)
+      .sort(
+        (a, b) =>
+          count(activeFamily(b.slug)) - count(activeFamily(a.slug)) ||
+          count(b.slug) - count(a.slug) ||
+          a.slug.localeCompare(b.slug, "en"),
+      );
+    const shown = ranked.slice(0, 3);
+    const overflow =
+      ranked.length > shown.length || count("otherCategoryCount") > 0;
+    return {
+      shown,
+      overflow,
+      colors: [
+        ...shown.map(({ color }) => color),
+        ...(overflow || shown.length === 0 ? [neutral.color] : []),
+      ],
+      activeOtherNames: groups.labels([
+        ...new Set(
+          String(properties[activeOther] ?? "")
+            .split("|")
+            .filter(Boolean),
+        ),
+      ]),
+    };
+  }
+
+  return {
+    name: groups.name,
+    editionLabel: genres ? "festival editions" : "conference editions",
+    isFestival: genres !== undefined,
+    categoriesLabel: genres ? "genres" : "topics",
+    groupStyles,
+    editionMarker,
+    caption,
+    point,
+    ring,
+  };
+}
+
+export type EditionMapModel = ReturnType<typeof editionMapModel>;
+
+export function editionClusterProperties(
+  styles: EditionMapModel["groupStyles"],
+): GeoJSONSourceSpecification["clusterProperties"] {
+  return {
+    ...Object.fromEntries(
+      styles.flatMap(({ slug }) => [
+        [slug, ["+", ["get", slug]]],
+        [activeFamily(slug), ["max", ["get", activeFamily(slug)]]],
+      ]),
+    ),
+    otherCategoryCount: ["+", ["get", "otherCategoryCount"]],
+    // Retain every matching unstyled filter across cluster merges.
+    [activeOther]: [
+      [
+        "case",
+        ["in", ["get", activeOther], ["accumulated"]],
+        ["accumulated"],
+        ["in", ["accumulated"], ["get", activeOther]],
+        ["get", activeOther],
+        ["concat", ["accumulated"], ["get", activeOther]],
+      ],
+      ["get", activeOther],
+    ],
+  };
+}

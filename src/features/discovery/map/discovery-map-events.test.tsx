@@ -20,7 +20,6 @@ const mock = vi.hoisted(() => {
   const move = (data: Data = {}) => handlers.moveend?.(data);
   const source = {
     setData: vi.fn(),
-    getClusterExpansionZoom: vi.fn((_id, cb) => cb(null, 8)),
   };
   const map = {
     on: vi.fn(
@@ -29,8 +28,13 @@ const mock = vi.hoisted(() => {
         layerOrHandler: string | ((event: Data) => void),
         handler?: (event: Data) => void,
       ) => {
-        handlers[event] =
+        const previous = handlers[event];
+        const next =
           typeof layerOrHandler === "function" ? layerOrHandler : handler!;
+        handlers[event] = (data) => {
+          previous?.(data);
+          next(data);
+        };
       },
     ),
     once: vi.fn((event: string, handler: (event: Data) => void) => {
@@ -40,6 +44,10 @@ const mock = vi.hoisted(() => {
       loaded = true;
     }),
     addLayer: vi.fn(),
+    addImage: vi.fn(),
+    isSourceLoaded: vi.fn(() => false),
+    setFilter: vi.fn(),
+    off: vi.fn(),
     getSource: vi.fn(() => (loaded ? source : undefined)),
     getLayer: vi.fn(() => loaded),
     getBounds: vi.fn(() => ({
@@ -64,12 +72,7 @@ const mock = vi.hoisted(() => {
     easeTo: vi.fn((_options, data) => move(data)),
     zoomIn: vi.fn((_options, data) => move(data)),
     zoomOut: vi.fn((_options, data) => move(data)),
-    queryRenderedFeatures: vi.fn(() => [
-      {
-        geometry: { type: "Point", coordinates: [0, 0] },
-        properties: { cluster_id: 1 },
-      },
-    ]),
+    queryRenderedFeatures: vi.fn<() => object[]>(() => []),
     setPaintProperty: vi.fn(),
     remove: vi.fn(),
   };
@@ -83,14 +86,17 @@ const mock = vi.hoisted(() => {
     handlers,
     area,
     reset: () => {
+      for (const event of Object.keys(handlers)) {
+        delete handlers[event];
+      }
       loaded = false;
       Object.assign(area, { west: -10, east: 0, south: 30, north: 40 });
     },
     Map: vi.fn(function () {
       return map;
     }),
-    Overlay: vi.fn(function () {
-      return overlay;
+    Overlay: vi.fn(function (options?: { element?: HTMLElement }) {
+      return { ...overlay, getElement: () => options?.element };
     }),
   };
 });
@@ -104,6 +110,17 @@ vi.mock("mapbox-gl/esm", () => ({
 beforeEach(() => {
   mock.reset();
   vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "local-test-token");
+  vi.stubGlobal("Path2D", class {});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    scale: vi.fn(),
+    clearRect: vi.fn(),
+    save: vi.fn(),
+    translate: vi.fn(),
+    stroke: vi.fn(),
+    fill: vi.fn(),
+    restore: vi.fn(),
+    getImageData: vi.fn((_x, _y, width, height) => ({ width, height })),
+  } as unknown as CanvasRenderingContext2D);
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -145,6 +162,7 @@ async function mountMap({
 > = {}) {
   const props = {
     summaries,
+    mapTopics: { terms: [], selected: [] },
     initialFitSummaries,
     selectedId: null,
     onSelect: vi.fn(),
@@ -180,11 +198,73 @@ async function setup(options?: Parameters<typeof mountMap>[0]) {
   return { props, view };
 }
 
+test("the map registers a split image for a standalone conference with two topics", async () => {
+  const { build } = testFixtures();
+  await setup({
+    summaries: [
+      build.summary({
+        latitude: 35,
+        longitude: -5,
+        topics: ["testing-qa", "security"],
+      }),
+    ],
+  });
+  const slug = "marker-pair:testing-qa+security";
+  expect(mock.map.addSource).toHaveBeenCalledWith(
+    "editions",
+    expect.objectContaining({
+      data: expect.objectContaining({
+        features: [
+          expect.objectContaining({
+            properties: expect.objectContaining({ markerIcon: slug }),
+          }),
+        ],
+      }),
+    }),
+  );
+  act(() => mock.handlers.styleimagemissing({ id: `edition-marker-${slug}` }));
+  expect(mock.map.addImage.mock.calls.map(([id]) => id)).toContain(
+    `edition-marker-${slug}`,
+  );
+});
+
+test("a visible label takes priority over a nearby marker's hit area", async () => {
+  const { props } = await setup();
+  mock.map.queryRenderedFeatures.mockReturnValueOnce([
+    {
+      layer: { id: "point-hit-targets" },
+      properties: { id: "nearby-marker" },
+      geometry: { type: "Point", coordinates: [340, 140] },
+    },
+    {
+      layer: { id: "festival-labels" },
+      properties: { id: "labelled-marker" },
+      geometry: { type: "Point", coordinates: [305, 140] },
+    },
+  ]);
+  mock.map.project.withImplementation(
+    ([x, y]: [number, number]) => ({ x, y }),
+    () => act(() => mock.handlers.click({ point: { x: 337, y: 140 } })),
+  );
+  expect(props.onSelect).toHaveBeenCalledOnce();
+  expect(props.onSelect).toHaveBeenCalledWith("labelled-marker");
+});
+
 function countrySummaries() {
   const { build } = testFixtures();
   return [
-    build.summary({ countryCode: "PT", longitude: -9, latitude: 38 }),
-    build.summary({ countryCode: "ES", longitude: 2, latitude: 43 }),
+    build.summary({
+      countryCode: "PT",
+      longitude: -9,
+      latitude: 38,
+      topics: ["software-engineering"],
+    }),
+    build.summary({
+      countryCode: "ES",
+      longitude: 2,
+      latitude: 43,
+      topics: ["security"],
+    }),
     build.summary({ countryCode: "DE", longitude: null, latitude: null }),
   ];
 }
@@ -198,7 +278,11 @@ test("the initial selection sets the camera when the full catalog arrives first"
     layout: { ...narrowLayout, readFitLeftPadding },
   });
   expect(mock.map.getSource()).toBeDefined();
-  for (const id of ["points", "clusters", "cluster-count"]) {
+  for (const id of [
+    "edition-points",
+    "festival-group-targets",
+    "festival-labels",
+  ]) {
     expect(mock.map.addLayer).toHaveBeenCalledWith(
       expect.objectContaining({ id }),
     );
@@ -372,18 +456,26 @@ test("the pending area is reported before a selection pans the map", async () =>
   expect(props.onAreaChange).toHaveBeenCalledBefore(mock.map.panTo);
 });
 
-test("zoom controls and cluster expansion report their areas", async () => {
+test("zoom controls report their areas", async () => {
   const { props, view } = await setup();
   fireEvent.click(view.getByRole("button", { name: "Zoom in" }));
   renderMap();
   fireEvent.click(view.getByRole("button", { name: "Zoom out" }));
   renderMap();
-  act(() => mock.handlers.click({ point: { x: 0, y: 0 } }));
-  renderMap();
-  expect(props.onAreaChange).toHaveBeenCalledTimes(3);
-  expect(mock.map.easeTo).toHaveBeenCalledWith(
-    { center: [0, 0], zoom: 8 },
-    { followMapArea: true },
+  expect(props.onAreaChange).toHaveBeenCalledTimes(2);
+});
+
+test("IT map points and group targets work when the icon canvas is unavailable", async () => {
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValueOnce(null);
+  await setup();
+  expect(mock.map.addLayer).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "edition-points" }),
+  );
+  expect(mock.map.addLayer).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "festival-group-targets" }),
+  );
+  expect(mock.map.addLayer).not.toHaveBeenCalledWith(
+    expect.objectContaining({ id: "edition-icons" }),
   );
 });
 
@@ -428,6 +520,7 @@ test("missing map configuration reports an unavailable area", () => {
   render(
     <DiscoveryMap
       summaries={[]}
+      mapTopics={{ terms: [], selected: [] }}
       initialFitSummaries={[]}
       selectedId={null}
       onSelect={vi.fn()}
