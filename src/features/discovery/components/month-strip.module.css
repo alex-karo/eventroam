@@ -1,0 +1,48 @@
+.monthStrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.monthScroll {
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.monthScroll::-webkit-scrollbar {
+  display: none;
+}
+.monthButtons {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  width: max-content;
+  min-width: 100%;
+}
+.monthStrip .monthAll,
+.monthStrip .monthButtons button {
+  flex: none;
+  height: 32px;
+  min-width: 44px;
+  padding: 5px 10px;
+  border-color: transparent;
+  font-size: 12px;
+  line-height: 20px;
+}
+.monthStrip .monthAll {
+  padding-inline: 12px;
+  border-color: var(--line);
+}
+.monthStrip .monthAll[aria-pressed="true"],
+.monthStrip .monthButtons button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.monthStrip :where(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}

@@ -41,6 +41,9 @@ function previewLinks(links: PublicEdition["links"]) {
   return selected;
 }
 
+import layoutStyles from "../discovery.module.css";
+import styles from "./selected-preview.module.css";
+
 export function SelectedPreview({
   scope = "festivals",
   detailState,
@@ -68,12 +71,12 @@ export function SelectedPreview({
   return (
     <section
       ref={panelRef}
-      className="detail-panel"
+      className={`${layoutStyles.previewPlacement} ${styles.detailPanel}`}
       data-expanded={expanded}
       aria-live="polite"
       aria-label="Selected edition details"
     >
-      <header className="card-header">
+      <header className={styles.cardHeader}>
         <h2>
           {detail ? (
             <a
@@ -88,9 +91,9 @@ export function SelectedPreview({
             "Edition details"
           )}
         </h2>
-        <div className="card-controls">
+        <div className={styles.cardControls}>
           <button
-            className="card-expand"
+            className={styles.cardExpand}
             type="button"
             onClick={() => setExpanded(!expanded)}
             aria-expanded={expanded}
@@ -110,7 +113,7 @@ export function SelectedPreview({
           </button>
         </div>
       </header>
-      <div id="selected-edition-more" className="card-scroll">
+      <div id="selected-edition-more" className={styles.cardScroll}>
         {detailState.status === "loading" && <p>Loading edition details…</p>}
         {detailState.status === "error" && (
           <div role="alert">
@@ -130,8 +133,8 @@ export function SelectedPreview({
               )}
               firstFacet="topic"
             />
-            <div className="preview-facts">
-              <div className="preview-date">
+            <div className={styles.previewFacts}>
+              <div className={styles.previewDate}>
                 <Dates edition={detail} />
                 {(detail.status !== "scheduled" ||
                   isPastEdition(detail, now)) && (
@@ -141,16 +144,22 @@ export function SelectedPreview({
               <Location edition={detail} compact />
               <Attendance mode={detail.attendanceMode} />
               <Size edition={detail} showLabel={false} />
-              <TicketPrice edition={detail} now={now} className="card-more" />
+              <TicketPrice
+                edition={detail}
+                now={now}
+                className={styles.cardMore}
+              />
             </div>
-            {description && <p className="preview-summary">{description}</p>}
+            {description && (
+              <p className={styles.previewSummary}>{description}</p>
+            )}
           </>
         )}
       </div>
       {detail && (
-        <footer className="card-footer">
+        <footer className={styles.cardFooter}>
           <a
-            className="view-edition"
+            className={`${styles.viewEdition} ${layoutStyles.editionAction}`}
             href={path}
             target="_blank"
             rel="noopener noreferrer"
@@ -160,7 +169,7 @@ export function SelectedPreview({
           </a>
           <ExternalLinks
             links={previewLinks(detail.links)}
-            iconsOnly
+            appearance="icon"
             historicalYear={
               isPastEdition(detail, now) ? detail.year : undefined
             }

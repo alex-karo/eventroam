@@ -171,6 +171,54 @@ test("concurrent runs retain both traces after their shared store closes", async
   ).toBe(true);
 });
 
+test.each(["run-owned", "caller-owned"] as const)(
+  "Mastra construction failure preserves %s storage ownership",
+  async (owner) => {
+    vi.stubEnv("CATALOG_LOGGING", "false");
+    vi.stubEnv("CATALOG_TRACING", "true");
+    vi.stubEnv(
+      "CATALOG_OBSERVABILITY_DATABASE_PATH",
+      join(directory(), "failed-construction.duckdb"),
+    );
+    const sharedStore =
+      owner === "caller-owned" ? await createObservabilityStore() : undefined;
+    await sharedStore?.init();
+    const close = vi.spyOn(DuckDBStore.prototype, "close");
+    const shutdown = vi.spyOn(Observability.prototype, "shutdown");
+    // Mastra sets the observability logger before its constructor returns.
+    const setLogger = vi
+      .spyOn(Observability.prototype, "setLogger")
+      .mockImplementation(() => {
+        throw new Error("PRIVATE_CONSTRUCTION_ERROR");
+      });
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await expect(
+        createRunObservability(
+          { mode: "add", input: "Fixture", actor: "test" },
+          "fixture/model",
+          "failed-construction-run",
+          [],
+          sharedStore,
+        ),
+      ).resolves.toBeUndefined();
+      expect(setLogger).toHaveBeenCalledOnce();
+      expect(shutdown).not.toHaveBeenCalled();
+      expect(stderr.mock.calls.map((call) => call[0]).join("")).toBe(
+        "trace_initialization_failed\n",
+      );
+      if (sharedStore) {
+        expect(close).not.toHaveBeenCalled();
+        expect(await sharedStore.getStore("observability")).toBeTruthy();
+      } else {
+        expect(close).toHaveBeenCalledOnce();
+      }
+    } finally {
+      await sharedStore?.close();
+    }
+  },
+);
+
 test.each(["rejection", "timeout"] as const)(
   "shared-store initialization failure survives cleanup %s",
   async (failure) => {

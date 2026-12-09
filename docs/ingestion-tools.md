@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Ingestion tools
-description: CLI research, Studio execution, Codex access, saved history, and diagnostics.
+description: Studio execution, Codex access, saved history, and diagnostics.
 status: stable
 tags: [catalog, ingestion, operations]
 ---
@@ -10,7 +10,7 @@ tags: [catalog, ingestion, operations]
 
 Use this guide to run ingestion and inspect results. Read the [ingestion process](ingestion-process.md) for source rules and catalog behavior.
 
-## CLI research
+## Local Studio ingestion
 
 Start Studio with a migrated catalog, the current taxonomy, and model credentials. Set `OPENROUTER_API_KEY` in `.env`. Use the same `DATABASE_PATH` for the migration, taxonomy sync, and Studio.
 
@@ -20,34 +20,7 @@ DATABASE_PATH=./data/research.sqlite pnpm run taxonomy:sync --apply
 DATABASE_PATH=./data/research.sqlite pnpm run catalog:studio
 ```
 
-From another terminal, run the commands below. The CLI uses Studio at `http://127.0.0.1:4111` by default. Use `--url` for another loopback HTTP origin. Use `pnpm run catalog --help` to see all options.
-
-```sh
-pnpm run catalog add --input "Festival name or research note"
-pnpm run catalog add --home-scope it --input "Conference name and organizer URL"
-pnpm run catalog refresh --event EVENT_ID --event ANOTHER_EVENT_ID --scope current
-pnpm run catalog refresh --event EVENT_ID --apply --json
-```
-
-Select the home catalog on add. The default is Festivals. A refresh uses the catalog of the saved Event. Each Event has its own workflow run. Preview is the default. It rolls back catalog changes and saves the private report. `--apply` starts fresh research. Use `--republish` to permit withdrawn records to publish again.
-
-The command waits for each result and shows the outcome and run IDs. `--json` prints the workflow summaries and failures. Open **Workflows → catalog-ingestion → Recent runs** in Studio. Inspect **build-report** for budget counts, operations, field changes, reasons and sources. Inspect **load-context** for saved Editions and **general-facts** for selected Editions. For an early duplicate skip, inspect **load-context** or the final saved state. When a group returns to a specialist, inspect its path, trigger, note and result in the repair records. Use the latest record for each path to check the final decision. An approved withdrawal retains its reason in that record. A final local failure has a rejection, a failure reason and an unresolved item for its full path. Earlier failures can remain after recovery. Partial research can still save independent changes. Inspect operations, receipts and the catalog outcome to see the result. To cancel active work, use Studio. If the command loses its connection after sending a start request, check Recent runs with the workflow ID before starting a new run.
-
-Configure the model, source providers, and limits in the Studio environment. See `.env.example` for current defaults. The last model step is reserved for a final response. Add sends no saved Event list to Research or General, so unrelated catalog growth does not increase their input. Refresh supplies one saved Event. Each serialized role input has a limit of 400,000 UTF-16 code units. An input above that limit fails without truncation. See the [ingestion guide](ingestion-process.md) for source handling and report details.
-
-### Saved source evidence
-
-Source collection saves private canonical Markdown and separate evidence JSON under `data/ingestion-sources/<startedAt>_<runId>/sources/`. An early duplicate skip has no source artifacts. The folder starts with the run start time in UTC, with milliseconds and hyphens in place of time colons. For example: `2026-11-03T02-19-21.123Z_<runId>`. Sorting folder names orders new runs by start time. Reports and provenance keep the original run ID. Existing files stay at their recorded paths.
-
-Set `CATALOG_SOURCE_DIRECTORY` to change the root. Relative paths resolve from the application root, independently of the process working directory. Markdown has application provenance frontmatter followed by the unchanged canonical page, including source metadata as source claims.
-
-The workflow collection result contains the source list and artifact paths. There is no manifest file or opt-in capture flag. Reader failure and input-limit cases retain available Markdown. Storage failure stops dependent work. Files use private directory and file permissions.
-
-Source artifacts have no automatic retention. Deleting workflow history does not delete them. Remove a run directory explicitly after it is no longer needed. Preserve files referenced by runs you still need to inspect. Hosted Studio must mount this directory on persistent private storage.
-
-## Local Studio ingestion
-
-Run `pnpm run catalog:studio`, open `http://127.0.0.1:4111` in the built-in Browser, and choose Workflows → `catalog-ingestion`. Inspection needs no model credentials or catalog; execution needs the migrated `DATABASE_PATH` and OpenRouter settings from `.env`.
+Open `http://127.0.0.1:4111` in the built-in Browser and choose Workflows → `catalog-ingestion`. Inspection needs no model credentials or catalog.
 
 ```json
 { "mode": "add", "input": "Festival name, URL, pin, or other clues" }
@@ -57,14 +30,28 @@ Run `pnpm run catalog:studio`, open `http://127.0.0.1:4111` in the built-in Brow
 {
   "mode": "refresh",
   "input": { "eventId": "EVENT_ID", "scope": "full" },
-  "dryRun": false,
+  "dryRun": true,
   "republish": false
 }
 ```
 
-In Form view, choose `add` and replace the contents of the text box under Input with your note. For an IT conference, set the top-level `homeScope` to `it`. For `refresh`, fill in Event Id and optionally choose Scope. The default scope is full. In JSON view, Scope also accepts the [typed task object](ingestion-process.md#define-scope), for example `{"version":1,"tasks":[{"target":"event","fields":["description"]}]}`. The CLI accepts only full/current.
+In Form view, choose `add` and replace the contents of the text box under Input with your note. For an IT conference, set the top-level `homeScope` to `it`. For `refresh`, fill in Event Id and optionally choose Scope. The default scope is full. In JSON view, Scope also accepts the [typed task object](ingestion-process.md#define-scope), for example `{"version":1,"tasks":[{"target":"event","fields":["description"]}]}`.
 
-Preview is the default. Inspect intermediate results and the final report in the workflow view. Use native cancellation while a run is active; after interruption, start a fresh run. Per-step execution, resume, restart, and time travel are unsupported. See the [workflow steps](ingestion-process.md#workflow-steps) for the shared CLI/Studio lifecycle.
+Preview is the default. It rolls back catalog changes and saves the private report. Set `dryRun` to `false` to apply changes in a new run. Set `republish` to `true` to permit withdrawn records to publish again. Use Studio to cancel active work. After an interruption, start a fresh run. Per-step execution, resume, restart, and time travel are unsupported. See the [workflow steps](ingestion-process.md#workflow-steps).
+
+Open **Workflows → catalog-ingestion → Recent runs** to inspect results. Inspect **build-report** for budget counts, operations, field changes, reasons and sources. Inspect **load-context** for saved Editions or an early duplicate skip. Inspect **general-facts** for selected Editions. When a group returns to a specialist, inspect its path, trigger, note and result in the repair records. Use the latest record for each path to check the final decision. An approved withdrawal retains its reason in that record. A final local failure has a rejection, a failure reason and an unresolved item for its full path. Earlier failures can remain after recovery. Partial research can still save independent changes. Inspect operations, receipts and the catalog outcome to see the result.
+
+Configure the model, source providers, and limits in the Studio environment. See `.env.example` for current defaults. The last model step is reserved for a final response. Add sends no saved Event list to Research or General, so unrelated catalog growth does not increase their input. Refresh supplies one saved Event. Each serialized role input has a limit of 400,000 UTF-16 code units. An input above that limit fails without truncation. See the [ingestion guide](ingestion-process.md) for source handling and report details.
+
+### Saved source evidence
+
+Source collection saves private canonical Markdown and separate evidence JSON under `data/ingestion-sources/<startedAt>_<runId>/sources/`. An early duplicate skip has no source artifacts. The folder starts with the run start time in UTC, with milliseconds and hyphens in place of time colons. For example, `2026-11-03T02-19-21.123Z_<runId>`. Sorting folder names orders new runs by start time. Reports and provenance keep the original run ID. Existing files stay at their recorded paths.
+
+Set `CATALOG_SOURCE_DIRECTORY` to change the root. Relative paths resolve from the application root, independently of the process working directory. Markdown has application provenance frontmatter followed by the unchanged canonical page, including source metadata as source claims.
+
+The workflow collection result contains the source list and artifact paths. There is no manifest file or opt-in capture flag. Reader failure and input-limit cases retain available Markdown. Storage failure stops dependent work. Files use private directory and file permissions.
+
+Source artifacts have no automatic retention. Deleting workflow history does not delete them. Remove a run directory explicitly after it is no longer needed. Preserve files referenced by runs you still need to inspect. Hosted Studio must mount this directory on persistent private storage.
 
 ## Studio catalog assistant
 
@@ -114,6 +101,16 @@ bearer_token_env_var = "EVENTROAM_CATALOG_MCP_TOKEN"
 
 Ask Codex to find an Event by name to check `query_catalog`. It can also read batch progress and saved ingestion reports. Ask for an add or refresh when you want Studio to apply changes. Give `add_events` one complete description for each Event. For a refresh, Codex first finds the existing Event IDs and sends them to `refresh_events`. Both tools always use apply mode. Keep the `batchId` and `acceptedCount` so you can find the saved results. If the tool loses its response, follow [Find a lost batch receipt](#find-a-lost-batch-receipt).
 
+### Edit saved records
+
+Ask Codex for a specific edit to an existing Event or Edition. Codex uses `query_catalog` to find the record ID and any link IDs. The edit tools write immediately. Each target in a call has its own transaction and result.
+
+- `update_catalog_fields` takes the new values in `set`. Omit a field to keep it. Use `null` to clear a nullable field. Give the complete `price` block or `termIds` list to replace it.
+- `edit_catalog_links` takes `add`, `update`, or `remove` in each `targets` entry. To remove a link, give its owner in `kind` and `id`, and put the link ID in `remove`. An Edition can display a link owned by its Event. Removing an Edition link can expose a link of the same kind from the Event. A later refresh can add a link again.
+- `set_catalog_publication` takes `action` equal to `publish` or `withdraw`. Withdrawing an Event hides its Editions on the site and keeps their saved publication states. A normal refresh does not republish withdrawn records.
+
+Check the `changed`, `unchanged`, or `failed` result for each target. Invalid arguments reject the whole call. A target failure can appear with successful results for other targets. The catalog records each change under `catalog-mcp`. If the response is lost, check the saved state before retrying. Changing a link's URL or kind can assign a new ID. Find it by owner, kind, and new URL.
+
 ## Background execution
 
 Studio processes accepted jobs in its own server process. Run `pnpm run catalog:studio` locally or `pnpm run studio:start` after a production build. The catalog must already exist and be migrated. Startup and submission do not create or migrate it. Run one Studio server per catalog; there is no processor lock.
@@ -138,7 +135,7 @@ On SIGINT or SIGTERM, Studio stops taking jobs, cancels its active queued workfl
 
 Deploy code that accepts custom scope before enabling custom submission. Before rollback to code that accepts presets only, stop the queue and finish or cancel pending custom jobs, including interrupted running jobs. Do not let older code retry a custom job. Report versions 7 and 8 remain readable; version 9 adds effective scope and field outcomes without a database migration.
 
-Jobs and runs remain in private catalog history without automatic expiry. The CLI and Studio workflow form start direct runs in Studio. See [Infrastructure](infrastructure.md#application-containers) for deployment and database transfers.
+Jobs and runs remain in private catalog history without automatic expiry. See [Infrastructure](infrastructure.md#application-containers) for deployment and database transfers.
 
 ### Find a lost batch receipt
 
@@ -146,11 +143,11 @@ If the acceptance response is lost, find recent batches through catalog SQL. Mat
 
 ## Workflow history
 
-Studio saves workflow snapshots, including intermediate results, to `CATALOG_WORKFLOW_DATABASE_PATH` (default `data/mastra-workflows.sqlite`). This includes runs started by the CLI. Relative paths use the project root. Keep this store separate from other data files.
+Studio saves workflow snapshots, including intermediate results, to `CATALOG_WORKFLOW_DATABASE_PATH` (default `data/mastra-workflows.sqlite`). Relative paths use the project root. Keep this store separate from other data files.
 
 Open Workflows → catalog-ingestion → Recent runs to inspect an execution. Inspection needs no catalog connection or model key. History supports inspection only; start a new run after interruption.
 
-A history storage failure stops execution with `workflow_history_failed` and CLI exit code 1. Confirmed catalog writes and completed reports remain.
+A history storage failure stops execution with `workflow_history_failed`. Confirmed catalog writes and completed reports remain.
 
 History has no automatic deletion. With Studio running, delete a completed entry with:
 
@@ -164,13 +161,15 @@ To clear all history, stop Studio and other writers, then remove only the workfl
 
 Local Studio keeps logging and tracing off by default. Compose enables both for Studio; each deployment flag can disable its output independently. Tracing supports apply, preview and evaluation, including injected dependencies. Mock calls do not invent tokens or costs. `CATALOG_LOG_LEVEL` accepts `debug`, `info` (default), `warn`, or `error`.
 
-Enable recording when you start Studio. Leave it running when you call the catalog CLI.
+Enable recording when you start Studio.
 
 ```sh
 CATALOG_LOGGING=true CATALOG_TRACING=true pnpm run catalog:studio
 ```
 
 In Studio, open Observability → Logs, Traces or Metrics. Studio uses `CATALOG_OBSERVABILITY_DATABASE_PATH`, which defaults to `data/mastra-observability.duckdb`. Ingestion traces and metrics use the native workflow run ID. Trace metadata also contains the durable `ingestionRunId`; application logs and reports retain that durable ID. For standalone evaluation recording, see the [eval guide](ingestion-evals.md#usage-and-storage-failures). The [ingestion guide](ingestion-process.md#execution-metrics) describes metric eligibility, recorded fields, cost semantics and privacy boundaries.
+
+The DuckDB exporter omits `messages` and `systemMessages` from `prepare-step` input and removes `reasoning.encrypted` blocks from span data. Open `model_inference` to inspect the recorded model input. The exporter keeps readable reasoning summaries and token counts.
 
 Open the `catalog-ingestion` root span to inspect failures. Its `ERROR` retains the available model exception message and stack. Its `metadata.failure` identifies the error code, role, model, and available HTTP status, provider code, retry flag, or exhausted limit. Its `OUTPUT.errors` contains the report errors, including validation messages when no exception occurred. Earlier traces keep their recorded fields.
 

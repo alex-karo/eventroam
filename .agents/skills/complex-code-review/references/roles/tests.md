@@ -10,6 +10,7 @@ choices. An absence assertion is valuable when absence is a meaningful contract
 (for example, private content must not be stored); removing an internal mechanism
 does not automatically require a new test proving that its former field is absent.
 Do not propose extra coverage solely because a helper or code path exists.
+Flag assertions that fail when the implementation changes but the contract still holds.
 
 Check for redundant tests when the same behavior is already protected by other cases or tests at another level. Compare scenarios, assertions, exercised boundaries, and failure modes; shared code coverage alone does not establish redundancy. Name the tests that retain the protection and the practical cost avoided by removal or consolidation. Preserve distinct unit, integration, and end-to-end guarantees when they detect different failures or provide useful fault isolation.
 

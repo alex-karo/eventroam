@@ -1,22 +1,23 @@
+import { CatalogFooter } from "@/components/site/catalog-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import type { PublicEvent, SimilarFestival } from "@/catalog/read/contracts";
 import { Dates } from "@/components/catalog/catalog";
 import { EditionHistory } from "@/components/catalog/edition-history";
 import { placeName } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
-import { eventDescription } from "@/site/event-description";
-import { editionPath } from "@/site/site";
+import { editionPath, siteOrigins } from "@/site/site";
 
 export function EventDetailsPage({
   event,
   alternatives,
 }: Readonly<{ event: PublicEvent; alternatives: SimilarFestival[] }>) {
+  const description = event.description?.trim();
   return (
     <>
       <SiteHeader scope={event.homeScope} />
       <main className="catalog festival-details">
         <h1>{event.name}</h1>
-        <p>{eventDescription(event)}</p>
+        {description && <p>{description}</p>}
         {alternatives.length > 0 && (
           <section aria-labelledby="similar-festivals-heading">
             <h2 id="similar-festivals-heading">Festivals like {event.name}</h2>
@@ -39,14 +40,12 @@ export function EventDetailsPage({
             </ul>
           </section>
         )}
-        <section>
+        <section id="editions">
           <h2>Published editions and history</h2>
           <EditionHistory editions={event.editions} />
         </section>
-        <footer className="privacy-footer">
-          <a href="/privacy">Privacy policy</a>
-        </footer>
       </main>
+      <CatalogFooter apexHref={siteOrigins().apex} className="event-footer" />
     </>
   );
 }

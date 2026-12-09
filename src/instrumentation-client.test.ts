@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("posthog-js", () => ({
   default: {
     init: vi.fn(),
+    capture: vi.fn(),
     captureException: vi.fn(),
     opt_in_capturing: vi.fn(),
     opt_out_capturing: vi.fn(),
@@ -12,6 +13,8 @@ vi.mock("posthog-js", () => ({
 
 let instanceNumber = 0;
 let client: import("posthog-js").PostHog | undefined;
+const frames: FrameRequestCallback[] = [];
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
@@ -21,12 +24,14 @@ beforeEach(() => {
     document.cookie = `${cookie.split("=")[0]}=; Max-Age=0; path=/`;
   }
   window.history.replaceState(null, "", "/");
+  document.title = "";
   vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
   vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "https://analytics.example.test");
   vi.stubEnv("NODE_ENV", "test");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response("{}")),
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+  frames.length = 0;
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+    frames.push(callback),
   );
 });
 afterEach(async () => {
@@ -37,7 +42,22 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function initialize() {
+function nextFrame() {
+  for (const callback of frames.splice(0)) {
+    callback(performance.now());
+  }
+}
+
+async function initialize(
+  beforeLoad?: () => void | Promise<void>,
+  {
+    beforeStart,
+    afterLoaded,
+  }: {
+    beforeStart?: () => void | Promise<void>;
+    afterLoaded?: () => void;
+  } = {},
+) {
   const { PostHog } =
     await vi.importActual<typeof import("posthog-js")>("posthog-js");
   const { default: posthog } = await import("posthog-js");
@@ -48,6 +68,10 @@ async function initialize() {
         ...config,
         request_batching: false,
         disable_external_dependency_loading: true,
+        loaded: (instance) => {
+          config?.loaded?.(instance);
+          afterLoaded?.();
+        },
       },
       `privacy_test_${instanceNumber++}`,
     );
@@ -62,8 +86,36 @@ async function initialize() {
   vi.mocked(posthog.opt_out_capturing).mockImplementation(() =>
     client!.opt_out_capturing(),
   );
+  vi.mocked(posthog.capture).mockImplementation((...args) =>
+    client!.capture(...args),
+  );
+  const previousStarts = vi.mocked(posthog.init).mock.calls.length;
   await import("./instrumentation-client");
+  expect(frames).toHaveLength(0);
+  await beforeStart?.();
+  const { startAnalytics } = await import("./site/analytics-client");
+  startAnalytics();
+  nextFrame();
+  await vi.dynamicImportSettled();
+  expect(posthog.init).toHaveBeenCalledTimes(previousStarts);
+  await beforeLoad?.();
+  nextFrame();
+  await vi.dynamicImportSettled();
   return posthog;
+}
+
+async function observePageviews() {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const { PostHog } =
+    await vi.importActual<typeof import("posthog-js")>("posthog-js");
+  const capture = vi.spyOn(PostHog.prototype, "capture");
+  return () =>
+    capture.mock.results.flatMap((result, index) =>
+      capture.mock.contexts[index] === client &&
+      result.value?.event === "$pageview"
+        ? [result.value.properties]
+        : [],
+    );
 }
 
 function expectCookieless() {
@@ -212,9 +264,33 @@ test("browser error reports use one safe code location and require Allow cookies
   expect(client!.captureException(error)).toBeUndefined();
 });
 
+test.each([true, false])(
+  "an early browser error is reported if consent stays active (%s)",
+  async (keepCookies) => {
+    const error = new Error("Early render error");
+    const chunk = `${window.location.origin}/_next/static/chunks/0cz1d0mv5g_q7.js`;
+    error.stack = `Error: Early render error\n    at render (${chunk}:1:42)`;
+    const posthog = await initialize(async () => {
+      const { chooseAnalytics, reportClientError } =
+        await import("./site/analytics-client");
+      chooseAnalytics("accepted");
+      reportClientError(error);
+      if (!keepCookies) {
+        chooseAnalytics("rejected");
+        chooseAnalytics("accepted");
+      }
+    });
+
+    const reports = vi.mocked(posthog.captureException).mock.results;
+    expect(
+      reports.flatMap(({ value }) => (value ? [value.event] : [])),
+    ).toEqual(keepCookies ? ["$exception"] : []);
+  },
+);
+
 test("Accept creates a persistent ID; Reject removes it; accepting again creates a new ID", async () => {
   await initialize();
-  const { chooseAnalytics, initializeAnalytics } =
+  const { chooseAnalytics, startAnalytics } =
     await import("./site/analytics-client");
   chooseAnalytics("accepted");
   const id = client!.get_distinct_id();
@@ -232,9 +308,184 @@ test("Accept creates a persistent ID; Reject removes it; accepting again creates
   expectCookieless();
   chooseAnalytics("accepted");
   expect(client!.get_distinct_id()).not.toBe(id);
-  initializeAnalytics();
+  startAnalytics();
+  expect(frames).toHaveLength(0);
   const { default: posthog } = await import("posthog-js");
   expect(posthog.init).toHaveBeenCalledOnce();
+});
+
+test("early navigation preserves the entry page view and queued actions", async () => {
+  window.history.replaceState(null, "", "/?utm_source=github&q=private");
+  document.title = "Catalog";
+  const readPageviews = await observePageviews();
+  const posthog = await initialize(undefined, {
+    beforeStart: async () => {
+      const { captureAnalytics } = await import("./site/analytics-client");
+      captureAnalytics("discovery_view_changed", { view: "list" });
+      window.history.pushState(null, "", "/privacy?utm_medium=other");
+      document.title = "Privacy";
+    },
+  });
+  await vi.waitFor(() => {
+    const pageviews = readPageviews();
+    expect(pageviews).toHaveLength(2);
+    expect(pageviews[0]).toMatchObject({
+      $current_url: window.location.origin + "/",
+      $pathname: "/",
+      distinct_id: "$posthog_cookieless",
+      title: "Catalog",
+      utm_source: "github",
+    });
+    expect(pageviews[0]?.utm_medium).toBeUndefined();
+    expect(pageviews[1]).toMatchObject({
+      $current_url: window.location.origin + "/privacy",
+      $pathname: "/privacy",
+      title: "Privacy",
+      utm_medium: "other",
+    });
+  });
+  expect(posthog.capture).toHaveBeenCalledExactlyOnceWith(
+    "discovery_view_changed",
+    expect.objectContaining({ $pathname: "/", view: "list" }),
+  );
+});
+
+test("a route change during SDK startup still captures the entry and destination page views", async () => {
+  window.history.replaceState(null, "", "/?utm_source=github");
+  const readPageviews = await observePageviews();
+  await initialize(undefined, {
+    afterLoaded: () => window.history.pushState(null, "", "/privacy"),
+  });
+  let destinationId: string | undefined;
+  await vi.waitFor(() => {
+    const pageviews = readPageviews();
+    expect(pageviews).toHaveLength(2);
+    expect(pageviews[0]).toMatchObject({
+      $pathname: "/",
+      utm_source: "github",
+    });
+    expect(pageviews[0]?.$prev_pageview_id).toBeUndefined();
+    expect(pageviews[1]).toMatchObject({
+      $pathname: "/privacy",
+      $prev_pageview_id: pageviews[0]?.$pageview_id,
+      $prev_pageview_pathname: "/",
+    });
+    expect(pageviews[1]?.utm_source ?? null).toBeNull();
+    expect(pageviews[1]?.$pageview_id).toEqual(expect.any(String));
+    destinationId = pageviews[1]?.$pageview_id;
+  });
+  expect(client!.capture("promo_link_clicked")?.properties.$pageview_id).toBe(
+    destinationId,
+  );
+});
+
+test("enabling analytics while the SDK loads does not capture an opted-out entry", async () => {
+  window.history.replaceState(null, "", "/?analytics=off&utm_source=github");
+  const readPageviews = await observePageviews();
+  await initialize(() => {
+    localStorage.setItem("eventroam.analytics.choice", "0");
+    window.history.pushState(null, "", "/privacy");
+  });
+  await vi.waitFor(() => {
+    const pages = readPageviews();
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.$pathname).toBe("/privacy");
+    expect(pages[0]?.utm_source ?? null).toBeNull();
+  });
+});
+
+test("accepting cookies on the destination does not attach an ID to the earlier basic view", async () => {
+  window.history.replaceState(null, "", "/?utm_source=github");
+  const readPageviews = await observePageviews();
+  await initialize(async () => {
+    window.history.pushState(null, "", "/privacy");
+    const { chooseAnalytics } = await import("./site/analytics-client");
+    chooseAnalytics("accepted");
+  });
+  await vi.waitFor(() => {
+    const pages = readPageviews();
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.$pathname).toBe("/privacy");
+    expect(pages[0]?.distinct_id).not.toBe("$posthog_cookieless");
+    expect(pages[0]?.utm_source ?? null).toBeNull();
+  });
+});
+
+test.each([
+  { previous: "0", next: "disabled" },
+  { previous: "1", next: "0" },
+])(
+  "another tab clears pending events on $previous to $next even when the choice is restored",
+  async ({ previous, next }) => {
+    const posthog = await initialize(async () => {
+      const { captureAnalytics, syncAnalyticsStorage } =
+        await import("./site/analytics-client");
+      const key = "eventroam.analytics.choice";
+      localStorage.setItem(key, previous);
+      captureAnalytics("discovery_view_changed", { view: "list" });
+      localStorage.setItem(key, next);
+      localStorage.setItem(key, previous);
+      syncAnalyticsStorage(
+        new StorageEvent("storage", {
+          key,
+          oldValue: previous,
+          newValue: next,
+          storageArea: localStorage,
+        }),
+      );
+      captureAnalytics("discovery_view_changed", { view: "map" });
+    });
+    expect(posthog.capture).toHaveBeenCalledExactlyOnceWith(
+      "discovery_view_changed",
+      expect.objectContaining({ view: "map" }),
+    );
+  },
+);
+
+test("revoking cookies clears pending events even when the user accepts again", async () => {
+  const posthog = await initialize(async () => {
+    const { captureAnalytics, chooseAnalytics } =
+      await import("./site/analytics-client");
+    chooseAnalytics("accepted");
+    captureAnalytics("discovery_view_changed", { view: "list" });
+    chooseAnalytics("rejected");
+    chooseAnalytics("accepted");
+    captureAnalytics("discovery_view_changed", { view: "map" });
+  });
+  expect(posthog.capture).toHaveBeenCalledExactlyOnceWith(
+    "discovery_view_changed",
+    expect.objectContaining({ view: "map" }),
+  );
+});
+
+test("disabling analytics before the SDK loads drops pending events and the pageview", async () => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const posthog = await initialize(async () => {
+    const { captureAnalytics, chooseAnalytics } =
+      await import("./site/analytics-client");
+    captureAnalytics("discovery_view_changed", { view: "list" });
+    chooseAnalytics("disabled");
+  });
+  expect(localStorage.getItem("eventroam.analytics.choice")).toBe("disabled");
+  expect(posthog.capture).not.toHaveBeenCalled();
+  expect(client!.capture("$pageview")).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("accepting cookies before the SDK loads does not identify earlier events", async () => {
+  const readPageviews = await observePageviews();
+  const posthog = await initialize(async () => {
+    const { captureAnalytics, chooseAnalytics } =
+      await import("./site/analytics-client");
+    captureAnalytics("discovery_view_changed", { view: "list" });
+    chooseAnalytics("accepted");
+  });
+  expect(posthog.capture).not.toHaveBeenCalled();
+  await vi.waitFor(() => {
+    const pageviews = readPageviews();
+    expect(pageviews).toHaveLength(1);
+    expect(pageviews[0]?.distinct_id).not.toBe("$posthog_cookieless");
+  });
 });
 
 test("saved acceptance restores the same ID on reload", async () => {
@@ -396,7 +647,11 @@ test("off URL blocks the first page view, clears identity, and survives reload",
   vi.resetModules();
   window.history.replaceState(null, "", "/privacy?analytics=off");
   vi.mocked(fetch).mockClear();
-  await initialize();
+  await initialize(() => {
+    expect(document.cookie).toBe("");
+    expect(localStorage.getItem("ph_phc_test_posthog")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
   expect(client!.capture("$pageview")).toBeUndefined();
   expect(fetch).not.toHaveBeenCalled();
   expect(document.cookie).toBe("");

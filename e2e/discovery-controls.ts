@@ -1,13 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-const filterKeys = {
-  Topic: "topic",
-  Topics: "topic",
-  Music: "genre",
-  Tech: "technology",
-  More: "more",
-} as const;
-type FilterLabel = keyof typeof filterKeys;
+type FilterLabel = "Topic" | "Topics" | "Music" | "Tech" | "More";
 
 export async function collapseDevBadge(page: Page) {
   const badge = page.getByRole("button", { name: "Collapse issues badge" });
@@ -29,11 +22,16 @@ export async function openFilter(page: Page, group: FilterLabel) {
 }
 
 export function filterOpener(page: Page, group: FilterLabel) {
-  return page.locator(`.filter-trigger-${filterKeys[group]}:visible`);
+  return page
+    .getByRole("group", { name: "Discovery filters" })
+    .getByRole("button", { name: new RegExp(`^${group}(?::|$)`) });
 }
 
 export async function clearFilters(page: Page) {
-  await page.locator(".clear-filters").click();
+  await page
+    .getByRole("group", { name: "Discovery filters" })
+    .getByRole("button", { name: "Clear all", exact: true })
+    .click();
 }
 
 export async function openEdition(page: Page, name: string) {
@@ -44,7 +42,9 @@ export async function openEdition(page: Page, name: string) {
   });
   if (!(await link.isVisible())) {
     const href = await link.getAttribute("href");
-    link = page.locator(".detail-panel .view-edition");
+    link = page
+      .getByRole("region", { name: "Selected edition details" })
+      .getByRole("link", { name: /^View (festival|conference)$/ });
     await expect(link).toHaveAttribute("href", href!);
   }
   const popup = page.waitForEvent("popup");

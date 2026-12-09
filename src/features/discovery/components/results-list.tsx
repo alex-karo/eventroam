@@ -5,6 +5,10 @@ import { Icon } from "@/components/catalog/icons";
 import { durationDays } from "@/catalog/domain/dates";
 import { placeName, dateRangeParts } from "@/components/catalog/format";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
+import { hasMapPoint } from "../model/map-area";
+
+import layoutStyles from "../discovery.module.css";
+import styles from "./results-list.module.css";
 
 export function ResultsList({
   scope = "festivals",
@@ -13,6 +17,7 @@ export function ResultsList({
   error,
   onSelect,
   onClear,
+  incomplete = false,
   areaEmpty = false,
 }: Readonly<{
   scope?: HomeScope;
@@ -22,13 +27,17 @@ export function ResultsList({
   onSelect: (id: string) => void;
   onClear: () => void;
   areaEmpty?: boolean;
+  incomplete?: boolean;
 }>) {
   const { item } = catalogLabels[scope];
   return (
-    <section className="list-region" aria-label="List results">
+    <section
+      className={`${layoutStyles.listRegion} ${styles.results}`}
+      aria-label="List results"
+    >
       {!error &&
         (results.length ? (
-          <ul className="edition-list">
+          <ul className={styles.editionList}>
             {results.map((edition) => {
               const detailLabel =
                 edition.name ?? `${edition.eventName} ${edition.year}`;
@@ -38,29 +47,35 @@ export function ResultsList({
                 edition.endsOn,
               );
               const days = durationDays(edition.startsOn, edition.endsOn);
-              const notMapped =
-                edition.latitude === null || edition.longitude === null;
+              const notMapped = !hasMapPoint(edition);
               return (
                 <li
                   key={edition.id}
                   className={
-                    selectedId === edition.id ? "selected-edition" : ""
+                    selectedId === edition.id
+                      ? styles.selectedEdition
+                      : undefined
                   }
                 >
                   <button
-                    className="edition-select"
+                    className={styles.editionSelect}
                     type="button"
                     onClick={() => onSelect(edition.id)}
                     aria-label={`${notMapped ? "Select" : "Show on map:"} ${detailLabel}`}
                     aria-pressed={selectedId === edition.id}
                   >
                     <DateBlock date={edition.startsOn} />
-                    <span className="edition-body">
-                      <span className="edition-name">{edition.eventName}</span>
-                      <span className="edition-place">
+                    <span className={styles.editionBody}>
+                      <span
+                        className={styles.editionName}
+                        data-testid="result-name"
+                      >
+                        {edition.eventName}
+                      </span>
+                      <span className={styles.editionPlace}>
                         {place || "Location not announced"}
                       </span>
-                      <span className="edition-meta">
+                      <span className={styles.editionMeta}>
                         <time dateTime={edition.startsOn}>{first}</time>
                         {edition.endsOn !== edition.startsOn && (
                           <>
@@ -75,7 +90,7 @@ export function ResultsList({
                           ` · Est. ${edition.sizeEstimate.toLocaleString("en")} people`}
                       </span>
                       {(edition.dateState === "provisional" || notMapped) && (
-                        <span className="edition-statuses">
+                        <span className={styles.editionStatuses}>
                           {edition.dateState === "provisional" && (
                             <span>Tentative dates</span>
                           )}
@@ -89,7 +104,7 @@ export function ResultsList({
                     </span>
                   </button>
                   <a
-                    className="edition-open"
+                    className={`${styles.editionOpen} ${layoutStyles.editionAction}`}
                     href={editionPath(edition.eventSlug, edition.key)}
                     aria-label={`Open page for ${detailLabel}`}
                     title={`Open ${item} page in a new tab`}
@@ -103,22 +118,24 @@ export function ResultsList({
             })}
           </ul>
         ) : (
-          <div className="notice empty-results">
-            {areaEmpty ? (
-              <>
-                <p>No events in this map area.</p>
-                <p>Move the map or turn Follow map off to see more events.</p>
-              </>
-            ) : (
-              <>
-                <p>No events match these filters.</p>
-                <button type="button" onClick={onClear}>
-                  <Icon name="reset" />
-                  Clear all filters
-                </button>
-              </>
-            )}
-          </div>
+          !incomplete && (
+            <div className={`${layoutStyles.notice} ${styles.emptyResults}`}>
+              {areaEmpty ? (
+                <>
+                  <p>No events in this map area.</p>
+                  <p>Move the map or turn Follow map off to see more events.</p>
+                </>
+              ) : (
+                <>
+                  <p>No events match these filters.</p>
+                  <button type="button" onClick={onClear}>
+                    <Icon name="reset" />
+                    Clear all filters
+                  </button>
+                </>
+              )}
+            </div>
+          )
         ))}
     </section>
   );

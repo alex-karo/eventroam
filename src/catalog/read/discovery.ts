@@ -149,8 +149,20 @@ export function classificationSlugsByEdition(
 export function publicSummaries(
   client: Database.Database,
   homeScope: HomeScope = "festivals",
+  condition?: SQL,
 ): DiscoverySummary[] {
-  const rows = publicSummaryRows(client, homeScope);
+  return classifyDiscoveryRows(
+    client,
+    homeScope,
+    publicSummaryRows(client, homeScope, condition),
+  );
+}
+
+export function classifyDiscoveryRows(
+  client: Database.Database,
+  homeScope: HomeScope,
+  rows: SummaryRow[],
+): DiscoverySummary[] {
   const termsByEdition = classificationSlugsByEdition(
     client,
     rows.map((row) => row.id),

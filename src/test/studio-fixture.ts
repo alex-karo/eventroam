@@ -10,6 +10,34 @@ import { testFixtures } from "./fixtures";
 export type StudioScenario = "success" | "cancel" | "persistence" | "recording";
 export const STUDIO_FIXTURE_EVENT_ID = "00000000-0000-4000-8000-000000000001";
 
+export async function requestWorkflow(
+  studio: { baseUrl: string },
+  path: string,
+  body?: Record<string, unknown>,
+) {
+  const response = await fetch(
+    `${studio.baseUrl}/api/workflows/catalog-ingestion/${path}`,
+    {
+      method: body ? "POST" : "GET",
+      headers: body ? { "content-type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    },
+  );
+  return { response, text: await response.text() };
+}
+
+export async function createWorkflowRun(studio: { baseUrl: string }) {
+  const { response, text } = await requestWorkflow(studio, "create-run", {});
+  if (response.status !== 200) {
+    throw new Error(`Fixture run creation failed: ${text}`);
+  }
+  const { runId } = JSON.parse(text) as { runId: string };
+  if (!runId) {
+    throw new Error("Fixture run response has no ID");
+  }
+  return runId;
+}
+
 function freePort(): Promise<number> {
   return new Promise((resolvePort, reject) => {
     const server = createServer();
@@ -34,14 +62,16 @@ export async function startStudioFixture(
     catalog?: boolean;
     ui?: boolean;
     directory?: string;
-    inspectionOnly?: boolean;
     mcpToken?: string;
   } = {},
 ) {
   const root = options.root ?? process.cwd();
   const directory =
     options.directory ?? mkdtempSync(join(tmpdir(), "eventroam-studio-"));
-  const catalogPath = join(directory, "catalog.sqlite");
+  const catalogPath = join(
+    directory,
+    options.catalog === false ? "absent-catalog.sqlite" : "catalog.sqlite",
+  );
   const tracePath = join(directory, "observability.duckdb");
   const workflowPath = join(directory, "workflows.sqlite");
   const maintenancePath = join(directory, "maintenance");
@@ -88,13 +118,9 @@ export async function startStudioFixture(
         CATALOG_TRACING: scenario === "recording" ? "true" : "false",
         CATALOG_LOGGING: scenario === "recording" ? "true" : "false",
         STUDIO_FIXTURE_SCENARIO: scenario,
-        STUDIO_FIXTURE_INSPECTION_ONLY: options.inspectionOnly
-          ? "true"
-          : "false",
         STUDIO_FIXTURE_PORT: String(port),
-        OPENROUTER_API_KEY: options.inspectionOnly
-          ? ""
-          : "OFFLINE_FIXTURE_ONLY",
+        OPENROUTER_API_KEY:
+          options.catalog === false ? "" : "OFFLINE_FIXTURE_ONLY",
       },
       stdio: ["ignore", "pipe", "pipe"],
     },

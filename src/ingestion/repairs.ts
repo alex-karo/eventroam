@@ -513,13 +513,14 @@ export class ProposalRepairs {
       const entry = records[index];
       const support = new Set(replyReferences(value, "evidenceIds"));
       entry.evidence = ctx.corpus.evidence.filter(({ id }) => support.has(id));
-      if (!issues.some((issue) => issue.group.path === group.path)) {
-        setPath(merged, group.rawPath, value);
-        if (group.owner !== "location") {
-          this.mergeFinding(merged, revision, group.path);
-        }
-        this.mergeQuestions(merged, revision, group, entry, value == null);
+      if (issues.some((issue) => issue.group.path === group.path)) {
+        continue;
       }
+      setPath(merged, group.rawPath, value);
+      if (group.owner !== "location") {
+        this.mergeFinding(merged, revision, group.path);
+      }
+      this.mergeQuestions(merged, revision, group, entry, value == null);
     }
     for (const { group } of issues) {
       this.dropGroup(merged, group);

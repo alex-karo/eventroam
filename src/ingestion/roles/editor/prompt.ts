@@ -8,7 +8,7 @@ import {
 } from "../prompts";
 import { classificationInstructions as classificationRules } from "../classification/rules";
 
-export const EDITOR_PROMPT_VERSION = "proposal-review-v101";
+export const EDITOR_PROMPT_VERSION = "proposal-review-v103";
 
 const commonReview = `## Scope
 
@@ -138,18 +138,15 @@ ${descriptionScopeRule}
 
 ### Tickets
 
-- Review the proposed variants only.
+- Tickets selects the offers. Check the price, coverage, sale status and material terms of the selected offers and the proposed base price. Do not request missing offers or ticket blocks.
 - Shared Edition context can support offers without a repeated year label.
 - Exclude offers for other years and all payment plans, deposits, financing fees and instalments.
-- Check price, admission and availability separately.
 ${observedTicketOfferRule}
-- Return the entire block for a material error and ask the owner to keep supported variants.
-- Limited passes and admission-and-stay packages can be offers.
+- Return the block only for a material error in a selected offer or proposed base price. Name the error and ask Tickets to keep supported offers.
 ${ticketBasePriceRule}
+- A paid base price must come from a ticket sold separately from accommodation.
 - Explicitly free full-programme admission may have an empty variant list.
-- The block covers observed offers.
 - Unknown availability, an inaccessible checkout or unverified saved offers do not make supported offers invalid.
-- Return a missing block only for a specific supported offer, price or admission term.
 
 ### Ticket currency
 

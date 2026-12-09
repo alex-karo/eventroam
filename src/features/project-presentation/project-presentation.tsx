@@ -31,13 +31,18 @@ function EmailLink({
 
 function CatalogLink({
   href,
+  destination = "festivals",
   children,
-}: Readonly<{ href: string; children: ReactNode }>) {
+}: Readonly<{
+  href: string;
+  destination?: "festivals" | "it";
+  children: ReactNode;
+}>) {
   return (
     <PromoLink
       className={styles.textLink}
       href={href}
-      destination="festivals"
+      destination={destination}
       placement="example"
     >
       {children}
@@ -47,10 +52,10 @@ function CatalogLink({
 
 function PresentationLayout({
   children,
-  service,
+  page,
 }: Readonly<{
   children: ReactNode;
-  service?: "data" | "custom-systems";
+  page?: "data" | "custom-systems" | "api-mcp";
 }>) {
   return (
     <div className={styles.page}>
@@ -59,22 +64,28 @@ function PresentationLayout({
           <Link
             className={styles.brand}
             href="/"
-            aria-current={service ? undefined : "page"}
+            aria-current={page ? undefined : "page"}
           >
             Eventroam<span aria-hidden="true">.</span>
           </Link>
-          <nav aria-label="Services" className={styles.navigation}>
+          <nav aria-label="Main navigation" className={styles.navigation}>
             <Link
               href="/data"
-              aria-current={service === "data" ? "page" : undefined}
+              aria-current={page === "data" ? "page" : undefined}
             >
               Data for your product
             </Link>
             <Link
               href="/custom-systems"
-              aria-current={service === "custom-systems" ? "page" : undefined}
+              aria-current={page === "custom-systems" ? "page" : undefined}
             >
               Custom agent pipelines
+            </Link>
+            <Link
+              href="/api-mcp"
+              aria-current={page === "api-mcp" ? "page" : undefined}
+            >
+              API and MCP
             </Link>
           </nav>
         </header>
@@ -99,12 +110,10 @@ function Contact({ children }: Readonly<{ children: ReactNode }>) {
   );
 }
 
-export function ProjectPresentation({ festivalsHref }: Readonly<Props>) {
-  const editionHref = new URL(
-    editionPath("marco-polo-fest-3f7d7e45", "2026"),
-    festivalsHref,
-  ).href;
-
+export function ProjectPresentation({
+  festivalsHref,
+  itHref,
+}: Readonly<Props & { itHref: string }>) {
   return (
     <PresentationLayout>
       <section className={styles.introduction} aria-labelledby="home-title">
@@ -114,25 +123,21 @@ export function ProjectPresentation({ festivalsHref }: Readonly<Props>) {
           </h1>
           <div>
             <p className={styles.lead}>
-              We collect and update data from public sources. We deliver it to
-              you or build a pipeline for your team.
+              Get up-to-date public data or a custom system to collect it.
             </p>
-            <EmailLink placement="hero">Discuss your data needs</EmailLink>
+            <EmailLink placement="hero">Email us</EmailLink>
           </div>
         </div>
       </section>
 
-      <DataProcess>
-        <CatalogLink href={editionHref}>View the catalog record</CatalogLink>
-      </DataProcess>
+      <DataProcess />
 
       <div className={styles.services}>
         <section className={styles.service}>
           <h2>Data for your product</h2>
           <p>
-            Use records with the details your product needs. See how our live
-            festival catalog uses the same data for its listings, map, and
-            festival pages.
+            Use data from our catalogs in your maps, calendars, and event
+            listings.
           </p>
           <Link className={styles.textLink} href="/data">
             <span className={styles.serviceLinkLabel}>
@@ -158,14 +163,27 @@ export function ProjectPresentation({ festivalsHref }: Readonly<Props>) {
 
       <section className={styles.example} aria-labelledby="example-title">
         <div>
-          <h2 id="example-title">The live festival catalog</h2>
-          <p>
-            Browse festivals by date and place, compare locations on a map, and
-            open an edition to see its details.
-          </p>
-          <CatalogLink href={festivalsHref}>
-            Browse the festival catalog
-          </CatalogLink>
+          <h2 id="example-title">Explore our catalogs</h2>
+          <div className={styles.catalogs}>
+            <div>
+              <h3>Festivals</h3>
+              <p>
+                Find festivals by date, place, and music genre. Check venues and
+                ticket details.
+              </p>
+              <CatalogLink href={festivalsHref}>Browse festivals</CatalogLink>
+            </div>
+            <div>
+              <h3>IT conferences</h3>
+              <p>
+                Find conferences by topic and technology. Check dates, venues,
+                talk languages, and ticket details.
+              </p>
+              <CatalogLink href={itHref} destination="it">
+                Browse IT conferences
+              </CatalogLink>
+            </div>
+          </div>
         </div>
         <figure className={styles.preview}>
           <div
@@ -189,6 +207,43 @@ export function ProjectPresentation({ festivalsHref }: Readonly<Props>) {
       <Contact>
         Tell us what information you need and how you plan to use it.
       </Contact>
+    </PresentationLayout>
+  );
+}
+
+export function ApiAccessPage() {
+  const subject = encodeURIComponent("Eventroam API and MCP waitlist");
+  const body = encodeURIComponent(
+    "Please email me when Eventroam API and MCP access opens.",
+  );
+
+  return (
+    <PresentationLayout page="api-mcp">
+      <section className={styles.introduction} aria-labelledby="api-title">
+        <div className={styles.introCopy}>
+          <div>
+            <p className={styles.status}>Coming soon</p>
+            <h1 id="api-title">
+              Eventroam <span>API and MCP</span>
+            </h1>
+          </div>
+          <div>
+            <p className={styles.lead}>
+              Use the API to get festival and conference data for your app. Use
+              MCP to let your AI assistant search the catalogs.
+            </p>
+            <a
+              className={styles.emailLink}
+              href={`mailto:${email}?subject=${subject}&body=${body}`}
+            >
+              Join the waitlist by email
+            </a>
+            <p className={styles.waitlistNote}>
+              Send the email to {email} to get an update when access opens.
+            </p>
+          </div>
+        </div>
+      </section>
     </PresentationLayout>
   );
 }
@@ -235,7 +290,7 @@ export function DataServicePage({ festivalsHref }: Readonly<Props>) {
   ).href;
 
   return (
-    <PresentationLayout service="data">
+    <PresentationLayout page="data">
       <ServiceIntro
         title="Data for your product"
         action="Discuss your data needs"
@@ -318,7 +373,7 @@ export function CustomSystemsPage({ festivalsHref }: Readonly<Props>) {
   ).href;
 
   return (
-    <PresentationLayout service="custom-systems">
+    <PresentationLayout page="custom-systems">
       <ServiceIntro
         title="Custom agent pipelines"
         action="Discuss your workflow"

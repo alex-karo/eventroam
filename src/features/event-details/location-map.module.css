@@ -1,0 +1,34 @@
+.map {
+  position: relative;
+  height: clamp(200px, 30vw, 320px);
+  overflow: hidden;
+  border-block: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.canvas {
+  height: 100%;
+  width: 100%;
+}
+
+.fallback {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  right: 1rem;
+  background: var(--warning-surface);
+  padding: 0.75rem;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+}
+
+.map:not(:has(.canvas)) {
+  height: auto;
+  padding: 0 15px;
+  border: 0;
+  background: var(--surface);
+}
+
+.map:not(:has(.canvas)) > .fallback {
+  position: static;
+}

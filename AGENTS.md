@@ -6,6 +6,8 @@ Eventroam is a worldwide event catalog in English. See the [README](README.md) f
 
 Use fast track for clear, local changes with low risk, including small changes to behavior. Implement the change and run focused checks. Update current guides when the change affects their steps or a lasting rule. Fast track needs no planning artifacts.
 
+When you remove functionality, do not add new tests. Update or remove existing tests as needed.
+
 Use full OpenSpec when the user asks for it or the work meets one of these conditions.
 
 - It adds a capability or makes a material change to a contract.
@@ -15,6 +17,15 @@ Use full OpenSpec when the user asks for it or the work meets one of these condi
 When you change a contract, consider its existing consumers and production data. Read the [change workflow](docs/change-workflow.md#choose-a-workflow) for full OpenSpec or help choosing a workflow.
 
 Correct statements that the change makes inaccurate. Add information only when readers need it for a specific task or to understand a lasting rule or decision. For help placing information, see [Update documentation](docs/change-workflow.md#update-documentation). Run `pnpm run openspec:validate` for OpenSpec edits and `pnpm run docs:check` for documentation edits.
+
+## Implementation and checks
+
+- Use the simplest solution that meets the requirements. Name the case that needs each new abstraction, validation rule, or setting.
+- Check the changed behavior through its normal entry point. Include a relevant failure or boundary case when it helps detect a regression.
+- Test the contract of the code under test. Avoid assertions about implementation details that can change without breaking that contract.
+- Before you call a failure a regression, run the same check on the change and its base revision. Use the same inputs and settings. Report the revisions you checked.
+
+Run `pnpm run test:e2e` before handoff when a change affects either public catalog site. Follow the [browser testing guide](docs/testing.md#browser-checks).
 
 ## Project references
 

@@ -48,6 +48,11 @@ export default async function PrivacyPage() {
           are useful and to improve the catalog. We use a persistent analytics
           identifier only with your consent.
         </p>
+        <p>
+          If you join the API and MCP waitlist by email, we use your address to
+          tell you when access opens. To leave the waitlist, email us at the
+          address above.
+        </p>
       </section>
       <section>
         <h2>Website analytics</h2>

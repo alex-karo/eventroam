@@ -18,7 +18,7 @@ Each host serves `/privacy` with links to disable analytics or choose basic or e
 
 For Compose, set `EVENTROAM_POSTHOG_KEY` and `EVENTROAM_POSTHOG_HOST`. These supply browser build arguments for website analytics and Studio runtime settings for [ingestion stage events](ingestion-process.md#inspect-ingestion-metrics-in-posthog). Rebuild the web image after changing them. Use [Mastra Studio](ingestion-tools.md#local-trace-inspection) to inspect local AI traces and the available token and cost metrics.
 
-The project pages record `promo_link_clicked` for email contact links (`destination: "email"`, `placement: "hero" | "footer"`) and links to the festival catalog (`destination: "festivals"`, `placement: "example"`). Earlier contact clicks have `destination: "linkedin"`. The event counts link clicks.
+The project pages record `promo_link_clicked` for service contact links (`destination: "email"`, `placement: "hero" | "footer"`) and links to the festival and IT catalogs (`destination: "festivals" | "it"`, `placement: "example"`). Earlier contact clicks have `destination: "linkedin"`. The event counts link clicks.
 
 Use these public links to separate GitHub traffic:
 
@@ -31,9 +31,13 @@ To disable all new browser analytics, open the link once on each deployed host.
 
 - https://eventroam.org/?analytics=off
 - https://festivals.eventroam.org/?analytics=off
-- https://it.eventroam.org/?analytics=off (after the IT launch)
+- https://it.eventroam.org/?analytics=off
 
 Set the choice on each origin. Use `?analytics=on` to allow cookies or `?analytics=basic` to restore basic capture. Clearing site storage returns to basic mode and shows the banner. If storage is blocked, the banner choice applies to the current page only. Events collected before opt-out can finish delivery and remain in PostHog.
+
+The banner covers the bottom of the viewport on every page. Scroll to reach links and controls above the banner. On the catalog home pages, the map and results keep their height when the banner opens.
+
+The SDK loads after the first page paint. Visitors can use the banner while it loads. Analytics keeps the entry page and its campaign if the visitor navigates within the site before the SDK is ready.
 
 Let the SDK handle consent transitions and page views. See the [analytics client](../src/site/analytics-client.ts) for consent behavior and SDK settings. Choices apply per origin and propagate to other open tabs. Rejection or full opt-out removes stored analytics identity. Keep search text, private evidence, query strings, and URL fragments out of analytics events.
 

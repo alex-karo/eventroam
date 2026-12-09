@@ -5,6 +5,7 @@ export type DiscoveryVisit = {
   scroll: number;
   selectedId: string | null;
   followMap: boolean;
+  listLimit?: number;
 };
 const stateKey = "eventroamDiscovery";
 const storagePrefix = "eventroam:discovery:";
@@ -61,6 +62,9 @@ export function readVisit(token: string | null): DiscoveryVisit | null {
       scroll: value.scroll,
       selectedId: value.selectedId,
       followMap: value.followMap ?? true,
+      ...(Number.isSafeInteger(value.listLimit) && value.listLimit > 0
+        ? { listLimit: value.listLimit }
+        : {}),
     };
   } catch {
     return null;

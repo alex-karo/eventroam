@@ -1,21 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { getAnalyticsChoice, type AnalyticsChoice } from "@/site/analytics";
-import { chooseAnalytics, initializeAnalytics } from "@/site/analytics-client";
+import {
+  chooseAnalytics,
+  startAnalytics,
+  syncAnalyticsStorage,
+} from "@/site/analytics-client";
 
 export function AnalyticsBanner() {
   const [choice, setChoice] = useState<AnalyticsChoice | "loading">("loading");
   const banner = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const sync = () => {
-      setChoice(getAnalyticsChoice());
-      initializeAnalytics();
+    const syncChoice = () => setChoice(getAnalyticsChoice());
+    const storageChanged = (event: StorageEvent) => {
+      syncAnalyticsStorage(event);
+      syncChoice();
     };
-    sync();
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    syncChoice();
+    window.addEventListener("storage", storageChanged);
+    startAnalytics();
+    return () => window.removeEventListener("storage", storageChanged);
   }, []);
 
   useEffect(() => {
@@ -45,7 +52,6 @@ export function AnalyticsBanner() {
   function choose(next: Exclude<AnalyticsChoice, null>) {
     chooseAnalytics(next);
     setChoice(next);
-    initializeAnalytics();
   }
 
   return (
@@ -57,7 +63,9 @@ export function AnalyticsBanner() {
       <p>
         We use basic statistics to improve Eventroam. Allow cookies to help us
         understand return visits and diagnose browser errors.{" "}
-        <a href="/privacy">Learn more</a>
+        <Link href="/privacy" prefetch={false}>
+          Learn more
+        </Link>
       </p>
       <div className="analytics-banner-actions">
         <button type="button" onClick={() => choose("disabled")}>

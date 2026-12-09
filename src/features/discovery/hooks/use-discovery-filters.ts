@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import posthog from "posthog-js";
+import { captureAnalytics } from "@/site/analytics-client";
 import type { FilterGroup } from "../components/filter-groups";
 import {
   emptyFilters,
@@ -92,7 +92,7 @@ export function useDiscoveryFilters({
         catalog,
         today,
       ).length;
-      posthog.capture(
+      captureAnalytics(
         source === "search"
           ? "discovery_search_submitted"
           : "discovery_filters_applied",

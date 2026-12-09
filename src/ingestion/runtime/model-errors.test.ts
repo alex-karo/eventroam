@@ -8,7 +8,11 @@ test("nested model errors retain only bounded diagnostic metadata", () => {
   const cause = Object.assign(new TypeError(secret), {
     code: "ECONNRESET",
     isRetryable: true,
-    cause: Object.assign(new Error(secret), { code: 429 }),
+    cause: Object.assign(new Error(secret), {
+      name: `${secret}_CAUSE`,
+      code: 429,
+      cause: new Error(secret),
+    }),
   });
   const error = Object.assign(new Error(secret), {
     name: secret,

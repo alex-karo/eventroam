@@ -1,96 +1,95 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { PublicEdition } from "@/catalog/read/contracts";
-import { TicketPrice } from "@/components/catalog/catalog";
 import { ExternalLinks } from "@/components/catalog/external-links";
+import { basePrice, categoryPrice } from "@/components/catalog/format";
+import { editionLinks } from "./edition-links";
+import type { TicketOffer } from "./edition-ticket-offer";
+import { OrganizerLinks } from "./organizer-links";
 
-type Links = PublicEdition["links"];
-type BookingLinks = { links: Links; primaryUrl?: string };
-
-export function editionLinkGroups(
-  edition: Pick<PublicEdition, "links" | "status" | "soldOut">,
+function bookingPrice(
+  edition: PublicEdition,
   past: boolean,
+  offer: TicketOffer | null,
 ) {
-  const bookingLinks: Links = [];
-  const otherLinks: Links = [];
-  const ticketLinks: Links = [];
-  const officialLinks: Links = [];
-  for (const link of edition.links) {
-    if (link.kind === "ticketing") {
-      ticketLinks.push(link);
-    } else if (link.kind === "official_site") {
-      officialLinks.push(link);
-    } else {
-      otherLinks.push(link);
-      continue;
-    }
-    bookingLinks.push(link);
+  if (offer?.replacesPublishedPrice) {
+    return {
+      label: offer.category.label,
+      amount: categoryPrice(offer.category),
+      note: "Check availability and fees.",
+    };
   }
 
-  const preferTicketLink =
-    !past && edition.status !== "cancelled" && edition.status !== "postponed";
-  const ticketLink = preferTicketLink ? ticketLinks[0] : undefined;
-  const booking: BookingLinks =
-    ticketLink && edition.soldOut
-      ? {
-          // Keep the ticket label when an official link uses the same URL.
-          links: [
-            ...ticketLinks.map((link) => ({ ...link, label: "Sold out" })),
-            ...officialLinks,
-          ],
-        }
-      : {
-          links: bookingLinks,
-          primaryUrl: (ticketLink ?? officialLinks[0])?.url,
-        };
-  return { booking, otherLinks };
+  const amount = basePrice(edition);
+  if (amount === null) {
+    return null;
+  }
+  const { priceCoverage, priceQualification } = edition;
+  const coverage =
+    priceCoverage && priceCoverage !== "full_programme"
+      ? `(${priceCoverage.replaceAll("_", " ")})`
+      : null;
+  return {
+    label: past ? "Prices for this edition" : "Tickets",
+    amount,
+    note: [coverage, priceQualification].filter(Boolean).join(" "),
+  };
 }
 
 export function EditionBooking({
   scope,
   edition,
   past,
-  booking,
+  current,
+  offer,
 }: Readonly<{
   scope: HomeScope;
   edition: PublicEdition;
   past: boolean;
-  booking: BookingLinks;
+  current: boolean;
+  offer: TicketOffer | null;
 }>) {
-  const hasTicketCategories = edition.ticketCategories.length > 0;
-  const unknownPrice =
-    scope === "it"
-      ? "Individual full-programme price unknown"
-      : "Price not available";
+  const { actions, organizers, primaryFirst } = editionLinks(edition.links, {
+    current,
+    soldOut: edition.soldOut,
+  });
+  const hasCategories = edition.ticketCategories.length > 0;
+  const price = bookingPrice(edition, past, offer);
+  const hasTicketContent =
+    actions[0]?.kind === "ticketing" || hasCategories || price !== null;
+  if (!hasTicketContent && actions.length === 0 && organizers.length === 0) {
+    return null;
+  }
+  const Container = hasTicketContent ? "aside" : "div";
 
   return (
-    <aside
+    <Container
       className="edition-booking"
-      aria-labelledby="edition-booking-heading"
+      aria-label={hasTicketContent ? "Tickets" : undefined}
     >
-      <h2 id="edition-booking-heading">
-        {past ? "Prices for this edition" : "Tickets"}
-      </h2>
-      <TicketPrice
-        edition={edition}
-        showLabel={false}
-        fallback={
-          <p className="edition-price-missing">
-            {hasTicketCategories
-              ? unknownPrice
-              : "Ticket information not available"}
+      {price ? (
+        <div>
+          <p className="edition-offer-price">
+            <span>{price.label}</span>
+            <strong className="price-amount">{price.amount}</strong>
           </p>
-        }
-      />
-      <ExternalLinks
-        links={booking.links}
-        historicalYear={past ? edition.year : undefined}
-        primaryUrl={booking.primaryUrl}
-      />
-      {hasTicketCategories && (
-        <a className="edition-ticket-details" href="#tickets">
-          Ticket categories and terms
-        </a>
+          {price.note && <p className="price-qualification">{price.note}</p>}
+        </div>
+      ) : (
+        hasCategories && (
+          <p className="edition-price-missing">
+            {scope === "it"
+              ? "Individual full-programme price unknown"
+              : "Price not available"}
+          </p>
+        )
       )}
-    </aside>
+      <ExternalLinks
+        links={actions}
+        historicalYear={past ? edition.year : undefined}
+        primaryFirst={primaryFirst}
+        appearance="label-and-arrow"
+      />
+      {organizers.length > 0 && <OrganizerLinks links={organizers} />}
+    </Container>
   );
 }

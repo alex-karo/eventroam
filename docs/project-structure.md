@@ -54,7 +54,7 @@ src/
 ├── backup/                    # Database checks and local retention
 └── test/                      # Temporary databases and data builders
 
-commands/                     # Catalog CLI, migrations, backup maintenance, development fixtures
+commands/                     # Studio launchers, evals, migrations, backup maintenance, development fixtures
 scripts/                      # Build, checks, host backup, and database transfers
 public/                       # Local website assets, catalog preview, and licensed fonts
 openspec/changes/             # Change plans: proposal, design, tasks; dated archive
@@ -69,10 +69,14 @@ Create additional folders when code needs them. Unit and integration tests live 
 - **Routes and presentation:** `app → features → components`. Routes resolve request parameters and site context, load public data, and compose features. Shared components do not import features.
 - **Public reads:** `app/site server → catalog/read → db`. Queries enforce publication rules and load composite responses in short read transactions. Web requests open existing SQLite databases read-only. Browser code imports public contracts and pure rules, never database queries or row types.
 - **Catalog writes:** `commands → catalog/write → db`. The writer validates operations and applies versions, publication changes, and audit records in transactions. Collection uses grouped operations with rollback-based dry-run, versions, and atomic item commits.
-- **Collection:** `catalog CLI → Studio API → ingestion → catalog/read (private context), catalog/write`. Source adapters and model calls stay outside Next.js. Ingestion prepares operations and sends them to the catalog writer. See the [ingestion process](ingestion-process.md) for the evidence and review rules.
+- **Collection:** `Studio → ingestion → catalog/read (private context), catalog/write`. Source adapters and model calls stay outside Next.js. Ingestion prepares operations and sends them to the catalog writer. See the [ingestion process](ingestion-process.md) for the evidence and review rules.
 - **Pure logic:** `catalog/domain`, `catalog/operations`, and `features/discovery/model` have no React, Next.js, or storage dependency.
 
 ESLint enforces these import boundaries. The writer runs without Next.js. Avoid exports that mix browser-safe contracts with server query implementations.
+
+## Styles
+
+Keep custom component styles in a `.module.css` file next to the component. Use existing utilities for simple styles. Keep rules that place components relative to each other in the feature or page that arranges them. Use `app/globals.css` for shared tokens, fonts, base rules, and the Tailwind and Mapbox imports.
 
 ## Ingestion ownership
 
@@ -120,11 +124,13 @@ Studio owns the catalog connection and storage providers for direct runs and man
 
 ## Discovery
 
-Discovery loads public summaries for the current catalog. The first page and the browser apply the same filters to each Edition. Festivals uses topics, music genres and formats. IT uses topics and technologies. A parent topic or genre includes its children. The Tech panel can find a technology by alias and saves its canonical slug in the URL.
+On an unfiltered visit, the first response contains all current and future public summaries for the country Cloudflare detects. If that country is unknown or has no matches, the first response contains up to 40 worldwide results. A filtered URL starts with up to 40 worldwide matches. The browser then requests the full catalog. Search, filters, and full counts are available after this request succeeds. If the request fails, Retry loads the full catalog again. The list shows 40 rows at a time.
+
+The first page and the browser apply the same filters to each Edition. Festivals uses topics, music genres and formats. IT uses topics and technologies. A parent topic or genre includes its children. The Tech panel can find a technology by alias and saves its canonical slug in the URL.
 
 An IT topic and technology must match the same Edition. A saved URL can keep a known technology that gives zero matches. IT uses the Edition's venue programme dates in discovery. Attendance has no filter. An Edition without coordinates can appear in the full list and has no marker. See the [conference taxonomy](it-event-taxonomy.md) for term assignment.
 
-The map keeps all located filter results. On an unfiltered visit with no saved camera, it fits the results in the country that Cloudflare detects. If that country has no mapped results, the map fits all mapped results.
+The map uses the first response for its initial view. It fits the points in a local selection or opens the world overview for a worldwide selection on an unfiltered visit. A saved camera has priority. The full catalog adds the remaining points to the map and keeps the current camera.
 
 `Follow map` is on by default and limits the list and counts to the map area after user movement ends. On a flat map with north at the top, the area is the rectangle between the panels and zoom controls. The globe and rotated or tilted views use the full map bounds. Turning `Follow map` off, or an unavailable map, shows all filter results.
 
@@ -144,7 +150,7 @@ Current behavior is implemented in the [site configuration](../src/site/site.ts)
 
 ## Database operations
 
-`commands/catalog-db.ts` runs reviewed migrations. `src/test/seed-development.ts` loads fictional development fixtures. Release the application, writer, and schema as one compatible version. See [Infrastructure](infrastructure.md) for migration and transfer procedures.
+`commands/migrate-catalog.ts` runs reviewed migrations. `src/test/seed-development.ts` loads fictional development fixtures. Release the application, writer, and schema as one compatible version. See [Infrastructure](infrastructure.md) for migration and transfer procedures.
 
 Run `pnpm exec drizzle-kit generate --config tooling/drizzle.config.ts` from the project root to generate a migration from schema changes.
 

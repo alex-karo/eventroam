@@ -3,7 +3,7 @@ views {
     title 'System architecture'
     description 'The web and Studio share one SQLite catalog. Select Ingestion workflow to follow a festival run.'
 
-    include visitor, owner, sources, eventroam.cli, eventroam.web, eventroam.catalog
+    include visitor, owner, sources, eventroam.web, eventroam.catalog
     include
       eventroam.studio.entry with {
         title 'Workflow entry'
@@ -28,7 +28,7 @@ views {
       padding xsmall
       textSize large
     }
-    style visitor, owner, sources, eventroam.cli {
+    style visitor, owner, sources {
       size xsmall
     }
     style eventroam.studio.assistant {

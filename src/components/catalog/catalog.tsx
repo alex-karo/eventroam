@@ -4,12 +4,10 @@ import { durationDays, isPastEdition } from "@/catalog/domain/dates";
 import { Icon } from "./icons";
 import {
   basePrice,
-  categoryPrice,
   dateRangeParts,
   placeName,
   scheduleStatusLabels,
 } from "./format";
-export { linkLabel } from "./external-links";
 
 export function Dates({
   edition,
@@ -48,11 +46,15 @@ export function Dates({
 export function Location({
   edition,
   showPrecision = false,
+  showUnmapped = true,
   compact = false,
+  address,
 }: Readonly<{
   edition: PublicEdition;
   showPrecision?: boolean;
+  showUnmapped?: boolean;
   compact?: boolean;
+  address?: string;
 }>) {
   const located = edition.latitude !== null && edition.longitude !== null;
   return (
@@ -60,11 +62,12 @@ export function Location({
       <Icon name="place" />
       <span>
         {placeName(edition, compact)}
+        {address && <span className="fact-venue-address">{address}</span>}
         {showPrecision &&
           located &&
           edition.coordinatePrecision !== "exact" &&
           " · Approximate location"}
-        {!located && (
+        {showUnmapped && !located && (
           <>
             {" "}
             <span className="location-note" title="Map location unavailable">
@@ -92,52 +95,18 @@ export function Attendance({
 export function Status({
   edition,
   now = new Date(),
-}: Readonly<{ edition: PublicEdition; now?: Date }>) {
-  return (
-    <p className={`edition-state state-${edition.status}`}>
-      {scheduleStatusLabels[edition.status]}
-      {isPastEdition(edition, now) && " · Past edition"}
-    </p>
-  );
-}
-const availabilityLabels = {
-  available: "Available",
-  sold_out: "Sold out",
-  closed: "Ticket sales closed",
-};
-export function TicketCategories({
-  edition,
-  now = new Date(),
-}: Readonly<{ edition: PublicEdition; now?: Date }>) {
-  if (!edition.ticketCategories.length) {
-    return null;
-  }
-  const past = isPastEdition(edition, now);
-  return (
-    <ul className="ticket-categories">
-      {edition.ticketCategories.map((category, index) => {
-        const availability = category.availability;
-        const showStatus =
-          availability &&
-          availability !== "unknown" &&
-          !(past && availability === "available");
-        return (
-          <li key={`${category.label}:${index}`}>
-            <div className="ticket-category-heading">
-              <strong>{category.label}</strong>
-              <span>{categoryPrice(category)}</span>
-            </div>
-            {showStatus && (
-              <span className="ticket-status">
-                {availabilityLabels[availability]}
-              </span>
-            )}
-            {category.terms && <p>{category.terms}</p>}
-          </li>
-        );
-      })}
-    </ul>
-  );
+  showScheduled = true,
+}: Readonly<{ edition: PublicEdition; now?: Date; showScheduled?: boolean }>) {
+  const schedule =
+    showScheduled || edition.status !== "scheduled"
+      ? scheduleStatusLabels[edition.status]
+      : null;
+  const past = isPastEdition(edition, now) ? "Past edition" : null;
+  const label = [schedule, past].filter(Boolean).join(" · ");
+
+  return label ? (
+    <p className={`edition-state state-${edition.status}`}>{label}</p>
+  ) : null;
 }
 export function TicketPrice({
   edition,
@@ -184,12 +153,18 @@ export function TicketPrice({
 export function Terms({
   terms,
   firstFacet = "genre",
+  scrollable = false,
 }: Readonly<{
   terms: PublicEdition["terms"];
   firstFacet?: "genre" | "topic";
+  scrollable?: boolean;
 }>) {
   return terms.length > 0 ? (
-    <ul className="fact-tags" aria-label="Classifications">
+    <ul
+      className="fact-tags"
+      aria-label="Classifications"
+      tabIndex={scrollable ? 0 : undefined}
+    >
       {terms
         .toSorted(
           (a, b) =>

@@ -6,6 +6,7 @@ Eventroam helps keep event information up to date through AI-assisted source res
 
 - [eventroam.org](https://eventroam.org/?utm_source=github&utm_medium=readme&utm_campaign=eventroam&utm_content=eventroam) — project overview and services.
 - [festivals.eventroam.org](https://festivals.eventroam.org) — festival discovery and event details.
+- [it.eventroam.org](https://it.eventroam.org) — IT conference discovery and event details.
 
 ## Product idea
 
@@ -13,13 +14,11 @@ Bring scattered announcements and event details into one catalog that helps peop
 
 ## Architecture
 
-Eventroam uses one Next.js application and one SQLite catalog. The apex site presents the data collection system, a festival catalog example, and services for data collection and custom system development. The Festivals site serves discovery and event details from the catalog. Separate web and Studio containers share the catalog database.
+Eventroam uses one Next.js application and one SQLite database. The apex site presents the data collection system, links to both catalogs, and describes the data services and planned API and MCP access. The Festivals and IT sites serve discovery and event details for their catalogs. Separate web and Studio containers share the catalog database.
 
 ```mermaid
 flowchart TD
-    Owner[Owner] --> CLI[Local CLI]
-    Owner --> Studio[Mastra Studio: workflow form or catalog chat]
-    CLI -->|Workflow API| Studio
+    Owner[Owner] --> Studio[Mastra Studio: workflow form or catalog chat]
     Studio -->|Direct run| Ingestion[Catalog ingestion workflow]
     Studio -->|Chat submits jobs| DB[(SQLite catalog)]
     DB -->|Pending or running jobs| Studio
@@ -34,6 +33,7 @@ flowchart TD
     DB -->|Published data| Web[Next.js web application]
     Web --> Apex[eventroam.org: project and services]
     Web --> Festivals[festivals.eventroam.org: list, filters and map]
+    Web --> IT[it.eventroam.org: list, filters and map]
 ```
 
 The website reads published data. Studio runs ingestion and keeps source evidence, run history, and reports in private storage.
@@ -50,9 +50,9 @@ Edit the [model and views](docs/architecture/) to update the map. To share a cop
 
 ## Ingestion
 
-The owner starts research through the CLI or Studio. The workflow reads sources and collects evidence before it proposes catalog changes. Editor reviews those proposals before the catalog writer validates and applies them. Preview is the default. An explicit apply request allows catalog writes.
+The owner starts research from the Studio workflow form or submits jobs through Studio chat or Codex. The workflow reads sources and collects evidence before it proposes catalog changes. Editor reviews those proposals before the catalog writer validates and applies them. The workflow form defaults to preview. An explicit apply request allows catalog writes.
 
-See the [ingestion process](docs/ingestion-process.md) for the workflow and report checks. See [ingestion tools](docs/ingestion-tools.md) for CLI, Studio, and job queue instructions.
+See the [ingestion process](docs/ingestion-process.md) for the workflow and report checks. See [ingestion tools](docs/ingestion-tools.md) for Studio and job queue instructions.
 
 ## Technology and approach
 

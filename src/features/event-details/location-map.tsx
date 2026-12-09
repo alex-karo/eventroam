@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type mapboxgl from "mapbox-gl";
+import type * as mapboxgl from "mapbox-gl/esm";
+import { mapboxRequest } from "@/site/mapbox";
+import styles from "./location-map.module.css";
 
 export function locationZoom(precision: string) {
   const zooms: Record<string, number> = {
@@ -30,7 +32,7 @@ export function LocationMap({
     let observer: ResizeObserver | undefined;
     async function start() {
       try {
-        const gl = (await import("mapbox-gl")).default;
+        const gl = await import("mapbox-gl/esm");
         if (disposed || !container.current) {
           return;
         }
@@ -47,6 +49,7 @@ export function LocationMap({
           zoom: locationZoom(precision),
           scrollZoom: false,
           attributionControl: true,
+          transformRequest: mapboxRequest,
         });
         map.addControl(
           new gl.NavigationControl({ showCompass: false }),
@@ -73,16 +76,16 @@ export function LocationMap({
     };
   }, [token, latitude, longitude, precision]);
   return (
-    <div className="edition-location-map">
+    <div className={styles.map}>
       {token && (
         <div
-          className="location-canvas"
+          className={styles.canvas}
           ref={container}
           aria-label="Edition location map"
         />
       )}
       {(!token || error) && (
-        <p className="location-map-fallback" role="status">
+        <p className={styles.fallback} role="status">
           Map is unavailable. Use the external map link to view this location.
         </p>
       )}

@@ -14,6 +14,7 @@ import {
 } from "../ingestion/jobs/store";
 import { queryInputSchema } from "./catalog-assistant/tools/query-catalog/contracts";
 import { queryCatalog } from "./catalog-assistant/tools/query-catalog/query";
+import { catalogEditingTools } from "./catalog-mcp-edits";
 
 const serverId = "catalog";
 
@@ -22,6 +23,8 @@ const instructions = `Use query_catalog for current catalog facts and saved inge
 Use one read-only SQLite SELECT with bound parameters. Omit the final semicolon. In events, use id, canonical_name, slug, and aliases (a JSON array) to find the Event. An Event identifies a recurring gathering. editions.event_id links an occurrence to its Event. Refresh takes distinct events.id values.
 
 Add and refresh apply changes. Submit one batch per owner request to change the catalog. For add, send complete Event descriptions, including known locations or official links. For refresh, find every Event ID before you submit. Return batchId and acceptedCount as the receipt. Use saved attempts to report results.
+
+Use update_catalog_fields for direct field changes, edit_catalog_links for saved link changes, and set_catalog_publication to publish or withdraw. These tools apply changes immediately. Find target IDs with query_catalog. In external_links, use id, event_id, edition_id, kind, and url to find link ownership. An Edition can display a link owned by its Event. Report the result of every target. If a direct edit loses its response, check the saved state before retrying. Find a link after a URL change by owner, kind, and new URL.
 
 Look up a batch in ingestion_jobs by batch_id. Count jobs by status before joining attempts. Join ingestion_runs.job_id to ingestion_jobs.id and keep each attempt. Done means processing ended. Read the attempt status and report to see the outcome.
 
@@ -68,6 +71,19 @@ export function createCatalogMcp(token = process.env.CATALOG_MCP_TOKEN): {
     version: "1.0.0",
     legacy: "stateless",
     instructions,
+    toolResult: {
+      transform: ({ toolName, result }) => {
+        const output = result.structuredContent;
+        if (
+          Object.hasOwn(catalogEditingTools, toolName) &&
+          output &&
+          typeof output === "object" &&
+          "error" in output
+        ) {
+          return { ...result, isError: true };
+        }
+      },
+    },
     // Tools with an id also enter Mastra's shared tool registry.
     tools: {
       query_catalog: {
@@ -90,6 +106,7 @@ export function createCatalogMcp(token = process.env.CATALOG_MCP_TOKEN): {
         execute: async (input: z.input<typeof refreshInputSchema>) =>
           submitApplyBatch((client) => submitJobs(client, input)),
       },
+      ...catalogEditingTools,
     },
   });
   return { mcpServers: { catalog }, middleware: [middleware] };

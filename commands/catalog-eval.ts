@@ -199,6 +199,39 @@ function printFailure(item: EvalItem, output: Output) {
   }
 }
 
+function printEvalAttempt(item: EvalItem, output: Output) {
+  const runId =
+    item.output?.report?.runId ?? item.output?.runId ?? "unavailable";
+  const { passed } = item;
+  output(
+    `  ${item.caseId} #${item.repetition}: ${passed ? "passed" : "failed"}; run ${runId}\n`,
+  );
+  if (item.output?.quality) {
+    output(`    checked errors: ${item.output.quality.errorCount}\n`);
+    printDescriptionResults(item.output, output);
+  }
+  if (item.output?.classification) {
+    printClassificationResults(item.output, output);
+  }
+  if (item.output?.descriptionFormat?.error) {
+    output(`    description format: ${item.output.descriptionFormat.error}\n`);
+  }
+  if (item.output?.reader) {
+    const reader = item.output.reader;
+    output(
+      `    evidence: ${reader.recall.found}/${reader.recall.expected}; literal binding: ${reader.binding.accepted}/${reader.binding.supplied}; source covered: ${reader.coveredCharacters}/${reader.sourceCharacters} chars; extracted with repeats: ${reader.extractedCharacters} chars\n`,
+    );
+    if (reader.limitations.length) {
+      output(
+        `    extraction limitations: ${reader.limitations.length}; details retained in saved output\n`,
+      );
+    }
+  }
+  if (!passed) {
+    printFailure(item, output);
+  }
+}
+
 function printGroup(group: EvalGroupResult, output: Output) {
   const items = group.results;
   const passed = items.filter((item) => item.passed).length;
@@ -222,38 +255,7 @@ function printGroup(group: EvalGroupResult, output: Output) {
     }
   }
   for (const item of items) {
-    const runId =
-      item.output?.report?.runId ?? item.output?.runId ?? "unavailable";
-    const { passed } = item;
-    output(
-      `  ${item.caseId} #${item.repetition}: ${passed ? "passed" : "failed"}; run ${runId}\n`,
-    );
-    if (item.output?.quality) {
-      output(`    checked errors: ${item.output.quality.errorCount}\n`);
-      printDescriptionResults(item.output, output);
-    }
-    if (item.output?.classification) {
-      printClassificationResults(item.output, output);
-    }
-    if (item.output?.descriptionFormat?.error) {
-      output(
-        `    description format: ${item.output.descriptionFormat.error}\n`,
-      );
-    }
-    if (item.output?.reader) {
-      const reader = item.output.reader;
-      output(
-        `    evidence: ${reader.recall.found}/${reader.recall.expected}; literal binding: ${reader.binding.accepted}/${reader.binding.supplied}; source covered: ${reader.coveredCharacters}/${reader.sourceCharacters} chars; extracted with repeats: ${reader.extractedCharacters} chars\n`,
-      );
-      if (reader.limitations.length) {
-        output(
-          `    extraction limitations: ${reader.limitations.length}; details retained in saved output\n`,
-        );
-      }
-    }
-    if (!passed) {
-      printFailure(item, output);
-    }
+    printEvalAttempt(item, output);
   }
 }
 

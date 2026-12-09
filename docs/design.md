@@ -16,9 +16,9 @@ The catalog and project presentation use these shared rules. Check sizes and col
 
 Reference: [Together AI analysis](https://getdesign.md/together.ai/design-md) and its [design preview](https://getdesign.md/design-md/together.ai/preview). This is an independent interpretation on getdesign.md, not an official Together AI design system.
 
-Use its contrast between dark and light surfaces, clear type hierarchy, small corner radii, and limited gradient treatment. The Eventroam adaptation uses a dark header above a light catalog and map. A date block connects the list and edition page. The selected preview uses a compact date row.
+Use its contrast between dark and light surfaces, clear type hierarchy, small corner radii, and limited gradient treatment. The Eventroam adaptation uses a dark header above a light catalog and map. List rows use a date block. The selected preview and the edition page show the date range as text.
 
-The main visual feature is the event date beside a strong title. On an edition page, one coral-to-lavender gradient area can sit beside this block. Keep the gradient clear of text and controls. The discovery screen needs no large hero section. The project pages use a thin coral-to-lavender rule above the catalog preview and each service case.
+Give the event name and dates the strongest emphasis. The discovery screen needs no large hero section. The project pages use a thin coral-to-lavender rule above the catalog preview and each service case.
 
 ## Color
 
@@ -50,7 +50,7 @@ Use Space Grotesk for titles, body text, and controls. Use IBM Plex Mono for sho
 
 | Role                   | Target                                                         |
 | ---------------------- | -------------------------------------------------------------- |
-| Edition page title     | 24–44 px; weight 500; line height 1.15                        |
+| Edition page title     | 35–64 px, weight 700, line height 0.99                         |
 | Section or panel title | 20–24 px; weight 500; line height 1.25                         |
 | List event name        | 17–19 px; weight 600; line height 1.3                          |
 | Body and form input    | 16 px; weight 400; line height 1.5                             |
@@ -76,7 +76,11 @@ Keep the header compact, approximately 64 px on desktop. Keep filter access visi
 
 On small screens, show results in a bottom sheet and keep the footer below the workspace. Stack fields when they no longer fit. Allow the header to grow when text wraps. Use compact 32 px month buttons. Keep primary controls at least 44 px high for touch. Check 320, 390, 768, and 1440 px widths, plus 200% zoom. No page-level horizontal scroll is acceptable.
 
-Event and edition pages use the same header, fonts, and controls. Place the event overview link below the history list in Other editions. On Edition pages, keep the date block beside the title and put known classification tags below the title. On wide screens, put dates, status, place, the short event description, and estimated size on the left of the opening area. Put base price, its conditions, and ticket and official-site links on the right. Stack these areas in the same reading order on phones. Give one ticket link primary emphasis for upcoming Editions that are not cancelled or postponed; otherwise prefer the official site. Keep other links below the detail sections. Put full text, known ticket categories, full address, map, and history below the opening area. Let long or enlarged text increase the page height. Do not crop facts or controls to fit one screen. Use a readable content width near 1120 px, with body text near 65 characters per line. The root directory uses the same system at a smaller content width.
+Event and edition pages use the same header, fonts, and controls. Put the edition name across the full width. Below the name, place plain classification tags in one line and separate them with middle dots. Show dates, venue, and the full description on the left. Put the price and ticket links in a narrow right column up to 228 px wide. When an edition has no ticket link, show Website as the full-width main action if an official site exists. Keep secondary organizer links below the main actions in one compact white panel with a single outline. Show Website first as a text link if it is secondary, then icons for additional official pages and social accounts. Use the link labels as accessible names. Set the row limit by panel width and pointer type. When there are more links than slots, use the last slot for a More button that shows the remaining links by name. Keep the links accessible when there is no price or ticket link. Use 44 × 44 px touch targets on touchscreens. On phones, show the facts before booking actions.
+
+Use Get tickets as the main action when a current edition offers a ticket link and is not sold out. Keep sold-out, past, announced, cancelled and postponed states clear. Omit Scheduled. Keep the tentative date label when it applies. If a current festival's published starting price matches only categories that are sold out or closed, show the name and amount of the sole available paid category in the same currency, if there is one. Keep the published starting price and qualification with the ticket categories.
+
+Follow the description with up to three years in a Past editions row when there are earlier editions. Link directly to single editions and expand years that have more than one edition. When more years exist, link to the edition history with Show all. Show Location and its map below the opening section when both coordinates are known. If coordinates are missing, include the venue address in the opening facts when present. Put ticket categories directly below the opening section, before Location. For a current edition, feature the category used for the current festival price or the sole eligible category that matches the exact or starting full-programme price in the same currency. Show ticket categories in a horizontal row of cards. Put the featured category first. For upcoming editions, show sold-out and closed categories after the other categories. Show each category's name and terms above the price and known status. Keep the next card partly visible on phones when more cards fit beyond the edge. Show arrows when the row can scroll. Use the catalog footer on event and edition pages, with Privacy policy and About project. Show result counts only on discovery pages. Keep the content width near 1120 px and text lines near 65 characters.
 
 ## Components and states
 
@@ -100,7 +104,13 @@ Festivals uses the same tree and selection controls for Topic and Music. On IT, 
 
 ### Map and preview
 
-Use a light map with low visual noise. Keep place names readable. Use Violet for event points and clusters, with a thin white border. The selected point has a larger circle and an extra Violet ring with a white gap. Keep its outer diameter at 20 px. Check contrast against land and water. Preserve cluster counts, location precision, and accessible selection behavior.
+Use a light map with low visual noise. Keep place names readable. Use genre icons and labels for a festival that has the Music topic. Use topic icons and labels for other festivals and for IT conferences. Use matching values when the relevant filter applies. Keep marker size the same when a filter matches. Give each supported family an icon and color. A child uses its family icon. Show one genre or topic as one icon. Show both names for two genres or topics. Use one full circle when they share an icon. Use a split circle with a thin white divider when the icons differ. Show the common icon and a count for three or more. Use the common icon for a value without its own icon. Use the common music icon if a music festival has no genres. Put the Map legend button next to the map counts in the footer. Open a translucent dialog over the map with a visible Close button.
+
+Keep the legend the same as visitors filter or move the map. Show topic and music genre symbols on Festivals and topic symbols on IT.
+
+Put the name and a short start date close to the icon when there is space. Show the day and short month, then the genre or topic when known. Use one translucent background that follows the width of each line. Keep the icon of the selected edition and attach a Violet flag with the same information. Show the flag for selections from both the map and the list.
+
+Use a ring around the edition count to show which music genres occur in a Festivals group or which topics occur in an IT group. Open group members around the ring and connect their markers to it. Show the event name once per member in the open group. Put it beside the marker where there is room. Add the short date and genre or topic on a second line when both lines fit. Show the edition name on hover or keyboard focus. Use the event name when the edition name is missing. Keep the current zoom. If the group does not fit, show it in batches and add a marker that opens the next batch. Check contrast against land and water. Preserve cluster counts, location precision, and accessible selection behavior.
 
 Use a compact white preview with dates, place, and the estimated number of people when known. Show topics first, followed by music genres on Festivals or technologies on IT. Show known conference attendance. Use the locality and country. If the locality is absent, use the administrative area or venue. Show the short event description when available. Keep date qualifications, status labels other than Scheduled, past status, and missing map information visible. Align each fact icon with the first line of text. Use a primary Violet View festival or View conference link with the new-page icon. Show at most three external links as named icons in the footer, with one link per type and no duplicate URLs. The link order is official site, tickets, Facebook, Instagram, YouTube, TikTok, X. Both the title and the main preview link open the Edition in a new tab. Provide clear loading and error states.
 
@@ -108,7 +118,7 @@ On desktop and tablet, show the base price when available without an expand or c
 
 ### Event details and images
 
-Repeat the date block at a larger size on edition pages. Event pages without one definite edition date use the event title and edition list. Never invent a date to complete the layout.
+Event overview pages show the event title and its edition list.
 
 On a conference Edition page, show the known attendance mode, talk languages and organizer links. If only shorter or group passes are available, the preview omits the base price. The Edition page shows that the individual full-programme price is unknown and lists the saved venue offers and their terms.
 

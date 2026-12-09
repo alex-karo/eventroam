@@ -26,34 +26,35 @@ export function ingestionExecutionGuard(
         400,
       );
     }
-    if (/^(start|stream)(?:-|$|VNext)/.test(operation)) {
-      let body: Record<string, unknown>;
+    if (!/^(start|stream)(?:-|$|VNext)/.test(operation)) {
+      return next();
+    }
+    let body: Record<string, unknown>;
+    try {
+      body = await context.req.raw.clone().json();
+    } catch {
+      return context.json({ error: "Invalid ingestion request" }, 400);
+    }
+    if (body.perStep === true || body.initialState !== undefined) {
+      return context.json(
+        { error: "Ingestion requires a fresh full run" },
+        400,
+      );
+    }
+    const runId = context.req.query("runId");
+    if (runId) {
       try {
-        body = await context.req.raw.clone().json();
-      } catch {
-        return context.json({ error: "Invalid ingestion request" }, 400);
-      }
-      if (body.perStep === true || body.initialState !== undefined) {
+        await assertFreshId(control, storage, runId);
+      } catch (error) {
         return context.json(
-          { error: "Ingestion requires a fresh full run" },
-          400,
+          {
+            error:
+              error instanceof WorkflowHistoryError
+                ? "workflow_history_failed"
+                : "Ingestion execution already started",
+          },
+          error instanceof WorkflowHistoryError ? 503 : 409,
         );
-      }
-      const runId = context.req.query("runId");
-      if (runId) {
-        try {
-          await assertFreshId(control, storage, runId);
-        } catch (error) {
-          return context.json(
-            {
-              error:
-                error instanceof WorkflowHistoryError
-                  ? "workflow_history_failed"
-                  : "Ingestion execution already started",
-            },
-            error instanceof WorkflowHistoryError ? 503 : 409,
-          );
-        }
       }
     }
     return next();

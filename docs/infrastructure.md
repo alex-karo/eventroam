@@ -18,7 +18,9 @@ Set `PUBLIC_APEX_ORIGIN`, `PUBLIC_FESTIVALS_ORIGIN`, and `PUBLIC_IT_ORIGIN` to t
 
 Before you enable IT traffic, migrate the catalog, load its vocabulary, and deploy the compatible writer and ingestion. Publish an upcoming conference with coordinates. Set `EVENTROAM_PUBLIC_IT_ORIGIN=https://it.eventroam.org` in Komodo. Add the HTTPS origin to the production Mapbox token, then point DNS and Caddy at the web service. Check the IT sitemap, open a live marker, and follow its Edition link before adding links from the project page and README. Use a [separate token for local maps](development.md).
 
-On the Cloudflare zone for each catalog, turn on **Network → IP Geolocation** so Cloudflare sends `CF-IPCountry` to the origin. The catalog uses this header to choose the first map view. The page response uses `private, no-store` cache directives. [Cloudflare IP Geolocation](https://developers.cloudflare.com/network/ip-geolocation/)
+On the Cloudflare zone for each catalog, turn on **Network → IP Geolocation** so Cloudflare sends `CF-IPCountry` to the origin. The catalog uses this header to choose the first events and the first map view. The page response uses `private, no-store` cache directives. [Cloudflare IP Geolocation](https://developers.cloudflare.com/network/ip-geolocation/)
+
+Mapbox uses the site origin in the `Referer` header to check URL-restricted tokens. With the Cloudflare `same-origin` policy, the maps set `strict-origin` for requests to `https://api.mapbox.com/`. If map tiles return `403`, check that the token permits the catalog's HTTPS origin. [Mapbox referrer policies](https://docs.mapbox.com/mapbox-gl-js/guides/security-and-testing/#referrer-policies)
 
 Each host serves `/robots.txt` and `/sitemap.xml`. Use [routes and scope](project-structure.md#routes-and-scope) to find metadata, indexing, sitemap, and Event JSON-LD code. Use [HTTP smoke checks](testing.md) to check the built application.
 
@@ -45,19 +47,21 @@ docker compose up -d --wait
 
 Missing diagnostic stores are created empty. The migration command applies the catalog migrations and adds indexes to the workflow history file. The first index build reads the saved workflow history while Studio is stopped. The command is repeatable and returns nonzero on failure.
 
-Compose declares one named volume, `data`, mounted at `/data` in both services. Keep the same Compose project name to retain it during recreation. Do not use `docker compose down --volumes` for retained data. The fixed container paths are:
+Compose declares one named volume, `data`, mounted at `/data` in web and Studio. Keep the same Compose project name to retain it during recreation. Do not use `docker compose down --volumes` for retained data. The fixed container paths are:
 
 - `/data/eventroam.sqlite`: catalog, public website reads, and validated Studio writes.
-- `/data/mastra-workflows.sqlite`: Studio workflow history, including runs started by the CLI.
+- `/data/mastra-workflows.sqlite`: Studio workflow history.
 - `/data/mastra-observability.duckdb`: optional logs, traces, and metrics.
 - `/data/mastra-chat.sqlite`: assistant conversation history.
 - `/data/mastra-evals.sqlite`: saved eval datasets, experiments, and scores.
 
-Both images run as `node` (UID/GID 1000). The volume directory and supplied files must permit this user to read and write, including SQLite WAL/shared-memory files and DuckDB WAL files. Website database connections stay read-only; the shared volume permits SQLite sidecar access. Only one process can own the DuckDB file. Stop Studio before any separate command opens that file.
+Web and Studio run as `node` (UID/GID 1000). The volume directory and supplied files must permit this user to read and write, including SQLite WAL/shared-memory files and DuckDB WAL files. Website database connections stay read-only; the shared volume permits SQLite sidecar access. Only one process can own the DuckDB file. Stop Studio before any separate command opens that file.
 
-Compose exposes web port 3000 and Studio port 4111 only on the Docker network. It publishes no host ports. Studio listens on `0.0.0.0:4111`. Protect the public Studio host with ingress authentication. If you enable the [optional catalog MCP endpoint](#enable-catalog-mcp), Studio checks its own Bearer token for that endpoint. Network attachment, ingress authentication, DNS, TLS, Komodo, webhooks, and deployment automation belong in the self-hosted repository. Both services use `restart: unless-stopped`. Studio also processes queued ingestion jobs. Run one Studio server per catalog. To replace it, stop the old server before starting its replacement. Its 120-second Compose stop grace period permits workflow cancellation and cleanup. An interrupted job starts again after restart.
+Compose exposes web port 3000 and Studio port 4111 only on the Docker network. It publishes no host ports. Studio listens on `0.0.0.0:4111`. Protect the public Studio host with ingress authentication. If you enable the [optional catalog MCP endpoint](#enable-catalog-mcp), Studio checks its own Bearer token for that endpoint. Network attachment, ingress authentication, DNS, TLS, Komodo, webhooks, and deployment automation belong in the self-hosted repository. The services use `restart: unless-stopped`. Studio also processes queued ingestion jobs. Run one Studio server per catalog. To replace it, stop the old server before starting its replacement. Its 120-second Compose stop grace period permits workflow cancellation and cleanup. An interrupted job starts again after restart.
 
-When upgrading from a deployment with a separate worker, stop and remove that worker before starting the new Studio server. Use `docker compose up -d --wait --remove-orphans` after stopping the old services. Update external deployment definitions to contain only web and Studio. Existing jobs stay in the catalog. Old worker diagnostic files remain separate historical data; the new server does not merge them.
+Compose starts the [Lightpanda pilot](source-reader.md#lightpanda-pilot) with Studio. Studio connects to Lightpanda on a dedicated Docker network.
+
+When upgrading from a deployment with a separate worker, stop and remove that worker before starting the new Studio server. Use `docker compose up -d --wait --remove-orphans` after stopping the old services. Remove the old worker from external deployment definitions. Existing jobs stay in the catalog. Old worker diagnostic files remain separate historical data; the new server does not merge them.
 
 The ingestion host must persist `data/ingestion-sources/` (or `CATALOG_SOURCE_DIRECTORY`) beside the private catalog and workflow stores. Source Markdown and evidence are required artifacts. Deleting run history does not remove them; cleanup is explicit. Keep this mount private and writable by the application user.
 

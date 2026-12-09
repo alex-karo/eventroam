@@ -29,6 +29,9 @@ function toggle(values: string[], value: string) {
     : [...values, value];
 }
 
+import layoutStyles from "../discovery.module.css";
+import styles from "./filter-panel.module.css";
+
 export function FilterPanel({
   scope,
   group,
@@ -116,7 +119,8 @@ export function FilterPanel({
     <dialog
       ref={panelRef}
       id="filter-panel"
-      className={`filter-panel filter-panel-${group}`}
+      className={`${layoutStyles.filterPlacement} ${styles.filterPanel}`}
+      data-group={group}
       aria-label="Filters"
       onCancel={(event) => {
         event.preventDefault();
@@ -145,11 +149,11 @@ export function FilterPanel({
       onInputCapture={checkNativeInputs}
       onKeyUpCapture={checkNativeInputs}
     >
-      <div className="filter-panel-header">
+      <div className={styles.filterPanelHeader}>
         <h2>Filters</h2>
         <button
           type="button"
-          className="filter-clear-all"
+          className={styles.filterClearAll}
           onClick={() => {
             for (const input of panelRef.current?.querySelectorAll<HTMLInputElement>(
               'input[type="date"], input[type="number"]',
@@ -165,14 +169,18 @@ export function FilterPanel({
         </button>
         <button
           type="button"
-          className="filter-close"
+          className={styles.filterClose}
           aria-label="Close filter"
           onClick={onCancel}
         >
           <Icon name="close" />
         </button>
       </div>
-      <div className="filter-groups" role="group" aria-label="Filter groups">
+      <div
+        className={styles.filterGroups}
+        role="group"
+        aria-label="Filter groups"
+      >
         {groups.map(({ id, label, icon }) => (
           <button
             type="button"
@@ -185,7 +193,7 @@ export function FilterPanel({
           </button>
         ))}
       </div>
-      <div className="filter-fields">
+      <div className={styles.filterFields}>
         {groups
           .filter((entry) => entry.id !== "more")
           .map((entry) => {
@@ -208,7 +216,7 @@ export function FilterPanel({
                 hidden={group !== id}
                 data-filter-group={id}
                 aria-describedby={feedbackId}
-                className="term-field"
+                className={styles.termField}
               >
                 <legend className="sr-only">{legend}</legend>
                 <TermChoices
@@ -231,7 +239,9 @@ export function FilterPanel({
           <fieldset aria-describedby={feedbackId}>
             <legend>Dates</legend>
             <p>Matches events that overlap your dates.</p>
-            <div className="filter-input-pair filter-date-pair">
+            <div
+              className={`${styles.filterInputPair} ${styles.filterDatePair}`}
+            >
               <label>
                 From{" "}
                 <input
@@ -258,7 +268,7 @@ export function FilterPanel({
               </label>
             </div>
             <button
-              className="filter-range-clear"
+              className={styles.filterRangeClear}
               type="button"
               onClick={() =>
                 setBounds({ ...pending, from: "", to: "" }, "date")
@@ -270,7 +280,7 @@ export function FilterPanel({
           {vocabulary.formats && (
             <fieldset aria-describedby={feedbackId}>
               <legend>Format</legend>
-              <div className="choices">
+              <div className={styles.choices}>
                 {vocabulary.formats.map(({ slug, name }) => (
                   <label key={slug}>
                     <input
@@ -291,7 +301,7 @@ export function FilterPanel({
           )}
           <fieldset aria-describedby={feedbackId}>
             <legend>Duration</legend>
-            <div className="filter-input-pair">
+            <div className={styles.filterInputPair}>
               <label>
                 Minimum days{" "}
                 <input
@@ -330,7 +340,7 @@ export function FilterPanel({
               </label>
             </div>
             <button
-              className="filter-range-clear"
+              className={styles.filterRangeClear}
               type="button"
               onClick={() =>
                 setBounds({ ...pending, durationMin: null, durationMax: null })
@@ -338,7 +348,7 @@ export function FilterPanel({
             >
               Clear duration
             </button>
-            <div className="choices filter-shortcuts">
+            <div className={`${styles.choices} ${styles.filterShortcuts}`}>
               {[
                 ["1 day", 1, 1],
                 ["2–3 days", 2, 3],
@@ -366,7 +376,7 @@ export function FilterPanel({
               Approximate number of participants. Unknown size is included when
               Size is unrestricted.
             </p>
-            <div className="choices">
+            <div className={styles.choices}>
               {sizeBands.map((band) => (
                 <label key={band}>
                   <input
@@ -387,14 +397,14 @@ export function FilterPanel({
         </div>
       </div>
       {feedback && (
-        <p id="filter-feedback" className="filter-error" role="status">
+        <p id="filter-feedback" className={styles.filterError} role="status">
           {feedback}
         </p>
       )}
       <span className="sr-only" role="status" aria-live="polite">
         {feedback ? "Correct filters to preview events." : action}
       </span>
-      <div className="filter-actions">
+      <div className={styles.filterActions}>
         <button
           type="button"
           disabled={Boolean(feedback) || previewCount === null}

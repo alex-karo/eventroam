@@ -1,0 +1,369 @@
+.groupMarker[type="button"] {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+}
+
+.groupDial {
+  display: grid;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 5px;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #15152244;
+}
+
+.groupNumber {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: white;
+  color: var(--ink);
+  font: 700 14px / 1 var(--font-mono, monospace);
+  letter-spacing: -0.07em;
+  font-variant-numeric: tabular-nums;
+}
+
+.groupMarker:hover .groupDial,
+.groupMarker[aria-expanded="true"] .groupDial {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 2px 6px #15152244;
+}
+
+.groupCaption {
+  position: absolute;
+  top: 100%;
+  width: max-content;
+  max-width: 10rem;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: white;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.groupMarker[aria-expanded="true"] .groupCaption {
+  display: none;
+}
+
+.groupExpansion {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+
+.groupExpansion:focus {
+  outline: none;
+}
+
+.groupSpokes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: white;
+  stroke-width: 4px;
+  stroke-linecap: round;
+}
+
+.groupSpokes path + path {
+  stroke: #57596b;
+  stroke-width: 1.5px;
+}
+
+.spokeMarker[type="button"] {
+  position: absolute;
+  display: grid;
+  width: 44px;
+  min-height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.moreSpokes[type="button"] {
+  align-content: center;
+  gap: 1px;
+  border: 2px solid white;
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 1px 5px #15152244;
+  font: 600 10px / 1 var(--font-mono, monospace);
+}
+
+.moreSpokes svg {
+  width: 16px;
+  height: 16px;
+}
+
+.groupStatus {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  width: max-content;
+  max-width: min(230px, 85%);
+  padding: 6px 10px;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.genreSymbol {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #15152244;
+}
+
+.selectedFestivalMarker {
+  z-index: 1;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  pointer-events: none;
+}
+
+.festivalFlag {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+}
+
+.selectedFestivalMarker[data-flag-side="left"] .festivalFlag {
+  right: 100%;
+  left: auto;
+}
+
+.spokeName {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 172px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 84%);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-align: left;
+  visibility: hidden;
+}
+
+.spokeName[data-placed="true"] {
+  visibility: visible;
+}
+
+.spokeName > * {
+  display: block;
+  width: max-content;
+  max-width: 160px;
+}
+
+.spokeName > small {
+  color: #393b4e;
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+.spokeName[data-show-detail="false"] > small {
+  position: absolute;
+  visibility: hidden;
+}
+
+.spokeCaption {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% - 2px);
+  left: 50%;
+  display: none;
+  width: max-content;
+  max-width: 172px;
+  gap: 2px;
+  padding: 6px 8px;
+  transform: translateX(-50%);
+  border: 1px solid #a3abb4;
+  border-radius: 6px;
+  background: white;
+  color: #393b4e;
+  box-shadow: 0 1px 6px #15152230;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  text-align: left;
+}
+
+.spokeCaption strong {
+  color: var(--ink);
+}
+
+.spokeCaptionBelow {
+  top: calc(100% - 2px);
+  bottom: auto;
+}
+
+.spokeMarker:focus-visible {
+  z-index: 1;
+}
+
+.spokeMarker:focus-visible .spokeCaption {
+  display: grid;
+}
+
+@media (hover: hover) {
+  .spokeMarker:hover {
+    z-index: 2;
+  }
+
+  .spokeMarker:hover .spokeCaption {
+    display: grid;
+  }
+}
+
+.legendTrigger[type="button"] {
+  min-height: 34px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.legendTrigger[type="button"]:hover {
+  background: transparent;
+  color: var(--accent);
+}
+
+.legendDialog {
+  position: fixed;
+  inset: 0;
+  inset-inline-start: calc(var(--results-width) + 32px);
+  width: min(376px, calc(100% - var(--results-width) - 56px));
+  height: fit-content;
+  max-height: min(460px, 56dvh);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(5px);
+  box-shadow: var(--panel-shadow);
+  color: var(--ink);
+}
+
+.legendDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.legendDialog::backdrop {
+  background: rgb(21 21 34 / 9%);
+}
+
+.legendHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.legendHeader h2 {
+  margin: 0;
+  font: 600 16px / 1.4 var(--font-sans);
+}
+
+.legendClose[type="button"] {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.legendContent {
+  min-height: 0;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+}
+
+.legendContent:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.legendContent ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendContent li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendContent svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  border-radius: 50%;
+}
+
+.legendContent p {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+@media (max-width: 740px) {
+  .legendDialog {
+    inset-inline-start: 0;
+    width: min(376px, calc(100% - 24px));
+  }
+}

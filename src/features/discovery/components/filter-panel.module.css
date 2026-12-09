@@ -1,0 +1,404 @@
+.filterPanel {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: white;
+  box-shadow: var(--panel-shadow);
+}
+.filterPanel:not([open]) {
+  display: none;
+}
+.filterPanel::backdrop {
+  background: #14132166;
+}
+.filterGroups {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin: 8px 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.filterPanel .filterGroups button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: 13px;
+}
+.filterPanel .filterGroups button[aria-pressed="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.filterPanel .filterClearAll {
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.filterPanel .filterRangeClear {
+  border: 0;
+  padding: 4px 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+.filterPanel [hidden] {
+  display: none !important;
+}
+.filterPanelHeader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 0 16px;
+}
+.filterPanel h2 {
+  margin: 0;
+  font: 500 16px/1.4 var(--font-sans);
+}
+.filterPanel .filterClose {
+  flex: none;
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  font-size: 22px;
+}
+.filterFields {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 10px 16px 12px;
+  overscroll-behavior: contain;
+}
+.filterPanel fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.filterPanel [data-filter-group="more"] fieldset + fieldset {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding-top: 20px;
+}
+.filterPanel legend {
+  font-weight: 700;
+  margin-bottom: 12px;
+  font-size: 15px;
+}
+.filterPanel fieldset p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.filterPanel label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.filterPanel input:not([type="checkbox"]) {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
+  background: var(--canvas);
+  color: var(--ink);
+  transition: border-color 120ms ease;
+}
+.filterInputPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.filterShortcuts {
+  margin: 4px 0 18px;
+}
+.filterPanel .filterShortcuts button {
+  min-height: 38px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  padding: 8px 12px;
+}
+.filterPanel input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+}
+.filterPanel input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+}
+.filterPanel .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.filterPanel .choices label {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 12px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 400;
+  white-space: normal;
+}
+.filterPanel .choices label:has(input:checked) {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.filterPanel .choices label:hover {
+  border-color: var(--accent);
+}
+.filterPanel:not([data-group="more"]) .filterFields {
+  display: flex;
+  overflow: hidden;
+  padding: 6px 0 0;
+}
+.termField,
+.termPicker {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+.termPicker {
+  max-height: 400px;
+}
+.termControls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 0 12px 4px 16px;
+  flex: none;
+}
+.filterPanel .termControls input {
+  background: var(--surface);
+}
+.filterPanel .termClear {
+  border: 0;
+  color: var(--accent);
+  padding: 6px;
+  font-size: 12px;
+  min-height: 36px;
+}
+.termSelected {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  padding: 2px 16px 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.filterPanel .termSelected button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 4px 8px;
+  background: var(--tint);
+  border: 0;
+  font-size: 12px;
+}
+.termListScroll {
+  overflow-y: auto;
+  min-height: 60px;
+  max-height: 288px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--line);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.filterPanel[data-group="technology"] .termListScroll {
+  padding-inline: 14px;
+}
+.termListScroll > p {
+  padding: 20px 8px;
+}
+.termTree,
+.termTree ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.termTree ul {
+  padding-left: 16px;
+}
+.termRow {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius);
+}
+.termRow:hover {
+  background: var(--canvas);
+}
+.termRow.isSelected {
+  background: var(--tint);
+}
+.filterPanel .termBranch,
+.termBranchSpace {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  min-height: 36px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.filterPanel .termRow label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px 4px 2px;
+  margin: 0;
+  font-weight: 400;
+  font-size: 14px;
+  cursor: pointer;
+}
+.filterPanel .termRow input:disabled {
+  cursor: default;
+}
+.termName {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.termSelectionDetail {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.filterActions {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
+  border-radius: 0 0 var(--panel-radius) var(--panel-radius);
+}
+.filterPanel .filterActions button {
+  min-height: 44px;
+  padding: 10px 16px;
+  line-height: 20px;
+  font-weight: 600;
+  border-radius: var(--radius);
+}
+.filterPanel .filterActions button:last-child {
+  order: -1;
+  margin-right: auto;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.filterPanel .filterActions button:first-child {
+  background: var(--ink);
+  color: white;
+  border-color: var(--accent);
+}
+@media (max-width: 740px) {
+  .filterActions {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .filterInputPair {
+    gap: 8px;
+  }
+  .filterInputPair label {
+    font-size: 12px;
+  }
+  .filterInputPair input {
+    padding: 10px 6px;
+  }
+  .filterPanel input:not([type="checkbox"]) {
+    font-size: 16px;
+  }
+}
+@media (pointer: coarse) {
+  .filterPanel .filterClose,
+  .filterPanel .termBranch,
+  .filterPanel .termClear,
+  .filterPanel .termRow label,
+  .filterPanel .termSelected button {
+    min-height: 44px;
+  }
+  .filterPanel .termBranch,
+  .termBranchSpace {
+    flex-basis: 36px;
+    width: 36px;
+  }
+}
+.filterError {
+  margin: 0;
+  padding: 7px 16px;
+  color: var(--error);
+  font-size: 12px;
+}
+
+.filterPanel .filterActions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 420px) {
+  .filterDatePair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+.filterPanel {
+  border-radius: var(--panel-radius);
+}
+.filterPanel
+  :where(
+    .filterGroups button,
+    .filterActions button,
+    .filterClearAll,
+    .filterClose
+  ) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.filterPanel .filterClose {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.filterPanel .filterClearAll {
+  padding: 10px 8px;
+}
+@media (max-width: 420px) {
+  .filterPanel .filterGroups button > :global(.fact-icon) {
+    display: none;
+  }
+}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { testFixtures } from "@/test/fixtures";
 import { useDiscoveryCatalog } from "./use-discovery-catalog";
@@ -26,6 +26,7 @@ test("older refresh results cannot replace the latest catalog or set an error", 
   );
 
   const { result } = renderHook(() => useDiscoveryCatalog(initialCatalog));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   await act(async () => {
     const olderRetry = result.current.retry();
     const newerRetry = result.current.retry();
@@ -37,5 +38,5 @@ test("older refresh results cannot replace the latest catalog or set an error", 
   });
 
   expect(result.current.catalog).toEqual(latestCatalog);
-  expect(result.current.loadError).toBe(false);
+  expect(result.current.status).toBe("ready");
 });

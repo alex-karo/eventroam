@@ -2,7 +2,7 @@
   position: absolute;
   right: 0.75rem;
   bottom: 2.75rem;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -41,9 +41,25 @@
   background: var(--tint);
 }
 
+@media (min-width: 741px) {
+  .controls {
+    bottom: calc(2.75rem + var(--analytics-banner-height, 0px));
+  }
+
+  .mapShell :global(.mapboxgl-ctrl-bottom-left),
+  .mapShell :global(.mapboxgl-ctrl-bottom-right) {
+    bottom: var(--analytics-banner-height, 0px);
+  }
+
+  :global(html:has(.analytics-banner))
+    .mapShell
+    :global(.mapboxgl-ctrl-bottom-left) {
+    left: calc(var(--results-width) + 32px);
+  }
+}
+
 @media (max-width: 740px) {
   .controls {
-    right: 0.75rem;
     bottom: calc(32px + env(safe-area-inset-bottom));
     flex-direction: row;
   }
@@ -157,4 +173,38 @@
 
 .previewContent strong {
   font-size: 0.85rem;
+}
+
+.mapShell,
+.mapCanvas {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+}
+.mapShell {
+  position: relative;
+}
+.mapFallback {
+  position: absolute;
+  top: 72px;
+  left: 16px;
+  right: 16px;
+  z-index: 2;
+  padding: 12px;
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  background: var(--warning-surface);
+}
+.mapFallback {
+  left: calc(var(--results-width) + 48px);
+  top: 110px;
+}
+@media (max-width: 740px) {
+  .mapFallback {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    max-height: calc(100% - 24px);
+    overflow: auto;
+  }
 }

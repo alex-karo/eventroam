@@ -7,7 +7,11 @@ import type { Filters } from "../model/discovery";
 import { filterSelections } from "../model/filter-feedback";
 import { filterGroups, type FilterGroup } from "./filter-groups";
 
+import layoutStyles from "../discovery.module.css";
+import styles from "./discovery-toolbar.module.css";
+
 export function DiscoveryToolbar({
+  toolbarRef,
   scope,
   applied,
   vocabulary,
@@ -16,11 +20,13 @@ export function DiscoveryToolbar({
   searchError,
   searchErrorId,
   triggers,
+  disabled,
   onQueryChange,
   onSearch,
   onOpenPanel,
   onClear,
 }: Readonly<{
+  toolbarRef: RefObject<HTMLDivElement | null>;
   scope: HomeScope;
   applied: Filters;
   vocabulary: DiscoveryVocabulary;
@@ -29,6 +35,7 @@ export function DiscoveryToolbar({
   searchError: string | null;
   searchErrorId: string;
   triggers: RefObject<Partial<Record<FilterGroup, HTMLButtonElement | null>>>;
+  disabled?: boolean;
   onQueryChange: (value: string) => void;
   onSearch: () => void;
   onOpenPanel: (group: FilterGroup, opener: HTMLButtonElement) => void;
@@ -37,13 +44,19 @@ export function DiscoveryToolbar({
   const { item } = catalogLabels[scope];
   const active = filterSelections(applied, vocabulary);
   return (
-    <div className="discovery-controls">
+    <div
+      ref={toolbarRef}
+      className={`${layoutStyles.toolbarPlacement} ${styles.discoveryControls}`}
+      data-testid="discovery-toolbar"
+    >
       <form
-        className="name-search"
+        className={styles.nameSearch}
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
-          onSearch();
+          if (!disabled) {
+            onSearch();
+          }
         }}
       >
         <label className="sr-only" htmlFor="name-search">
@@ -51,18 +64,23 @@ export function DiscoveryToolbar({
         </label>
         <input
           id="name-search"
+          disabled={disabled}
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           aria-invalid={searchError ? true : undefined}
           aria-describedby={searchError ? searchErrorId : undefined}
           placeholder={`Find a ${item}…`}
         />
-        <button type="submit" aria-label={`Search ${item} names`}>
+        <button
+          type="submit"
+          disabled={disabled}
+          aria-label={`Search ${item} names`}
+        >
           <Icon name="search" />
         </button>
       </form>
       <div
-        className="filter-toolbar"
+        className={styles.filterToolbar}
         role="group"
         aria-label="Discovery filters"
       >
@@ -78,15 +96,16 @@ export function DiscoveryToolbar({
           const name = summary ? `${label}: ${summary}` : label;
           const count = isMore
             ? new Set(values.map((item) => item.field)).size
-            : values.length - 1;
+            : values.length;
           return (
             <button
               key={id}
               ref={(button) => {
                 triggers.current[id] = button;
               }}
-              className={`filter-trigger filter-trigger-${id}`}
+              className={styles.filterTrigger}
               type="button"
+              disabled={disabled}
               aria-expanded={panel === id}
               aria-controls="filter-panel"
               aria-label={name}
@@ -95,23 +114,22 @@ export function DiscoveryToolbar({
               onClick={(event) => onOpenPanel(id, event.currentTarget)}
             >
               <Icon name={icon} />
-              <span className="filter-trigger-value">
-                {isMore ? label : (values[0]?.label ?? label)}
-              </span>
+              <span>{label}</span>
               {count > 0 && (
-                <span className="filter-trigger-count">
-                  {`${isMore ? "· " : "+"}${count}`}
+                <span className={styles.filterTriggerCount} aria-hidden="true">
+                  · {count}
                 </span>
               )}
-              <span className="filter-chevron">
+              <span className={styles.filterChevron}>
                 <Icon name="chevron-down" />
               </span>
             </button>
           );
         })}
         <button
-          className="clear-filters"
+          className={styles.clearFilters}
           type="button"
+          disabled={disabled}
           aria-label="Clear all"
           title="Clear all filters"
           onClick={onClear}

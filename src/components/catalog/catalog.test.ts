@@ -2,12 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { PublicEdition } from "@/catalog/read/contracts";
-import {
-  Status,
-  TicketCategories,
-  TicketPrice,
-  linkLabel,
-} from "@/components/catalog/catalog";
+import { Status, TicketPrice } from "@/components/catalog/catalog";
+import { EditionTickets } from "@/features/event-details/edition-tickets";
 
 const edition: PublicEdition = {
   soldOut: false,
@@ -53,7 +49,7 @@ const render = (fields: Partial<PublicEdition>) =>
 
 test("category amounts use major units and preserve separate availability", () => {
   const categories = renderToStaticMarkup(
-    createElement(TicketCategories, {
+    createElement(EditionTickets, {
       edition: {
         ...edition,
         ticketCategories: [
@@ -69,7 +65,8 @@ test("category amounts use major units and preserve separate availability", () =
           { label: "Late", availability: "closed" },
         ],
       },
-      now: new Date("2026-10-01"),
+      past: false,
+      offer: null,
     }),
   );
   expect(categories).toContain("€69.90");
@@ -80,7 +77,6 @@ test("category amounts use major units and preserve separate availability", () =
   expect(categories).toContain("Price not available");
   expect(categories).not.toContain("href");
   expect(render({})).toBe("");
-  expect(linkLabel("x")).toBe("X (Twitter)");
 });
 test("base prices scale minor units and retain their own qualifiers", () => {
   expect(
@@ -126,7 +122,7 @@ test("past prices suppress Available but keep closed categories and schedule not
   };
   const now = new Date("2028-01-01");
   const categories = renderToStaticMarkup(
-    createElement(TicketCategories, { edition: past, now }),
+    createElement(EditionTickets, { edition: past, past: true, offer: null }),
   );
   expect(categories).not.toContain(">Available<");
   expect(categories).toContain("Sold out");

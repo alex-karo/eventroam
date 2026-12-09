@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import posthog from "posthog-js";
+import { captureAnalytics } from "@/site/analytics-client";
+import { CatalogFooter } from "@/components/site/catalog-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { DiscoveryCatalog } from "@/catalog/read/contracts";
@@ -18,15 +19,15 @@ import { useDiscoveryCatalog } from "./hooks/use-discovery-catalog";
 import { useDiscoveryFilters } from "./hooks/use-discovery-filters";
 import { useDiscoveryVisit } from "./hooks/use-discovery-visit";
 import { useSelectedEdition } from "./hooks/use-selected-edition";
-import {
-  filterSummaries,
-  serializeFilters,
-  type Filters,
-} from "./model/discovery";
+import type { MapLayout } from "./map/discovery-map";
+import { filterSummaries, type Filters } from "./model/discovery";
 import { previewFilters } from "./model/filter-feedback";
 import { filterMapArea, type MapArea } from "./model/map-area";
 
+import styles from "./discovery.module.css";
+
 const searchErrorId = "search-error";
+const wideLayout = "(min-width: 741px)";
 
 export function Discovery({
   apexHref,
@@ -37,7 +38,7 @@ export function Discovery({
   initialError,
   initialNow,
   initialView,
-  initialCountry,
+  initialWorldOverview,
 }: Readonly<{
   apexHref: string;
   catalogHref: string;
@@ -47,9 +48,10 @@ export function Discovery({
   initialError: string | null;
   initialNow: string;
   initialView: DiscoveryView;
-  initialCountry: string | null;
+  initialWorldOverview: boolean;
 }>) {
-  const { catalog, loadError, retry } = useDiscoveryCatalog(initialCatalog);
+  const { catalog, status, retry } = useDiscoveryCatalog(initialCatalog);
+  const catalogReady = status === "ready";
   const today = useMemo(() => new Date(initialNow), [initialNow]);
   const filters = useDiscoveryFilters({
     initialFilters,
@@ -59,18 +61,57 @@ export function Discovery({
   });
   const { applied, pending, panel, urlError } = filters;
   const invalidUrl = urlError !== null;
-  const mapCountry =
-    initialCountry && !invalidUrl && serializeFilters(applied).size === 0
-      ? initialCountry
-      : null;
   const viewToggle = useRef<HTMLButtonElement>(null);
   const selection = useSelectedEdition(() => viewToggle.current);
-  const { selectedId } = selection;
+  const { selectedId, panelRef } = selection;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const monthsRef = useRef<HTMLDivElement>(null);
+  const resultsPanelRef = useRef<HTMLDivElement>(null);
+  const [legendHost, setLegendHost] = useState<HTMLDivElement | null>(null);
+  const mapLayout = useMemo<MapLayout>(
+    () => ({
+      readViewport(canvas) {
+        const wide = window.matchMedia(wideLayout).matches;
+        if (!wide) {
+          return { viewport: canvas, wide, cardRect: null };
+        }
+
+        const results = resultsPanelRef.current?.getBoundingClientRect();
+        const toolbar = toolbarRef.current?.getBoundingClientRect();
+        const months = monthsRef.current?.getBoundingClientRect();
+        const card = panelRef.current;
+        return {
+          viewport: {
+            left: Math.max(canvas.left, results?.right ?? canvas.left),
+            right: canvas.right,
+            top: Math.max(canvas.top, toolbar?.bottom ?? canvas.top),
+            bottom: Math.min(canvas.bottom, months?.top ?? canvas.bottom),
+          },
+          wide,
+          cardRect: card?.getClientRects().length
+            ? card.getBoundingClientRect()
+            : null,
+        };
+      },
+      readFitLeftPadding(canvasWidth) {
+        const root = rootRef.current;
+        if (!root || !window.matchMedia(wideLayout).matches) {
+          return 40;
+        }
+        const resultsWidth =
+          getComputedStyle(root).getPropertyValue("--results-width");
+        return Math.min(canvasWidth / 2, Number.parseFloat(resultsWidth) + 48);
+      },
+    }),
+    [panelRef],
+  );
   const visit = useDiscoveryVisit({
     initialView,
     applied,
     vocabulary: catalog,
     selectedId,
+    catalogReady,
     restoreFilters: filters.restore,
     restoreSelection(id, restoredFilters) {
       const eligible = restoredFilters
@@ -85,7 +126,7 @@ export function Discovery({
   });
 
   const [mapArea, setMapArea] = useState<MapArea | null>(null);
-  const activeArea = visit.followMap ? mapArea : null;
+  const activeArea = catalogReady && visit.followMap ? mapArea : null;
   const results = useMemo(
     () =>
       invalidUrl
@@ -139,8 +180,9 @@ export function Discovery({
   }, [selectedEligible]);
 
   function selectResult(id: string, source: "list" | "map") {
+    visit.cancelSelectionRestore();
     visit.saveAndKeepListScroll();
-    posthog.capture("edition_details_selected", { selection_source: source });
+    captureAnalytics("edition_details_selected", { selection_source: source });
     visit.setPreserveSelectionCamera(false);
     void selection.select(id);
   }
@@ -148,10 +190,11 @@ export function Discovery({
   const clearFilters = () => filters.clear(visit.pushFilters);
 
   return (
-    <div className="discovery">
+    <div ref={rootRef} className={styles.discovery}>
       <SiteHeader scope={scope} catalogHref={catalogHref} />
-      <div className="discovery-stage">
+      <div className={styles.discoveryStage}>
         <DiscoveryToolbar
+          toolbarRef={toolbarRef}
           scope={scope}
           applied={applied}
           vocabulary={catalog}
@@ -160,6 +203,7 @@ export function Discovery({
           searchError={filters.searchError}
           searchErrorId={searchErrorId}
           triggers={filters.triggers}
+          disabled={!catalogReady}
           onQueryChange={filters.changeQuery}
           onSearch={() => filters.search(visit.pushFilters)}
           onOpenPanel={filters.openPanel}
@@ -180,11 +224,16 @@ export function Discovery({
             previewCount={preview?.count ?? null}
           />
         )}
-        <div className="discovery-months">
+        <div
+          ref={monthsRef}
+          data-testid="discovery-months"
+          className={styles.discoveryMonths}
+        >
           <MonthStrip
             now={visit.visitReady ? new Date() : null}
             from={applied.from}
             to={applied.to}
+            disabled={!catalogReady}
             onChange={(from, to) =>
               filters.apply(
                 { ...applied, from, to },
@@ -195,9 +244,22 @@ export function Discovery({
           />
         </div>
         <DiscoveryResults
+          panelRef={resultsPanelRef}
+          mapLayout={mapLayout}
+          legendHost={legendHost}
           scope={scope}
           results={results}
-          initialCountry={mapCountry}
+          mapTopics={{ terms: catalog.topics, selected: applied.topics }}
+          festivalGenres={
+            scope === "festivals"
+              ? { terms: catalog.genres ?? [], selected: applied.genres }
+              : undefined
+          }
+          initialFitSummaries={
+            initialWorldOverview ? [] : initialCatalog.summaries
+          }
+          catalogStatus={status}
+          onCatalogRetry={retry}
           listResults={listResults}
           activeArea={activeArea}
           mapArea={mapArea}
@@ -213,23 +275,23 @@ export function Discovery({
               searchError={filters.searchError}
               searchErrorId={searchErrorId}
               urlError={urlError}
-              loadError={loadError}
+              disabled={!catalogReady}
               onClear={clearFilters}
-              onRetry={retry}
             />
           }
           today={today}
         />
       </div>
-      <footer className="discovery-footer">
-        <ResultsStatus
-          results={listResults}
-          activeArea={activeArea}
-          invalidUrl={invalidUrl}
-        />
-        <a href="/privacy">Privacy policy</a>
-        <a href={apexHref}>About project</a>
-      </footer>
+      <CatalogFooter apexHref={apexHref}>
+        {(catalogReady || invalidUrl) && (
+          <ResultsStatus
+            results={listResults}
+            activeArea={activeArea}
+            invalidUrl={invalidUrl}
+            legendRef={setLegendHost}
+          />
+        )}
+      </CatalogFooter>
     </div>
   );
 }

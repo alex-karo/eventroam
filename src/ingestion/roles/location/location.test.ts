@@ -198,10 +198,19 @@ test("initial context uses reverse only and equal slot pairs share it", async ()
   const data = pointInput();
   data.previousEdition = structuredClone(data.currentOrNextEdition);
   data.previousEdition!.editionKey = "2026";
+  data.currentOrNextEdition!.previousPoint = data.previousEdition!.saved;
   const client = vi.fn(async (request: GeocodingRequest) => response(request));
   const session = createGeocodingSession(data, createResearchBudget(), {
     client,
   });
+  const { previousEdition, currentOrNextEdition } = session.targets;
+  expect(previousEdition?.targetId).toBeDefined();
+  expect(currentOrNextEdition?.targetId).toBe(previousEdition?.targetId);
+  expect(currentOrNextEdition?.previousPointId).toBeDefined();
+  expect(currentOrNextEdition?.previousPointId).not.toBe(
+    currentOrNextEdition?.targetId,
+  );
+  expect(currentOrNextEdition).toHaveProperty("sourceId", undefined);
   await prepareInitialGeocoding(data, session);
   expect(client).toHaveBeenCalledTimes(1);
   expect(session.observations[0].request.direction).toBe("reverse");

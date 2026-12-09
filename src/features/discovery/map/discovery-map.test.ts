@@ -1,17 +1,13 @@
 import { expect, test } from "vitest";
 import { testFixtures } from "@/test/fixtures";
+import { mapBounds, mapFeatures } from "@/features/discovery/map/discovery-map";
 
 const { build } = testFixtures();
-import {
-  mapFeatures,
-  hasMapPoint,
-  mapBounds,
-} from "@/features/discovery/map/discovery-map";
 
 test("map features retain point identity and exclude unlocated summaries", () => {
   const located = build.summary({
     id: "located",
-    latitude: 38,
+    latitude: 0,
     longitude: -9,
   });
   const unlocated = build.summary({
@@ -19,14 +15,13 @@ test("map features retain point identity and exclude unlocated summaries", () =>
     latitude: null,
     longitude: null,
   });
-  expect(hasMapPoint(unlocated)).toBe(false);
   expect(mapFeatures([located, unlocated])).toEqual({
     type: "FeatureCollection",
     features: [
       {
         type: "Feature",
         id: "located",
-        geometry: { type: "Point", coordinates: [-9, 38] },
+        geometry: { type: "Point", coordinates: [-9, 0] },
         properties: {
           id: "located",
         },
