@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import posthog from "posthog-js";
+import { captureAnalytics } from "@/site/analytics-client";
 
 type Props = {
   className: string;
@@ -28,7 +28,7 @@ export function PromoLink({
       target={opensInNewTab ? "_blank" : undefined}
       rel={opensInNewTab ? "noopener noreferrer" : undefined}
       onClick={() =>
-        posthog.capture("promo_link_clicked", {
+        captureAnalytics("promo_link_clicked", {
           destination,
           placement,
         })

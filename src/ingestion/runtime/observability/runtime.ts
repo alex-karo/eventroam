@@ -17,6 +17,7 @@ import {
 } from "../logging";
 import { traceText } from "../tracing/labels";
 import { createDiagnostics, type Diagnose } from "./diagnostics";
+import { formatDuckDBSpan } from "./span-payload";
 import { createObservabilityStore } from "./storage";
 
 export class ResearchObservabilityExporter extends MastraStorageExporter {
@@ -24,7 +25,11 @@ export class ResearchObservabilityExporter extends MastraStorageExporter {
     private readonly metricsEnabled = false,
     private readonly workflowRunId?: string,
   ) {
-    super({ maxRetries: 0, strategy: "event-sourced" });
+    super({
+      maxRetries: 0,
+      strategy: "event-sourced",
+      customSpanFormatter: formatDuckDBSpan,
+    });
   }
   override async onLogEvent(
     event: Parameters<MastraStorageExporter["onLogEvent"]>[0],

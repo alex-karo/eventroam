@@ -37,6 +37,9 @@ const mock = vi.hoisted(() => {
         };
       },
     ),
+    once: vi.fn((event: string, handler: (event: Data) => void) => {
+      handlers[event] = handler;
+    }),
     addSource: vi.fn(() => {
       loaded = true;
     }),
@@ -97,13 +100,11 @@ const mock = vi.hoisted(() => {
     }),
   };
 });
-vi.mock("mapbox-gl", () => ({
-  default: {
-    Map: mock.Map,
-    Marker: mock.Overlay,
-    Popup: mock.Overlay,
-    supported: () => true,
-  },
+vi.mock("mapbox-gl/esm", () => ({
+  Map: mock.Map,
+  Marker: mock.Overlay,
+  Popup: mock.Overlay,
+  supported: () => true,
 }));
 
 beforeEach(() => {
@@ -148,7 +149,7 @@ const narrowLayout: MapProps["layout"] = {
   readFitLeftPadding: () => 40,
 };
 
-async function setup({
+async function mountMap({
   summaries = [testFixtures().build.summary({ latitude: 35, longitude: -5 })],
   initialFitSummaries = summaries,
   restoreCamera = null,
@@ -177,8 +178,17 @@ async function setup({
   const view = render(<DiscoveryMap {...props} />);
   await waitFor(() => expect(mock.Map).toHaveBeenCalledTimes(1));
   expect(mock.Map).toHaveBeenCalledWith(
-    expect.objectContaining({ transformRequest: mapboxRequest }),
+    expect.objectContaining({
+      accessToken: "local-test-token",
+      transformRequest: mapboxRequest,
+    }),
   );
+  act(() => mock.handlers["style.load"]({}));
+  return { props, view };
+}
+
+async function setup(options?: Parameters<typeof mountMap>[0]) {
+  const { props, view } = await mountMap(options);
   props.onAreaChange.mockClear();
   act(() => mock.handlers.load({}));
   expect(props.onAreaChange).not.toHaveBeenCalled();
@@ -264,11 +274,25 @@ function countrySummaries() {
 test("the initial selection sets the camera when the full catalog arrives first", async () => {
   const summaries = countrySummaries();
   const readFitLeftPadding = vi.fn(() => 348);
-  await setup({
-    summaries,
+  const { props, view } = await mountMap({
+    summaries: summaries.slice(0, 1),
     initialFitSummaries: summaries.slice(0, 1),
     layout: { ...narrowLayout, readFitLeftPadding },
   });
+  expect(mock.map.getSource()).toBeDefined();
+  for (const id of [
+    "edition-points",
+    "festival-group-targets",
+    "festival-labels",
+  ]) {
+    expect(mock.map.addLayer).toHaveBeenCalledWith(
+      expect.objectContaining({ id }),
+    );
+  }
+  view.rerender(<DiscoveryMap {...props} summaries={summaries} />);
+  expect(mock.map.fitBounds).not.toHaveBeenCalled();
+
+  act(() => mock.handlers.load({}));
   expect(readFitLeftPadding).toHaveBeenCalledExactlyOnceWith(800);
   expect(mock.map.fitBounds).toHaveBeenCalledExactlyOnceWith(
     [

@@ -1,4 +1,4 @@
-import type mapboxgl from "mapbox-gl";
+import type * as mapboxgl from "mapbox-gl/esm";
 import type { EditionMapModel } from "./festival-genres";
 import { festivalGroupLayer } from "./festival-map-layers";
 import type { Rect } from "./selection-visibility";

@@ -1,5 +1,5 @@
 import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
-import type { GeoJSONSourceSpecification } from "mapbox-gl";
+import type { GeoJSONSourceSpecification } from "mapbox-gl/esm";
 import { termLineage } from "../model/discovery";
 import { festivalLabelImage } from "./festival-map-label";
 import {

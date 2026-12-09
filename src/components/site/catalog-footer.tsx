@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function CatalogFooter({
@@ -14,7 +15,9 @@ export function CatalogFooter({
       className={className ? `catalog-footer ${className}` : "catalog-footer"}
     >
       {children}
-      <a href="/privacy">Privacy policy</a>
+      <Link href="/privacy" prefetch={false}>
+        Privacy policy
+      </Link>
       <a href={apexHref}>About project</a>
     </footer>
   );

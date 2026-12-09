@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import posthog from "posthog-js";
+import { captureAnalytics } from "@/site/analytics-client";
 import { CatalogFooter } from "@/components/site/catalog-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
@@ -182,7 +182,7 @@ export function Discovery({
   function selectResult(id: string, source: "list" | "map") {
     visit.cancelSelectionRestore();
     visit.saveAndKeepListScroll();
-    posthog.capture("edition_details_selected", { selection_source: source });
+    captureAnalytics("edition_details_selected", { selection_source: source });
     visit.setPreserveSelectionCamera(false);
     void selection.select(id);
   }

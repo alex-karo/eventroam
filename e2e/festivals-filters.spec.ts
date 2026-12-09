@@ -497,9 +497,12 @@ test("the first selection stays visible during load and retry", async ({
   await expect(list(page).getByTestId("result-name").first()).toBeVisible();
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(status).toBeVisible();
+  const resultsColumn = page.locator("#edition-results");
+  const topDuringLoad = (await resultsColumn.boundingBox())!.y;
   second.resolve();
   await expect(status).toHaveCount(0);
   await expect(search).toBeEnabled();
+  expect((await resultsColumn.boundingBox())!.y).toBeCloseTo(topDuringLoad, 0);
   await search.fill("Worldwide Catalog Test");
   await page.getByRole("button", { name: "Search festival names" }).click();
   await expectNames(page, ["Worldwide Catalog Test"]);

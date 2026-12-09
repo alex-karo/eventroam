@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
-import type mapboxgl from "mapbox-gl";
+import type * as mapboxgl from "mapbox-gl/esm";
 import type { FeatureCollection, GeoJsonProperties, Point } from "geojson";
 import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
@@ -336,7 +336,7 @@ function jumpToCamera(instance: mapboxgl.Map, camera: Camera) {
 }
 
 function useMapCamera(
-  map: RefObject<mapboxgl.Map | null>,
+  loadedMap: RefObject<mapboxgl.Map | null>,
   container: RefObject<HTMLDivElement | null>,
   {
     initialFitSummaries,
@@ -374,11 +374,11 @@ function useMapCamera(
   const shouldPreserveCamera = useCallback(() => preserveCamera.current, []);
   const isInitialFitPending = useCallback(() => initialFitPending.current, []);
   const fitInitially = useCallback(() => {
-    const instance = map.current;
+    const instance = loadedMap.current;
     const element = container.current;
     if (
       !initialFitPending.current ||
-      !instance?.getSource("editions") ||
+      !instance ||
       !element?.clientWidth ||
       !element.clientHeight
     ) {
@@ -403,20 +403,20 @@ function useMapCamera(
       );
     }
     return true;
-  }, [map, container, readFitLeftPadding, readFestivalViewport]);
+  }, [loadedMap, container, readFitLeftPadding, readFestivalViewport]);
 
   const restoreIfReady = useCallback(
     (camera: Camera | null) => {
       cameraToRestore.current = camera;
-      const instance = map.current;
-      if (!camera || !instance?.getSource("editions")) {
+      const instance = loadedMap.current;
+      if (!camera || !instance) {
         return false;
       }
       initialFitPending.current = false;
       jumpToCamera(instance, camera);
       return true;
     },
-    [map],
+    [loadedMap],
   );
 
   return {
@@ -535,6 +535,7 @@ function useDiscoveryMap({
   const zoomControls = useRef<HTMLDivElement>(null);
   const { readViewport } = layout;
   const map = useRef<mapboxgl.Map | null>(null);
+  const loadedMap = useRef<mapboxgl.Map | null>(null);
   const popup = useRef<mapboxgl.Popup | null>(null);
   const select = useEffectEvent(onSelect);
   const genreTerms = festivalGenres?.terms;
@@ -613,7 +614,7 @@ function useDiscoveryMap({
     fitInitially,
     restoreIfReady,
   } = useMapCamera(
-    map,
+    loadedMap,
     container,
     {
       initialFitSummaries,
@@ -687,7 +688,7 @@ function useDiscoveryMap({
       error || isInitialFitPending()
         ? null
         : readMapArea(
-            map.current,
+            loadedMap.current,
             container.current,
             readViewport,
             zoomControls.current,
@@ -737,20 +738,25 @@ function useDiscoveryMap({
       return;
     }
     let disposed = false;
-    let instance: mapboxgl.Map | null = null;
     let observer: ResizeObserver | null = null;
     async function start() {
       try {
-        const gl = (await import("mapbox-gl")).default;
+        const gl = await import("mapbox-gl/esm");
         if (disposed || !container.current) {
           return;
         }
         if (!gl.supported()) {
           throw new Error("WebGL is unavailable.");
         }
-        gl.accessToken = token!;
-        instance = new gl.Map({
+        if (typeof globalThis.scheduler?.yield === "function") {
+          await globalThis.scheduler.yield();
+          if (disposed || !container.current) {
+            return;
+          }
+        }
+        const instance = new gl.Map({
           container: container.current,
+          accessToken: token,
           style,
           center: [0, 20],
           zoom: 1.25,
@@ -764,40 +770,7 @@ function useDiscoveryMap({
         markerElement.dataset.testid = "selected-map-point";
         markerElement.setAttribute("aria-hidden", "true");
         selectedMarker.current = new gl.Marker({ element: markerElement });
-        instance.on("movestart", (event) => {
-          if (isAreaMovement(event)) {
-            dismissGroup();
-            preserveCurrentCamera();
-          }
-        });
-        instance.on("zoomstart", () => dismissGroup());
-        instance.on("moveend", (event) => {
-          positionFlag();
-          if (!instance || isInitialFitPending()) {
-            return;
-          }
-          const center = instance.getCenter();
-          cameraChanged({
-            longitude: center.lng,
-            latitude: center.lat,
-            zoom: instance.getZoom(),
-          });
-          if (isAreaMovement(event)) {
-            reportAreaOnRender();
-          }
-        });
-        instance.on("render", () => {
-          const pending = pendingAreaReport.current;
-          if (!pending) {
-            return;
-          }
-          // Mapbox changes between globe and flat projections during rendering.
-          pendingAreaReport.current = null;
-          reportArea();
-          if (pending.revealSelection) {
-            revealSelection();
-          }
-        });
+        bindCameraEvents(instance);
         popup.current = new gl.Popup({
           closeButton: false,
           closeOnClick: false,
@@ -805,7 +778,7 @@ function useDiscoveryMap({
           className: styles.previewPopup,
         });
         observer = new ResizeObserver(() => {
-          instance?.resize();
+          instance.resize();
           if (fitInitially()) {
             reportAreaOnRender();
           }
@@ -815,8 +788,8 @@ function useDiscoveryMap({
         instance.on("error", () =>
           setError("Map could not load. Use the list to explore editions."),
         );
-        instance.on("load", () => {
-          if (!instance || disposed) {
+        instance.once("style.load", () => {
+          if (disposed) {
             return;
           }
           addEditionLayers(
@@ -825,6 +798,11 @@ function useDiscoveryMap({
             latestSelected.current,
             readModel(),
           );
+        });
+        instance.on("load", () => {
+          if (disposed) {
+            return;
+          }
           bindEditionInteractions(
             instance,
             (id) => {
@@ -841,6 +819,7 @@ function useDiscoveryMap({
             () => readModel(),
             (next) => inspectGroup(next),
           );
+          loadedMap.current = instance;
           fitInitially();
           reportAreaOnRender();
           showPreview(null);
@@ -851,19 +830,58 @@ function useDiscoveryMap({
         setError("Map is unavailable. Use the list to explore editions.");
       }
     }
+
+    function bindCameraEvents(instance: mapboxgl.Map) {
+      instance.on("movestart", (event) => {
+        if (isAreaMovement(event)) {
+          dismissGroup();
+          preserveCurrentCamera();
+        }
+      });
+      instance.on("zoomstart", () => dismissGroup());
+      instance.on("moveend", (event) => {
+        positionFlag();
+        if (isInitialFitPending()) {
+          return;
+        }
+        const center = instance.getCenter();
+        cameraChanged({
+          longitude: center.lng,
+          latitude: center.lat,
+          zoom: instance.getZoom(),
+        });
+        if (isAreaMovement(event)) {
+          reportAreaOnRender();
+        }
+      });
+      instance.on("render", () => {
+        const pending = pendingAreaReport.current;
+        if (!pending) {
+          return;
+        }
+        // Mapbox changes between globe and flat projections during rendering.
+        pendingAreaReport.current = null;
+        reportArea();
+        if (pending.revealSelection) {
+          revealSelection();
+        }
+      });
+    }
+
     void start();
     return () => {
       disposed = true;
       openGroup.current = null;
       groups.current?.remove();
       groups.current = null;
+      loadedMap.current = null;
       pendingAreaReport.current = null;
       observer?.disconnect();
       popup.current?.remove();
       popup.current = null;
       selectedMarker.current?.remove();
       selectedMarker.current = null;
-      instance?.remove();
+      map.current?.remove();
       map.current = null;
     };
     // The map instance persists through filter and view changes.

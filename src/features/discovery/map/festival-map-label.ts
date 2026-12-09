@@ -1,4 +1,4 @@
-import type { Map } from "mapbox-gl";
+import type { Map } from "mapbox-gl/esm";
 
 const prefix = "festival-label:";
 const maxLineWidth = 192;

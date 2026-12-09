@@ -99,7 +99,11 @@ export function DiscoveryResults({
               {catalogReady ? `${listResults.length} ${itemLabel}` : title}
             </span>
             <span className={styles.resultsArea}>
-              {catalogReady && activeArea && " in map area"}
+              {catalogStatus === "loading" ? (
+                <span role="status">Loading all events…</span>
+              ) : (
+                catalogReady && activeArea && " in map area"
+              )}
             </span>
           </h1>
           <label className={styles.followMap}>
@@ -129,18 +133,12 @@ export function DiscoveryResults({
             map locations.
           </span>
         </div>
-        {!catalogReady && (
+        {catalogStatus === "error" && (
           <div className={styles.catalogLoadStatus}>
-            {catalogStatus === "error" ? (
-              <>
-                <span role="alert">Could not load all events.</span>
-                <button type="button" onClick={onCatalogRetry}>
-                  Retry
-                </button>
-              </>
-            ) : (
-              <span role="status">Loading all events…</span>
-            )}
+            <span role="alert">Could not load all events.</span>
+            <button type="button" onClick={onCatalogRetry}>
+              Retry
+            </button>
           </div>
         )}
         <div
