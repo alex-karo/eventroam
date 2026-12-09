@@ -48,9 +48,14 @@ export function layoutGroup(
   controls?: Rect,
 ): (GroupLayout & { pageSize: number }) | null {
   for (let slots = Math.min(count, maxSpokes); slots >= 2; slots--) {
-    const layout = findSpokes(center, bounds, slots, controls);
-    if (layout) {
-      return { ...layout, pageSize: slots === count ? slots : slots - 1 };
+    const markers = findSpokes(center, bounds, slots, controls);
+    if (markers) {
+      return {
+        center,
+        markers,
+        bounds,
+        pageSize: slots === count ? slots : slots - 1,
+      };
     }
   }
   return null;
@@ -61,7 +66,7 @@ function findSpokes(
   bounds: Rect,
   count: number,
   controls?: Rect,
-): GroupLayout | null {
+) {
   const inward = Math.atan2(
     (bounds.top + bounds.bottom) / 2 - center.y,
     (bounds.left + bounds.right) / 2 - center.x,
@@ -111,7 +116,7 @@ function findSpokes(
               ) >= markerRadius),
         )
       ) {
-        return { center, markers, bounds };
+        return markers;
       }
     }
   }

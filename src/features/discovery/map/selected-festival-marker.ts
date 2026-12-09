@@ -10,12 +10,9 @@ export function updateFestivalFlag(
   edition: DiscoverySummary,
   model: EditionMapModel,
 ) {
-  const { marker, detailLabel, hasActiveCategory } =
-    model.editionMarker(edition);
+  const { marker, detailLabel } = model.editionMarker(edition);
   const icon = createMarkerSymbol(marker);
-  icon.classList.add(
-    hasActiveCategory ? styles.activeGenreSymbol : styles.genreSymbol,
-  );
+  icon.classList.add(styles.genreSymbol);
   const flag = document.createElement("canvas");
   flag.className = styles.festivalFlag;
   flag.dataset.testid = "selected-festival-flag";
@@ -25,7 +22,6 @@ export function updateFestivalFlag(
   const detail = document.createElement("span");
   detail.textContent = model.caption(edition, detailLabel);
   flag.append(detail);
-  element.dataset.activeGenre = String(hasActiveCategory);
   element.replaceChildren(icon, flag);
 }
 

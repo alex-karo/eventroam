@@ -130,7 +130,7 @@ export function addMapPointLayers(
     filter: [...singlePoint],
     paint: {
       "circle-color": ["get", "markerColor"],
-      "circle-radius": ["case", ["get", "hasActiveCategory"], 15, 13],
+      "circle-radius": 13,
       "circle-stroke-color": "#fff",
       "circle-stroke-width": 2,
     },
@@ -153,12 +153,6 @@ export function addMapPointLayers(
       "icon-image": [
         "image",
         ["concat", markerImagePrefix, ["get", "markerIcon"]],
-      ],
-      "icon-size": [
-        "case",
-        ["all", ["get", "splitMarker"], ["get", "hasActiveCategory"]],
-        30 / 26,
-        1,
       ],
       "icon-allow-overlap": true,
       "icon-padding": 4,

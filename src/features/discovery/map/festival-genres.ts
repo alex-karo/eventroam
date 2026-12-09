@@ -200,7 +200,6 @@ export function editionMapModel(
       ),
       markerIcon: marker.slug,
       markerColor: marker.color,
-      splitMarker: "pair" in marker,
       hasActiveCategory,
       ...Object.fromEntries(
         groupStyles.flatMap(({ slug }) => [

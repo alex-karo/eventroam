@@ -1,10 +1,4 @@
-import {
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
@@ -54,12 +48,9 @@ function RadialMarkers({
   const [offset, setOffset] = useState(0);
   const { center, markers, bounds, pageSize } = layout;
   const start = Math.floor(offset / pageSize) * pageSize;
-  const page = useMemo(
-    () => members.slice(start, start + pageSize),
-    [members, start, pageSize],
-  );
   const more = markers[pageSize];
   const end = Math.min(start + pageSize, members.length);
+  const page = members.slice(start, end);
   const next = end < members.length ? end : 0;
   const [namePositions, setNamePositions] = useState<(LabelPosition | null)[]>(
     [],
@@ -77,9 +68,10 @@ function RadialMarkers({
     const observer = new ResizeObserver(position);
     names.forEach((name) => observer.observe(name));
     return () => observer.disconnect();
-  }, [layout, model, page]);
+  }, [layout, model, members, start]);
 
-  const lines = [...markers.slice(0, page.length), ...(more ? [more] : [])]
+  const lines = markers
+    .filter((_, index) => index < page.length || index === pageSize)
     .map(({ x, y }) => {
       const gap = 24 / Math.hypot(x - center.x, y - center.y);
       return `M${center.x + (x - center.x) * gap} ${center.y + (y - center.y) * gap}L${x} ${y}`;
@@ -92,7 +84,7 @@ function RadialMarkers({
         <path d={lines} />
       </svg>
       {page.map((edition, index) => {
-        const { marker, detailLabel, detailNames, hasActiveCategory } =
+        const { marker, detailLabel, detailNames } =
           model.editionMarker(edition);
         const { x, y } = markers[index];
         const title = edition.name?.trim() || edition.eventName;
@@ -110,14 +102,7 @@ function RadialMarkers({
             aria-label={[name, detailNames, date].filter(Boolean).join(", ")}
             onClick={() => onSelect(edition.id)}
           >
-            <MarkerSymbol
-              symbol={marker}
-              className={
-                hasActiveCategory
-                  ? styles.activeGenreSymbol
-                  : styles.genreSymbol
-              }
-            />
+            <MarkerSymbol symbol={marker} className={styles.genreSymbol} />
             <span
               className={styles.spokeName}
               style={
@@ -186,17 +171,16 @@ export function FestivalGroupExpansion({
   onSelect: (id: string) => void;
 }>) {
   const overlay = useRef<HTMLElement>(null);
-  const [layout, setLayout] = useState<
-    ReturnType<typeof layoutGroup> | undefined
-  >(undefined);
+  const [layout, setLayout] = useState<ReturnType<typeof layoutGroup>>(null);
   const { members, trigger } = group;
+  const memberCount = members?.length ?? 0;
   useLayoutEffect(() => {
     overlay.current?.focus({ preventScroll: true });
   }, []);
 
   useLayoutEffect(() => {
     const shell = overlay.current?.parentElement;
-    if (!shell || !members) {
+    if (!shell || memberCount === 0) {
       return;
     }
     const zoomControls = controls.current;
@@ -221,7 +205,7 @@ export function FestivalGroupExpansion({
             y: (anchor.top + anchor.bottom) / 2 - canvas.top,
           },
           local(viewport, 6),
-          members.length,
+          memberCount,
           zoomControls
             ? local(zoomControls.getBoundingClientRect(), -4)
             : undefined,
@@ -235,7 +219,7 @@ export function FestivalGroupExpansion({
       observer.observe(zoomControls);
     }
     return () => observer.disconnect();
-  }, [controls, members, readViewport, trigger]);
+  }, [controls, memberCount, readViewport, trigger]);
 
   return (
     <section
@@ -260,9 +244,9 @@ export function FestivalGroupExpansion({
           onSelect={onSelect}
         />
       )}
-      {layout === null && (
+      {members && !layout && (
         <span className={styles.groupStatus} role="status">
-          {members?.length
+          {memberCount
             ? "Move the group toward the center of the map and try again."
             : "Could not load this group. Close it and try again."}
         </span>

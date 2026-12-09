@@ -958,9 +958,6 @@ test("large festival groups cycle through map markers", async ({ page }) => {
       ...lisbon,
       id: `edition-${index}`,
       eventName: `Grouped edition ${index + 1}`,
-      name: `Grouped edition ${index + 1} 2027`,
-      genres: index === 12 ? ["ambient"] : ["jazz"],
-      dateState: "provisional",
     })),
   );
   await page.goto(festivalMapYear);
@@ -969,14 +966,20 @@ test("large festival groups cycle through map markers", async ({ page }) => {
   await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const group = page.getByRole("region", { name: title });
   const first = group.getByRole("button", { name: /^Grouped edition 1,/ });
-  const last = group.getByRole("button", { name: /^Grouped edition 33,/ });
+  const last = group.getByRole("button", {
+    name: new RegExp(`^Grouped edition ${count},`),
+  });
   const next = group.getByRole("button", { name: /^Show group markers/ });
   await expect(first).toBeVisible();
   await expect(group.getByRole("list")).toHaveCount(0);
   await expect(last).toHaveCount(0);
-  while (!(await last.isVisible())) {
-    await expect(next).not.toHaveAccessibleName(/^Show group markers 1–/);
+  for (
+    let visited = 1;
+    visited < count && !(await last.isVisible());
+    visited++
+  ) {
     await next.click();
+    await expect(first).toBeHidden();
   }
   await expect(last).toBeVisible();
   await next.click();
