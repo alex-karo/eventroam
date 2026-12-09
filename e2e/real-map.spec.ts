@@ -1,4 +1,7 @@
-import type { DiscoveryCatalog } from "../src/catalog/read/contracts";
+import type {
+  DiscoveryCatalog,
+  DiscoverySummary,
+} from "../src/catalog/read/contracts";
 import { expect, test, type Page } from "./fixtures";
 import {
   collapseDevBadge,
@@ -628,7 +631,33 @@ test.describe("with the analytics banner", () => {
 });
 
 const festivalMapYear = "/?from=2027-01-01&to=2027-12-31&view=map";
+const itMapMarch =
+  "http://it.localhost:3137/?from=2027-03-01&to=2027-03-31&view=map";
 const lisbon = { longitude: -9.1393, latitude: 38.7223 };
+const helsinki = { longitude: 24.94, latitude: 60.17 };
+
+async function replaceMapEditions(
+  page: Page,
+  sampleSlug: string,
+  editions: (
+    sample: DiscoverySummary,
+    catalog: DiscoveryCatalog,
+  ) => DiscoverySummary[],
+) {
+  await page.route("**/api/discovery", async (route) => {
+    const response = await route.fetch();
+    const catalog: DiscoveryCatalog = await response.json();
+    const sample = catalog.summaries.find(
+      ({ eventSlug, year }) => eventSlug === sampleSlug && year === 2027,
+    );
+    if (!sample) {
+      throw new Error(`Missing 2027 map fixture: ${sampleSlug}`);
+    }
+    await route.fulfill({
+      json: { ...catalog, summaries: editions(sample, catalog) },
+    });
+  });
+}
 
 async function startAtCamera(
   page: Page,
@@ -654,13 +683,7 @@ test("an eleven-edition festival group opens labelled map markers", async ({
   page,
 }, info) => {
   await startAtCamera(page, { ...lisbon, zoom: 8 });
-  await page.route("**/api/discovery", async (route) => {
-    const response = await route.fetch();
-    const catalog: DiscoveryCatalog = await response.json();
-    const sample = catalog.summaries.find(
-      ({ eventSlug, year }) =>
-        eventSlug === "fictional-atlantic-sounds" && year === 2027,
-    )!;
+  await replaceMapEditions(page, "fictional-atlantic-sounds", (sample) => {
     const group = {
       ...sample,
       ...lisbon,
@@ -679,32 +702,27 @@ test("an eleven-edition festival group opens labelled map markers", async ({
       "hip-hop-rap",
       "",
     ];
-    await route.fulfill({
-      json: {
-        ...catalog,
-        summaries: [
-          group,
-          ...genres.map((genre, index) => {
-            const topics = genre ? ["music"] : ["arts"];
-            const memberGenres = genre ? [genre] : [];
-            if (index === 3) {
-              topics.push("arts");
-              memberGenres.push("rock");
-            }
-            return {
-              ...group,
-              id: `group-${index}`,
-              eventName: `Lisbon festival ${String(index + 1).padStart(2, "0")}`,
-              startsOn: "2027-08-20",
-              endsOn: "2027-08-22",
-              dateState: "provisional",
-              topics,
-              genres: memberGenres,
-            };
-          }),
-        ],
-      },
-    });
+    return [
+      group,
+      ...genres.map((genre, index): DiscoverySummary => {
+        const topics = genre ? ["music"] : ["arts"];
+        const memberGenres = genre ? [genre] : [];
+        if (index === 3) {
+          topics.push("arts");
+          memberGenres.push("rock");
+        }
+        return {
+          ...group,
+          id: `group-${index}`,
+          eventName: `Lisbon festival ${String(index + 1).padStart(2, "0")}`,
+          startsOn: "2027-08-20",
+          endsOn: "2027-08-22",
+          dateState: "provisional",
+          topics,
+          genres: memberGenres,
+        };
+      }),
+    ];
   });
   await page.goto(festivalMapYear);
   const button = page.getByRole("button", {
@@ -855,13 +873,7 @@ test("festival groups keep identical coordinates together at maximum zoom", asyn
   page,
 }, info) => {
   await startAtCamera(page, { ...lisbon, zoom: 18 });
-  await page.route("**/api/discovery", async (route) => {
-    const response = await route.fetch();
-    const catalog: DiscoveryCatalog = await response.json();
-    const sample = catalog.summaries.find(
-      ({ eventSlug, year }) =>
-        eventSlug === "fictional-atlantic-sounds" && year === 2027,
-    )!;
+  await replaceMapEditions(page, "fictional-atlantic-sounds", (sample) => {
     const same = {
       ...sample,
       ...lisbon,
@@ -869,27 +881,22 @@ test("festival groups keep identical coordinates together at maximum zoom", asyn
       genres: ["black-metal", "doom-metal"],
       locality: "Lisbon",
     };
-    await route.fulfill({
-      json: {
-        ...catalog,
-        summaries: [
-          same,
-          {
-            ...same,
-            id: "second",
-            eventName: "Same coordinates",
-            genres: ["jazz"],
-          },
-          {
-            ...same,
-            id: "nearby",
-            eventName: "Nearby coordinates",
-            genres: ["folk"],
-            longitude: lisbon.longitude + 0.00006,
-          },
-        ],
+    return [
+      same,
+      {
+        ...same,
+        id: "second",
+        eventName: "Same coordinates",
+        genres: ["jazz"],
       },
-    });
+      {
+        ...same,
+        id: "nearby",
+        eventName: "Nearby coordinates",
+        genres: ["folk"],
+        longitude: lisbon.longitude + 0.00006,
+      },
+    ];
   });
   await page.goto(festivalMapYear);
   const group = page.getByRole("button", { name: /^3 festival editions/ });
@@ -963,28 +970,17 @@ test("festival groups keep identical coordinates together at maximum zoom", asyn
 
 test("large festival groups open a complete list", async ({ page }) => {
   await startAtCamera(page, { ...lisbon, zoom: 8 });
-  await page.route("**/api/discovery", async (route) => {
-    const response = await route.fetch();
-    const catalog: DiscoveryCatalog = await response.json();
-    const sample = catalog.summaries.find(
-      ({ eventSlug, year }) =>
-        eventSlug === "fictional-atlantic-sounds" && year === 2027,
-    )!;
-    await route.fulfill({
-      json: {
-        ...catalog,
-        summaries: Array.from({ length: 13 }, (_, index) => ({
-          ...sample,
-          ...lisbon,
-          id: `edition-${index}`,
-          eventName: `Grouped edition ${index + 1}`,
-          name: `Grouped edition ${index + 1} 2027`,
-          genres: index === 12 ? ["ambient"] : ["jazz"],
-          dateState: "provisional",
-        })),
-      },
-    });
-  });
+  await replaceMapEditions(page, "fictional-atlantic-sounds", (sample) =>
+    Array.from({ length: 13 }, (_, index) => ({
+      ...sample,
+      ...lisbon,
+      id: `edition-${index}`,
+      eventName: `Grouped edition ${index + 1}`,
+      name: `Grouped edition ${index + 1} 2027`,
+      genres: index === 12 ? ["ambient"] : ["jazz"],
+      dateState: "provisional",
+    })),
+  );
   await page.goto(festivalMapYear);
   await page.getByRole("button", { name: /^13 festival editions/ }).click();
   const list = page.getByRole("region", { name: "13 festival editions" });
@@ -1013,38 +1009,22 @@ test("IT groups open on the map with topic markers and names", async ({
       Reflect.apply(fillText, this, [text, ...args]);
     };
   });
-  const helsinki = { longitude: 24.94, latitude: 60.17 };
   await startAtCamera(page, { ...helsinki, zoom: 7 });
-  await page.route("**/api/discovery", async (route) => {
-    const response = await route.fetch();
-    const catalog: DiscoveryCatalog = await response.json();
-    const sample = catalog.summaries.find(
-      ({ eventSlug, year }) =>
-        eventSlug === "fictional-cloud-qa" && year === 2027,
-    )!;
-    await route.fulfill({
-      json: {
-        ...catalog,
-        summaries: [
-          {
-            ...sample,
-            ...helsinki,
-            topics: ["testing-qa", "engineering-leadership"],
-          },
-          {
-            ...sample,
-            ...helsinki,
-            id: "nearby",
-            eventName: "Nearby Security Conference",
-            topics: ["security"],
-          },
-        ],
-      },
-    });
-  });
-  await page.goto(
-    "http://it.localhost:3137/?from=2027-03-01&to=2027-03-31&view=map",
-  );
+  await replaceMapEditions(page, "fictional-cloud-qa", (sample) => [
+    {
+      ...sample,
+      ...helsinki,
+      topics: ["testing-qa", "engineering-leadership"],
+    },
+    {
+      ...sample,
+      ...helsinki,
+      id: "nearby",
+      eventName: "Nearby Security Conference",
+      topics: ["security"],
+    },
+  ]);
+  await page.goto(itMapMarch);
   await expect(
     page.getByRole("checkbox", { name: "Follow map" }),
   ).toBeEnabled();
@@ -1086,31 +1066,17 @@ for (const count of [12, 13]) {
     if (count === 12) {
       await page.setViewportSize({ width: 320, height: 480 });
     }
-    await startAtCamera(page, { longitude: 24.94, latitude: 60.17, zoom: 7 });
-    await page.route("**/api/discovery", async (route) => {
-      const response = await route.fetch();
-      const catalog: DiscoveryCatalog = await response.json();
-      const sample = catalog.summaries.find(
-        ({ eventSlug, year }) =>
-          eventSlug === "fictional-cloud-qa" && year === 2027,
-      )!;
-      await route.fulfill({
-        json: {
-          ...catalog,
-          summaries: Array.from({ length: count }, (_, index) => ({
-            ...sample,
-            id: `conference-${index}`,
-            eventName: `Grouped conference ${index + 1}`,
-            longitude: 24.94,
-            latitude: 60.17,
-            topics: index === count - 1 ? ["security"] : ["testing-qa"],
-          })),
-        },
-      });
-    });
-    await page.goto(
-      "http://it.localhost:3137/?from=2027-03-01&to=2027-03-31&view=map",
+    await startAtCamera(page, { ...helsinki, zoom: 7 });
+    await replaceMapEditions(page, "fictional-cloud-qa", (sample) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...sample,
+        ...helsinki,
+        id: `conference-${index}`,
+        eventName: `Grouped conference ${index + 1}`,
+        topics: index === count - 1 ? ["security"] : ["testing-qa"],
+      })),
     );
+    await page.goto(itMapMarch);
     const before = await camera(page);
     const title = `${count} conference editions`;
     await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
@@ -1132,25 +1098,12 @@ test("the IT map legend scrolls on a short mobile screen", async ({
 }, info) => {
   test.skip(info.project.name !== "mobile", "This checks the mobile layout.");
   await page.setViewportSize({ width: 320, height: 480 });
-  await page.route("**/api/discovery", async (route) => {
-    const response = await route.fetch();
-    const catalog: DiscoveryCatalog = await response.json();
-    const sample = catalog.summaries.find(
-      ({ eventSlug, year }) =>
-        eventSlug === "fictional-cloud-qa" && year === 2027,
-    )!;
-    await route.fulfill({
-      json: {
-        ...catalog,
-        summaries: catalog.topics
-          .filter(({ parentSlug }) => !parentSlug)
-          .map(({ slug }) => ({ ...sample, id: slug, topics: [slug] })),
-      },
-    });
-  });
-  await page.goto(
-    "http://it.localhost:3137/?from=2027-03-01&to=2027-03-31&view=map",
+  await replaceMapEditions(page, "fictional-cloud-qa", (sample, catalog) =>
+    catalog.topics
+      .filter(({ parentSlug }) => !parentSlug)
+      .map(({ slug }) => ({ ...sample, id: slug, topics: [slug] })),
   );
+  await page.goto(itMapMarch);
   const legend = page
     .locator("main footer")
     .getByRole("button", { name: "Map legend" });
