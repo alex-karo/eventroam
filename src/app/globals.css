@@ -1084,6 +1084,9 @@ a:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
+html {
+  scroll-padding-bottom: var(--analytics-banner-height, 0px);
+}
 body {
   padding-bottom: var(--analytics-banner-height, 0px);
 }

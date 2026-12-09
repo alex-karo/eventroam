@@ -198,6 +198,11 @@ test("the initial selection sets the camera when the full catalog arrives first"
     layout: { ...narrowLayout, readFitLeftPadding },
   });
   expect(mock.map.getSource()).toBeDefined();
+  for (const id of ["points", "clusters", "cluster-count"]) {
+    expect(mock.map.addLayer).toHaveBeenCalledWith(
+      expect.objectContaining({ id }),
+    );
+  }
   view.rerender(<DiscoveryMap {...props} summaries={summaries} />);
   expect(mock.map.fitBounds).not.toHaveBeenCalled();
 

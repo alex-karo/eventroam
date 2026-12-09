@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { getAnalyticsChoice, type AnalyticsChoice } from "@/site/analytics";
 import {
   chooseAnalytics,
-  clearCookielessSessionStorage,
   startAnalytics,
+  syncAnalyticsStorage,
 } from "@/site/analytics-client";
 
 export function AnalyticsBanner() {
@@ -13,14 +14,15 @@ export function AnalyticsBanner() {
   const banner = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const sync = () => {
-      setChoice(getAnalyticsChoice());
-      clearCookielessSessionStorage();
+    const syncChoice = () => setChoice(getAnalyticsChoice());
+    const storageChanged = (event: StorageEvent) => {
+      syncAnalyticsStorage(event);
+      syncChoice();
     };
-    sync();
+    syncChoice();
+    window.addEventListener("storage", storageChanged);
     startAnalytics();
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    return () => window.removeEventListener("storage", storageChanged);
   }, []);
 
   useEffect(() => {
@@ -61,7 +63,9 @@ export function AnalyticsBanner() {
       <p>
         We use basic statistics to improve Eventroam. Allow cookies to help us
         understand return visits, keep basic statistics, or disable analytics.{" "}
-        <a href="/privacy">Learn more</a>
+        <Link href="/privacy" prefetch={false}>
+          Learn more
+        </Link>
       </p>
       <div className="analytics-banner-actions">
         <button type="button" onClick={() => choose("disabled")}>

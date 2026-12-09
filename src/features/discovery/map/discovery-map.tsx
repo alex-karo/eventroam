@@ -650,7 +650,6 @@ function useDiscoveryMap({
       return;
     }
     let disposed = false;
-    let instance: mapboxgl.Map | null = null;
     let observer: ResizeObserver | null = null;
     async function start() {
       try {
@@ -667,7 +666,7 @@ function useDiscoveryMap({
             return;
           }
         }
-        instance = new gl.Map({
+        const instance = new gl.Map({
           container: container.current,
           accessToken: token,
           style,
@@ -688,7 +687,7 @@ function useDiscoveryMap({
           }
         });
         instance.on("moveend", (event) => {
-          if (!instance || isInitialFitPending()) {
+          if (isInitialFitPending()) {
             return;
           }
           const center = instance.getCenter();
@@ -720,7 +719,7 @@ function useDiscoveryMap({
           className: styles.previewPopup,
         });
         observer = new ResizeObserver(() => {
-          instance?.resize();
+          instance.resize();
           if (fitInitially()) {
             reportAreaOnRender();
           }
@@ -731,7 +730,7 @@ function useDiscoveryMap({
           setError("Map could not load. Use the list to explore editions."),
         );
         instance.once("style.load", () => {
-          if (!instance || disposed) {
+          if (disposed) {
             return;
           }
           addEditionLayers(
@@ -741,7 +740,7 @@ function useDiscoveryMap({
           );
         });
         instance.on("load", () => {
-          if (!instance || disposed) {
+          if (disposed) {
             return;
           }
           bindEditionInteractions(instance, (id) => select(id), showPreview);
@@ -766,7 +765,7 @@ function useDiscoveryMap({
       popup.current = null;
       selectedMarker.current?.remove();
       selectedMarker.current = null;
-      instance?.remove();
+      map.current?.remove();
       map.current = null;
     };
     // The map instance persists through filter and view changes.

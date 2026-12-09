@@ -1,6 +1,3 @@
-html:has(> body > .discoveryPage) {
-  scroll-padding-bottom: var(--analytics-banner-height, 0px);
-}
 .discoveryPage {
   width: 100%;
   margin: 0;

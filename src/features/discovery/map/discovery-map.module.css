@@ -41,9 +41,25 @@
   background: var(--tint);
 }
 
+@media (min-width: 741px) {
+  .controls {
+    bottom: calc(2.75rem + var(--analytics-banner-height, 0px));
+  }
+
+  .mapShell :global(.mapboxgl-ctrl-bottom-left),
+  .mapShell :global(.mapboxgl-ctrl-bottom-right) {
+    bottom: var(--analytics-banner-height, 0px);
+  }
+
+  :global(html:has(.analytics-banner))
+    .mapShell
+    :global(.mapboxgl-ctrl-bottom-left) {
+    left: calc(var(--results-width) + 32px);
+  }
+}
+
 @media (max-width: 740px) {
   .controls {
-    right: 0.75rem;
     bottom: calc(32px + env(safe-area-inset-bottom));
     flex-direction: row;
   }

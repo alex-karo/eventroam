@@ -13,7 +13,8 @@ const host = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 let sdk: PostHog | undefined;
 let started = false;
 let disabling = false;
-let entryPage: { url: URL; title: string } | undefined;
+type EntryPage = { url: URL; title: string; cookiesAllowed: boolean };
+let entryPage: EntryPage | undefined;
 let pendingCaptures: Array<{
   event: string;
   properties: Properties;
@@ -21,7 +22,20 @@ let pendingCaptures: Array<{
 }> | null = projectToken && host ? [] : null;
 
 export function rememberAnalyticsEntry() {
-  entryPage = { url: new URL(window.location.href), title: document.title };
+  if (!projectToken || !host) {
+    return;
+  }
+  const choice = getAnalyticsChoice();
+  if (choice !== "disabled") {
+    entryPage = {
+      url: new URL(window.location.href),
+      title: document.title,
+      cookiesAllowed: choice === "accepted",
+    };
+  }
+  if (choice !== "accepted") {
+    clearUnloadedIdentity();
+  }
 }
 
 export function startAnalytics() {
@@ -29,17 +43,12 @@ export function startAnalytics() {
     return;
   }
   started = true;
-  const { url, title } = entryPage ?? {
-    url: new URL(window.location.href),
-    title: document.title,
-  };
-  entryPage = undefined;
   // Let the browser paint between these callbacks before requesting the SDK.
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       void import("posthog-js")
         .then(({ default: posthog }) => {
-          initializeAnalytics(posthog, projectToken, host, url, title);
+          initializeAnalytics(posthog, projectToken, host);
           sdk = posthog;
           const choice = getAnalyticsChoice();
           for (const capture of pendingCaptures ?? []) {
@@ -82,14 +91,44 @@ export function captureAnalytics(event: string, properties: Properties) {
   }
 }
 
-function initializeAnalytics(
-  posthog: PostHog,
-  token: string,
-  apiHost: string,
-  entryUrl: URL,
-  entryTitle: string,
+function applyEntryPage(
+  properties: Properties,
+  entry: EntryPage,
+  restoreTitle: boolean,
 ) {
-  let firstPageview = true;
+  properties.$current_url = entry.url.origin + entry.url.pathname;
+  properties.$pathname = entry.url.pathname;
+  if (restoreTitle && entry.title) {
+    properties.title = entry.title;
+  }
+  for (const key of [
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_content",
+    "utm_term",
+  ]) {
+    const value = entry.url.searchParams.get(key);
+    if (value) {
+      properties[key] = value;
+    } else {
+      delete properties[key];
+    }
+  }
+}
+
+function initializeAnalytics(posthog: PostHog, token: string, apiHost: string) {
+  let sendingEntry: EntryPage | undefined;
+  let restoredView: { id: string; path: string } | undefined;
+  function captureEntry(client: Pick<PostHog, "capture">, entry: EntryPage) {
+    entryPage = undefined;
+    sendingEntry = entry;
+    try {
+      client.capture("$pageview", {}, { send_instantly: true });
+    } finally {
+      sendingEntry = undefined;
+    }
+  }
   posthog.init(token, {
     api_host: apiHost,
     defaults: "2026-01-30",
@@ -113,41 +152,85 @@ function initializeAnalytics(
     disable_product_tours: true,
     advanced_disable_flags: true,
     loaded: (client) => {
-      // The SDK tracks the current page. Also capture the entry page if it changed.
-      if (entryUrl.pathname !== window.location.pathname) {
-        client.capture(
-          "$pageview",
-          {
-            $current_url: entryUrl.origin + entryUrl.pathname,
-            $pathname: entryUrl.pathname,
-            title: entryTitle,
-          },
-          { send_instantly: true },
-        );
+      const choice = getAnalyticsChoice();
+      if (
+        entryPage &&
+        entryPage.url.pathname !== window.location.pathname &&
+        choice !== "disabled" &&
+        entryPage.cookiesAllowed === (choice === "accepted")
+      ) {
+        captureEntry(client, entryPage);
       }
     },
     before_send: (event) => {
       clearCookielessSessionStorage();
-      const capture = disabling ? null : limitAnalyticsEvent(event);
-      if (firstPageview && capture?.event === "$pageview") {
-        firstPageview = false;
-        for (const key of [
-          "utm_source",
-          "utm_medium",
-          "utm_campaign",
-          "utm_content",
-          "utm_term",
-        ]) {
-          const value = entryUrl.searchParams.get(key);
-          if (value) {
-            capture.properties[key] = value;
-          }
-        }
+      const choice = getAnalyticsChoice();
+      if (choice === "disabled") {
+        entryPage = undefined;
       }
+      const capture = disabling ? null : limitAnalyticsEvent(event);
+      if (capture?.event !== "$pageview") {
+        return capture;
+      }
+      const { properties } = capture;
+      if (
+        restoredView?.id &&
+        properties.$prev_pageview_id === restoredView.id
+      ) {
+        properties.$prev_pageview_pathname = restoredView.path;
+        restoredView = undefined;
+      }
+      const entry = sendingEntry ?? entryPage;
+      entryPage = undefined;
+      if (entry?.cookiesAllowed !== (choice === "accepted")) {
+        return capture;
+      }
+      const livePath = window.location.pathname;
+      const displacedView = !sendingEntry && livePath !== entry.url.pathname;
+      if (displacedView && !properties.navigation_type) {
+        // The SDK already assigned an ID to this view. Send the live page next.
+        queueMicrotask(() => {
+          if (
+            getAnalyticsChoice() === choice &&
+            window.location.pathname === livePath
+          ) {
+            posthog.capture("$pageview", {}, { send_instantly: true });
+          }
+        });
+      }
+      const restored = Boolean(sendingEntry) || displacedView;
+      if (restored && typeof properties.$pageview_id === "string") {
+        restoredView = {
+          id: properties.$pageview_id,
+          path: entry.url.pathname,
+        };
+      }
+      applyEntryPage(properties, entry, restored);
       return capture;
     },
     debug: process.env.NODE_ENV === "development",
   });
+}
+
+export function syncAnalyticsStorage(event: StorageEvent) {
+  if (
+    (event.key !== preferenceKey && event.key !== null) ||
+    (event.storageArea && event.storageArea !== window.localStorage)
+  ) {
+    return;
+  }
+  const withdrawn = event.key === null || event.newValue === "disabled";
+  if (withdrawn) {
+    entryPage = undefined;
+  }
+  if (withdrawn || event.oldValue === "1") {
+    pendingCaptures?.splice(0);
+  }
+  if (!sdk && getAnalyticsChoice() !== "accepted") {
+    clearUnloadedIdentity();
+  } else {
+    clearCookielessSessionStorage();
+  }
 }
 
 export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {
@@ -156,6 +239,9 @@ export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {
   try {
     if (disabling) {
       setAnalyticsChoice(choice);
+      pendingCaptures?.splice(0);
+      entryPage = undefined;
+    } else if (getAnalyticsChoice() === "accepted" && choice === "rejected") {
       pendingCaptures?.splice(0);
     }
     if (sdk) {
@@ -167,12 +253,44 @@ export function chooseAnalytics(choice: Exclude<AnalyticsChoice, null>) {
     }
   } finally {
     setAnalyticsChoice(choice);
-    clearCookielessSessionStorage();
+    if (!sdk && choice !== "accepted") {
+      clearUnloadedIdentity();
+    } else {
+      clearCookielessSessionStorage();
+    }
     disabling = false;
   }
 }
 
-export function clearCookielessSessionStorage() {
+function clearUnloadedIdentity() {
+  if (!projectToken || !host) {
+    return;
+  }
+  // Match the SDK's default identity key while the SDK is still loading.
+  const token = projectToken
+    .replaceAll("+", "PL")
+    .replaceAll("/", "SL")
+    .replaceAll("=", "EQ");
+  const key = `ph_${token}_posthog`;
+  try {
+    document.cookie = `${key}=; Max-Age=0; Path=/`;
+  } catch {
+    // Cookies can be blocked by the browser.
+  }
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Storage can be blocked by the browser.
+  }
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Storage can be blocked by the browser.
+  }
+  clearCookielessSessionStorage();
+}
+
+function clearCookielessSessionStorage() {
   if (getAnalyticsChoice() === "accepted" || !projectToken) {
     return;
   }

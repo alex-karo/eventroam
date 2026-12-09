@@ -35,7 +35,7 @@ To disable all new browser analytics, open the link once on each deployed host.
 
 Set the choice on each origin. Use `?analytics=on` to allow cookies or `?analytics=basic` to restore basic capture. Clearing site storage returns to basic mode and shows the banner. If storage is blocked, the banner choice applies to the current page only. Events collected before opt-out can finish delivery and remain in PostHog.
 
-On the catalog home pages, the banner covers the bottom of the viewport. The map and results keep their height when the banner opens. Scroll the page to reach the footer while the banner is open.
+The banner covers the bottom of the viewport on every page. Scroll to reach links and controls above the banner. On the catalog home pages, the map and results keep their height when the banner opens.
 
 The SDK loads after the first page paint. Visitors can use the banner while it loads. Analytics keeps the entry page and its campaign if the visitor navigates within the site before the SDK is ready.
 

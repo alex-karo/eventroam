@@ -15,15 +15,18 @@ test("the analytics banner opens without moving the results panel", async ({
   await page.goto("/", { waitUntil: "commit" });
   const banner = page.getByRole("complementary", { name: "Analytics choice" });
   const panel = page.getByTestId("results-panel");
+  const map = page.getByRole("region", { name: "Map results" });
   await expect(panel).toHaveCSS("overflow", "hidden");
   await expect(banner).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const firstPaintTop = (await panel.boundingBox())!.y;
+  const firstPaintMapHeight = (await map.boundingBox())!.height;
 
   loadScripts.resolve();
   await expect(banner).toBeVisible();
   await expect(page.getByText("Loading all events…")).toHaveCount(0);
   expect((await panel.boundingBox())!.y).toBeCloseTo(firstPaintTop, 0);
+  expect((await map.boundingBox())!.height).toBeCloseTo(firstPaintMapHeight, 0);
 
   await expect(page.locator("html")).toHaveCSS(
     "scroll-padding-bottom",
@@ -33,6 +36,30 @@ test("the analytics banner opens without moving the results panel", async ({
   await footerLink.evaluate((link) => link.scrollIntoView({ block: "end" }));
   const { y, height } = (await footerLink.boundingBox())!;
   expect(y + height).toBeLessThanOrEqual((await banner.boundingBox())!.y);
+
+  const documentRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.resourceType() === "document") {
+      documentRequests.push(request.url());
+    }
+  });
+  await banner.getByRole("link", { name: "Learn more" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  expect(documentRequests).toEqual([]);
+
+  const privacyLink = page.getByRole("link", {
+    name: "allow cookies",
+    exact: true,
+  });
+  await expect(page.locator("html")).toHaveCSS(
+    "scroll-padding-bottom",
+    /^[1-9]\d*px$/,
+  );
+  await privacyLink.evaluate((link) => link.scrollIntoView({ block: "end" }));
+  const privacyLinkBox = (await privacyLink.boundingBox())!;
+  expect(privacyLinkBox.y + privacyLinkBox.height).toBeLessThanOrEqual(
+    (await banner.boundingBox())!.y + 1,
+  );
 });
 
 for (const [label, value] of [
