@@ -2,6 +2,7 @@ export type MapSymbol = {
   slug: string;
   color: string;
   path: string;
+  fill?: string;
   offset?: { x: number; y: number };
 };
 
@@ -50,8 +51,9 @@ export function markerArtwork(marker: MapMarker): {
       { path: "M13 0a13 13 0 0 0 0 26Z", fill: left.color },
       { path: "M13 0a13 13 0 0 1 0 26Z", fill: right.color },
       { path: "M12.5 0h1v26h-1Z", fill: "#fff" },
-      ...marker.pair.map(({ path, offset }, index) => ({
+      ...marker.pair.map(({ path, fill, offset }, index) => ({
         path,
+        fill,
         strokeWidth: 2.4,
         offset: {
           x: (index === 0 ? 2 : 13.8) + (offset?.x ?? 0) * scale,
