@@ -55,18 +55,7 @@ export function startAnalytics() {
         .then(({ default: posthog }) => {
           initializeAnalytics(posthog, projectToken, host);
           sdk = posthog;
-          const choice = getAnalyticsChoice();
-          if (choice === "accepted" && pendingError) {
-            posthog.captureException(pendingError);
-          }
-          for (const capture of pendingCaptures ?? []) {
-            if (
-              choice !== "disabled" &&
-              capture.cookiesAllowed === (choice === "accepted")
-            ) {
-              posthog.capture(capture.event, capture.properties);
-            }
-          }
+          flushPendingAnalytics(posthog);
         })
         .catch(() => {
           // A failed analytics request must not affect the page.
@@ -77,6 +66,22 @@ export function startAnalytics() {
         });
     });
   });
+}
+
+function flushPendingAnalytics(posthog: PostHog) {
+  const choice = getAnalyticsChoice();
+  if (choice === "disabled") {
+    return;
+  }
+  const cookiesAllowed = choice === "accepted";
+  if (cookiesAllowed && pendingError) {
+    posthog.captureException(pendingError);
+  }
+  for (const capture of pendingCaptures ?? []) {
+    if (capture.cookiesAllowed === cookiesAllowed) {
+      posthog.capture(capture.event, capture.properties);
+    }
+  }
 }
 
 export function captureAnalytics(event: string, properties: Properties) {
