@@ -301,6 +301,37 @@ test("browser error reports use one safe code location and require Allow cookies
   expect(client!.captureException(error)).toBeUndefined();
 });
 
+test("an uncaught browser error is reported without URL.parse", async () => {
+  vi.stubGlobal("URL", class extends URL {});
+  Object.defineProperty(URL, "parse", { value: undefined });
+  vi.stubGlobal("__PosthogExtensions__", {});
+  await import("posthog-js/lib/src/entrypoints/exception-autocapture.js");
+  await initialize();
+  const { chooseAnalytics } = await import("./site/analytics-client");
+  const capture = vi.spyOn(client!, "capture");
+  const chunk = `${window.location.origin}/_next/static/chunks/0cz1d0mv5g_q7.js`;
+  const error = new Error("private-message");
+  error.name = "private-error-name";
+  error.stack = `${error.name}: ${error.message}\n    at render (${chunk}:1:42)`;
+  function triggerError() {
+    window.onerror?.(error.message, chunk, 1, 42, error);
+  }
+  triggerError();
+  expect(
+    capture.mock.results.some(({ value }) => value?.event === "$exception"),
+  ).toBe(false);
+
+  chooseAnalytics("accepted");
+  triggerError();
+  const report = capture.mock.results.find(
+    ({ value }) => value?.event === "$exception",
+  )?.value;
+  expect(report?.properties.$exception_list).toMatchObject([
+    { type: "Error", value: "Frontend error" },
+  ]);
+  expect(JSON.stringify(report)).not.toContain("private");
+});
+
 test.each([true, false])(
   "an early browser error is reported if consent stays active (%s)",
   async (keepCookies) => {

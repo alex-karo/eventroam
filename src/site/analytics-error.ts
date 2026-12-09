@@ -65,22 +65,24 @@ function findAppFrame(frames: (StackFrame | null)[]) {
     ) {
       continue;
     }
-    const url = URL.parse(frame.filename);
-    if (
-      url?.origin !== window.location.origin ||
-      !chunkPath.test(url.pathname)
-    ) {
-      continue;
+    try {
+      const url = new URL(frame.filename);
+      if (
+        url.origin === window.location.origin &&
+        chunkPath.test(url.pathname)
+      ) {
+        return {
+          platform: "web:javascript",
+          filename: `${url.origin}${url.pathname}`,
+          function: "?",
+          in_app: true,
+          lineno: frame.lineno,
+          colno: frame.colno,
+        };
+      }
+    } catch {
+      // Try the next frame when the filename is not a URL.
     }
-
-    return {
-      platform: "web:javascript",
-      filename: `${url.origin}${url.pathname}`,
-      function: "?",
-      in_app: true,
-      lineno: frame.lineno,
-      colno: frame.colno,
-    };
   }
   return null;
 }
