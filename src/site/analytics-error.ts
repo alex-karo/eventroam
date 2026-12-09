@@ -26,16 +26,42 @@ export function limitExceptionEvent(
     return null;
   }
 
+  const frame = findAppFrame(frames);
+  if (!frame) {
+    return null;
+  }
+
+  return {
+    uuid: event.uuid,
+    event: "$exception",
+    timestamp: event.timestamp,
+    properties: {
+      token: event.properties.token,
+      distinct_id: event.properties.distinct_id,
+      $process_person_profile: false,
+      $exception_level: "error",
+      $exception_list: [
+        {
+          type: errorTypes.has(exception.type) ? exception.type : "Error",
+          value: "Frontend error",
+          mechanism: {
+            type: "generic",
+            handled: exception.mechanism?.handled === true,
+          },
+          stacktrace: { type: "raw", frames: [frame] },
+        },
+      ],
+    },
+  };
+}
+
+function findAppFrame(frames: (StackFrame | null)[]) {
   // The SDK puts the call closest to the error at the end of the stack.
-  for (const frame of (frames as (StackFrame | null)[]).slice().reverse()) {
+  for (const frame of frames.slice().reverse()) {
     if (
       typeof frame?.filename !== "string" ||
-      typeof frame.lineno !== "number" ||
-      !Number.isSafeInteger(frame.lineno) ||
-      frame.lineno < 1 ||
-      typeof frame.colno !== "number" ||
-      !Number.isSafeInteger(frame.colno) ||
-      frame.colno < 0
+      !isCoordinate(frame.lineno, 1) ||
+      !isCoordinate(frame.colno, 0)
     ) {
       continue;
     }
@@ -48,39 +74,19 @@ export function limitExceptionEvent(
     }
 
     return {
-      uuid: event.uuid,
-      event: "$exception",
-      timestamp: event.timestamp,
-      properties: {
-        token: event.properties.token,
-        distinct_id: event.properties.distinct_id,
-        $process_person_profile: false,
-        $exception_level: "error",
-        $exception_list: [
-          {
-            type: errorTypes.has(exception.type) ? exception.type : "Error",
-            value: "Frontend error",
-            mechanism: {
-              type: "generic",
-              handled: exception.mechanism?.handled === true,
-            },
-            stacktrace: {
-              type: "raw",
-              frames: [
-                {
-                  platform: "web:javascript",
-                  filename: `${url.origin}${url.pathname}`,
-                  function: "?",
-                  in_app: true,
-                  lineno: frame.lineno,
-                  colno: frame.colno,
-                },
-              ],
-            },
-          },
-        ],
-      },
+      platform: "web:javascript",
+      filename: `${url.origin}${url.pathname}`,
+      function: "?",
+      in_app: true,
+      lineno: frame.lineno,
+      colno: frame.colno,
     };
   }
   return null;
+}
+
+function isCoordinate(value: unknown, min: number): value is number {
+  return (
+    typeof value === "number" && Number.isSafeInteger(value) && value >= min
+  );
 }

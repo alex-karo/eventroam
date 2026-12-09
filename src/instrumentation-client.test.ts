@@ -216,6 +216,32 @@ test("page leaves and Web Vitals work without cookies and respect full opt-out",
   expect(client!.capture("$web_vitals")).toBeUndefined();
 });
 
+test("Web Vitals sent in Basic statistics omit buffered cookie session IDs", async () => {
+  await initialize();
+  const { chooseAnalytics } = await import("./site/analytics-client");
+  chooseAnalytics("accepted");
+  const accepted = client!.capture("$pageview")!.properties;
+  expect(accepted.$session_id).toEqual(expect.any(String));
+  expect(accepted.$window_id).toEqual(expect.any(String));
+
+  chooseAnalytics("rejected");
+  const report = client!.capture("$web_vitals", {
+    $web_vitals_FCP_event: {
+      value: 250,
+      $session_id: accepted.$session_id,
+      $window_id: accepted.$window_id,
+    },
+    $web_vitals_CLS_event: { value: 0.1 },
+  });
+  expect(report?.properties).toMatchObject({
+    distinct_id: "$posthog_cookieless",
+    $web_vitals_FCP_event: { value: 250 },
+    $web_vitals_CLS_event: { value: 0.1 },
+  });
+  expect(JSON.stringify(report)).not.toContain(accepted.$session_id);
+  expect(JSON.stringify(report)).not.toContain(accepted.$window_id);
+});
+
 test("browser error reports use one safe code location and require Allow cookies", async () => {
   window.history.replaceState(null, "", "/?utm_source=private-campaign");
   const posthog = await initialize();
@@ -225,8 +251,13 @@ test("browser error reports use one safe code location and require Allow cookies
   const error = new TypeError("private-message", {
     cause: new Error("private-cause"),
   });
-  error.stack = [
+  const nonAppStack = [
     "TypeError: private-message",
+    "    at foreign (https://analytics.example.test/_next/static/chunks/0cz1d0mv5g_q7.js:2:5)",
+    `    at dynamic (${window.location.origin}/private-script.js:2:5)`,
+  ].join("\n");
+  error.stack = [
+    nonAppStack,
     `    at privateFunction (${chunk}?private-query#private-fragment:1:42)`,
     `    at caller (${chunk}:3:200)`,
   ].join("\n");
@@ -239,6 +270,9 @@ test("browser error reports use one safe code location and require Allow cookies
   expect(posthog.captureException).toHaveBeenCalledOnce();
   const report = vi.mocked(posthog.captureException).mock.results[0]?.value;
   expect(JSON.stringify(report)).not.toContain("private");
+  expect(JSON.stringify(report)).not.toContain(
+    "https://analytics.example.test/",
+  );
   expect(report).toMatchObject({
     event: "$exception",
     properties: {
@@ -254,6 +288,9 @@ test("browser error reports use one safe code location and require Allow cookies
       ],
     },
   });
+  error.stack = nonAppStack;
+  expect(client!.captureException(error)).toBeUndefined();
+  error.stack = `TypeError: private-message\n    at caller (${chunk}:3:200)`;
   expect(client!.captureException("private-rejection")).toBeUndefined();
   reportClientError(Object.assign(error, { digest: "server-error" }));
   expect(posthog.captureException).toHaveBeenCalledOnce();

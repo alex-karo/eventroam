@@ -85,16 +85,26 @@ export function limitAnalyticsEvent(event: CaptureResult | null) {
   delete event.properties.$initial_ph_keyword;
   delete event.properties.$session_entry_ph_keyword;
   if (event.event === "$web_vitals") {
-    for (const name of vitals) {
-      const metric = event.properties[`$web_vitals_${name}_event`];
-      if (metric && typeof metric === "object") {
-        limitUrl(metric, "$current_url");
-        limitUrl(metric, "navigationURL");
-        delete metric.attribution;
-      }
-    }
+    limitVitalsMetrics(event.properties, choice === "accepted");
   }
   return event;
+}
+
+function limitVitalsMetrics(properties: Properties, cookiesAllowed: boolean) {
+  for (const name of vitals) {
+    const metric = properties[`$web_vitals_${name}_event`];
+    if (!metric || typeof metric !== "object") {
+      continue;
+    }
+    limitUrl(metric, "$current_url");
+    limitUrl(metric, "navigationURL");
+    delete metric.attribution;
+    if (!cookiesAllowed) {
+      // A buffered metric can still carry IDs from before cookies were withdrawn.
+      delete metric.$session_id;
+      delete metric.$window_id;
+    }
+  }
 }
 
 function limitUrl(properties: Properties, key: string) {
