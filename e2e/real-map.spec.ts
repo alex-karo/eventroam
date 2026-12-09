@@ -560,6 +560,39 @@ test("follow mode keeps layout changes stable and an empty area can recover with
 test.describe("with the analytics banner", () => {
   test.use({ showAnalyticsBanner: true });
 
+  test("the banner leaves map attribution and zoom controls visible", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "mobile",
+      "Checks the desktop map layout.",
+    );
+    await page.setViewportSize({ width: 880, height: 800 });
+    await page.goto("/");
+    const banner = page.getByRole("complementary", {
+      name: "Analytics choice",
+    });
+    const attribution = eventMap(page).locator(".mapboxgl-ctrl-attrib");
+    await expect(banner).toBeVisible();
+    await expect(attribution).toBeVisible();
+    for (const control of [
+      attribution,
+      eventMap(page).locator(".mapboxgl-ctrl-logo"),
+      page.getByRole("button", { name: "Zoom out" }),
+    ]) {
+      await expect
+        .poll(async () => {
+          const bounds = await control.boundingBox();
+          return (
+            bounds &&
+            bounds.y + bounds.height <= (await banner.boundingBox())!.y
+          );
+        })
+        .toBe(true);
+    }
+    await page.getByRole("button", { name: "Zoom out" }).click();
+  });
+
   test("the selected point stays clear of the detail card", async ({
     page,
   }) => {

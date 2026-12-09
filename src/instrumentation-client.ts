@@ -1,5 +1,5 @@
 import { applyAnalyticsUrlChoice } from "@/site/analytics";
-import { initializeAnalytics } from "@/site/analytics-client";
+import { rememberAnalyticsEntry } from "@/site/analytics-client";
 
 applyAnalyticsUrlChoice();
-initializeAnalytics();
+rememberAnalyticsEntry();

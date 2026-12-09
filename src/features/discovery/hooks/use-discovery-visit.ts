@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import posthog from "posthog-js";
+import { captureAnalytics } from "@/site/analytics-client";
 import type { DiscoveryVocabulary } from "@/catalog/read/contracts";
 import {
   beginVisit,
@@ -196,7 +196,7 @@ export function useDiscoveryVisit({
       return;
     }
     saveAndKeepListScroll();
-    posthog.capture("discovery_view_changed", { view: next });
+    captureAnalytics("discovery_view_changed", { view: next });
     setView(next);
     setVisitToken(pushDiscoveryView(next));
   }
