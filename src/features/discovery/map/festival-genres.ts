@@ -2,7 +2,13 @@ import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
 import type { GeoJSONSourceSpecification } from "mapbox-gl";
 import { termLineage } from "../model/discovery";
 import { festivalLabelImage } from "./festival-map-label";
-import type { TopicMarkerModel } from "./map-topics";
+import { combineSymbols, type MapMarker } from "./map-marker-symbol";
+import {
+  neutralTopic,
+  topicMarkerModel,
+  topicStyles,
+  type MapTopics,
+} from "./map-topics";
 
 export type FestivalGenres = {
   terms: DiscoveryTerm[];
@@ -55,7 +61,7 @@ export const genreStyles = [
   {
     slug: "punk",
     color: "#2f6d2c",
-    path: "M7 21v-4a7 7 0 0 1-3-6L3 6l5 3V3l5 5 4-5 1 7 3 4-3 1v3h-5v3",
+    path: "M20.7 12a8.7 8.7 0 1 1-17.4 0 8.7 8.7 0 1 1 17.4 0ZM4.3 21.8l8.2-20.3 7.7 20.3M2.2 16l19.7-5.7",
   },
   { slug: "rock", color: "#9e3b50", path: "m13 2-9 12h7l-1 8 10-12h-7Z" },
 ] as const;
@@ -66,16 +72,21 @@ export const neutralGenre = {
   path: "M10 17V5l10-2v12M10 8l10-2M10 17a3 2 0 1 1-6 0 3 2 0 0 1 6 0ZM20 15a3 2 0 1 1-6 0 3 2 0 0 1 6 0Z",
 };
 
-const stylesBySlug = new Map(
-  genreStyles.map((style) => [String(style.slug), style]),
-);
-const activeOther = "activeOtherGenres";
+const activeOther = "activeOtherCategories";
 const activeFamily = (slug: string) => `${slug}Selected`;
 
-export function festivalGenreModel(
-  { terms, selected }: FestivalGenres,
-  topics: TopicMarkerModel,
+export function editionMapModel(
+  genres: FestivalGenres | undefined,
+  mapTopics: MapTopics,
 ) {
+  const { terms, selected } = genres ?? mapTopics;
+  const topics = topicMarkerModel(mapTopics);
+  const groupStyles = genres ? genreStyles : topicStyles;
+  const neutral = genres ? neutralGenre : neutralTopic;
+  const editionLabel = genres ? "festival editions" : "conference editions";
+  const categoryLabel = genres ? "Genre" : "Topic";
+  const categoriesLabel = genres ? "genres" : "topics";
+  const stylesBySlug = new Map(groupStyles.map((style) => [style.slug, style]));
   const names = new Map(terms.map(({ slug, name }) => [slug, name]));
   const parents = new Map(
     terms.map(({ slug, parentSlug }) => [slug, parentSlug]),
@@ -86,49 +97,50 @@ export function festivalGenreModel(
   const lineage = (slug: string) => lineages.get(slug) ?? [slug];
   const family = (slug: string) => lineage(slug).at(-1) ?? slug;
   const name = (slug: string) => names.get(slug) ?? slug;
-  const style = (slug: string) =>
-    stylesBySlug.get(family(slug)) ?? neutralGenre;
-  const genreNames = (slugs: string[]) => slugs.map(name).join(" · ");
-  const matchingGenres = (slugs: string[]) => new Set(slugs.flatMap(lineage));
-  const isMusic = (summary: DiscoverySummary) =>
-    topics.hasTopic(summary.topics, "music");
+  const style = (slug: string) => stylesBySlug.get(family(slug)) ?? neutral;
+  const categoryNames = (slugs: string[]) => slugs.map(name).join(" · ");
+  const matchingCategories = (slugs: string[]) =>
+    new Set(slugs.flatMap(lineage));
   const musicGenres = (summary: DiscoverySummary) =>
-    isMusic(summary) ? (summary.genres ?? []) : [];
+    topics.hasTopic(summary.topics, "music")
+      ? (summary.genres ?? [])
+      : undefined;
+  const groupCategories = (summary: DiscoverySummary) =>
+    genres ? (musicGenres(summary) ?? []) : summary.topics;
 
-  function genreMarker(summary: DiscoverySummary) {
-    const assigned = [...new Set(musicGenres(summary))];
-    const families = new Set(assigned.map(family));
-    const matching = matchingGenres(assigned);
-    const active = selected.filter((slug) => matching.has(slug));
-    const activeFamilies = new Set(active.map(family));
-    const shown = active.length ? active : assigned;
-    const shownFamilies = active.length ? activeFamilies : families;
-    const marker = shownFamilies.size === 1 ? style(shown[0]) : neutralGenre;
+  function genreAppearance(shown: string[], assigned: string[]) {
+    let marker: MapMarker = neutralGenre;
+    if (shown.length === 1) {
+      marker = style(shown[0]);
+    } else if (shown.length === 2) {
+      marker = combineSymbols(style(shown[0]), style(shown[1]));
+    }
     return {
       marker,
-      detailLabel:
-        shown.length > 2 ? `${shown.length} genres` : genreNames(shown),
-      hasActiveGenre: active.length > 0,
-      families,
-      active,
-      activeFamilies,
+      label: shown.length > 2 ? `${shown.length} genres` : categoryNames(shown),
+      names: categoryNames(assigned),
     };
   }
 
   function editionMarker(summary: DiscoverySummary) {
-    const genres = genreMarker(summary);
-    if (isMusic(summary)) {
-      return {
-        ...genres,
-        detailNames: genreNames(musicGenres(summary)),
-      };
-    }
-    const { marker, label, names } = topics.editionMarker(summary.topics);
+    const music = genres ? musicGenres(summary) : undefined;
+    const assigned = [...new Set(genres ? (music ?? []) : summary.topics)];
+    const families = new Set(assigned.map(family));
+    const matching = matchingCategories(assigned);
+    const active = selected.filter((slug) => matching.has(slug));
+    const activeFamilies = new Set(active.map(family));
+    const shown = active.length ? active : assigned;
+    const { marker, label, names } = music
+      ? genreAppearance(shown, assigned)
+      : topics.editionMarker(summary.topics);
     return {
-      ...genres,
       marker,
       detailLabel: label,
       detailNames: names,
+      hasActiveCategory: active.length > 0,
+      families,
+      active,
+      activeFamilies,
     };
   }
 
@@ -136,7 +148,7 @@ export function festivalGenreModel(
     const {
       marker,
       detailLabel,
-      hasActiveGenre,
+      hasActiveCategory,
       families,
       active,
       activeFamilies,
@@ -145,18 +157,19 @@ export function festivalGenreModel(
       labelImage: festivalLabelImage(summary.eventName, detailLabel),
       markerIcon: marker.slug,
       markerColor: marker.color,
-      hasActiveGenre,
+      splitMarker: "pair" in marker,
+      hasActiveCategory,
       ...Object.fromEntries(
-        genreStyles.flatMap(({ slug }) => [
+        groupStyles.flatMap(({ slug }) => [
           [slug, Number(families.has(slug))],
           [activeFamily(slug), Number(activeFamilies.has(slug))],
         ]),
       ),
-      otherGenreCount: Number(
+      otherCategoryCount: Number(
         [...families].some((slug) => !stylesBySlug.has(slug)),
       ),
       [activeOther]: active
-        .filter((slug) => style(slug) === neutralGenre)
+        .filter((slug) => style(slug) === neutral)
         .map((slug) => `|${slug}|`)
         .join(""),
     };
@@ -164,7 +177,7 @@ export function festivalGenreModel(
 
   function ring(properties: Record<string, unknown>) {
     const count = (slug: string) => Number(properties[slug] ?? 0);
-    const ranked = genreStyles
+    const ranked = groupStyles
       .filter(({ slug }) => count(slug) > 0)
       .sort(
         (a, b) =>
@@ -174,15 +187,15 @@ export function festivalGenreModel(
       );
     const shown = ranked.slice(0, 3);
     const overflow =
-      ranked.length > shown.length || count("otherGenreCount") > 0;
+      ranked.length > shown.length || count("otherCategoryCount") > 0;
     return {
       shown,
       overflow,
       colors: [
         ...shown.map(({ color }) => color),
-        ...(overflow || shown.length === 0 ? [neutralGenre.color] : []),
+        ...(overflow || shown.length === 0 ? [neutral.color] : []),
       ],
-      activeOtherNames: genreNames([
+      activeOtherNames: categoryNames([
         ...new Set(
           String(properties[activeOther] ?? "")
             .split("|")
@@ -194,25 +207,32 @@ export function festivalGenreModel(
 
   return {
     name,
-    musicGenres,
-    matchingGenres,
+    topics,
+    editionLabel,
+    categoryLabel,
+    categoriesLabel,
+    groupStyles,
+    groupCategories,
+    matchingCategories,
     editionMarker,
     point,
     ring,
   };
 }
 
-export type FestivalGenreModel = ReturnType<typeof festivalGenreModel>;
+export type EditionMapModel = ReturnType<typeof editionMapModel>;
 
-export const festivalClusterProperties: GeoJSONSourceSpecification["clusterProperties"] =
-  {
+export function editionClusterProperties(
+  styles: EditionMapModel["groupStyles"],
+): GeoJSONSourceSpecification["clusterProperties"] {
+  return {
     ...Object.fromEntries(
-      genreStyles.flatMap(({ slug }) => [
+      styles.flatMap(({ slug }) => [
         [slug, ["+", ["get", slug]]],
         [activeFamily(slug), ["max", ["get", activeFamily(slug)]]],
       ]),
     ),
-    otherGenreCount: ["+", ["get", "otherGenreCount"]],
+    otherCategoryCount: ["+", ["get", "otherCategoryCount"]],
     // Retain every matching unstyled filter across cluster merges.
     [activeOther]: [
       [
@@ -226,3 +246,4 @@ export const festivalClusterProperties: GeoJSONSourceSpecification["clusterPrope
       ["get", activeOther],
     ],
   };
+}

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { testFixtures } from "@/test/fixtures";
-import { festivalGenreModel, neutralGenre } from "./festival-genres";
+import { editionMapModel, neutralGenre } from "./festival-genres";
 import { topicMarkerModel } from "./map-topics";
 
 const { build } = testFixtures();
@@ -9,6 +9,7 @@ const terms = [
   { slug: "country", name: "Country" },
   { slug: "electronic", name: "Electronic" },
   { slug: "house", name: "House", parentSlug: "electronic" },
+  { slug: "deep-house", name: "Deep House", parentSlug: "house" },
   { slug: "jazz", name: "Jazz" },
   { slug: "folk", name: "Folk" },
   { slug: "rock", name: "Rock" },
@@ -20,17 +21,17 @@ const terms = [
   { slug: "classical", name: "Classical" },
   { slug: "rare", name: "Rare genre" },
 ];
-const topics = topicMarkerModel({
+const topics = {
   terms: [
     { slug: "music", name: "Music" },
     { slug: "food-and-drink", name: "Food & drink" },
     { slug: "wine", name: "Wine", parentSlug: "food-and-drink" },
   ],
   selected: [],
-});
+};
 
 function model(selected: string[] = []) {
-  return festivalGenreModel({ terms, selected }, topics);
+  return editionMapModel({ terms, selected }, topics);
 }
 
 function editionMarker(genres: string[], selected: string[] = []) {
@@ -53,7 +54,7 @@ test("single markers distinguish the scope of assigned genres and show active an
     detailLabel: "Black Metal · Doom Metal",
   });
   expect(editionMarker(["black-metal", "punk"])).toMatchObject({
-    marker: { slug: "other" },
+    marker: { pair: [{ slug: "metal" }, { slug: "punk" }] },
     detailLabel: "Black Metal · Punk",
   });
   expect(editionMarker(["black-metal", "punk"], ["metal"])).toMatchObject({
@@ -61,8 +62,12 @@ test("single markers distinguish the scope of assigned genres and show active an
     detailLabel: "Metal",
   });
   expect(editionMarker(["jazz", "folk"])).toMatchObject({
-    marker: { slug: "other" },
+    marker: { pair: [{ slug: "jazz" }, { slug: "folk" }] },
     detailLabel: "Jazz · Folk",
+  });
+  expect(editionMarker(["electronic", "house", "deep-house"])).toMatchObject({
+    marker: { slug: "other" },
+    detailLabel: "3 genres",
   });
   expect(
     editionMarker(["jazz", "folk", "house", "rock", "rare"]),
@@ -77,7 +82,7 @@ test("single markers distinguish the scope of assigned genres and show active an
   expect(editionMarker(["jazz", "house"], ["electronic"])).toMatchObject({
     marker: { slug: "electronic" },
     detailLabel: "Electronic",
-    hasActiveGenre: true,
+    hasActiveCategory: true,
   });
   expect(
     model().point(
@@ -88,7 +93,7 @@ test("single markers distinguish the scope of assigned genres and show active an
     ),
   ).toMatchObject({
     electronic: 1,
-    otherGenreCount: 1,
+    otherCategoryCount: 1,
   });
 });
 
@@ -109,7 +114,7 @@ test("music topics use genre symbols and other topics use their family symbol", 
     marker: { slug: "food-and-drink" },
     detailLabel: "Wine",
   });
-  expect(model().point(wine)).toMatchObject({ jazz: 0, otherGenreCount: 0 });
+  expect(model().point(wine)).toMatchObject({ jazz: 0, otherCategoryCount: 0 });
   expect(
     model().editionMarker(build.summary({ genres: ["jazz"] })),
   ).toMatchObject({
@@ -126,14 +131,31 @@ test("a topic filter selects its family when a conference has several topics", (
       name: "Frontend Development",
       parentSlug: "software-engineering",
     },
+    {
+      slug: "backend-development",
+      name: "Backend Development",
+      parentSlug: "software-engineering",
+    },
     { slug: "security", name: "Security" },
+    { slug: "testing-qa", name: "Testing & QA" },
   ];
   const assigned = ["frontend-development", "security"];
   expect(
     topicMarkerModel({ terms, selected: [] }).editionMarker(assigned),
   ).toMatchObject({
-    marker: { slug: "other-topic" },
+    marker: {
+      pair: [{ slug: "software-engineering" }, { slug: "security" }],
+    },
     label: "Frontend Development · Security",
+  });
+  expect(
+    topicMarkerModel({ terms, selected: [] }).editionMarker([
+      "frontend-development",
+      "backend-development",
+    ]),
+  ).toMatchObject({
+    marker: { slug: "software-engineering" },
+    label: "Frontend Development · Backend Development",
   });
   expect(
     topicMarkerModel({
@@ -145,32 +167,50 @@ test("a topic filter selects its family when a conference has several topics", (
     label: "Software Engineering",
     names: "Frontend Development · Security",
   });
+  const it = editionMapModel(undefined, { terms, selected: [] });
+  const threeTopics = build.summary({ topics: [...assigned, "testing-qa"] });
+  expect(it.editionMarker(threeTopics)).toMatchObject({
+    marker: { slug: "other-topic" },
+    detailLabel: "3 topics",
+  });
+  expect(it.ring(it.point(threeTopics)).shown.map(({ slug }) => slug)).toEqual([
+    "security",
+    "software-engineering",
+    "testing-qa",
+  ]);
 });
 
-test("a child of Music keeps its genre when another topic filter is active", () => {
+test("music festivals show only genres even when another topic matches a filter", () => {
   const musicChild = {
     slug: "live-music",
     name: "Live Music",
     parentSlug: "music",
   };
-  const model = festivalGenreModel(
+  const topicTerms = [...topics.terms, musicChild];
+  const model = editionMapModel(
     { terms, selected: [] },
-    topicMarkerModel({
-      terms: [{ slug: "music", name: "Music" }, musicChild],
-      selected: ["wine"],
-    }),
+    { terms: topicTerms, selected: ["wine"] },
   );
   const edition = build.summary({
     topics: ["live-music", "wine"],
-    genres: ["jazz"],
+    genres: ["jazz", "folk"],
   });
   expect(model.editionMarker(edition)).toMatchObject({
+    marker: { pair: [{ slug: "jazz" }, { slug: "folk" }] },
+    detailLabel: "Jazz · Folk",
+    detailNames: "Jazz · Folk",
+  });
+  const filtered = editionMapModel(
+    { terms, selected: ["jazz"] },
+    { terms: topicTerms, selected: ["wine"] },
+  );
+  expect(filtered.editionMarker(edition)).toMatchObject({
     marker: { slug: "jazz" },
     detailLabel: "Jazz",
   });
   expect(
     model.ring(model.point(edition)).shown.map(({ slug }) => slug),
-  ).toEqual(["jazz"]);
+  ).toEqual(["folk", "jazz"]);
 });
 
 test("group rings rank families, break ties by slug, and give selected families priority", () => {
@@ -179,7 +219,7 @@ test("group rings rank families, break ties by slug, and give selected families 
     folk: 5,
     jazz: 6,
     rock: 1,
-    otherGenreCount: 1,
+    otherCategoryCount: 1,
   };
   const unfiltered = model().ring(counters);
   expect(unfiltered.shown.map(({ slug }) => slug)).toEqual([
@@ -191,7 +231,7 @@ test("group rings rank families, break ties by slug, and give selected families 
   const filtered = model(["rock", "rare"]).ring({
     ...counters,
     rockSelected: 1,
-    activeOtherGenres: "|rare|rare",
+    activeOtherCategories: "|rare|rare",
   });
   expect(filtered.shown.map(({ slug }) => slug)).toEqual([
     "rock",

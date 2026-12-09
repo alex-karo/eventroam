@@ -66,7 +66,7 @@
 .filterPlacement {
   position: absolute;
   z-index: 7;
-  top: 84px;
+  top: 100px;
   right: 12px;
   left: auto;
   width: min(376px, calc(100% - 24px));
@@ -247,14 +247,20 @@
 }
 .resultsStatus {
   margin-right: auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
   color: var(--muted);
   font-size: 11px;
 }
+.resultsStatus,
+.resultsNumbers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.legendHost:empty {
+  display: none;
+}
 .filterPlacement {
-  top: 100px;
   right: 24px;
   max-height: calc(100% - 120px);
 }
@@ -433,6 +439,14 @@
     min-height: 120px;
   }
   .resultsStatus {
+    display: none;
+  }
+  .resultsStatus:has(.legendHost:not(:empty)) {
+    display: flex;
+    flex-basis: 100%;
+    border-bottom: 1px solid var(--line);
+  }
+  .resultsStatus:has(.legendHost:not(:empty)) .resultsCount {
     display: none;
   }
   .filterPlacement {

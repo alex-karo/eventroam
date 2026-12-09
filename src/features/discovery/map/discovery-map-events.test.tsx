@@ -20,7 +20,6 @@ const mock = vi.hoisted(() => {
   const move = (data: Data = {}) => handlers.moveend?.(data);
   const source = {
     setData: vi.fn(),
-    getClusterExpansionZoom: vi.fn((_id, cb) => cb(null, 8)),
   };
   const map = {
     on: vi.fn(
@@ -29,8 +28,13 @@ const mock = vi.hoisted(() => {
         layerOrHandler: string | ((event: Data) => void),
         handler?: (event: Data) => void,
       ) => {
-        handlers[event] =
+        const previous = handlers[event];
+        const next =
           typeof layerOrHandler === "function" ? layerOrHandler : handler!;
+        handlers[event] = (data) => {
+          previous?.(data);
+          next(data);
+        };
       },
     ),
     addSource: vi.fn(() => {
@@ -38,6 +42,9 @@ const mock = vi.hoisted(() => {
     }),
     addLayer: vi.fn(),
     addImage: vi.fn(),
+    isSourceLoaded: vi.fn(() => false),
+    setFilter: vi.fn(),
+    off: vi.fn(),
     getSource: vi.fn(() => (loaded ? source : undefined)),
     getLayer: vi.fn(() => loaded),
     getBounds: vi.fn(() => ({
@@ -62,12 +69,7 @@ const mock = vi.hoisted(() => {
     easeTo: vi.fn((_options, data) => move(data)),
     zoomIn: vi.fn((_options, data) => move(data)),
     zoomOut: vi.fn((_options, data) => move(data)),
-    queryRenderedFeatures: vi.fn(() => [
-      {
-        geometry: { type: "Point", coordinates: [0, 0] },
-        properties: { cluster_id: 1 },
-      },
-    ]),
+    queryRenderedFeatures: vi.fn(() => []),
     setPaintProperty: vi.fn(),
     remove: vi.fn(),
   };
@@ -81,6 +83,9 @@ const mock = vi.hoisted(() => {
     handlers,
     area,
     reset: () => {
+      for (const event of Object.keys(handlers)) {
+        delete handlers[event];
+      }
       loaded = false;
       Object.assign(area, { west: -10, east: 0, south: 30, north: 40 });
     },
@@ -389,31 +394,26 @@ test("the pending area is reported before a selection pans the map", async () =>
   expect(props.onAreaChange).toHaveBeenCalledBefore(mock.map.panTo);
 });
 
-test("zoom controls and cluster expansion report their areas", async () => {
+test("zoom controls report their areas", async () => {
   const { props, view } = await setup();
   fireEvent.click(view.getByRole("button", { name: "Zoom in" }));
   renderMap();
   fireEvent.click(view.getByRole("button", { name: "Zoom out" }));
   renderMap();
-  act(() => mock.handlers.click({ point: { x: 0, y: 0 } }));
-  renderMap();
-  expect(props.onAreaChange).toHaveBeenCalledTimes(3);
-  expect(mock.map.easeTo).toHaveBeenCalledWith(
-    { center: [0, 0], zoom: 8 },
-    { followMapArea: true },
-  );
+  expect(props.onAreaChange).toHaveBeenCalledTimes(2);
 });
 
-test("IT map points and cluster clicks work when the icon canvas is unavailable", async () => {
+test("IT map points and group targets work when the icon canvas is unavailable", async () => {
   vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValueOnce(null);
   await setup();
   expect(mock.map.addLayer).toHaveBeenCalledWith(
     expect.objectContaining({ id: "edition-points" }),
   );
-  act(() => mock.handlers.click({ point: { x: 0, y: 0 } }));
-  expect(mock.map.easeTo).toHaveBeenCalledWith(
-    { center: [0, 0], zoom: 8 },
-    { followMapArea: true },
+  expect(mock.map.addLayer).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "festival-group-targets" }),
+  );
+  expect(mock.map.addLayer).not.toHaveBeenCalledWith(
+    expect.objectContaining({ id: "edition-icons" }),
   );
 });
 

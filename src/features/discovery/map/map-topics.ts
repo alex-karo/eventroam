@@ -1,12 +1,10 @@
 import type { DiscoveryTerm } from "@/catalog/read/contracts";
 import { termLineage } from "../model/discovery";
-
-export type MapSymbol = {
-  slug: string;
-  color: string;
-  path: string;
-  offset?: { x: number; y: number };
-};
+import {
+  combineSymbols,
+  type MapMarker,
+  type MapSymbol,
+} from "./map-marker-symbol";
 
 export type MapTopics = {
   terms: DiscoveryTerm[];
@@ -157,10 +155,18 @@ export function topicMarkerModel({ terms, selected }: MapTopics) {
   function editionMarker(assigned: string[]) {
     const active = selected.filter((slug) => hasTopic(assigned, slug));
     const shown = [...new Set(active.length ? active : assigned)];
-    const families = new Set(shown.map((slug) => lineage(slug).at(-1)));
-    const family = families.size === 1 ? families.values().next().value : "";
+    const symbol = (slug: string) => {
+      const family = lineage(slug).at(-1) ?? slug;
+      return stylesBySlug.get(family) ?? neutralTopic;
+    };
+    let marker: MapMarker = neutralTopic;
+    if (shown.length === 1) {
+      marker = symbol(shown[0]);
+    } else if (shown.length === 2) {
+      marker = combineSymbols(symbol(shown[0]), symbol(shown[1]));
+    }
     return {
-      marker: stylesBySlug.get(family ?? "") ?? neutralTopic,
+      marker,
       label:
         shown.length > 2
           ? `${shown.length} topics`

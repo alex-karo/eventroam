@@ -1,5 +1,5 @@
 import type { DiscoverySummary } from "@/catalog/read/contracts";
-import type { FestivalGenreModel } from "./festival-genres";
+import type { EditionMapModel } from "./festival-genres";
 import { drawFestivalLabel } from "./festival-map-label";
 import { createMarkerSymbol } from "./map-marker-symbol";
 import type { Rect } from "./selection-visibility";
@@ -8,12 +8,13 @@ import styles from "./festival-map.module.css";
 export function updateFestivalFlag(
   element: HTMLElement,
   edition: DiscoverySummary,
-  model: FestivalGenreModel,
+  model: EditionMapModel,
 ) {
-  const { marker, detailLabel, hasActiveGenre } = model.editionMarker(edition);
+  const { marker, detailLabel, hasActiveCategory } =
+    model.editionMarker(edition);
   const icon = createMarkerSymbol(marker);
   icon.classList.add(
-    hasActiveGenre ? styles.activeGenreSymbol : styles.genreSymbol,
+    hasActiveCategory ? styles.activeGenreSymbol : styles.genreSymbol,
   );
   const flag = document.createElement("canvas");
   flag.className = styles.festivalFlag;
@@ -26,7 +27,7 @@ export function updateFestivalFlag(
     detail.textContent = detailLabel;
     flag.append(detail);
   }
-  element.dataset.activeGenre = String(hasActiveGenre);
+  element.dataset.activeGenre = String(hasActiveCategory);
   element.replaceChildren(icon, flag);
 }
 

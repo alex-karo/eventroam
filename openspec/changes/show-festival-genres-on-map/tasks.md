@@ -26,3 +26,10 @@
 - [x] 5.1 Check icon alignment and the contrast of side labels over land and water. Check that dense markers still have distinct touch targets.
 - [x] 5.2 Check the circle or arc for an 11-edition group on desktop and phone. Open an edition from its marker or label. Check keyboard movement, label placement for markers with the same icon, and the list when the map cannot fit the markers. Repeat the applicable discovery and browser checks.
 - [x] 5.3 Draw one translucent background that follows the lines of the festival label. Check the shape, contrast, collision behavior, and label selection on the real map over land and water.
+
+## 6. Shared map behavior
+
+- [x] 6.1 Draw two-topic markers on the map, in groups, and on selection. Check filters, the Music topic, and the common icon for three or more topics.
+- [x] 6.2 Use the same labels, flags, and group interactions on IT. Check topic rings and group filters.
+- [x] 6.3 Update the map guide and verify both maps in focused tests and a browser.
+- [x] 6.4 Give music genres priority on Festivals. Check one, two, and three or more genres, including a festival with other topics and a match from a genre filter.

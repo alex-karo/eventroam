@@ -1,6 +1,6 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { catalogLabels } from "@/site/site";
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import { DiscoveryMap, type MapLayout } from "../map/discovery-map";
@@ -35,6 +35,7 @@ type ResultsVisit = Pick<
 export function DiscoveryResults({
   panelRef,
   mapLayout,
+  legendHost,
   scope,
   results,
   mapTopics,
@@ -57,6 +58,7 @@ export function DiscoveryResults({
 }: Readonly<{
   panelRef: RefObject<HTMLDivElement | null>;
   mapLayout: MapLayout;
+  legendHost: HTMLDivElement | null;
   scope: HomeScope;
   results: DiscoverySummary[];
   mapTopics: MapTopics;
@@ -182,6 +184,7 @@ export function DiscoveryResults({
             onSelect={(id) => onSelect(id, "map")}
             cardRef={cardRef}
             layout={mapLayout}
+            legendHost={legendHost}
             restoreCamera={visit.restoreCamera}
             preserveSelectionCamera={visit.preserveSelectionCamera}
             onCameraInteraction={() => visit.setPreserveSelectionCamera(true)}
@@ -208,26 +211,31 @@ export function ResultsStatus({
   results,
   activeArea,
   invalidUrl,
+  legendRef,
 }: Readonly<{
   results: DiscoverySummary[];
   activeArea: MapArea | null;
   invalidUrl: boolean;
+  legendRef: Ref<HTMLDivElement>;
 }>) {
   const eventLabel = results.length === 1 ? "event" : "events";
   const status = `${results.length} ${eventLabel}${activeArea ? " in map area" : ""}`;
   const mapped = results.filter(hasMapPoint).length;
   return (
-    <div className={styles.resultsStatus} role="status" aria-live="polite">
-      <span className={styles.resultsCount} data-testid="results-count">
-        {invalidUrl ? "Invalid filters" : status}
-      </span>
-      {results.length > 0 && (
-        <span className={styles.resultsGeography}>
-          On map: {mapped} ·{" "}
-          <span title="Map location unavailable">Not mapped</span>:{" "}
-          {results.length - mapped}
+    <div className={styles.resultsStatus}>
+      <div className={styles.resultsNumbers} role="status" aria-live="polite">
+        <span className={styles.resultsCount} data-testid="results-count">
+          {invalidUrl ? "Invalid filters" : status}
         </span>
-      )}
+        {results.length > 0 && (
+          <span className={styles.resultsGeography}>
+            On map: {mapped} ·{" "}
+            <span title="Map location unavailable">Not mapped</span>:{" "}
+            {results.length - mapped}
+          </span>
+        )}
+      </div>
+      <div ref={legendRef} className={styles.legendHost} />
     </div>
   );
 }

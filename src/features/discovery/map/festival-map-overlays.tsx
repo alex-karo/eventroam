@@ -1,22 +1,19 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { dateRange, placeName } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import type { FeatureCollection, Point } from "geojson";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import type { MapLayout } from "./discovery-map";
 import type { FestivalGroup } from "./festival-map-groups";
+import { neutralGenre, type EditionMapModel } from "./festival-genres";
 import {
-  genreStyles,
-  neutralGenre,
-  type FestivalGenreModel,
-} from "./festival-genres";
-import { symbolTransform } from "./map-marker-symbol";
-import {
-  neutralTopic,
-  topicStyles,
-  type MapSymbol,
-  type TopicMarkerModel,
-} from "./map-topics";
+  markerArtwork,
+  markerPairSlugs,
+  symbolTransform,
+  type MapMarker,
+} from "./map-marker-symbol";
+import { neutralTopic, topicStyles } from "./map-topics";
 import styles from "./festival-map.module.css";
 
 export type OpenFestivalGroup = FestivalGroup & {
@@ -27,22 +24,34 @@ export function MarkerSymbol({
   symbol,
   className,
 }: Readonly<{
-  symbol: MapSymbol;
+  symbol: MapMarker;
   className?: string;
 }>) {
+  const { size, paths } = markerArtwork(symbol);
   return (
     <svg
       className={className}
-      viewBox="0 0 24 24"
+      viewBox={`0 0 ${size} ${size}`}
       fill="none"
       stroke="white"
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={{ backgroundColor: symbol.color }}
+      style={
+        "pair" in symbol ? { padding: 0 } : { backgroundColor: symbol.color }
+      }
       aria-hidden="true"
     >
-      <path d={symbol.path} transform={symbolTransform(symbol)} />
+      {paths.map((shape, index) => (
+        <path
+          key={index}
+          d={shape.path}
+          fill={shape.fill}
+          stroke={shape.fill ? "none" : undefined}
+          strokeWidth={shape.strokeWidth}
+          transform={symbolTransform(shape)}
+        />
+      ))}
     </svg>
   );
 }
@@ -55,7 +64,7 @@ export function FestivalGroupPanel({
   onSelect,
 }: Readonly<{
   group: OpenFestivalGroup;
-  model: FestivalGenreModel;
+  model: EditionMapModel;
   readViewport: MapLayout["readViewport"];
   onClose: () => void;
   onSelect: (id: string) => void;
@@ -63,20 +72,20 @@ export function FestivalGroupPanel({
   const heading = useId();
   const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const [genre, setGenre] = useState("");
+  const [category, setCategory] = useState("");
   const { members, ring, trigger } = group;
   const { rows, choices, locality } = useMemo(() => {
     const candidates = new Set(ring.shown.map(({ slug }) => String(slug)));
     const places = new Set<string>();
     const rows = (members ?? []).map((edition) => {
-      const assigned = model.musicGenres(edition);
+      const assigned = model.groupCategories(edition);
       assigned.forEach((slug) => candidates.add(slug));
       const place = placeName(edition, true);
       places.add(place);
       return {
         edition,
         place,
-        matching: model.matchingGenres(assigned),
+        matching: model.matchingCategories(assigned),
         detailNames: model.editionMarker(edition).detailNames,
       };
     });
@@ -156,14 +165,16 @@ export function FestivalGroupPanel({
     >
       <header className={styles.groupHeader}>
         <div>
-          <h2 id={heading}>{group.count} festival editions</h2>
+          <h2 id={heading}>
+            {group.count} {model.editionLabel}
+          </h2>
           {locality && <p>{locality}</p>}
         </div>
         <button
           ref={close}
           className={styles.groupClose}
           type="button"
-          aria-label="Close festival group"
+          aria-label={`Close ${model.categoryLabel === "Genre" ? "festival" : "conference"} group`}
           onClick={onClose}
         >
           <Icon name="close" />
@@ -171,12 +182,14 @@ export function FestivalGroupPanel({
       </header>
       {choices.length > 0 && (
         <label className={styles.groupFilter}>
-          <span>Genre</span>
+          <span>{model.categoryLabel}</span>
           <select
-            value={genre}
-            onChange={(event) => setGenre(event.target.value)}
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
           >
-            <option value="">All genres ({group.count})</option>
+            <option value="">
+              All {model.categoriesLabel} ({group.count})
+            </option>
             {choices.map(([slug, count]) => (
               <option key={slug} value={slug}>
                 {model.name(slug)} ({count})
@@ -187,7 +200,7 @@ export function FestivalGroupPanel({
       )}
       {members === null ? (
         <p className={styles.groupStatus} role="status">
-          Loading festival editions…
+          Loading {model.editionLabel}…
         </p>
       ) : null}
       {members && rows.length === 0 && (
@@ -198,15 +211,12 @@ export function FestivalGroupPanel({
       {rows.length > 0 && (
         <ul className={styles.groupRows}>
           {rows
-            .filter(({ matching }) => !genre || matching.has(genre))
+            .filter(({ matching }) => !category || matching.has(category))
             .map(({ edition, place, detailNames }) => (
               <li key={edition.id}>
                 <button type="button" onClick={() => onSelect(edition.id)}>
                   <span>
-                    <strong>
-                      {edition.eventName}
-                      {edition.name && ` · ${edition.name}`}
-                    </strong>
+                    <strong>{edition.eventName}</strong>
                     <span>
                       {dateRange(edition.startsOn, edition.endsOn)}
                       {!locality && ` · ${place}`}
@@ -228,75 +238,121 @@ export function FestivalGroupPanel({
 
 export function MapLegend({
   data,
-  genres,
-  topics,
+  model,
+  host,
 }: Readonly<{
   data: FeatureCollection<Point>;
-  genres: FestivalGenreModel | undefined;
-  topics: TopicMarkerModel;
+  model: EditionMapModel;
+  host: HTMLDivElement;
 }>) {
-  const { entries, hasGenres } = useMemo(() => {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { entries, canGroup } = useMemo(() => {
     const icons = new Set(
-      data.features.map(({ properties }) => properties?.markerIcon),
+      data.features.flatMap(({ properties }) => {
+        const slug = properties?.markerIcon;
+        return typeof slug === "string" ? [slug, ...markerPairSlugs(slug)] : [];
+      }),
     );
     const canGroup = data.features.length > 1;
-    const styled = genreStyles.filter(
-      ({ slug }) =>
-        icons.has(slug) ||
-        (canGroup &&
-          data.features.some(({ properties }) => properties?.[slug] === 1)),
+    const inRing = (slug: string) =>
+      canGroup &&
+      data.features.some(({ properties }) => properties?.[slug] === 1);
+    const styled = model.groupStyles.filter(
+      ({ slug }) => icons.has(slug) || inRing(slug),
     );
-    const hasNeutral =
-      styled.length > 3 ||
-      icons.has(neutralGenre.slug) ||
-      (canGroup &&
-        data.features.some(
-          ({ properties }) => properties?.otherGenreCount === 1,
-        ));
+    const festival = model.categoryLabel === "Genre";
     const topicEntries = topicStyles
-      .filter(({ slug }) => icons.has(slug))
-      .map((symbol) => ({ symbol, title: topics.name(symbol.slug) }))
+      .filter(({ slug }) => icons.has(slug) || (!festival && inRing(slug)))
+      .map((symbol) => ({ symbol, title: model.topics.name(symbol.slug) }))
       .sort((a, b) => a.title.localeCompare(b.title, "en"));
-    if (icons.has(neutralTopic.slug)) {
+    const groupOverflow = styled.length > 3 || inRing("otherCategoryCount");
+    if (icons.has(neutralTopic.slug) || (!festival && groupOverflow)) {
       topicEntries.push({
         symbol: neutralTopic,
         title: "Mixed / other topics",
       });
     }
-    const genreEntries = genres
+    const genreEntries = festival
       ? [
           ...styled.map((symbol) => ({
             symbol,
-            title: genres.name(symbol.slug),
+            title: model.name(symbol.slug),
           })),
-          ...(hasNeutral
+          ...(groupOverflow || icons.has(neutralGenre.slug)
             ? [{ symbol: neutralGenre, title: "Mixed / other music" }]
             : []),
         ]
       : [];
-    return {
-      entries: [...topicEntries, ...genreEntries],
-      hasGenres: genreEntries.length > 0,
-    };
-  }, [data, genres, topics]);
+    return { entries: [...topicEntries, ...genreEntries], canGroup };
+  }, [data, model]);
   if (!entries.length) {
     return null;
   }
-  return (
-    <details className={styles.genreKey}>
-      <summary>Legend</summary>
-      <ul>
-        {entries.map(({ symbol, title }) => (
-          <li key={symbol.slug}>
-            <MarkerSymbol symbol={symbol} />
-            {title}
-          </li>
-        ))}
-      </ul>
-      {hasGenres && <p>Ring colors show which genres are present.</p>}
-      {genres && data.features.length > 1 && (
-        <p>A gray ring can mark a group with no music genres.</p>
-      )}
-    </details>
+  return createPortal(
+    <>
+      <button
+        className={styles.legendTrigger}
+        type="button"
+        aria-haspopup="dialog"
+        aria-controls={id}
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          dialog.current?.showModal();
+        }}
+      >
+        Map legend
+      </button>
+      <dialog
+        id={id}
+        ref={dialog}
+        className={styles.legendDialog}
+        aria-labelledby={`${id}-heading`}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            event.currentTarget.close();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+          }
+        }}
+      >
+        <header className={styles.legendHeader}>
+          <h2 id={`${id}-heading`}>Map legend</h2>
+          <button
+            className={styles.legendClose}
+            type="button"
+            aria-label="Close map legend"
+            onClick={() => dialog.current?.close()}
+          >
+            <Icon name="close" />
+          </button>
+        </header>
+        <div
+          className={styles.legendContent}
+          role="region"
+          aria-label="Map symbols"
+          tabIndex={0}
+        >
+          <ul>
+            {entries.map(({ symbol, title }) => (
+              <li key={symbol.slug}>
+                <MarkerSymbol symbol={symbol} />
+                {title}
+              </li>
+            ))}
+          </ul>
+          {canGroup && (
+            <p>Ring colors show which {model.categoriesLabel} are present.</p>
+          )}
+          {canGroup && model.categoryLabel === "Genre" && (
+            <p>A gray ring can mark a group with no music genres.</p>
+          )}
+        </div>
+      </dialog>
+    </>,
+    host,
   );
 }

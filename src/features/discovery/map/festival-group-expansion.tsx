@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { dateRange } from "@/components/catalog/format";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import type { MapLayout } from "./discovery-map";
-import type { FestivalGenreModel } from "./festival-genres";
+import type { EditionMapModel } from "./festival-genres";
 import {
   FestivalGroupPanel,
   MarkerSymbol,
@@ -193,7 +193,7 @@ function RadialMarkers({
 }: Readonly<{
   layout: Layout;
   members: DiscoverySummary[];
-  model: FestivalGenreModel;
+  model: EditionMapModel;
   onSelect: (id: string) => void;
 }>) {
   const layer = useRef<HTMLDivElement>(null);
@@ -228,12 +228,10 @@ function RadialMarkers({
         <path d={lines} />
       </svg>
       {members.map((edition, index) => {
-        const { marker, detailLabel, detailNames, hasActiveGenre } =
+        const { marker, detailLabel, detailNames, hasActiveCategory } =
           model.editionMarker(edition);
         const { x, y } = markers[index];
-        const name = edition.name
-          ? `${edition.eventName} · ${edition.name}`
-          : edition.eventName;
+        const name = edition.eventName;
         const date = dateRange(edition.startsOn, edition.endsOn);
         const namePosition = namePositions[index];
         const labelOffset =
@@ -250,7 +248,9 @@ function RadialMarkers({
             <MarkerSymbol
               symbol={marker}
               className={
-                hasActiveGenre ? styles.activeGenreSymbol : styles.genreSymbol
+                hasActiveCategory
+                  ? styles.activeGenreSymbol
+                  : styles.genreSymbol
               }
             />
             <span
@@ -292,7 +292,7 @@ export function FestivalGroupExpansion({
   onSelect,
 }: Readonly<{
   group: OpenFestivalGroup;
-  model: FestivalGenreModel;
+  model: EditionMapModel;
   readViewport: MapLayout["readViewport"];
   controls: RefObject<HTMLDivElement | null>;
   onClose: () => void;
@@ -314,10 +314,7 @@ export function FestivalGroupExpansion({
     if (!shell || !members) {
       return;
     }
-    const key = shell.querySelector(`.${styles.genreKey}`);
-    const blockers = [controls.current, key].filter(
-      (element) => element !== null,
-    );
+    const zoomControls = controls.current;
     const position = () => {
       if (!trigger.isConnected) {
         setLayout(null);
@@ -340,14 +337,16 @@ export function FestivalGroupExpansion({
           },
           local(viewport, 6),
           members.length,
-          blockers.map((element) => local(element.getBoundingClientRect(), -4)),
+          zoomControls ? [local(zoomControls.getBoundingClientRect(), -4)] : [],
         ),
       );
     };
     position();
     const observer = new ResizeObserver(position);
     observer.observe(shell);
-    blockers.forEach((element) => observer.observe(element));
+    if (zoomControls) {
+      observer.observe(zoomControls);
+    }
     return () => observer.disconnect();
   }, [controls, members, readViewport, trigger]);
 
@@ -367,7 +366,7 @@ export function FestivalGroupExpansion({
     <section
       ref={overlay}
       className={styles.groupExpansion}
-      aria-label={`${group.count} festival editions`}
+      aria-label={`${group.count} ${model.editionLabel}`}
       aria-busy={members === null}
       tabIndex={-1}
       onKeyDown={(event) => {

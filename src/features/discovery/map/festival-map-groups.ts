@@ -1,5 +1,5 @@
 import type mapboxgl from "mapbox-gl";
-import type { FestivalGenreModel } from "./festival-genres";
+import type { EditionMapModel } from "./festival-genres";
 import { festivalGroupLayer } from "./festival-map-layers";
 import type { Rect } from "./selection-visibility";
 import styles from "./festival-map.module.css";
@@ -8,24 +8,24 @@ export type FestivalGroup = {
   trigger: HTMLButtonElement;
   count: number;
   id: number;
-  ring: ReturnType<FestivalGenreModel["ring"]>;
+  ring: ReturnType<EditionMapModel["ring"]>;
 };
 
-function groupButton(group: FestivalGroup, model: FestivalGenreModel) {
+function groupButton(group: FestivalGroup, model: EditionMapModel) {
   const { count, trigger, ring } = group;
-  const genres = ring.shown.map(({ slug }) => model.name(slug));
+  const categories = ring.shown.map(({ slug }) => model.name(slug));
   if (ring.activeOtherNames) {
-    genres.push(ring.activeOtherNames);
+    categories.push(ring.activeOtherNames);
   }
   if (ring.overflow) {
-    genres.push("Other genres");
+    categories.push(`Other ${model.categoriesLabel}`);
   }
   trigger.type = "button";
   trigger.className = styles.groupMarker;
   trigger.setAttribute("role", "button");
   trigger.setAttribute(
     "aria-label",
-    [`${count} festival editions`, ...genres].join(", "),
+    [`${count} ${model.editionLabel}`, ...categories].join(", "),
   );
   trigger.setAttribute("aria-expanded", "false");
 
@@ -60,7 +60,7 @@ export function mountFestivalGroups(
   map: mapboxgl.Map,
   Marker: typeof mapboxgl.Marker,
   readViewport: (element: Rect) => Rect,
-  readModel: () => FestivalGenreModel | undefined,
+  readModel: () => EditionMapModel,
   onOpen: (group: FestivalGroup) => void,
 ) {
   const markers = new Map<number, mapboxgl.Marker>();
@@ -81,9 +81,6 @@ export function mountFestivalGroups(
     }
     dirty = false;
     const model = readModel();
-    if (!model) {
-      return;
-    }
     const canvas = map.getContainer().getBoundingClientRect();
     const { left, top, right, bottom } = readViewport(canvas);
     const visible = new Set<number>();

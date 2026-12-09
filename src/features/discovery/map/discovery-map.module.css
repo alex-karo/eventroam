@@ -179,22 +179,6 @@
   border-radius: 8px;
   background: var(--warning-surface);
 }
-.selectedMapPoint {
-  pointer-events: none;
-}
-
-.selectedMapPoint svg {
-  display: block;
-  box-sizing: border-box;
-  width: 30px;
-  height: 30px;
-  padding: 4px;
-  border: 2px solid white;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 3px var(--accent),
-    0 2px 8px #0005;
-}
 .mapFallback {
   left: calc(var(--results-width) + 48px);
   top: 110px;
