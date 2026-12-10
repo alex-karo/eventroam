@@ -17,6 +17,7 @@ type ReaderOptions = Omit<
   | "schema"
   | "cacheInstructions"
   | "validateReply"
+  | "reserveRetry"
   | "input"
 > & {
   input: {
@@ -85,6 +86,7 @@ export async function readSource(options: ReaderOptions) {
     input,
     config: { ...options.config, reasoningEffort: "medium" },
     role: "reader",
+    reserveRetry: options.reserveCall,
     version: READER_PROMPT_VERSION,
     instructions:
       options.input.assignment.homeScope === "it"

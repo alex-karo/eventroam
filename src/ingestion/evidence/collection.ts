@@ -174,7 +174,6 @@ export function createCollection(options: {
         outputTokens: limits.readerOutputTokens,
         inputLimits: limits,
         reserveCall: reserveReaderCall,
-        reserveCorrection: reserveReaderCall,
       });
       if (execution.skipReason) {
         source.limitations.push(execution.skipReason);

@@ -67,6 +67,7 @@ export async function runClassification(
   });
   const { output: reply, ...execution } = await invokeRole({
     ...roleInvocationOptions(options, "classification"),
+    referenceCorpus: corpus,
     role: "classification",
     version: CLASSIFICATION_PROMPT_VERSION,
     instructions: getClassificationInstructions(

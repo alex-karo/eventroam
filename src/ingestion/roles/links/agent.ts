@@ -47,6 +47,7 @@ export function runLinks(
   const permissions = { fields: assigned.map((g) => g.path) };
   return invokeRole({
     ...roleInvocationOptions(options, "links"),
+    referenceCorpus: corpus,
     role: "links",
     version: LINKS_PROMPT_VERSION,
     instructions: linksInstructions,
