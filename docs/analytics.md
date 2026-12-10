@@ -20,13 +20,13 @@ For Compose, set `EVENTROAM_POSTHOG_KEY` and `EVENTROAM_POSTHOG_HOST`. These sup
 
 ## First-party browser proxy
 
-Caddy can serve PostHog under `/eventroam-insights/` on the apex, festivals, and IT hosts. The route sends events and SDK asset requests to the EU region. It uses the existing Cloudflare DNS records.
+Caddy serves PostHog under `/eventroam-insights/` on the apex, festivals, and IT hosts. The route sends events and SDK asset requests to the EU region. It uses the existing Cloudflare DNS records.
 
 1. Deploy the proxy in the self-hosted Caddy configuration. Check that `/eventroam-insights/static/web-vitals.js` returns JavaScript on each public host.
-2. Set `EVENTROAM_POSTHOG_BROWSER_HOST=/eventroam-insights` in the Eventroam Compose environment and rebuild the web image. In Komodo, add it to the Eventroam stack's environment mapping. Keep the direct URL in `EVENTROAM_POSTHOG_HOST` for Studio. For a build outside Compose, set `NEXT_PUBLIC_POSTHOG_HOST=/eventroam-insights`.
+2. Rebuild the web image. The self-hosted Compose override sets the path for the web build. Keep the direct URL in `EVENTROAM_POSTHOG_HOST` for Studio. For a build outside Compose, set `NEXT_PUBLIC_POSTHOG_HOST=/eventroam-insights`.
 3. Confirm that cookieless tracking is enabled in the EU project. In a fresh browser session, check that the SDK scripts and event requests use the proxy. Use PostHog's live events to confirm that the project receives a tagged page view, a page exit, and Web Vitals. Test error reports with Allow cookies and verify that Disable analytics stops new events.
 
-To return browsers to direct ingestion, remove the browser override and rebuild the web image.
+To return browsers to direct ingestion, remove the web build argument from the self-hosted Compose override and rebuild the web image.
 
 ## Browser events
 

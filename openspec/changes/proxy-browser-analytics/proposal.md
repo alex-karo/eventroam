@@ -11,7 +11,7 @@ Route existing browser analytics through Eventroam's public hosts.
 ## Requirements
 
 - Public sites can send events and load SDK scripts through their own origin.
-- The browser proxy can be enabled separately from Studio's analytics host.
+- Studio keeps sending its metrics directly to PostHog.
 
 ## Acceptance criteria
 

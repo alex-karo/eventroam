@@ -22,7 +22,7 @@ export default async function PrivacyPage() {
         <Link href="/">Back to Eventroam</Link>
       </nav>
       <h1>Privacy policy</h1>
-      <p>Last updated: 2 December 2026</p>
+      <p>Last updated: 10 December 2026</p>
       <p className="privacy-summary">
         We use basic statistics to improve Eventroam. Allow cookies enables
         return-visit analysis and browser error reports. You can also disable
@@ -61,7 +61,8 @@ export default async function PrivacyPage() {
           visit duration and page performance. Events include page paths,
           referring sources, campaign details, browser and device data, and
           action counts. We exclude search text and remove query strings and
-          fragments from analytics URLs.
+          fragments from analytics URLs. Cloudflare and our host Hetzner handle
+          analytics requests sent through this site to PostHog.
         </p>
         <p>
           Before you choose and with Basic statistics, analytics uses no
