@@ -10,10 +10,10 @@ import {
 import type { ResearchLogger } from "./logging";
 import type { ResearchBudget } from "./budget";
 import type { ResearchConfig } from "./config";
-import { isIncompleteModelResponse } from "./model-errors";
+import { isInvalidModelResponseBody } from "./model-errors";
 
 export const MAX_PROVIDER_UNAVAILABLE_RETRIES = 3;
-export const MAX_INCOMPLETE_RESPONSE_RETRIES = 1;
+export const MAX_INVALID_RESPONSE_BODY_RETRIES = 1;
 
 /** Ordinary model calls have no web plugin. Discovery is isolated in searchWeb. */
 export function createResearchModel(
@@ -151,8 +151,8 @@ export function modelResponseRetry(
         });
       }
       if (
-        responseRetries >= MAX_INCOMPLETE_RESPONSE_RETRIES ||
-        !isIncompleteModelResponse(args.error) ||
+        responseRetries >= MAX_INVALID_RESPONSE_BODY_RETRIES ||
+        !isInvalidModelResponseBody(args.error) ||
         options.reserveResponseRetry?.() === false
       ) {
         return;
@@ -160,7 +160,7 @@ export function modelResponseRetry(
       responseRetries += 1;
       options.onRetry();
       log?.warn("Provider retry scheduled", {
-        providerCode: "incomplete_model_response",
+        providerCode: "invalid_model_response_body",
         retryAttempt: responseRetries,
         delayMs: 0,
         remaining: budget.remaining(),

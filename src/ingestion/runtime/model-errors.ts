@@ -1,7 +1,7 @@
 import { isMastraTimeoutError } from "@mastra/core/loop";
 import { ResearchLimitError } from "./budget";
 
-export function isIncompleteModelResponse(error: unknown): boolean {
+export function isInvalidModelResponseBody(error: unknown): boolean {
   let current = error;
   let httpStatus: number | undefined;
   for (
@@ -14,21 +14,12 @@ export function isIncompleteModelResponse(error: unknown): boolean {
     if (httpStatus !== undefined && (httpStatus < 200 || httpStatus >= 300)) {
       return false;
     }
-    if (httpStatus !== undefined && item.name === "AI_EmptyResponseBodyError") {
+    if (
+      httpStatus !== undefined &&
+      (item.name === "AI_EmptyResponseBodyError" ||
+        item.name === "AI_JSONParseError")
+    ) {
       return true;
-    }
-    if (httpStatus !== undefined && item.name === "AI_JSONParseError") {
-      const cause = item.cause;
-      if (typeof item.text !== "string" || !(cause instanceof SyntaxError)) {
-        return false;
-      }
-      const position = / at position (\d+) \(line \d+ column \d+\)$/.exec(
-        cause.message,
-      );
-      return (
-        cause.message === "Unexpected end of JSON input" ||
-        (position !== null && Number(position[1]) === item.text.length)
-      );
     }
     current = item.cause;
   }

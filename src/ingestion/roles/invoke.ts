@@ -18,7 +18,7 @@ import {
   createResearchModelOptions,
   modelResponseRetry,
   MAX_PROVIDER_UNAVAILABLE_RETRIES,
-  MAX_INCOMPLETE_RESPONSE_RETRIES,
+  MAX_INVALID_RESPONSE_BODY_RETRIES,
 } from "../runtime/openrouter";
 import { shrinkText, type ResearchLogger } from "../runtime/logging";
 import type { FullOutput } from "@mastra/core/stream";
@@ -172,7 +172,7 @@ async function generateMastraReply(
     tools: options.tools,
     errorProcessorDefaults: false,
     maxProcessorRetries:
-      MAX_INCOMPLETE_RESPONSE_RETRIES + MAX_PROVIDER_UNAVAILABLE_RETRIES,
+      MAX_INVALID_RESPONSE_BODY_RETRIES + MAX_PROVIDER_UNAVAILABLE_RETRIES,
     errorProcessors: [
       modelResponseRetry(
         budget,

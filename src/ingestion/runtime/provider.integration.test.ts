@@ -489,9 +489,9 @@ test.each([
   { body: " ", allowance: 2, recover: true, requests: 2 },
   { body: '{"choices":[', allowance: 2, recover: false, requests: 2 },
   { body: " ", allowance: 1, recover: false, requests: 1 },
-  { body: "<html>", allowance: 2, recover: false, requests: 1 },
+  { body: "<html>", allowance: 2, recover: true, requests: 2 },
 ])(
-  "Reader retries an incomplete HTTP response within its allowance ($body, $allowance, $recover)",
+  "Reader retries an invalid HTTP response body within its allowance ($body, $allowance, $recover)",
   async ({ body, allowance, recover, requests }) => {
     const invalid = () =>
       new Response(body, { headers: { "content-type": "application/json" } });
