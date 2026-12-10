@@ -141,7 +141,6 @@ type MastraReplyOptions = RoleModelOptions<unknown> & {
   signal: AbortSignal;
   parentSpan?: AnySpan;
   log?: ResearchLogger;
-  retryUnavailable: boolean;
   recoverRaw: boolean;
   toolCallConcurrency?: AgentExecutionOptions["toolCallConcurrency"];
 };
@@ -159,9 +158,6 @@ async function generateMastraReply(
   const ordinarySteps = options.steps ?? 1;
   const outputAllowance =
     options.outputTokens ?? budget.limits.modelOutputTokens;
-  const retries =
-    MAX_INCOMPLETE_RESPONSE_RETRIES +
-    (options.retryUnavailable ? MAX_PROVIDER_UNAVAILABLE_RETRIES : 0);
   const { model, instructions, providerOptions } = createResearchModelOptions(
     config,
     options,
@@ -175,12 +171,12 @@ async function generateMastraReply(
     model,
     tools: options.tools,
     errorProcessorDefaults: false,
-    maxProcessorRetries: retries,
+    maxProcessorRetries:
+      MAX_INCOMPLETE_RESPONSE_RETRIES + MAX_PROVIDER_UNAVAILABLE_RETRIES,
     errorProcessors: [
       modelResponseRetry(
         budget,
         {
-          retryUnavailable: options.retryUnavailable,
           reserveResponseRetry: options.reserveRetry,
           onRetry: () => {
             providerRetries += 1;
@@ -306,7 +302,6 @@ async function generateReply<T>(
     messages: history,
     parentSpan: tracing?.root,
     log: tracing?.log,
-    retryUnavailable: true,
     recoverRaw,
     toolCallConcurrency: { limit: 3, strategy: "called" },
   });

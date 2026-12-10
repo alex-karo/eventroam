@@ -111,7 +111,6 @@ export function createResearchModelOptions(
 export function modelResponseRetry(
   budget: ResearchBudget,
   options: {
-    retryUnavailable: boolean;
     reserveResponseRetry?: () => boolean;
     onRetry: () => void;
   },
@@ -145,7 +144,7 @@ export function modelResponseRetry(
       if (args.abortSignal?.aborted || budget.remaining().durationMs <= 0) {
         return;
       }
-      if (options.retryUnavailable && isProviderUnavailable(args.error)) {
+      if (isProviderUnavailable(args.error)) {
         return unavailable.processAPIError({
           ...args,
           retryCount: unavailableRetries,

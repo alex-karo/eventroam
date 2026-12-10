@@ -259,7 +259,6 @@ export async function resolveLocation(
         parentSpan: span,
         log: tracing?.log,
         tools: { geocode: session.tool },
-        retryUnavailable: false,
         recoverRaw: true,
       });
       execution.modelResponse = output.modelResponse;

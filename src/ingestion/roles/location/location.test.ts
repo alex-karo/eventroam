@@ -12,11 +12,15 @@ import { locationInputSchema, type LocationInput } from "./input";
 import { prepareInitialGeocoding } from "./initial";
 import { validateLocation } from "./validate";
 import { resolveLocation } from "./agent";
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
-test.each([false, true])(
-  "native Location retains its evidence rules and can recover a truncated response (retry %s)",
-  async (retry) => {
+test.each(["none", "truncated", "provider_unavailable"] as const)(
+  "native Location keeps its evidence rules and geocoding results (%s)",
+  async (firstFailure) => {
     const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body));
       expect(request.response_format.json_schema.schema).toMatchObject({
@@ -47,19 +51,37 @@ test.each([false, true])(
         usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
       });
     });
-    if (retry) {
+    if (firstFailure === "truncated") {
       fetch.mockResolvedValueOnce(
         new Response('{"choices":', {
           headers: { "content-type": "application/json" },
         }),
       );
     }
+    if (firstFailure === "provider_unavailable") {
+      fetch.mockResolvedValueOnce(
+        Response.json(
+          {
+            error: {
+              message: "Capacity unavailable",
+              metadata: { error_type: "provider_unavailable" },
+            },
+          },
+          { status: 503 },
+        ),
+      );
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    }
+    const timer =
+      firstFailure === "provider_unavailable"
+        ? vi.spyOn(globalThis, "setTimeout")
+        : undefined;
     vi.stubGlobal("fetch", fetch);
     const budget = createResearchBudget();
     const geocodingClient = vi.fn(async (request: GeocodingRequest) =>
       response(request),
     );
-    const result = await resolveLocation(
+    const pending = resolveLocation(
       pointInput(),
       budget,
       { apiKey: "fixture", model: "fixture/model", limits: budget.limits },
@@ -67,8 +89,19 @@ test.each([false, true])(
         geocodingClient,
       },
     );
+    if (timer) {
+      await vi.waitFor(() =>
+        expect(timer.mock.calls.some(([, delay]) => delay === 10_000)).toBe(
+          true,
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    const result = await pending;
+    const expectedCalls = firstFailure === "none" ? 1 : 2;
     expect(result.status).toBe("success");
-    expect(fetch).toHaveBeenCalledTimes(retry ? 2 : 1);
+    expect(fetch).toHaveBeenCalledTimes(expectedCalls);
+    expect(budget.snapshot().modelCalls).toBe(expectedCalls);
     expect(geocodingClient).toHaveBeenCalledOnce();
   },
 );
