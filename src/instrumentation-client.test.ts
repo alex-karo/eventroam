@@ -5,6 +5,7 @@ vi.mock("posthog-js", () => ({
   default: {
     init: vi.fn(),
     capture: vi.fn(),
+    captureException: vi.fn(),
     opt_in_capturing: vi.fn(),
     opt_out_capturing: vi.fn(),
   },
@@ -76,6 +77,9 @@ async function initialize(
     );
     return client!;
   });
+  vi.mocked(posthog.captureException).mockImplementation((error) =>
+    client!.captureException(error),
+  );
   vi.mocked(posthog.opt_in_capturing).mockImplementation((options) =>
     client!.opt_in_capturing(options),
   );
@@ -131,7 +135,7 @@ test("pending and rejected visitors get cookieless events with limited payloads"
   window.history.replaceState(
     null,
     "",
-    "/?q=private-search&utm_source=github&gclid=private-ad&fbclid=private-social#private-fragment",
+    "/?q=private-search&utm_source=github&utm_medium=readme&utm_campaign=eventroam&utm_content=eventroam&gclid=private-ad&fbclid=private-social#private-fragment",
   );
   await initialize();
   expectCookieless();
@@ -147,7 +151,13 @@ test("pending and rejected visitors get cookieless events with limited payloads"
   ]) {
     expect(JSON.stringify(page)).not.toContain(secret);
   }
-  expect(page?.properties.utm_source).toBe("github");
+  const campaign = {
+    utm_source: "github",
+    utm_medium: "readme",
+    utm_campaign: "eventroam",
+    utm_content: "eventroam",
+  };
+  expect(page?.properties).toMatchObject(campaign);
   expect(
     client!.capture("$pageview", { ph_keyword: "private-term" })?.properties
       .ph_keyword,
@@ -161,8 +171,190 @@ test("pending and rejected visitors get cookieless events with limited payloads"
   const { chooseAnalytics } = await import("./site/analytics-client");
   chooseAnalytics("rejected");
   expectCookieless();
+  expect(client!.capture("$pageview")?.properties).toMatchObject(campaign);
   expect(client!.get_explicit_consent_status()).toBe("denied");
 });
+
+test("page leaves and Web Vitals work without cookies and respect full opt-out", async () => {
+  await initialize();
+  expect(client!.config.capture_pageleave).toBe(true);
+  expect(client!.config.capture_performance).toEqual({
+    web_vitals: true,
+    web_vitals_attribution: false,
+    network_timing: false,
+  });
+  const url = `${window.location.origin}/?private-query#private-fragment`;
+  expect(
+    client!.capture("$pageleave", { $current_url: url })?.properties,
+  ).toMatchObject({
+    distinct_id: "$posthog_cookieless",
+    $current_url: `${window.location.origin}/`,
+  });
+  const vitals = client!.capture("$web_vitals", {
+    $web_vitals_LCP_value: 350,
+    $web_vitals_LCP_event: {
+      $current_url: url,
+      navigationURL: url,
+      attribution: { target: "private-selector" },
+      value: 350,
+    },
+  });
+  expect(vitals?.properties).toMatchObject({
+    distinct_id: "$posthog_cookieless",
+    $web_vitals_LCP_value: 350,
+    $web_vitals_LCP_event: {
+      $current_url: `${window.location.origin}/`,
+      navigationURL: `${window.location.origin}/`,
+      value: 350,
+    },
+  });
+  expect(JSON.stringify(vitals)).not.toContain("private-");
+
+  const { chooseAnalytics } = await import("./site/analytics-client");
+  chooseAnalytics("disabled");
+  expect(client!.capture("$pageleave")).toBeUndefined();
+  expect(client!.capture("$web_vitals")).toBeUndefined();
+});
+
+test("Web Vitals sent in Basic statistics omit buffered cookie session IDs", async () => {
+  await initialize();
+  const { chooseAnalytics } = await import("./site/analytics-client");
+  chooseAnalytics("accepted");
+  const accepted = client!.capture("$pageview")!.properties;
+  expect(accepted.$session_id).toEqual(expect.any(String));
+  expect(accepted.$window_id).toEqual(expect.any(String));
+
+  chooseAnalytics("rejected");
+  const report = client!.capture("$web_vitals", {
+    $web_vitals_FCP_event: {
+      value: 250,
+      $session_id: accepted.$session_id,
+      $window_id: accepted.$window_id,
+    },
+    $web_vitals_CLS_event: { value: 0.1 },
+  });
+  expect(report?.properties).toMatchObject({
+    distinct_id: "$posthog_cookieless",
+    $web_vitals_FCP_event: { value: 250 },
+    $web_vitals_CLS_event: { value: 0.1 },
+  });
+  expect(JSON.stringify(report)).not.toContain(accepted.$session_id);
+  expect(JSON.stringify(report)).not.toContain(accepted.$window_id);
+});
+
+test("browser error reports use one safe code location and require Allow cookies", async () => {
+  window.history.replaceState(null, "", "/?utm_source=private-campaign");
+  const posthog = await initialize();
+  const { chooseAnalytics, reportClientError } =
+    await import("./site/analytics-client");
+  const chunk = `${window.location.origin}/_next/static/chunks/0cz1d0mv5g_q7.js`;
+  const error = new TypeError("private-message", {
+    cause: new Error("private-cause"),
+  });
+  const nonAppStack = [
+    "TypeError: private-message",
+    "    at foreign (https://analytics.example.test/_next/static/chunks/0cz1d0mv5g_q7.js:2:5)",
+    `    at dynamic (${window.location.origin}/private-script.js:2:5)`,
+  ].join("\n");
+  error.stack = [
+    nonAppStack,
+    `    at privateFunction (${chunk}?private-query#private-fragment:1:42)`,
+    `    at caller (${chunk}:3:200)`,
+  ].join("\n");
+
+  expect(client!.captureException(error)).toBeUndefined();
+  chooseAnalytics("rejected");
+  expect(client!.captureException(error)).toBeUndefined();
+  chooseAnalytics("accepted");
+  reportClientError(error);
+  expect(posthog.captureException).toHaveBeenCalledOnce();
+  const report = vi.mocked(posthog.captureException).mock.results[0]?.value;
+  expect(JSON.stringify(report)).not.toContain("private");
+  expect(JSON.stringify(report)).not.toContain(
+    "https://analytics.example.test/",
+  );
+  expect(report).toMatchObject({
+    event: "$exception",
+    properties: {
+      $process_person_profile: false,
+      $exception_list: [
+        {
+          type: "TypeError",
+          value: "Frontend error",
+          stacktrace: {
+            frames: [{ filename: chunk, lineno: 1, colno: 42, function: "?" }],
+          },
+        },
+      ],
+    },
+  });
+  error.stack = nonAppStack;
+  expect(client!.captureException(error)).toBeUndefined();
+  error.stack = `TypeError: private-message\n    at caller (${chunk}:3:200)`;
+  expect(client!.captureException("private-rejection")).toBeUndefined();
+  reportClientError(Object.assign(error, { digest: "server-error" }));
+  expect(posthog.captureException).toHaveBeenCalledOnce();
+
+  localStorage.setItem("eventroam.analytics.choice", "0");
+  expect(client!.captureException(error)).toBeUndefined();
+  chooseAnalytics("disabled");
+  expect(client!.captureException(error)).toBeUndefined();
+});
+
+test("an uncaught browser error is reported without URL.parse", async () => {
+  vi.stubGlobal("URL", class extends URL {});
+  Object.defineProperty(URL, "parse", { value: undefined });
+  vi.stubGlobal("__PosthogExtensions__", {});
+  await import("posthog-js/lib/src/entrypoints/exception-autocapture.js");
+  await initialize();
+  const { chooseAnalytics } = await import("./site/analytics-client");
+  const capture = vi.spyOn(client!, "capture");
+  const chunk = `${window.location.origin}/_next/static/chunks/0cz1d0mv5g_q7.js`;
+  const error = new Error("private-message");
+  error.name = "private-error-name";
+  error.stack = `${error.name}: ${error.message}\n    at render (${chunk}:1:42)`;
+  function triggerError() {
+    window.onerror?.(error.message, chunk, 1, 42, error);
+  }
+  triggerError();
+  expect(
+    capture.mock.results.some(({ value }) => value?.event === "$exception"),
+  ).toBe(false);
+
+  chooseAnalytics("accepted");
+  triggerError();
+  const report = capture.mock.results.find(
+    ({ value }) => value?.event === "$exception",
+  )?.value;
+  expect(report?.properties.$exception_list).toMatchObject([
+    { type: "Error", value: "Frontend error" },
+  ]);
+  expect(JSON.stringify(report)).not.toContain("private");
+});
+
+test.each([true, false])(
+  "an early browser error is reported if consent stays active (%s)",
+  async (keepCookies) => {
+    const error = new Error("Early render error");
+    const chunk = `${window.location.origin}/_next/static/chunks/0cz1d0mv5g_q7.js`;
+    error.stack = `Error: Early render error\n    at render (${chunk}:1:42)`;
+    const posthog = await initialize(async () => {
+      const { chooseAnalytics, reportClientError } =
+        await import("./site/analytics-client");
+      chooseAnalytics("accepted");
+      reportClientError(error);
+      if (!keepCookies) {
+        chooseAnalytics("rejected");
+        chooseAnalytics("accepted");
+      }
+    });
+
+    const reports = vi.mocked(posthog.captureException).mock.results;
+    expect(
+      reports.flatMap(({ value }) => (value ? [value.event] : [])),
+    ).toEqual(keepCookies ? ["$exception"] : []);
+  },
+);
 
 test("Accept creates a persistent ID; Reject removes it; accepting again creates a new ID", async () => {
   await initialize();

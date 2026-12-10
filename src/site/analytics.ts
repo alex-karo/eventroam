@@ -1,4 +1,5 @@
-import type { CaptureResult } from "posthog-js";
+import type { CaptureResult, Properties } from "posthog-js";
+import { limitExceptionEvent } from "@/site/analytics-error";
 
 export const preferenceKey = "eventroam.analytics.choice";
 export type AnalyticsChoice = "accepted" | "rejected" | "disabled" | null;
@@ -48,6 +49,8 @@ export function applyAnalyticsUrlChoice() {
 
 const events = new Set([
   "$pageview",
+  "$pageleave",
+  "$web_vitals",
   "discovery_search_submitted",
   "discovery_filters_applied",
   "discovery_view_changed",
@@ -55,12 +58,17 @@ const events = new Set([
   "promo_link_clicked",
 ]);
 
+const vitals = ["LCP", "CLS", "FCP", "INP"];
+
 export function limitAnalyticsEvent(event: CaptureResult | null) {
-  if (
-    getAnalyticsChoice() === "disabled" ||
-    !event ||
-    !events.has(event.event)
-  ) {
+  const choice = getAnalyticsChoice();
+  if (!event || choice === "disabled") {
+    return null;
+  }
+  if (event.event === "$exception") {
+    return choice === "accepted" ? limitExceptionEvent(event) : null;
+  }
+  if (!events.has(event.event)) {
     return null;
   }
   for (const key of [
@@ -71,19 +79,43 @@ export function limitAnalyticsEvent(event: CaptureResult | null) {
     "$session_entry_url",
     "$session_entry_referrer",
   ]) {
-    const value: unknown = event.properties[key];
-    if (typeof value !== "string") {
-      continue;
-    }
-    try {
-      const url = new URL(value);
-      event.properties[key] = `${url.origin}${url.pathname}`;
-    } catch {
-      delete event.properties[key];
-    }
+    limitUrl(event.properties, key);
   }
   delete event.properties.ph_keyword;
   delete event.properties.$initial_ph_keyword;
   delete event.properties.$session_entry_ph_keyword;
+  if (event.event === "$web_vitals") {
+    limitVitalsMetrics(event.properties, choice === "accepted");
+  }
   return event;
+}
+
+function limitVitalsMetrics(properties: Properties, cookiesAllowed: boolean) {
+  for (const name of vitals) {
+    const metric = properties[`$web_vitals_${name}_event`];
+    if (!metric || typeof metric !== "object") {
+      continue;
+    }
+    limitUrl(metric, "$current_url");
+    limitUrl(metric, "navigationURL");
+    delete metric.attribution;
+    if (!cookiesAllowed) {
+      // A buffered metric can still carry IDs from before cookies were withdrawn.
+      delete metric.$session_id;
+      delete metric.$window_id;
+    }
+  }
+}
+
+function limitUrl(properties: Properties, key: string) {
+  const value: unknown = properties[key];
+  if (typeof value !== "string") {
+    return;
+  }
+  try {
+    const url = new URL(value);
+    properties[key] = `${url.origin}${url.pathname}`;
+  } catch {
+    delete properties[key];
+  }
 }

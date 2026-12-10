@@ -25,8 +25,8 @@ export default async function PrivacyPage() {
       <p>Last updated: 2 December 2026</p>
       <p className="privacy-summary">
         We use basic statistics to improve Eventroam. Allow cookies enables
-        return-visit analysis. You can also disable analytics. We do not create
-        person profiles or record sessions.
+        return-visit analysis and browser error reports. You can also disable
+        analytics. We do not create person profiles or record sessions.
       </p>
       <section>
         <h2>Who runs this website</h2>
@@ -57,10 +57,11 @@ export default async function PrivacyPage() {
       <section>
         <h2>Website analytics</h2>
         <p>
-          PostHog counts page views and actions in the catalog. Events include
-          page paths, referring sources, campaign details, browser and device
-          data, and action counts. We exclude search text and remove query
-          strings and fragments from analytics URLs.
+          PostHog counts page views and actions in the catalog. It also measures
+          visit duration and page performance. Events include page paths,
+          referring sources, campaign details, browser and device data, and
+          action counts. We exclude search text and remove query strings and
+          fragments from analytics URLs.
         </p>
         <p>
           Before you choose and with Basic statistics, analytics uses no
@@ -70,6 +71,12 @@ export default async function PrivacyPage() {
           fully anonymous. Allow cookies enables a random browser ID in cookies
           and local storage, with session data in session storage, to measure
           return visits.
+        </p>
+        <p>
+          Allow cookies also enables browser error reports. A report contains an
+          error category and a location in the website code. We exclude the
+          original error message and use the same random browser ID as for
+          return-visit analysis.
         </p>
       </section>
       <section>
@@ -127,7 +134,8 @@ export default async function PrivacyPage() {
                 </th>
                 <td>Website analytics, EU project</td>
                 <td>
-                  Usage events, request data, and browser ID after Allow cookies
+                  Usage events, request data, and browser ID and error reports
+                  after Allow cookies
                 </td>
               </tr>
               <tr>

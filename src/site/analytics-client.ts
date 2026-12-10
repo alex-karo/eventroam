@@ -13,6 +13,7 @@ const host = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 let sdk: PostHog | undefined;
 let started = false;
 let disabling = false;
+let pendingError: Error | undefined;
 type EntryPage = { url: URL; title: string; cookiesAllowed: boolean };
 const entryPageview: {
   pending?: EntryPage;
@@ -54,24 +55,33 @@ export function startAnalytics() {
         .then(({ default: posthog }) => {
           initializeAnalytics(posthog, projectToken, host);
           sdk = posthog;
-          const choice = getAnalyticsChoice();
-          for (const capture of pendingCaptures ?? []) {
-            if (
-              choice !== "disabled" &&
-              capture.cookiesAllowed === (choice === "accepted")
-            ) {
-              posthog.capture(capture.event, capture.properties);
-            }
-          }
+          flushPendingAnalytics(posthog);
         })
         .catch(() => {
           // A failed analytics request must not affect the page.
         })
         .finally(() => {
           pendingCaptures = null;
+          pendingError = undefined;
         });
     });
   });
+}
+
+function flushPendingAnalytics(posthog: PostHog) {
+  const choice = getAnalyticsChoice();
+  if (choice === "disabled") {
+    return;
+  }
+  const cookiesAllowed = choice === "accepted";
+  if (cookiesAllowed && pendingError) {
+    posthog.captureException(pendingError);
+  }
+  for (const capture of pendingCaptures ?? []) {
+    if (capture.cookiesAllowed === cookiesAllowed) {
+      posthog.capture(capture.event, capture.properties);
+    }
+  }
 }
 
 export function captureAnalytics(event: string, properties: Properties) {
@@ -196,13 +206,17 @@ function initializeAnalytics(posthog: PostHog, token: string, apiHost: string) {
     mask_personal_data_properties: true,
     disable_session_recording: true,
     autocapture: false,
-    capture_exceptions: false,
-    capture_performance: false,
+    capture_exceptions: true,
+    capture_performance: {
+      web_vitals: true,
+      web_vitals_attribution: false,
+      network_timing: false,
+    },
     capture_heatmaps: false,
     capture_dead_clicks: false,
     rageclick: false,
     capture_pageview: "history_change",
-    capture_pageleave: false,
+    capture_pageleave: true,
     disable_surveys: true,
     disable_conversations: true,
     disable_product_tours: true,
@@ -222,6 +236,22 @@ function initializeAnalytics(posthog: PostHog, token: string, apiHost: string) {
     },
     debug: process.env.NODE_ENV === "development",
   });
+}
+
+export function reportClientError(error: unknown) {
+  if (
+    !(error instanceof Error) ||
+    "digest" in error ||
+    getAnalyticsChoice() !== "accepted"
+  ) {
+    return;
+  }
+  if (sdk) {
+    sdk.captureException(error);
+  } else if (pendingCaptures) {
+    pendingError = error;
+    startAnalytics();
+  }
 }
 
 export function syncAnalyticsStorage(event: StorageEvent) {
@@ -276,6 +306,7 @@ function discardPendingAnalytics({
   }
   if (disabled || cookiesWithdrawn) {
     pendingCaptures?.splice(0);
+    pendingError = undefined;
   }
 }
 
