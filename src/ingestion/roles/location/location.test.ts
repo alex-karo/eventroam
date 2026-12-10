@@ -14,50 +14,64 @@ import { validateLocation } from "./validate";
 import { resolveLocation } from "./agent";
 afterEach(() => vi.unstubAllGlobals());
 
-test("the native Location request includes the independent location evidence rule", async () => {
-  const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
-    const request = JSON.parse(String(init?.body));
-    expect(request.response_format.json_schema.schema).toMatchObject({
-      type: "object",
-      required: ["decision"],
+test.each([false, true])(
+  "native Location retains its evidence rules and can recover a truncated response (retry %s)",
+  async (retry) => {
+    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body));
+      expect(request.response_format.json_schema.schema).toMatchObject({
+        type: "object",
+        required: ["decision"],
+      });
+      const instructions = JSON.stringify(
+        request.messages.filter(
+          (message: { role: string }) => message.role === "system",
+        ),
+      );
+      expect(instructions).toContain(
+        "does not independently establish the festival location",
+      );
+      expect(instructions).toContain("If a source confirms only the town");
+      return Response.json({
+        id: "location-fixture",
+        object: "chat.completion",
+        created: 1,
+        model: "fixture/model",
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: JSON.stringify(output()) },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
+      });
     });
-    const instructions = JSON.stringify(
-      request.messages.filter(
-        (message: { role: string }) => message.role === "system",
-      ),
+    if (retry) {
+      fetch.mockResolvedValueOnce(
+        new Response('{"choices":', {
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }
+    vi.stubGlobal("fetch", fetch);
+    const budget = createResearchBudget();
+    const geocodingClient = vi.fn(async (request: GeocodingRequest) =>
+      response(request),
     );
-    expect(instructions).toContain(
-      "does not independently establish the festival location",
+    const result = await resolveLocation(
+      pointInput(),
+      budget,
+      { apiKey: "fixture", model: "fixture/model", limits: budget.limits },
+      {
+        geocodingClient,
+      },
     );
-    expect(instructions).toContain("If a source confirms only the town");
-    return Response.json({
-      id: "location-fixture",
-      object: "chat.completion",
-      created: 1,
-      model: "fixture/model",
-      choices: [
-        {
-          index: 0,
-          message: { role: "assistant", content: JSON.stringify(output()) },
-          finish_reason: "stop",
-        },
-      ],
-      usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
-    });
-  });
-  vi.stubGlobal("fetch", fetch);
-  const budget = createResearchBudget();
-  const result = await resolveLocation(
-    input(),
-    budget,
-    { apiKey: "fixture", model: "fixture/model", limits: budget.limits },
-    {
-      geocodingClient: async () => ({ status: "error", code: "unavailable" }),
-    },
-  );
-  expect(result.status).toBe("success");
-  expect(fetch).toHaveBeenCalledOnce();
-});
+    expect(result.status).toBe("success");
+    expect(fetch).toHaveBeenCalledTimes(retry ? 2 : 1);
+    expect(geocodingClient).toHaveBeenCalledOnce();
+  },
+);
 function input(): LocationInput {
   return locationInputSchema.parse({
     festival: { name: "Festival", summary: null, format: ["open_air"] },

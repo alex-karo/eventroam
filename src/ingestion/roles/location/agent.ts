@@ -257,11 +257,15 @@ export async function resolveLocation(
         config: locationModelConfig(config),
         steps: 8,
         parentSpan: span,
+        log: tracing?.log,
         tools: { geocode: session.tool },
         retryUnavailable: false,
         recoverRaw: true,
       });
       execution.modelResponse = output.modelResponse;
+      if (output.finishReason === "error" && output.providerError) {
+        throw output.providerError;
+      }
       if (output.finishReason !== "stop") {
         throw new Error("Location response did not finish");
       }

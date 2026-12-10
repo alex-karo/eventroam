@@ -10,8 +10,10 @@ import {
 import type { ResearchLogger } from "./logging";
 import type { ResearchBudget } from "./budget";
 import type { ResearchConfig } from "./config";
+import { isIncompleteModelResponse } from "./model-errors";
 
 export const MAX_PROVIDER_UNAVAILABLE_RETRIES = 3;
+export const MAX_INCOMPLETE_RESPONSE_RETRIES = 1;
 
 /** Ordinary model calls have no web plugin. Discovery is isolated in searchWeb. */
 export function createResearchModel(
@@ -106,38 +108,65 @@ export function createResearchModelOptions(
   return { model, instructions, providerOptions };
 }
 
-/** Retry only OpenRouter's explicit capacity failure, never a generic 502. */
-export function providerUnavailableRetry(
+export function modelResponseRetry(
   budget: ResearchBudget,
-  onUnavailable: () => void,
+  options: {
+    retryUnavailable: boolean;
+    reserveResponseRetry?: () => boolean;
+    onRetry: () => void;
+  },
   log?: ResearchLogger,
 ) {
-  const retry = new StreamErrorRetryProcessor({
+  // Mastra resets retryCount after a successful step.
+  let unavailableRetries = 0;
+  let responseRetries = 0;
+  const unavailable = new StreamErrorRetryProcessor({
     maxRetries: MAX_PROVIDER_UNAVAILABLE_RETRIES,
     delayMs: ({ retryCount }) => 10_000 * 3 ** retryCount,
-    matchers: [isProviderUnavailable],
+    matchers: [
+      {
+        match: isProviderUnavailable,
+        onRetry: ({ delayMs }) => {
+          unavailableRetries += 1;
+          options.onRetry();
+          log?.warn("Provider retry scheduled", {
+            providerCode: "provider_unavailable",
+            retryAttempt: unavailableRetries,
+            delayMs,
+            remaining: budget.remaining(),
+          });
+        },
+      },
+    ],
   });
-  const retryLog = log?.child({ stage: "research" });
-  let retries = 0;
   return {
-    id: "openrouter-provider-unavailable",
+    id: "ingestion-model-response-retry",
     async processAPIError(args: ProcessAPIErrorArgs) {
-      if (!isProviderUnavailable(args.error)) {
+      if (args.abortSignal?.aborted || budget.remaining().durationMs <= 0) {
         return;
       }
-      budget.assertTime();
-      onUnavailable();
-      // Mastra resets retryCount after a successful step; cap the entire run.
-      if (retries >= MAX_PROVIDER_UNAVAILABLE_RETRIES) {
+      if (options.retryUnavailable && isProviderUnavailable(args.error)) {
+        return unavailable.processAPIError({
+          ...args,
+          retryCount: unavailableRetries,
+        });
+      }
+      if (
+        responseRetries >= MAX_INCOMPLETE_RESPONSE_RETRIES ||
+        !isIncompleteModelResponse(args.error) ||
+        options.reserveResponseRetry?.() === false
+      ) {
         return;
       }
-      retryLog?.warn("Provider retry scheduled", {
-        providerCode: "provider_unavailable",
-        retryAttempt: retries + 1,
-        delayMs: 10_000 * 3 ** retries,
+      responseRetries += 1;
+      options.onRetry();
+      log?.warn("Provider retry scheduled", {
+        providerCode: "incomplete_model_response",
+        retryAttempt: responseRetries,
+        delayMs: 0,
         remaining: budget.remaining(),
       });
-      return retry.processAPIError({ ...args, retryCount: retries++ });
+      return { retry: true };
     },
   };
 }

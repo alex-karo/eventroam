@@ -16,8 +16,9 @@ import type { RunObservability } from "../runtime/observability/runtime";
 import { completedObject, modelOutputSchema } from "../runtime/model-output";
 import {
   createResearchModelOptions,
-  providerUnavailableRetry,
+  modelResponseRetry,
   MAX_PROVIDER_UNAVAILABLE_RETRIES,
+  MAX_INCOMPLETE_RESPONSE_RETRIES,
 } from "../runtime/openrouter";
 import { shrinkText, type ResearchLogger } from "../runtime/logging";
 import type { FullOutput } from "@mastra/core/stream";
@@ -25,6 +26,8 @@ import { record, type GroupOwner } from "../groups";
 import { classifyModelError } from "../runtime/model-errors";
 import { validateSchema, type ReplyValidation } from "./validation";
 import { normalizeRoleWire } from "./wire";
+import type { FrozenCorpus } from "../evidence/contracts";
+import { invalidProposalReferences } from "./proposal-validation";
 
 export type Role =
   | "research"
@@ -119,13 +122,14 @@ type RoleModelOptions<T> = {
   steps?: number;
   outputTokens?: number;
   messages?: FullOutput["messages"];
+  reserveRetry?: () => boolean;
 };
 
 type RoleInvocation<T> = RoleModelOptions<T> & {
   version: string;
   input: unknown;
   validateReply?: (value: unknown) => ReplyValidation<T>;
-  reserveCorrection?: () => boolean;
+  referenceCorpus?: FrozenCorpus;
   signal?: AbortSignal;
   tracing?: RunObservability;
   generate?: GenerateRole;
@@ -149,15 +153,15 @@ async function generateMastraReply(
 ) {
   const { role, budget, config, signal, prompt, messages, log } = options;
   let providerError: unknown;
-  let unavailableAttempts = 0;
+  let providerRetries = 0;
   let startedSteps = 0;
   let modelLog = log?.child({ stage: role, step: 0, attempt: 0 });
   const ordinarySteps = options.steps ?? 1;
   const outputAllowance =
     options.outputTokens ?? budget.limits.modelOutputTokens;
-  const retries = options.retryUnavailable
-    ? MAX_PROVIDER_UNAVAILABLE_RETRIES
-    : 0;
+  const retries =
+    MAX_INCOMPLETE_RESPONSE_RETRIES +
+    (options.retryUnavailable ? MAX_PROVIDER_UNAVAILABLE_RETRIES : 0);
   const { model, instructions, providerOptions } = createResearchModelOptions(
     config,
     options,
@@ -172,18 +176,20 @@ async function generateMastraReply(
     tools: options.tools,
     errorProcessorDefaults: false,
     maxProcessorRetries: retries,
-    errorProcessors: retries
-      ? [
-          providerUnavailableRetry(
-            budget,
-            () => {
-              unavailableAttempts += 1;
-              startedSteps -= 1;
-            },
-            log,
-          ),
-        ]
-      : undefined,
+    errorProcessors: [
+      modelResponseRetry(
+        budget,
+        {
+          retryUnavailable: options.retryUnavailable,
+          reserveResponseRetry: options.reserveRetry,
+          onRetry: () => {
+            providerRetries += 1;
+            startedSteps -= 1;
+          },
+        },
+        log?.child({ stage: role }),
+      ),
+    ],
   });
   tracing?.observability.setLogger({ logger: tracing.logger });
   const generated = await agent.generate(
@@ -209,11 +215,9 @@ async function generateMastraReply(
         },
       },
       abortSignal: signal,
-      onError: retries
-        ? ({ error }) => {
-            providerError = error;
-          }
-        : undefined,
+      onError: ({ error }) => {
+        providerError = error;
+      },
       onStepFinish: log ? (step) => logStep(modelLog, step) : undefined,
       prepareStep: () => {
         signal.throwIfAborted();
@@ -222,7 +226,7 @@ async function generateMastraReply(
         modelLog = log?.child({
           stage: role,
           step: startedSteps,
-          attempt: startedSteps + unavailableAttempts,
+          attempt: startedSteps + providerRetries,
         });
         modelLog?.info("Model step started", {
           model: config.model,
@@ -337,6 +341,22 @@ function validateCompletedReply<T>(
       ? (object as { result?: unknown } | null)?.result
       : object;
   const normalized = normalizeRoleWire(role, raw);
+  const isGroupRevision = options.messages !== undefined;
+  if (!isGroupRevision && options.referenceCorpus && repairableRole(role)) {
+    const errors = invalidProposalReferences(
+      role,
+      normalized,
+      options.referenceCorpus,
+    );
+    if (errors.length) {
+      return {
+        status: "retry",
+        instructions:
+          "Fix the listed references. Use IDs from the supplied sources and evidence. Keep supported findings. If a change has no support, omit it and mark its check unfinished.",
+        errors,
+      };
+    }
+  }
   if (
     repairableRole(role) &&
     normalized != null &&
@@ -361,7 +381,7 @@ function validateCompletedReply<T>(
     });
   }
   // Group revisions are validated against their requested scope before merge.
-  if (options.messages && normalized != null) {
+  if (isGroupRevision && normalized != null) {
     return { status: "accepted", output: normalized as T };
   }
   return options.validateReply
@@ -435,7 +455,7 @@ export async function invokeRole<T>(
       if (
         result.status !== "retry" ||
         correcting ||
-        options.reserveCorrection?.() === false
+        options.reserveRetry?.() === false
       ) {
         execution.errors.push(...result.errors);
         break;

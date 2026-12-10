@@ -29,6 +29,7 @@ import { studioIngestionInputSchema } from "./invocation";
 import * as contextModule from "./research/context";
 import * as prepareModule from "./catalog-plan";
 import * as generalTargetsModule from "./roles/general/validate-targets";
+import type { GenerateRole } from "./roles/invoke";
 import * as reportModule from "./report";
 import * as applyModule from "@/catalog/write/apply-operation";
 import * as runTraceModule from "./runtime/tracing";
@@ -1354,6 +1355,78 @@ test.each([
         .prepare("SELECT status FROM ingestion_runs WHERE id=?")
         .get(result.runId),
     ).toEqual({ status: "failed" });
+  },
+);
+
+test.each([
+  { owner: "tickets", recover: true },
+  { owner: "tickets", recover: false },
+  { owner: "classification", recover: true },
+  { owner: "links", recover: true },
+] as const)(
+  "apply corrects unknown $owner references once and writes only on recovery ($recover)",
+  async ({ owner, recover }) => {
+    const { client } = fixture();
+    const generate = dependencies().generateRole;
+    const specialist = vi.fn<GenerateRole>(async (role, prompt, call) => {
+      const { validationFeedback } = JSON.parse(prompt);
+      if (validationFeedback) {
+        const { errors } = validationFeedback;
+        expect(errors).toHaveLength(2);
+        expect(errors).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              field: "evidenceIds",
+              message: expect.stringContaining("s1-e999"),
+            }),
+            expect.objectContaining({
+              field: "sourceIds",
+              message: expect.stringContaining("s999"),
+            }),
+          ]),
+        );
+      }
+      const reply = (await generate(role, prompt, call)) as {
+        checks: ReturnType<typeof fixtureChecks>;
+      };
+      const [check, ...otherChecks] = reply.checks;
+      const correct = validationFeedback && recover;
+      return {
+        ...reply,
+        checks: [
+          {
+            ...check,
+            finding: "unfinished",
+            evidenceIds: correct ? [] : ["s1-e999"],
+            sourceIds: [correct ? "s1" : "s999"],
+          },
+          ...otherChecks,
+        ],
+      };
+    });
+    const result = await runCatalogResearch(
+      { ...input, dryRun: false },
+      { client, generateRoles: { [owner]: specialist } },
+    );
+    expect(specialist).toHaveBeenCalledTimes(2);
+    if (recover) {
+      expect(result.researchStatus).toBe("partial");
+      expect(result.errors).toEqual([]);
+      expect(result.receipts.length).toBeGreaterThan(0);
+      expect(
+        result.changes.some(({ field }) => field.startsWith("price")),
+      ).toBe(false);
+    } else {
+      expect(result).toMatchObject({
+        outcome: "failed",
+        receipts: [],
+        changes: [],
+      });
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({ code: "invalid_candidate" }),
+      );
+      expect(readResearchCatalog(client)).toEqual([]);
+    }
   },
 );
 
