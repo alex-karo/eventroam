@@ -1,4 +1,4 @@
-import { localToday, durationDays } from "@/catalog/domain/dates";
+import { durationDays, localTodayByZone } from "@/catalog/domain/dates";
 import type {
   DiscoverySummary,
   DiscoveryTerm,
@@ -236,11 +236,11 @@ function matchesTerms(
   );
 }
 
-export function matchSummary(
+function matchSummary(
   summary: DiscoverySummary,
   filters: Filters,
   vocabulary: DiscoveryVocabulary,
-  now: Date,
+  todayInZone: (timeZone: string | null) => string,
 ): boolean {
   const words = filters.q.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const names = [summary.eventName, summary.name, ...summary.aliases]
@@ -253,7 +253,7 @@ export function matchSummary(
   if (
     filters.from
       ? summary.startsOn > filters.to || summary.endsOn < filters.from
-      : summary.endsOn < localToday(summary.timeZone, now)
+      : summary.endsOn < todayInZone(summary.timeZone)
   ) {
     return false;
   }
@@ -298,8 +298,11 @@ export function filterSummaries(
   vocabulary: DiscoveryVocabulary,
   now: Date,
 ): DiscoverySummary[] {
+  const todayInZone = localTodayByZone(now);
   return summaries
-    .filter((s) => matchSummary(s, filters, vocabulary, now))
+    .filter((summary) =>
+      matchSummary(summary, filters, vocabulary, todayInZone),
+    )
     .sort(compareDiscoveryRows);
 }
 

@@ -54,6 +54,8 @@ Use `pnpm run format:check` for application formatting and `pnpm run openspec:va
 
 ## Code health
 
+Run `$ponytail-audit` in Codex for a repository audit. It reports findings in order of importance and makes no code changes. The project includes this skill and `$ponytail` from [Ponytail](https://github.com/DietrichGebert/ponytail/tree/f8fbfb1044dcd7e59ca6c14c81a8e1e6667bf0b7). The skills need no lifecycle hooks.
+
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use a POSIX shell to run [Repowise](https://github.com/repowise-dev/repowise) locally.
 
 ```sh
