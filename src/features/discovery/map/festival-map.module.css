@@ -164,8 +164,32 @@
 
 .selectedFestivalMarker .genreSymbol {
   box-shadow:
-    0 0 0 2px var(--accent),
-    0 1px 5px #15152244;
+    0 0 0 3px var(--accent),
+    0 0 0 5px white,
+    0 2px 8px 4px #15152244;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .selectedFestivalMarker::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: selectedMarkerPulse 1800ms ease-out infinite;
+  }
+
+  @keyframes selectedMarkerPulse {
+    from {
+      opacity: 0.7;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.6);
+    }
+  }
 }
 
 .spokeName {
@@ -278,10 +302,12 @@
 .legendDialog[open] {
   display: flex;
   flex-direction: column;
+  animation: var(--catalog-reveal, none);
 }
 
 .legendDialog::backdrop {
   background: rgb(21 21 34 / 9%);
+  animation: var(--catalog-reveal, none);
 }
 
 .legendHeader {

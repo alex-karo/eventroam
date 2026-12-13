@@ -61,19 +61,22 @@ button,
 input {
   font: inherit;
 }
-button,
-a,
-input {
-  transition:
-    color 150ms,
-    background-color 150ms,
-    border-color 150ms;
+@keyframes catalog-reveal {
+  from {
+    opacity: 0;
+  }
 }
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --catalog-reveal: catalog-reveal 150ms ease-out;
+  }
   button,
   a,
   input {
-    transition: none;
+    transition:
+      color 150ms,
+      background-color 150ms,
+      border-color 150ms;
   }
 }
 a {
@@ -169,6 +172,9 @@ a:hover {
   border: 1px solid var(--line);
   background: var(--surface);
   box-shadow: var(--panel-shadow);
+}
+.site-menu-links:not([hidden]) {
+  animation: var(--catalog-reveal, none);
 }
 .site-menu-links[hidden] {
   display: none;

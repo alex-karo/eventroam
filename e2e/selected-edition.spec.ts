@@ -10,11 +10,16 @@ import {
 const year = "/?from=2027-01-01&to=2027-12-31";
 const preview = (page: Page) =>
   page.getByRole("region", { name: "Selected edition details" });
-const details = (page: Page, name: string) =>
-  page.getByRole("button", {
-    name: `${name.includes("Field Days") ? "Select" : "Show on map:"} ${name}`,
-    includeHidden: true,
-  });
+const details = (page: Page, name: string, mobile: boolean) => {
+  const action = mobile
+    ? "Preview:"
+    : name.includes("Field Days")
+      ? "Select"
+      : "Show on map:";
+  return page.getByRole("button", { name: `${action} ${name}`, exact: true });
+};
+const editionLink = (page: Page) =>
+  preview(page).getByRole("link", { name: "Details", exact: true });
 
 async function fulfillAndSettle(page: Page, route: Route) {
   const request = route.request();
@@ -31,11 +36,12 @@ async function fulfillAndSettle(page: Page, route: Route) {
 
 test("a month that excludes the selected edition keeps month focus", async ({
   page,
+  isMobile,
 }) => {
   await page.clock.install({ time: new Date(2026, 11, 15, 12) });
   await page.goto(year);
   await openResultList(page);
-  await details(page, "Fictional Atlantic Sounds 2027").click();
+  await details(page, "Fictional Atlantic Sounds 2027", isMobile).click();
   await expect(preview(page)).toBeVisible();
   const month = page.getByRole("button", { name: "Dec 2026", exact: true });
   await month.click();
@@ -45,7 +51,8 @@ test("a month that excludes the selected edition keeps month focus", async ({
 
 test("a late first response cannot replace a newer selection", async ({
   page,
-}, info) => {
+  isMobile,
+}) => {
   const pending: Route[] = [];
   await page.route("**/api/discovery/*", (route) => {
     pending.push(route);
@@ -53,30 +60,31 @@ test("a late first response cannot replace a newer selection", async ({
   await page.goto(year);
   await openResultList(page);
 
-  await details(page, "Fictional Atlantic Sounds 2027").click();
+  await details(page, "Fictional Atlantic Sounds 2027", isMobile).click();
   await expect.poll(() => pending.length).toBe(1);
-  if (info.project.name === "mobile") {
-    await preview(page).getByRole("button", { name: "Close details" }).click();
-  }
-  await details(page, "Fictional Field Days 2027").click();
+  const second = details(page, "Fictional Field Days 2027", isMobile);
+  await second.click();
   await expect.poll(() => pending.length).toBe(2);
 
   await fulfillAndSettle(page, pending[1]);
-  await expect(preview(page).getByRole("heading", { level: 2 })).toHaveText(
-    "Fictional Field Days",
+  await expect(editionLink(page)).toHaveAttribute(
+    "href",
+    "/events/fictional-field-days/2027",
   );
   await fulfillAndSettle(page, pending[0]);
-  await expect(preview(page).getByRole("heading", { level: 2 })).toHaveText(
-    "Fictional Field Days",
+  await expect(editionLink(page)).toHaveAttribute(
+    "href",
+    "/events/fictional-field-days/2027",
   );
-  await expect(details(page, "Fictional Field Days 2027")).toHaveAttribute(
-    "aria-pressed",
+  await expect(second).toHaveAttribute(
+    isMobile ? "aria-expanded" : "aria-pressed",
     "true",
   );
 });
 
 test("closing before a response keeps the preview closed and restores focus", async ({
   page,
+  isMobile,
 }) => {
   let pending: Route | null = null;
   await page.route("**/api/discovery/*", (route) => {
@@ -85,11 +93,15 @@ test("closing before a response keeps the preview closed and restores focus", as
   await page.goto(year);
   await openResultList(page);
 
-  const opener = details(page, "Fictional Atlantic Sounds 2027");
+  const opener = details(page, "Fictional Atlantic Sounds 2027", isMobile);
   await opener.click();
   await expect.poll(() => Boolean(pending)).toBe(true);
   await expect(preview(page)).toBeVisible();
-  await preview(page).getByRole("button", { name: "Close details" }).click();
+  if (isMobile) {
+    await opener.click();
+  } else {
+    await preview(page).getByRole("button", { name: "Close details" }).click();
+  }
   await expect(preview(page)).toHaveCount(0);
   await expect(opener).toBeFocused();
 
@@ -103,6 +115,7 @@ test("closing before a response keeps the preview closed and restores focus", as
 
 test("retry keeps the original opener and Escape closes filters before details", async ({
   page,
+  isMobile,
 }) => {
   let attempts = 0;
   await page.route("**/api/discovery/*", async (route) => {
@@ -116,12 +129,13 @@ test("retry keeps the original opener and Escape closes filters before details",
   await page.goto(year);
   await openResultList(page);
 
-  const opener = details(page, "Fictional Atlantic Sounds 2027");
+  const opener = details(page, "Fictional Atlantic Sounds 2027", isMobile);
   await opener.click();
   await expect(preview(page).getByRole("alert")).toBeVisible();
   await preview(page).getByRole("button", { name: "Retry details" }).click();
-  await expect(preview(page).getByRole("heading", { level: 2 })).toHaveText(
-    "Fictional Atlantic Sounds",
+  await expect(editionLink(page)).toHaveAttribute(
+    "href",
+    "/events/fictional-atlantic-sounds/2027",
   );
   await expect.poll(() => attempts).toBe(2);
 
@@ -136,7 +150,7 @@ test("retry keeps the original opener and Escape closes filters before details",
   await expect(opener).toBeFocused();
 });
 
-test("closing a mobile card restores the list view and scroll position", async ({
+test("opening and closing an inline preview keeps the list scroll position", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "mobile", "This checks the mobile card.");
@@ -149,37 +163,29 @@ test("closing a mobile card restores the list view and scroll position", async (
     list.getByText("Earlier festival 1", { exact: true }),
   ).toBeVisible();
   await expect(map).toBeHidden();
-  const last = details(page, "Fictional Rhône Sessions 2027");
+  const last = details(page, "Fictional Rhône Sessions 2027", true);
   await last.scrollIntoViewIfNeeded();
   const column = page.locator("#edition-results");
   const scroll = await column.evaluate((element) => element.scrollTop);
   expect(scroll).toBeGreaterThan(0);
 
+  const rowTop = (await last.boundingBox())!.y;
   await last.click();
-  const card = preview(page);
-  await expect(card.getByRole("heading")).toHaveText(
-    "Fictional Rhône Sessions",
-  );
-  await expect(list).toBeHidden();
-  await expect(map).toBeVisible();
-  await expect(
-    card.getByRole("link", { name: "Details", exact: true }),
-  ).toBeInViewport();
-  await card.getByRole("button", { name: "Close details" }).click();
-
-  await expect(last).toBeFocused();
+  await expect(preview(page)).toBeVisible();
+  await expect(editionLink(page)).toBeVisible();
+  await expect(last).toHaveAttribute("aria-expanded", "true");
   await expect(list).toBeVisible();
   await expect(map).toBeHidden();
-  await expect(
-    page.locator('[aria-controls="edition-results"]'),
-  ).toHaveAttribute("aria-expanded", "true");
+  await expect
+    .poll(async () => (await last.boundingBox())!.y)
+    .toBeCloseTo(rowTop, 0);
+
+  await last.click();
+  await expect(preview(page)).toHaveCount(0);
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute("aria-expanded", "false");
   await expect
     .poll(() => column.evaluate((element) => element.scrollTop))
     .toBeCloseTo(scroll, 0);
   await expect(page).toHaveURL(`${year}&view=list`);
-
-  await last.click();
-  await expect(
-    card.getByRole("group", { name: "Edition information" }),
-  ).toHaveJSProperty("scrollTop", 0);
 });

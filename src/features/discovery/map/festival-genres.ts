@@ -89,11 +89,10 @@ export const neutralGenre = {
 const activeOther = "activeOtherCategories";
 const activeFamily = (slug: string) => `${slug}Selected`;
 
-function mapCategoryModel(
-  { terms, selected }: MapCategories,
+export function categorySymbols(
+  terms: readonly DiscoveryTerm[],
   styles: readonly MapSymbol[],
   neutral: MapSymbol,
-  plural: "genres" | "topics",
 ) {
   const stylesBySlug = new Map(styles.map((style) => [style.slug, style]));
   const names = new Map(terms.map(({ slug, name }) => [slug, name]));
@@ -107,6 +106,20 @@ function mapCategoryModel(
   const family = (slug: string) => lineage(slug).at(-1) ?? slug;
   const name = (slug: string) => names.get(slug) ?? slug;
   const style = (slug: string) => stylesBySlug.get(family(slug)) ?? neutral;
+  return { family, name, style, stylesBySlug, lineage };
+}
+
+function mapCategoryModel(
+  { terms, selected }: MapCategories,
+  styles: readonly MapSymbol[],
+  neutral: MapSymbol,
+  plural: "genres" | "topics",
+) {
+  const { family, name, style, stylesBySlug, lineage } = categorySymbols(
+    terms,
+    styles,
+    neutral,
+  );
   const labels = (slugs: string[]) => slugs.map(name).join(" · ");
   const matching = (slugs: string[]) => new Set(slugs.flatMap(lineage));
   const active = (slugs: string[]) => {

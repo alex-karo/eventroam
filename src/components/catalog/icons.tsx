@@ -9,7 +9,6 @@ const paths: Record<string, ReactNode> = {
       <path d="M5 6h.01M5 12h.01M5 18h.01" strokeWidth="3" />
     </>
   ),
-  "chevron-up": <path d="m6 15 6-6 6 6" />,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "arrow-right": <path d="M5 12h14m-5-5 5 5-5 5" />,
   "arrow-left": <path d="M19 12H5m7 7-7-7 7-7" />,
@@ -61,6 +60,12 @@ const paths: Record<string, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 11v6M12 7h.01" />
+    </>
+  ),
+  warning: (
+    <>
+      <path d="M12 3 2 21h20L12 3Z" />
+      <path d="M12 9v5m0 3h.01" />
     </>
   ),
   calendar: (

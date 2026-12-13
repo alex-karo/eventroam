@@ -105,6 +105,9 @@
   .searchControls {
     flex: 1;
   }
+  .searchControls[data-search-opened="true"] {
+    animation: var(--catalog-reveal, none);
+  }
   .headerSearch .nameSearch input {
     padding-inline-start: 10px;
     font-size: 16px;

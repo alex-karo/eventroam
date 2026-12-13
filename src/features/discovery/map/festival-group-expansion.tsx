@@ -11,7 +11,7 @@ import {
   type GroupLabel,
   type LabelPosition,
 } from "./festival-group-layout";
-import { MarkerSymbol } from "./festival-map-overlays";
+import { MarkerSymbol } from "./marker-symbol";
 import type { Rect } from "./selection-visibility";
 import type { OpenFestivalGroup } from "./use-map-group";
 import styles from "./festival-map.module.css";

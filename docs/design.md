@@ -58,7 +58,7 @@ Use Space Grotesk for titles, body text, and controls. Use IBM Plex Mono for sho
 | Supporting text        | 13–14 px; line height 1.45             |
 | Short mono label       | 12–13 px; line height 1.4              |
 
-Use sentence case. Uppercase is limited to short month labels. Keep long names in the regular face and allow them to wrap. Use tabular numbers for counts. Include the year in the date range.
+Use sentence case. Uppercase is limited to short month labels. Keep long names in the regular face and allow them to wrap. Use tabular numbers for counts. Include the year in full date ranges.
 
 ## Space and shape
 
@@ -92,11 +92,11 @@ Use the same header on the catalog home, event, edition, and privacy pages. When
 
 ### Result row
 
-On desktop, keep the catalog heading and Follow map in the same row. Show “in map area” under the heading when Follow map limits the results. Use 10 px vertical padding on desktop and 7 px on phones. Show the date range once, above the name, with the duration beside it. When the estimated attendance is known, show the people icon and a short estimate on the right. Show the full estimate in the preview.
+On desktop, keep the catalog heading and Follow map in the same row. Show “in map area” under the heading when Follow map limits the results. Use 10 px vertical padding on desktop and 7 px on phones. Show the date range in 14 px semibold Violet text with tabular numbers above the name. Omit the year when the full event falls between today and 365 days from today. Show the estimated number of people in the preview when known. Place up to four round category symbols at the top right. If more than four symbols are needed, reserve the fourth slot for the count. Use the category color for the symbol and a thin outline on a clear background. On phones, align the chevron with the category symbols at the top right. Leave a gap before the chevron. Use topic and music genre symbols for festivals and topic symbols for conferences. Show the Music topic symbol only when the festival has no genres. Group categories with the same symbol. Show the number of categories in hidden groups as +N.
 
-Use the full row width for the 16 px event name. Below it, show the available city, region, and country. The entire row opens the preview and shows the event on the map when it has coordinates. Use the preview to open the edition page in a new tab.
+Let the 16 px event name wrap within the row. Below it, show the available city, region, and country. On desktop, selecting the row opens the preview and shows the event on the map when it has coordinates. When a visitor selects a map marker, select its row and bring it into view if it matches the list filters. On phones, keep the map selection when the visitor opens the list. Use the preview to open the edition page in a new tab.
 
-Use Lavender for the selected row, with a Violet side rule and a pressed state on its row button. Use a light neutral surface on hover. Keep hover, keyboard focus, and selection distinct. Show uncertainty labels and missing location information in plain text.
+Use Lavender for the selected row, with a Violet side rule. Give its row button a pressed state on desktop and an expanded state on phones. Use a light neutral surface on hover. Keep hover, keyboard focus, and selection distinct. Show uncertainty labels and missing location information in plain text.
 
 ### Buttons, fields, and filters
 
@@ -116,9 +116,11 @@ Put the name and a short start date close to the icon when there is space. Show 
 
 Use a ring around the edition count to show which music genres occur in a Festivals group or which topics occur in an IT group. Open group members around the ring and connect their markers to it. Show the event name once per member in the open group. Put it beside the marker where there is room. Add the short date and genre or topic on a second line when both lines fit. Show the edition name on hover or keyboard focus. Use the event name when the edition name is missing. Keep the current zoom. If the group does not fit, show it in batches and add a marker that opens the next batch. Check contrast against land and water. Preserve cluster counts, location precision, and accessible selection behavior.
 
-Use a compact white preview with dates, place, and the estimated number of people when known. Show topics first, followed by music genres on Festivals or technologies on IT. Show known conference attendance. Use the locality and country. If the locality is absent, use the administrative area or venue. Show the short event description when available. Keep date qualifications, status labels other than Scheduled, past status, and missing map information visible. Align each fact icon with the first line of text. Use a primary Violet Details link with the new-page icon. Show at most three external links as named icons in the footer, with one link per type and no duplicate URLs. The link order is official site, tickets, Facebook, Instagram, YouTube, TikTok, X. Both the title and the main preview link open the Edition in a new tab. Provide clear loading and error states.
+Use a compact white preview with dates, place, and the estimated number of people when known. Show topics first, followed by music genres on Festivals or technologies on IT. Show known conference attendance. Use the locality and country. If the locality is absent, use the administrative area or venue. Show the short event description when available. Align each fact icon with the first line of text. Use a primary Violet Details link with the new-page icon. Show at most three external links as named icons in the footer, with one link per type and no duplicate URLs. The link order is official site, tickets, Facebook, Instagram, YouTube, TikTok, X. Details opens the Edition in a new tab. Provide clear loading and error states.
 
-On desktop, put the date next to the close control and give the title the full card width. Keep the actions visible as the content scrolls. On phones, keep the header, filters, and mode button visible. In Map mode, show the event name, date, place, available base price, and Details above the List button. In List mode, use the row to expand and collapse the preview. Keep the name, dates, and place in the row. The preview shows cancellations, postponements, past editions, and any available attendance mode, categories, base price, and description. Use the same Details and external link styles as on desktop. Keep catalog errors and Retry accessible while the preview is open. Missing coordinates must not remove an otherwise eligible event from the list.
+On desktop, place the 21 px title beside Close in the header. Let long titles wrap. Show up to seven classifications below the title. Show the number of hidden classifications as +N. Then show dates with duration, place, and other facts before the description. Use yellow warning icons with text labels for tentative dates and approximate locations. Show cancellations, postponements, past editions, and missing map information. Keep the actions visible as the content scrolls.
+
+On phones, keep the header, filters, and mode button visible. In Map mode, show the event name, date, place, available base price, and Details above the List button. In List mode, use the row to expand and collapse the preview. Keep the name, dates, and place in the row. The preview shows cancellations, postponements, past editions, and any available attendance mode, categories, base price, and description. Use the same Details and external link styles as on desktop. Keep catalog errors and Retry accessible while the preview is open. Missing coordinates must not remove an otherwise eligible event from the list.
 
 ### Event details and images
 
@@ -134,7 +136,11 @@ Keep the content area stable during loading. Use short text that explains what i
 
 ## Motion and accessibility
 
-Use 120–180 ms transitions for color and border changes. Avoid moving list rows, animated gradients, and decorative map pulses. Respect reduced motion. Keep keyboard focus visible and preserve keyboard access, dialog focus handling, and accessible names from the current UI.
+Use short transitions of 120–180 ms for color changes and disclosure arrows. On phones, use one background for the selected row and its open preview. Fade in previews, filters, the map legend, the site menu, and mobile search when they open. Keep list rows and map controls in place during transitions. Avoid animated gradients.
+
+On phones, fade the current view to white for 110 ms. Then fade in the map or list for 110 ms. Keep the button, header, and filters in place. If the browser does not support view transitions, switch views immediately.
+
+Use a steady outline and a repeating pulse around the selected map marker only. Keep the category color and icon unchanged. When visitors prefer reduced motion, keep the outline and disable all motion effects. Keep keyboard focus visible and preserve keyboard access, dialog focus handling, and accessible names.
 
 Use simple English in interface text. Keep the same action name across controls and feedback. Do not expose internal record identifiers, ingestion terms, or implementation details in the public UI.
 

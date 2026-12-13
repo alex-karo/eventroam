@@ -57,6 +57,14 @@
   flex: none;
   color: var(--muted);
 }
+.filterTrigger[aria-expanded="true"] .filterChevron {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .filterChevron {
+    transition: transform 150ms ease-out;
+  }
+}
 .filterTrigger[data-active="true"] .filterChevron {
   display: none;
 }

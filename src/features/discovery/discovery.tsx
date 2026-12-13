@@ -217,7 +217,6 @@ export function Discovery({
 
   function selectResult(id: string, source: "list" | "map") {
     visit.cancelSelectionRestore();
-    visit.saveAndKeepListScroll();
     captureAnalytics("edition_details_selected", { selection_source: source });
     visit.setPreserveSelectionCamera(isMobile && source === "list");
     void selection.select(id);

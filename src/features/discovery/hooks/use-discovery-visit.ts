@@ -233,6 +233,28 @@ export function useDiscoveryVisit({
     setListLimit((limit) => limit + discoveryPageSize);
   }
 
+  function revealListResult(index: number, row: HTMLButtonElement | null) {
+    restoreListWhen.current = null;
+    if (index >= listLimit) {
+      setListLimit(
+        Math.ceil((index + 1) / discoveryPageSize) * discoveryPageSize,
+      );
+      return false;
+    }
+
+    const column = listColumn.current;
+    if (column && row) {
+      const viewport = column.getBoundingClientRect();
+      const target = row.getBoundingClientRect();
+      if (target.top < viewport.top || target.bottom > viewport.bottom) {
+        const offset =
+          (target.top + target.bottom - viewport.top - viewport.bottom) / 2;
+        column.scrollBy({ top: offset, behavior: "instant" });
+      }
+    }
+    return true;
+  }
+
   function cancelSelectionRestore() {
     pendingSelection.current = null;
   }
@@ -295,8 +317,8 @@ export function useDiscoveryVisit({
     saveListScroll,
     listLimit,
     showMore,
+    revealListResult,
     cancelSelectionRestore,
     pushFilters,
-    saveAndKeepListScroll,
   };
 }

@@ -3,12 +3,15 @@
   margin: 0;
   padding: 0;
 }
-.editionNameRow {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
+.editionDisclosure {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 22px;
+  color: var(--muted);
+}
+.editionSelect[aria-expanded="true"] .editionDisclosure {
+  transform: rotate(180deg);
 }
 .editionName {
   font-size: 16px;
@@ -20,29 +23,52 @@
   font-size: 14px;
   line-height: 18px;
 }
+.categoryBadges {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+.categorySymbol,
+.categoryOverflow {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.categorySymbol {
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  padding: 3px;
+}
+.categoryOverflow {
+  width: auto;
+  min-width: 22px;
+  padding-inline: 3px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font: 600 10px/1 var(--font-mono);
+}
 .editionMeta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 5px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 18px;
+  align-items: flex-start;
+  column-gap: 8px;
+  width: 100%;
 }
 .editionDate {
-  font-family: var(--font-mono);
+  align-self: center;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
   color: var(--accent);
 }
-.editionSize {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-inline-start: auto;
-  white-space: nowrap;
-}
-.results .editionSize :global(.fact-icon) {
-  width: 14px;
-  height: 14px;
+.editionDate time {
+  display: inline-block;
+  max-width: 100%;
 }
 .editionStatuses {
   display: flex;
@@ -58,13 +84,6 @@
 .emptyResults {
   margin: 16px;
 }
-.results .editionSelect:hover {
-  background: var(--canvas);
-}
-.results .selectedEdition .editionSelect:hover {
-  background: transparent;
-}
-
 .results .editionList > li {
   padding: 0;
   border-bottom: 1px solid var(--line);
@@ -78,8 +97,11 @@
   overflow-wrap: anywhere;
   border: 0;
   border-radius: 0;
-  background: transparent;
   text-align: left;
+}
+.results .editionSelect,
+.results .editionSelect:hover {
+  background: transparent;
 }
 .results .editionSelect:focus-visible {
   outline-offset: -3px;
@@ -87,6 +109,22 @@
 .results .editionList li.selectedEdition {
   background: var(--tint);
   box-shadow: inset 3px 0 var(--accent);
+}
+@media (hover: hover) {
+  .results .editionList > li:not(.selectedEdition):hover {
+    background: var(--canvas);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .results .editionList > li {
+    box-shadow: inset 3px 0 transparent;
+    transition:
+      background-color 150ms ease-out,
+      box-shadow 150ms ease-out;
+  }
+  .editionDisclosure {
+    transition: transform 150ms ease-out;
+  }
 }
 @media (max-width: 740px) {
   .results .editionList > li {

@@ -66,7 +66,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup() {
+async function setup(earlierCount = 0) {
   const { build } = testFixtures();
   const rows = [
     build.summary({
@@ -101,6 +101,14 @@ async function setup() {
       longitude: -9.1,
       formats: ["openair"],
     }),
+    ...Array.from({ length: earlierCount }, (_, index) =>
+      build.summary({
+        id: `earlier-${index}`,
+        eventName: `Earlier Festival ${index}`,
+        latitude: 38.7,
+        longitude: -9.1,
+      }),
+    ),
   ];
   const catalog = {
     summaries: rows,
@@ -441,8 +449,64 @@ test("mobile preview stays inside its list row and leaves the mode switch availa
   expect(view.getByRole("region", card)).toBeTruthy();
   expect(view.getByRole("button", { name: "Close details" })).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Expand list" }));
-  expect(view.queryByRole("region", card)).toBeNull();
+  const reopened = view.getByRole("button", {
+    name: /^Preview: Lisbon Festival/,
+  });
+  expect(reopened.getAttribute("aria-expanded")).toBe("true");
+  expect(reopened.parentElement?.contains(view.getByRole("region", card))).toBe(
+    true,
+  );
   expect(view.getByRole("button", { name: "Show map" })).toBeTruthy();
+});
+
+test("selecting a map event reveals and selects its row beyond the first page", async () => {
+  const { view } = await setup(42);
+  const row = { name: /^Show on map: Lisbon Festival/ };
+  expect(view.queryByRole("button", row)).toBeNull();
+  expect(view.getByRole("button", { name: "Show more" })).toBeTruthy();
+
+  act(() => mock.props!.onSelect("lisbon"));
+
+  expect(view.getByRole("button", row).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+  expect(
+    (view.getByRole("checkbox", { name: "Follow map" }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
+});
+
+test("choosing a lower row keeps it in place when the previous preview closes", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 740px)",
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const { view } = await setup();
+  fireEvent.click(view.getByRole("button", { name: "Expand list" }));
+  const list = view.getByRole("region", { name: "List results" });
+  const [first, next] = within(list).getAllByRole("button", {
+    name: /^Preview:/,
+  });
+  const column = view.container.querySelector<HTMLElement>("#edition-results")!;
+  fireEvent.click(first);
+  column.scrollTop = 300;
+  column.scrollBy = (options?: ScrollToOptions | number, y: number = 0) => {
+    column.scrollTop += typeof options === "number" ? y : (options?.top ?? 0);
+  };
+  vi.spyOn(next, "getBoundingClientRect").mockImplementation(() => {
+    const previousPreviewHeight =
+      first.getAttribute("aria-expanded") === "true" ? 150 : 0;
+    return new DOMRect(0, 400 + previousPreviewHeight - column.scrollTop);
+  });
+  const top = next.getBoundingClientRect().top;
+
+  fireEvent.click(next);
+
+  expect(first.getAttribute("aria-expanded")).toBe("false");
+  expect(next.getAttribute("aria-expanded")).toBe("true");
+  expect(next.getBoundingClientRect().top).toBe(top);
 });
 
 test("a list selection stays open outside the area and closes back to List mode", async () => {

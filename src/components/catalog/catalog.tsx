@@ -11,10 +11,11 @@ import {
 
 export function Dates({
   edition,
+  tentativeIndicator = "text",
 }: Readonly<{
   edition: Pick<PublicEdition, "startsOn" | "endsOn" | "status" | "dateState">;
+  tentativeIndicator?: "text" | "icon";
 }>) {
-  const days = durationDays(edition.startsOn, edition.endsOn);
   const [first, last] = dateRangeParts(edition.startsOn, edition.endsOn);
   return (
     <p className="fact">
@@ -33,14 +34,32 @@ export function Dates({
             </>
           )}
         </span>
-        {edition.dateState === "provisional" && (
-          <span className="date-badge">Tentative dates</span>
-        )}
-        <span className="fact-duration">
-          {days} {days === 1 ? "day" : "days"}
-        </span>
+        {edition.dateState === "provisional" &&
+          (tentativeIndicator === "icon" ? (
+            <FactWarning label="Tentative dates" />
+          ) : (
+            <span className="date-badge">Tentative dates</span>
+          ))}
+        <Duration edition={edition} />
       </span>
     </p>
+  );
+}
+function Duration({
+  edition,
+}: Readonly<{ edition: Pick<PublicEdition, "startsOn" | "endsOn"> }>) {
+  const days = durationDays(edition.startsOn, edition.endsOn);
+  return (
+    <span className="fact-duration">
+      {days} {days === 1 ? "day" : "days"}
+    </span>
+  );
+}
+function FactWarning({ label }: Readonly<{ label: string }>) {
+  return (
+    <span className="fact-warning" role="img" aria-label={label} title={label}>
+      <Icon name="warning" />
+    </span>
   );
 }
 export function Location({
@@ -51,7 +70,7 @@ export function Location({
   address,
 }: Readonly<{
   edition: PublicEdition;
-  showPrecision?: boolean;
+  showPrecision?: boolean | "icon";
   showUnmapped?: boolean;
   compact?: boolean;
   address?: string;
@@ -66,7 +85,14 @@ export function Location({
         {showPrecision &&
           located &&
           edition.coordinatePrecision !== "exact" &&
-          " · Approximate location"}
+          (showPrecision === "icon" ? (
+            <>
+              {" "}
+              <FactWarning label="Approximate location" />
+            </>
+          ) : (
+            " · Approximate location"
+          ))}
         {showUnmapped && !located && (
           <>
             {" "}
@@ -159,31 +185,42 @@ export function TicketPrice({
 export function Terms({
   terms,
   firstFacet = "genre",
+  limit = terms.length,
 }: Readonly<{
   terms: PublicEdition["terms"];
   firstFacet?: "genre" | "topic";
+  limit?: number;
 }>) {
-  return terms.length > 0 ? (
+  if (terms.length === 0) {
+    return null;
+  }
+  const sorted = terms.toSorted(
+    (a, b) => Number(b.facet === firstFacet) - Number(a.facet === firstFacet),
+  );
+  const hidden = sorted.slice(limit);
+  const moreTerms = hidden.map(({ name }) => name).join(", ");
+  return (
     <ul className="fact-tags" aria-label="Classifications">
-      {terms
-        .toSorted(
-          (a, b) =>
-            Number(b.facet === firstFacet) - Number(a.facet === firstFacet),
-        )
-        .map((term) => (
-          <li
-            className={
-              term.facet === "genre" || term.facet === "topic"
-                ? `term-${term.facet}`
-                : "term-general"
-            }
-            key={`${term.facet}:${term.name}`}
-          >
-            {term.name}
-          </li>
-        ))}
+      {sorted.slice(0, limit).map((term) => (
+        <li
+          className={
+            term.facet === "genre" || term.facet === "topic"
+              ? `term-${term.facet}`
+              : "term-general"
+          }
+          key={`${term.facet}:${term.name}`}
+        >
+          {term.name}
+        </li>
+      ))}
+      {hidden.length > 0 && (
+        <li title={moreTerms}>
+          <span aria-hidden="true">+{hidden.length}</span>
+          <span className="sr-only">More classifications: {moreTerms}</span>
+        </li>
+      )}
     </ul>
-  ) : null;
+  );
 }
 export function Size({
   edition,

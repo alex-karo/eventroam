@@ -146,8 +146,9 @@ for (const [label, value] of [
   });
 }
 
-test("catalog retry stays usable with the banner and a selected map card", async ({
+test("catalog retry stays usable with the banner and a selected result", async ({
   page,
+  isMobile,
 }) => {
   let unavailable = true;
   await page.route("**/api/discovery", async (route) => {
@@ -163,20 +164,18 @@ test("catalog retry stays usable with the banner and a selected map card", async
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await openResultList(page);
-  await page
-    .getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-    })
-    .click();
   const selected = page.getByRole("button", {
-    name: "Show on map: Fictional Atlantic Sounds 2027",
-    includeHidden: true,
+    name: isMobile
+      ? "Preview: Fictional Atlantic Sounds 2027"
+      : "Show on map: Fictional Atlantic Sounds 2027",
   });
-  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  const selectedState = isMobile ? "aria-expanded" : "aria-pressed";
+  await selected.click();
+  await expect(selected).toHaveAttribute(selectedState, "true");
   unavailable = false;
   await retry.click();
   await expect(retry).toHaveCount(0);
-  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect(selected).toHaveAttribute(selectedState, "true");
   await collapseDevBadge(page);
   await banner.getByRole("button", { name: "Disable analytics" }).click();
   await expect(banner).toHaveCount(0);
@@ -185,7 +184,7 @@ test("catalog retry stays usable with the banner and a selected map card", async
     "Fictional Atlantic Sounds 2027",
   );
   await details.close();
-  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect(selected).toHaveAttribute(selectedState, "true");
 });
 
 test("the IT privacy control keeps the analytics choice on its own origin", async ({

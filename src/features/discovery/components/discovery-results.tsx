@@ -1,6 +1,13 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { catalogLabels } from "@/site/site";
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { flushSync } from "react-dom";
 import { Icon } from "@/components/catalog/icons";
 import type { DiscoverySummary } from "@/catalog/read/contracts";
 import { DiscoveryMap, type MapLayout } from "../map/discovery-map";
@@ -31,6 +38,7 @@ type ResultsVisit = Pick<
   | "saveListScroll"
   | "listLimit"
   | "showMore"
+  | "revealListResult"
 >;
 
 export function DiscoveryResults({
@@ -98,6 +106,23 @@ export function DiscoveryResults({
     : activeArea !== null;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const shouldFocusHeading = useRef(false);
+  const revealListId = useRef<string | null>(null);
+  const selectedRowRef = useRef<HTMLButtonElement>(null);
+  const rowAnchor = useRef<{ row: HTMLButtonElement; top: number } | null>(
+    null,
+  );
+
+  useLayoutEffect(() => {
+    const anchor = rowAnchor.current;
+    rowAnchor.current = null;
+    const column = listColumn.current;
+    if (anchor && column?.contains(anchor.row)) {
+      const shift = anchor.row.getBoundingClientRect().top - anchor.top;
+      if (shift) {
+        column.scrollBy({ top: shift, behavior: "instant" });
+      }
+    }
+  }, [selectedId, listColumn]);
 
   useEffect(() => {
     if (shouldFocusHeading.current) {
@@ -106,16 +131,53 @@ export function DiscoveryResults({
     }
   }, [view, mobileListInMapArea]);
 
-  function switchMobileView() {
-    if (view === "list") {
-      visit.switchView("map");
-    } else {
-      visit.openList(mapArea);
+  useEffect(() => {
+    if (!selectedId || revealListId.current !== selectedId) {
+      revealListId.current = null;
+      return;
     }
-    selection.close({ restoreFocus: false });
+    if (isMobile && view === "map") {
+      return;
+    }
+    const index = listResults.findIndex(({ id }) => id === selectedId);
+    if (index === -1 || visit.revealListResult(index, selectedRowRef.current)) {
+      revealListId.current = null;
+    }
+  });
+
+  function switchMobileView() {
+    if (
+      isMobile &&
+      document.startViewTransition &&
+      window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+    ) {
+      const transition = document.startViewTransition(() =>
+        flushSync(changeView),
+      );
+      // The view still changes when the browser skips the animation.
+      void transition.ready.catch(() => undefined);
+    } else {
+      changeView();
+    }
   }
 
-  function selectListRow(id: string) {
+  function changeView() {
+    if (view === "list") {
+      visit.switchView("map");
+      selection.close({ restoreFocus: false });
+    } else {
+      visit.openList(mapArea);
+      if (selectedId) {
+        revealListId.current = selectedId;
+        visit.setPreserveSelectionCamera(true);
+      }
+    }
+  }
+
+  function selectListRow(id: string, row: HTMLButtonElement) {
+    if (inlinePreview || id !== selectedId) {
+      rowAnchor.current = { row, top: row.getBoundingClientRect().top };
+    }
     if (inlinePreview && id === selectedId) {
       selection.close({ restoreFocus: false });
       return;
@@ -149,8 +211,14 @@ export function DiscoveryResults({
         aria-controls="edition-results"
         onClick={switchMobileView}
       >
-        <Icon name={view === "list" ? "map" : "list"} />
-        {view === "list" ? "Map" : "List"}
+        <span className={styles.toggleLabel} aria-hidden={view === "list"}>
+          <Icon name="list" />
+          List
+        </span>
+        <span className={styles.toggleLabel} aria-hidden={view === "map"}>
+          <Icon name="map" />
+          Map
+        </span>
       </button>
       <div
         ref={panelRef}
@@ -232,6 +300,9 @@ export function DiscoveryResults({
             {notices}
             <ResultsList
               results={listResults.slice(0, listLimit)}
+              now={today}
+              topics={mapTopics.terms}
+              genres={festivalGenres?.terms}
               incomplete={!catalogReady}
               areaEmpty={Boolean(activeArea) && results.length > 0}
               areaEmptyDescription={
@@ -240,6 +311,7 @@ export function DiscoveryResults({
                   : undefined
               }
               selectedId={selectedId}
+              selectedRowRef={selectedRowRef}
               inlinePreview={inlinePreview ? preview : undefined}
               error={urlError}
               onSelect={selectListRow}
@@ -266,7 +338,10 @@ export function DiscoveryResults({
             onOpenGroup={() => selection.close({ restoreFocus: false })}
             initialFitSummaries={initialFitSummaries}
             selectedId={selectedId}
-            onSelect={(id) => onSelect(id, "map")}
+            onSelect={(id) => {
+              revealListId.current = id;
+              onSelect(id, "map");
+            }}
             cardRef={cardRef}
             layout={mapLayout}
             viewToggle={viewToggle}

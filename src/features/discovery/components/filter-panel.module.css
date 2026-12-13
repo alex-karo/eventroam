@@ -12,6 +12,10 @@
 .filterPanel:not([open]) {
   display: none;
 }
+.filterPanel[open],
+.filterPanel[open]::backdrop {
+  animation: var(--catalog-reveal, none);
+}
 .filterPanel::backdrop {
   background: #14132166;
 }
@@ -120,7 +124,6 @@
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
-  transition: border-color 120ms ease;
 }
 .filterInputPair {
   display: grid;

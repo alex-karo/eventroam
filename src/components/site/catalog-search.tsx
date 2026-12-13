@@ -71,7 +71,11 @@ export function CatalogSearch({
         <Icon name="search" />
         {activeQuery && <span id="active-search-query">{activeQuery}</span>}
       </button>
-      <div id="catalog-search" className={styles.searchControls}>
+      <div
+        id="catalog-search"
+        className={styles.searchControls}
+        data-search-opened={mobileExpanded === true ? "true" : undefined}
+      >
         <button
           ref={closeButton}
           className={styles.closeSearch}

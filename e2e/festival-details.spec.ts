@@ -18,16 +18,25 @@ const card = (page: Page) =>
   });
 const fieldRow = (page: Page) =>
   page.getByRole("button", {
-    name: `Select ${field}`,
-    exact: true,
+    name: /^(Select |Preview: )Fictional Field Days 2027$/,
     includeHidden: true,
   });
 const fieldPage = (page: Page) =>
   card(page).getByRole("link", { name: "Details", exact: true });
 
 async function expectField(page: Page) {
-  await expect(fieldRow(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(card(page).getByRole("heading")).toHaveText(fieldEvent);
+  const mobile = await page
+    .locator('[aria-controls="edition-results"]')
+    .isVisible();
+  await expect(fieldRow(page)).toHaveAttribute(
+    mobile ? "aria-expanded" : "aria-pressed",
+    "true",
+  );
+  if (mobile) {
+    await expect(fieldPage(page)).toBeVisible();
+  } else {
+    await expect(card(page).getByRole("heading")).toHaveText(fieldEvent);
+  }
 }
 async function selectField(page: Page) {
   await openResultList(page);
@@ -103,7 +112,7 @@ test("ticket arrows reveal more cards and return to the first card", async ({
   await expect(cards.first()).toBeInViewport({ ratio: 0.9 });
 });
 
-test("closing an edition tab keeps selection and returns to the mobile list after preview closes", async ({
+test("closing an edition tab keeps the selected result and mobile list", async ({
   page,
 }) => {
   await page.goto(query);
@@ -124,9 +133,10 @@ test("closing an edition tab keeps selection and returns to the mobile list afte
   if (mobile) {
     const map = page.getByRole("region", { name: "Map results" });
     const list = page.getByRole("region", { name: "List results" });
-    await expect(map).toBeVisible();
-    await expect(list).toBeHidden();
-    await card(page).getByRole("button", { name: "Close details" }).click();
+    await expect(map).toBeHidden();
+    await expect(list).toBeVisible();
+    await fieldRow(page).click();
+    await expect(card(page)).toHaveCount(0);
     await expect(fieldRow(page)).toBeFocused();
     await expect(toggle).toHaveAccessibleName("Show map");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -217,7 +227,7 @@ for (const width of [320, 390]) {
     await expectCompactMobileHeader(page, "Eventroam festivals");
     await expect(toggle).toHaveCount(1);
     await expect(toggle).toHaveAccessibleName("Expand list");
-    await expect(toggle).toHaveText("List");
+    await expect(toggle).toHaveText("List", { useInnerText: true });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(map).toBeInViewport();
     await expect(list).toBeHidden();
@@ -268,7 +278,7 @@ for (const width of [320, 390]) {
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveCount(1);
     await expect(toggle).toHaveAccessibleName("Show map");
-    await expect(toggle).toHaveText("Map");
+    await expect(toggle).toHaveText("Map", { useInnerText: true });
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(list).toBeVisible();
     await expect(map).toBeHidden();
@@ -313,15 +323,14 @@ for (const width of [320, 390]) {
     );
     await selectField(page);
     await expect(card(page)).toBeVisible();
-    await expect(list).toBeHidden();
-    await expect(count).toBeHidden();
-    await expect(toggle).toBeHidden();
-    await expect(
-      card(page).getByText("1–3 Jul 2027", { exact: true }),
-    ).toHaveCount(1);
-    await expect(
-      card(page).getByText("Example Valley, Portugal", { exact: false }),
-    ).toBeVisible();
+    await expect(list).toBeVisible();
+    await expect(count).toBeVisible();
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    await expect(fieldRow(page).locator("time").first()).toHaveAttribute(
+      "datetime",
+      "2027-07-01",
+    );
+    await expect(fieldRow(page)).toContainText("Example Valley");
     const price = card(page).getByText("From €69.90");
     await expect(price).toBeVisible();
     await price.scrollIntoViewIfNeeded();
@@ -330,7 +339,7 @@ for (const width of [320, 390]) {
       card(page).getByRole("link", { name: "Festival website", exact: true }),
     ).toBeInViewport();
     await expect(fieldPage(page)).toBeInViewport();
-    await expect(map).toBeInViewport();
+    await expect(map).toBeHidden();
     await expect(
       page.getByRole("button", { name: "Open search", exact: true }),
     ).toBeInViewport({ ratio: 1 });
@@ -354,7 +363,8 @@ for (const width of [320, 390]) {
       ),
     ).toBe(true);
     await details.close();
-    await card(page).getByRole("button", { name: "Close details" }).click();
+    await fieldRow(page).click();
+    await expect(card(page)).toHaveCount(0);
     await expect(fieldRow(page)).toBeFocused();
     await expect(toggle).toHaveAccessibleName("Show map");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -363,10 +373,10 @@ for (const width of [320, 390]) {
   });
 }
 
-test("a short mobile card keeps its controls and page action reachable with a long title and a catalog error", async ({
+test("a short desktop preview keeps its controls reachable with a long title and a catalog error", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
+  await page.setViewportSize({ width: 800, height: 440 });
   const name =
     "Fictional Festival of Independent Music and Arts with Performances from Across Portugal";
   await page.route("**/api/discovery", (route) =>
@@ -398,7 +408,7 @@ test("a short mobile card keeps its controls and page action reachable with a lo
         const footer = element.nextElementSibling!.getBoundingClientRect();
         const body = element.getBoundingClientRect();
         const padding = getComputedStyle(element);
-        const title = element.querySelector("h2")!;
+        const title = element.previousElementSibling!.querySelector("h2")!;
         return {
           headerInside: header.top >= panel.top && header.bottom <= body.top,
           footerInside:
@@ -470,7 +480,9 @@ test("reload clears a selection removed from eligible results", async ({
   ]);
   await expect(card(page)).toHaveCount(0);
   await expect(
-    page.locator('#edition-results button[aria-pressed="true"]'),
+    page.locator(
+      '#edition-results button[aria-pressed="true"], #edition-results button[aria-expanded="true"]',
+    ),
   ).toHaveCount(0);
 });
 
@@ -594,7 +606,7 @@ test("mobile history restores list scroll across map and list views", async ({
   ).toBeVisible();
   await page
     .getByRole("button", {
-      name: "Show on map: Fictional Rhône Sessions 2027",
+      name: "Preview: Fictional Rhône Sessions 2027",
     })
     .scrollIntoViewIfNeeded();
   const column = page.locator("#edition-results");
@@ -643,17 +655,13 @@ test("desktop preview shows all facts and opens pages in new tabs", async ({
   await expect(
     card(page).getByRole("link", { name: "Details", exact: true }),
   ).toBeInViewport();
-  for (const link of [
+  await expect(
     card(page).getByRole("link", { name: fieldEvent, exact: true }),
-    card(page).getByRole("link", { name: "Details", exact: true }),
-  ]) {
-    const popup = page.waitForEvent("popup");
-    await link.click();
-    const details = await popup;
-    await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
-    await details.close();
-    await expectField(page);
-  }
+  ).toHaveCount(0);
+  const details = await openEdition(page);
+  await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
+  await details.close();
+  await expectField(page);
   await card(page).getByRole("button", { name: "Close details" }).click();
   await expect(fieldRow(page)).toBeFocused();
 });

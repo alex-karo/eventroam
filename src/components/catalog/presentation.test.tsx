@@ -738,13 +738,24 @@ test("date ranges keep the year without repeated month text", () => {
 test("selected preview shows compact facts, short text, and named link icons", () => {
   const edition = {
     ...event().editions[0],
+    status: "announced" as const,
+    dateState: "provisional" as const,
     shortDescription: "Live music outdoors. Camping is available.",
     venueName: "Festival grounds",
     administrativeArea: "Test Region",
+    latitude: 38.7,
+    longitude: -9.1,
+    coordinatePrecision: "locality",
     terms: [
       { facet: "genre", name: "Electronic" },
       { facet: "topic", name: "Music" },
       { facet: "topic", name: "Wine" },
+      { facet: "genre", name: "Soul" },
+      { facet: "genre", name: "Folk" },
+      { facet: "genre", name: "Jazz" },
+      { facet: "genre", name: "Rock" },
+      { facet: "genre", name: "Blues" },
+      { facet: "genre", name: "Classical" },
     ],
     sizeEstimate: 5000,
     priceKind: "free",
@@ -778,13 +789,18 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(card.text()).toContain("≈5,000 people");
   expect(card.text()).toContain("Tickets: Free");
   expect(card.text()).toContain("Test Valley, Portugal");
-  expect(card.text()).not.toMatch(/Festival grounds|Test Region|Scheduled/);
+  expect(card.text()).not.toMatch(
+    /Festival grounds|Test Region|Scheduled|Announced|Tentative dates|Approximate location/,
+  );
+  const tags = card.find('ul[aria-label="Classifications"] li');
   expect(
-    card
-      .find('ul[aria-label="Classifications"] li')
+    tags
+      .slice(0, -1)
       .map((_, tag) => $(tag).text())
       .get(),
-  ).toEqual(["Music", "Wine", "Electronic"]);
+  ).toEqual(["Music", "Wine", "Electronic", "Soul", "Folk", "Jazz", "Rock"]);
+  expect(tags.last().find('[aria-hidden="true"]').text()).toBe("+2");
+  expect(tags.last().attr("title")).toBe("Blues, Classical");
   expect(card.find('[aria-label="Edition information"] > p').text()).toBe(
     edition.shortDescription,
   );
@@ -803,17 +819,26 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(card.find('header button[aria-label="Close details"]')).toHaveLength(
     1,
   );
-  expect(card.find("header time").first().attr("datetime")).toBe(
-    edition.startsOn,
+  expect(card.find("header h2").text()).toBe(edition.eventName);
+  expect(card.find("header h2 a")).toHaveLength(0);
+  const info = card.find('[aria-label="Edition information"]');
+  expect(info.find("time").first().attr("datetime")).toBe(edition.startsOn);
+  expect(info.find('[role="img"][aria-label="Tentative dates"]')).toHaveLength(
+    1,
   );
-  expect(card.find("h2 a").text()).toBe(edition.eventName);
-  const pageLinks = card.find("h2 a, footer > a");
-  expect(pageLinks).toHaveLength(2);
-  pageLinks.each((_, link) => {
-    expect($(link).attr("target")).toBe("_blank");
-    expect($(link).attr("rel")).toBe("noopener noreferrer");
-    expect($(link).attr("href")).not.toContain("discovery=");
-  });
+  expect(
+    info.find('[role="img"][aria-label="Approximate location"]'),
+  ).toHaveLength(1);
+  const content = info.text();
+  expect(content.indexOf("Music")).toBeLessThan(content.indexOf("2 days"));
+  expect(content.indexOf("2 days")).toBeLessThan(
+    content.indexOf("Test Valley, Portugal"),
+  );
+  const pageLink = card.find("footer > a");
+  expect(pageLink).toHaveLength(1);
+  expect(pageLink.attr("target")).toBe("_blank");
+  expect(pageLink.attr("rel")).toBe("noopener noreferrer");
+  expect(pageLink.attr("href")).not.toContain("discovery=");
 });
 
 test.each([

@@ -7,6 +7,7 @@
   border-radius: var(--panel-radius);
   background: var(--surface);
   box-shadow: var(--panel-shadow);
+  animation: var(--catalog-reveal, none);
 }
 .detailPanel p {
   margin: 7px 0;
@@ -19,10 +20,22 @@
   flex: none;
   padding: 10px 12px 0 20px;
 }
+.desktopPreview .cardHeader {
+  padding: 10px 2px 6px 20px;
+}
+.desktopPreview .cardScroll {
+  padding-top: 0;
+}
 .cardTitle {
   margin: 0 0 8px;
   font: 700 24px/1.25 var(--font-sans);
   letter-spacing: -0.5px;
+}
+.desktopPreview .cardTitle {
+  margin: 0;
+  padding-block: 4px;
+  font-size: 21px;
+  overflow-wrap: anywhere;
 }
 .detailPanel .cardClose {
   grid-column: 2;
@@ -60,9 +73,6 @@
 .cardScroll:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-.detailPanel h2 a {
-  color: var(--ink);
 }
 .cardFooter {
   display: flex;
@@ -144,6 +154,22 @@
 }
 .previewDate :global(.date-range) {
   font-weight: 600;
+}
+.detailPanel :global(.fact-warning) {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  vertical-align: middle;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--warning-surface);
+  color: var(--warning);
+}
+.detailPanel :global(.fact-warning) :global(.fact-icon) {
+  width: 14px;
+  height: 14px;
+  margin: 0;
 }
 .detailPanel .previewDate :global(.edition-state) {
   margin: 0;

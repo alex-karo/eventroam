@@ -423,9 +423,8 @@
     bottom: 0;
     left: 50%;
     translate: -50% 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     min-width: 112px;
     min-height: var(--mobile-toggle-height);
     border: 0;
@@ -433,7 +432,6 @@
     background: var(--accent);
     box-shadow: 0 4px 12px rgb(21 21 34 / 24%);
     color: white;
-    gap: 8px;
     padding: 8px 16px calc(8px + var(--mobile-safe-bottom));
     font-size: 14px;
     font-weight: 600;
@@ -441,6 +439,70 @@
   }
   .discovery .sheetToggle:hover {
     background: color-mix(in srgb, var(--accent) 86%, var(--ink));
+  }
+  .toggleLabel {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .toggleLabel[aria-hidden="true"] {
+    visibility: hidden;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :root:has(.discoveryResultsShell) {
+      view-transition-name: none;
+    }
+    :root:has(.discoveryResultsShell)::view-transition {
+      pointer-events: none;
+    }
+    .discoveryResultsShell {
+      view-transition-name: catalog-results;
+    }
+    .discovery .sheetToggle {
+      view-transition-name: catalog-toggle;
+    }
+    :root:has(.discoveryResultsShell)::view-transition-group(catalog-results),
+    :root:has(.discoveryResultsShell)::view-transition-group(catalog-toggle) {
+      animation-duration: 220ms;
+    }
+    :root:has(.discoveryResultsShell)::view-transition-group(catalog-results) {
+      background: var(--surface);
+    }
+    :root:has(.discoveryResultsShell)::view-transition-old(catalog-results),
+    :root:has(.discoveryResultsShell)::view-transition-new(catalog-results) {
+      mix-blend-mode: normal;
+      animation: var(--catalog-reveal);
+      animation-duration: 110ms;
+      animation-fill-mode: both;
+    }
+    :root:has(.discoveryResultsShell)::view-transition-old(catalog-results) {
+      animation-direction: reverse;
+    }
+    :root:has(.discoveryResultsShell)::view-transition-new(catalog-results) {
+      animation-delay: 110ms;
+    }
+    :root:has(.discoveryResultsShell)::view-transition-new(catalog-toggle) {
+      animation: none;
+      mix-blend-mode: normal;
+    }
+    :root:has(.discoveryResultsShell)::view-transition-old(catalog-toggle) {
+      display: none;
+    }
+    .toggleLabel {
+      transition:
+        transform 150ms ease-out,
+        opacity 90ms ease-out 60ms,
+        visibility 150ms;
+    }
+    .toggleLabel[aria-hidden="true"] {
+      transform: translateY(7px);
+      transition-delay: 0s;
+    }
+    .toggleLabel[aria-hidden="true"]:first-child {
+      transform: translateY(-7px);
+    }
   }
   .listColumn {
     flex: 1;

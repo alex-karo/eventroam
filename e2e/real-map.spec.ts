@@ -92,6 +92,7 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
 }, info) => {
   test.skip(info.project.name !== "mobile", "This checks touch selection.");
   await page.setViewportSize({ width: 390, height: 844 });
+  await startAtCamera(page, { ...lisbon, zoom: 10 });
   await page.goto(earlySummer);
   await expect
     .poll(() => camera(page))
@@ -183,38 +184,13 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
     .boundingBox())!;
   expect(listHeading.y + listHeading.height).toBeLessThan(firstRow.y);
   await expect(mapAreaFilter).toBeVisible();
-  await page
-    .getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-    })
-    .click();
-  await expect(card.getByRole("heading")).toHaveText(
-    "Fictional Atlantic Sounds",
-  );
-  await expectClearSelection(page);
-  await expect(heading).toBeHidden();
-  await expect(follow).toBeHidden();
-  await expect(showMap).toBeHidden();
-  await expect(showList).toBeHidden();
-  expect((await zoomIn.boundingBox())!.y).toBeCloseTo(
-    (await map.boundingBox())!.y + 10,
-    0,
-  );
-  const marker = (await page.getByTestId("selected-map-point").boundingBox())!;
-  const selectedMap = (await map.boundingBox())!;
-  const cardBounds = (await card.boundingBox())!;
-  expect(cardBounds.y).toBeGreaterThanOrEqual(
-    selectedMap.y + selectedMap.height,
-  );
-  expect(cardBounds.height).toBeLessThanOrEqual(
-    Math.min(350, listBounds.height * 0.6),
-  );
-  await card.getByRole("button", { name: "Close details" }).click();
-  await expect(resultList(page)).toBeVisible();
-  await expect(map).toBeHidden();
-  const selectedFromList = await camera(page);
+  const row = resultList(page).getByRole("button", {
+    name: "Preview: Fictional Atlantic Sounds 2027",
+  });
+  const initial = await camera(page);
   await showMap.click();
   await expect(map).toBeVisible();
+  await expect(page.locator("html:active-view-transition")).toHaveCount(0);
   await expect(resultList(page)).toBeHidden();
   await expect
     .poll(
@@ -222,20 +198,8 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
         (await page.locator(".mapboxgl-canvas").boundingBox())?.height,
     )
     .toBeCloseTo(mapBounds.height, 0);
-  expect(await camera(page)).toEqual(selectedFromList);
-
-  await page.touchscreen.tap(
-    marker.x +
-      marker.width / 2 +
-      mapBounds.x -
-      selectedMap.x +
-      (mapBounds.width - selectedMap.width) / 2,
-    marker.y +
-      marker.height / 2 +
-      mapBounds.y -
-      selectedMap.y +
-      (mapBounds.height - selectedMap.height) / 2,
-  );
+  expect(await camera(page)).toEqual(initial);
+  await map.tap();
   await expect(card.getByRole("heading")).toHaveText(
     "Fictional Atlantic Sounds",
   );
@@ -244,7 +208,7 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
   ).toBeInViewport();
   await expect(resultList(page)).toBeHidden();
   await expectClearSelection(page);
-  expect((await camera(page)).zoom).toBeCloseTo(selectedFromList.zoom, 6);
+  expect((await camera(page)).zoom).toBeCloseTo(initial.zoom, 6);
 
   await expect(
     card.getByText("Tentative dates", { exact: true }),
@@ -258,6 +222,25 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
   await expect(map).toBeVisible();
   await expect(showList).toBeVisible();
   expect(await camera(page)).toEqual(selected);
+
+  const marker = {
+    x: mapBounds.x + mapBounds.width / 2,
+    y: mapBounds.y + mapBounds.height / 2,
+  };
+  await page.touchscreen.tap(marker.x, marker.y);
+  await expect(card.getByRole("heading")).toHaveText(
+    "Fictional Atlantic Sounds",
+  );
+  await showList.tap();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(row).toBeInViewport();
+  await expect(
+    card.getByRole("link", { name: "Details", exact: true }),
+  ).toBeVisible();
+  await showMap.click();
+  await expect(map).toBeVisible();
+  await expect(page.locator("html:active-view-transition")).toHaveCount(0);
+
   const beforeDrag = await camera(page);
   const currentUrl = page.url();
   await swipeVertically(page, map, -130);
@@ -765,27 +748,33 @@ test("mobile List uses the map area and lets users remove it", async ({
   await page.goBack();
   await expect(removeArea).toBeVisible();
 
-  await page
-    .getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-    })
-    .click();
-  const card = preview(page);
-  await expect(card.getByRole("heading")).toHaveText(allNames[0]);
-  for (let swipe = 0; swipe < 4; swipe++) {
-    const before = await camera(page);
-    await swipeVertically(page, map, -140);
-    await expect
-      .poll(async () => (await camera(page)).latitude)
-      .not.toBe(before.latitude);
-  }
-  await card.getByRole("button", { name: "Close details" }).click();
+  const row = resultList(page).getByRole("button", {
+    name: "Preview: Fictional Atlantic Sounds 2027",
+  });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(map).toBeHidden();
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "false");
   await expect(removeArea).toBeVisible();
   await expect(heading).toHaveAccessibleName("1 festival");
   await expect(names).toHaveText([allNames[0]]);
 
   await showMap.click();
-  await expect(heading).toHaveAccessibleName("0 festivals in map area");
+  await expect(map).toBeVisible();
+  await expect(page.locator("html:active-view-transition")).toHaveCount(0);
+  const emptyArea = page.getByRole("heading", {
+    name: "0 festivals in map area",
+    exact: true,
+  });
+  for (let swipe = 0; swipe < 5 && !(await emptyArea.isVisible()); swipe++) {
+    const before = await camera(page);
+    await swipeVertically(page, map, -250);
+    await expect
+      .poll(async () => (await camera(page)).latitude)
+      .not.toBe(before.latitude);
+  }
+  await expect(emptyArea).toBeVisible();
   await expect(page).toHaveURL(earlySummer);
   await openResultList(page);
   await expect(heading).toHaveAccessibleName("0 festivals in map area");

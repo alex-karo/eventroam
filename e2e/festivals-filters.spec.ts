@@ -123,7 +123,10 @@ test("direct date ranges include overlap and history but exclude cancellations",
   );
   await expect(
     list(page).getByRole("button", {
-      name: "Select Fictional Field Days 2025",
+      name:
+        testInfo.project.name === "mobile"
+          ? "Preview: Fictional Field Days 2025"
+          : "Select Fictional Field Days 2025",
     }),
   ).toContainText("Not mapped");
   await expectViews(page, testInfo);
@@ -206,7 +209,9 @@ test("combined date, genre and name filters survive reload and view switch", asy
   await expectNames(page, ["Fictional Atlantic Sounds"]);
   await expect(
     list(page).getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
+      name: mobile
+        ? "Preview: Fictional Atlantic Sounds 2027"
+        : "Show on map: Fictional Atlantic Sounds 2027",
     }),
   ).toBeVisible();
   await expect(page).toHaveURL(
@@ -616,16 +621,21 @@ test("returning to the catalog restores results beyond the first group", async (
   await expect(more).toBeVisible();
   await expect(list(page).getByTestId("result-name")).toHaveCount(40);
   if (info.project.name === "mobile") {
-    await list(page)
-      .getByRole("button", { name: /^(Select |Show on map: )/ })
-      .first()
-      .click();
-    await expect(more).toBeHidden();
-    await page.getByRole("button", { name: "Close details" }).click();
+    const first = list(page)
+      .getByRole("button", { name: /^Preview: / })
+      .first();
+    await first.click();
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+    await expect(more).toBeVisible();
+    await first.click();
+    await expect(first).toHaveAttribute("aria-expanded", "false");
   }
   await more.click();
   const event = page.getByRole("button", {
-    name: "Show on map: Fictional Rhône Sessions 2027",
+    name:
+      info.project.name === "mobile"
+        ? "Preview: Fictional Rhône Sessions 2027"
+        : "Show on map: Fictional Rhône Sessions 2027",
   });
   await event.scrollIntoViewIfNeeded();
   const column = page.locator("#edition-results");

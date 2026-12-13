@@ -40,7 +40,7 @@ test("IT visitors find a conference by topic and technology and return to their 
   if (isMobile) {
     await expect(
       list.getByRole("button", {
-        name: "Select Fictional Testing Days 2027",
+        name: "Preview: Fictional Testing Days 2027",
         exact: true,
       }),
     ).toBeVisible();
@@ -68,22 +68,32 @@ test("IT visitors find a conference by topic and technology and return to their 
   expect(new URL(saved).searchParams.get("topic")).toBe("testing-qa");
   expect(new URL(saved).searchParams.get("technology")).toBe("kubernetes");
   const result = list.getByRole("button", {
-    name: "Show on map: Fictional Cloud QA 2027",
+    name: isMobile
+      ? "Preview: Fictional Cloud QA 2027"
+      : "Show on map: Fictional Cloud QA 2027",
   });
   await result.click();
   const preview = page.getByRole("region", {
     name: "Selected edition details",
   });
   if (isMobile) {
-    await expect(map).toBeVisible();
-    await expect(list).toBeHidden();
+    await expect(map).toBeHidden();
+    await expect(list).toBeVisible();
+    await expect(result).toHaveAttribute("aria-expanded", "true");
   }
   await expect(preview.getByText("Hybrid", { exact: true })).toBeVisible();
   await expect(
     preview.getByText("Testing & QA", { exact: true }),
   ).toBeVisible();
   await expect(preview.getByText("Kubernetes", { exact: true })).toBeVisible();
-  await expect(preview.locator(".date-range")).toHaveText("8–12 Mar 2027");
+  if (isMobile) {
+    await expect(result.locator("time").first()).toHaveAttribute(
+      "datetime",
+      "2027-03-08",
+    );
+  } else {
+    await expect(preview.locator(".date-range")).toHaveText("8–12 Mar 2027");
+  }
   const price = preview.locator(".price-amount");
   await expect(price).toBeVisible();
   await expect(price).toHaveText("€240.00");
@@ -152,7 +162,8 @@ test("IT visitors find a conference by topic and technology and return to their 
   ).toBeVisible();
   await expect(page).toHaveURL(saved);
   if (isMobile) {
-    await preview.getByRole("button", { name: "Close details" }).click();
+    await result.click();
+    await expect(preview).toHaveCount(0);
     await expect(result).toBeFocused();
     await expect(list).toBeVisible();
     await expect(map).toBeHidden();

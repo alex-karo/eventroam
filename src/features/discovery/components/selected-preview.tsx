@@ -64,6 +64,7 @@ export function SelectedPreview({
   const { item } = catalogLabels[scope];
   const inline = layout === "list";
   const compactMap = layout === "map";
+  const desktop = layout === "desktop";
   const closeRef = useRef<HTMLButtonElement>(null);
   const selectedId = detailState.status === "idle" ? null : detailState.id;
   useEffect(() => {
@@ -79,16 +80,26 @@ export function SelectedPreview({
   const path = detail ? editionPath(detail.eventSlug, detail.key) : "";
   const description = detail?.shortDescription?.trim();
   const past = detail && isPastEdition(detail, now);
+  const terms = detail?.terms.filter(
+    ({ facet }) =>
+      facet === "topic" || facet === (scope === "it" ? "technology" : "genre"),
+  );
+  const title = !inline && (
+    <h2 className={styles.cardTitle}>
+      {detail?.eventName ?? "Edition details"}
+    </h2>
+  );
   return (
     <section
       ref={panelRef}
-      className={`${styles.detailPanel} ${inline ? styles.inlinePreview : layoutStyles.previewPlacement}`}
+      className={`${styles.detailPanel} ${inline ? styles.inlinePreview : layoutStyles.previewPlacement} ${desktop ? styles.desktopPreview : ""}`}
       aria-live="polite"
       aria-label="Selected edition details"
     >
       {!inline && (
         <header className={styles.cardHeader}>
-          {detail && (
+          {desktop && title}
+          {detail && compactMap && (
             <div className={styles.previewDate}>
               <Dates edition={detail} />
               {(detail.status !== "scheduled" || past) && (
@@ -114,22 +125,7 @@ export function SelectedPreview({
         aria-label="Edition information"
         tabIndex={detail && !inline ? 0 : undefined}
       >
-        {!inline && (
-          <h2 className={styles.cardTitle}>
-            {detail ? (
-              <a
-                href={path}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={`Open ${item} page in a new tab`}
-              >
-                {detail.eventName}
-              </a>
-            ) : (
-              "Edition details"
-            )}
-          </h2>
-        )}
+        {compactMap && title}
         {detailState.status === "loading" && <p>Loading edition details…</p>}
         {detailState.status === "error" && (
           <div role="alert">
@@ -150,24 +146,36 @@ export function SelectedPreview({
                   showAnnounced={false}
                 />
               )}
+              {terms && !compactMap && (
+                <Terms
+                  terms={terms}
+                  firstFacet="topic"
+                  limit={desktop ? 7 : undefined}
+                />
+              )}
+              {desktop && (
+                <div className={styles.previewDate}>
+                  <Dates edition={detail} tentativeIndicator="icon" />
+                  <Status
+                    edition={detail}
+                    now={now}
+                    showScheduled={false}
+                    showAnnounced={false}
+                  />
+                </div>
+              )}
               <div className={styles.previewPlace}>
-                {!inline && <Location edition={detail} compact />}
+                {!inline && (
+                  <Location
+                    edition={detail}
+                    compact
+                    showPrecision={desktop ? "icon" : false}
+                  />
+                )}
                 {!compactMap && <Attendance mode={detail.attendanceMode} />}
                 {compactMap && <TicketPrice edition={detail} now={now} />}
               </div>
-              {!compactMap && (
-                <Terms
-                  terms={detail.terms.filter(
-                    ({ facet }) =>
-                      facet === "topic" ||
-                      facet === (scope === "it" ? "technology" : "genre"),
-                  )}
-                  firstFacet="topic"
-                />
-              )}
-              {layout === "desktop" && (
-                <Size edition={detail} showLabel={false} />
-              )}
+              {!compactMap && <Size edition={detail} showLabel={false} />}
               {!compactMap && <TicketPrice edition={detail} now={now} />}
             </div>
             {description && !compactMap && (

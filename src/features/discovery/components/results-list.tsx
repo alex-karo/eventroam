@@ -1,21 +1,21 @@
 import { Icon } from "@/components/catalog/icons";
-import { durationDays } from "@/catalog/domain/dates";
+import { durationDays, localTodayByZone } from "@/catalog/domain/dates";
 import { placeName, dateRangeParts } from "@/components/catalog/format";
-import type { DiscoverySummary } from "@/catalog/read/contracts";
-import type { ReactNode } from "react";
+import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
+import { useId, type ReactNode, type RefObject } from "react";
 import { hasMapPoint } from "../model/map-area";
+import { ResultCategoryBadges, resultCategories } from "./result-categories";
 
 import layoutStyles from "../discovery.module.css";
 import styles from "./results-list.module.css";
 
-const compactSize = new Intl.NumberFormat("en", {
-  notation: "compact",
-  maximumSignificantDigits: 3,
-});
-
 export function ResultsList({
   results,
+  now,
+  topics,
+  genres,
   selectedId,
+  selectedRowRef,
   error,
   onSelect,
   onClear,
@@ -25,9 +25,13 @@ export function ResultsList({
   areaEmptyDescription = "Move the map or turn Follow map off to see more events.",
 }: Readonly<{
   results: DiscoverySummary[];
+  now: Date;
+  topics: readonly DiscoveryTerm[];
+  genres?: readonly DiscoveryTerm[];
   selectedId: string | null;
+  selectedRowRef?: RefObject<HTMLButtonElement | null>;
   error: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, row: HTMLButtonElement) => void;
   onClear: () => void;
   inlinePreview?: ReactNode;
   areaEmpty?: boolean;
@@ -35,6 +39,9 @@ export function ResultsList({
   incomplete?: boolean;
 }>) {
   const expandable = inlinePreview !== undefined;
+  const listId = useId();
+  const categoriesFor = resultCategories(topics, genres);
+  const todayInZone = localTodayByZone(now);
   return (
     <section
       className={`${layoutStyles.listRegion} ${styles.results}`}
@@ -47,25 +54,37 @@ export function ResultsList({
               const detailLabel =
                 edition.name ?? `${edition.eventName} ${edition.year}`;
               const place = placeName({ ...edition, venueName: null });
+              const today = todayInZone(edition.timeZone);
+              const showYear =
+                edition.startsOn < today ||
+                durationDays(today, edition.endsOn) - 1 > 365;
               const [first, last] = dateRangeParts(
                 edition.startsOn,
                 edition.endsOn,
+                showYear,
               );
-              const days = durationDays(edition.startsOn, edition.endsOn);
               const notMapped = !hasMapPoint(edition);
               const selected = selectedId === edition.id;
               const mapAction = notMapped ? "Select" : "Show on map:";
               const action = expandable ? "Preview:" : mapAction;
+              const categories = categoriesFor(edition);
+              const categoriesId = categories.visible.length
+                ? `${listId}-categories-${edition.id}`
+                : undefined;
               return (
                 <li
                   key={edition.id}
                   className={selected ? styles.selectedEdition : undefined}
                 >
                   <button
+                    ref={selected ? selectedRowRef : undefined}
                     className={styles.editionSelect}
                     type="button"
-                    onClick={() => onSelect(edition.id)}
+                    onClick={(event) =>
+                      onSelect(edition.id, event.currentTarget)
+                    }
                     aria-label={`${action} ${detailLabel}`}
+                    aria-describedby={categoriesId}
                     aria-expanded={expandable ? selected : undefined}
                     aria-pressed={!expandable ? selected : undefined}
                   >
@@ -74,33 +93,28 @@ export function ResultsList({
                         <time dateTime={edition.startsOn}>{first}</time>
                         {edition.endsOn !== edition.startsOn && (
                           <>
-                            –<time dateTime={edition.endsOn}>{last}</time>
+                            –<wbr />
+                            <time dateTime={edition.endsOn}>{last}</time>
                           </>
                         )}
                       </span>
-                      <span>
-                        · {days} {days === 1 ? "day" : "days"}
-                      </span>
-                      {edition.sizeEstimate !== null && (
-                        <span
-                          className={styles.editionSize}
-                          title={`Estimated size: ${edition.sizeEstimate.toLocaleString("en")} people`}
-                        >
-                          <Icon name="people" />≈
-                          {compactSize.format(edition.sizeEstimate)}
+                      {categoriesId && (
+                        <ResultCategoryBadges
+                          id={categoriesId}
+                          {...categories}
+                        />
+                      )}
+                      {expandable && (
+                        <span className={styles.editionDisclosure}>
+                          <Icon name="chevron-down" />
                         </span>
                       )}
                     </span>
-                    <span className={styles.editionNameRow}>
-                      <span
-                        className={styles.editionName}
-                        data-testid="result-name"
-                      >
-                        {edition.eventName}
-                      </span>
-                      {expandable && (
-                        <Icon name={selected ? "chevron-up" : "chevron-down"} />
-                      )}
+                    <span
+                      className={styles.editionName}
+                      data-testid="result-name"
+                    >
+                      {edition.eventName}
                     </span>
                     <span className={styles.editionPlace}>
                       {place || "Location not announced"}
