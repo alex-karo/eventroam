@@ -138,20 +138,33 @@ const locations = (xml: string) =>
     .map((_, node) => load(node).text())
     .get();
 
-function checkCatalogFooters(
-  discoveryPage: CheerioAPI,
-  eventPage: CheerioAPI,
-  editionPage: CheerioAPI,
+function checkCatalogHeader(
+  page: CheerioAPI,
+  origin: string,
+  brand: string,
+  homeLabel: string,
+  heading: string,
 ) {
-  for (const page of [discoveryPage, eventPage, editionPage]) {
-    const footer = page("footer").has("a[href='/privacy']");
+  const logo = page(`header a[aria-label='${homeLabel}']`);
+  assert.equal(new URL(logo.attr("href")!, origin).href, `${origin}/`);
+  assert.equal(logo.text(), brand);
+  const title = page("main h1").clone();
+  title.find("[role='status']").remove();
+  assert.equal(title.text(), heading);
+  const menu = page("header nav[aria-label='Site links']");
+  assert.equal(menu.find("a[href='/privacy']").text(), "Privacy policy");
+  assert.equal(menu.find(`a[href='${apex}']`).text(), "About project");
+  assert.equal(page("footer").length, 0);
+}
+
+function checkCatalogFooters(...pages: CheerioAPI[]) {
+  for (const page of pages) {
+    const footer = page("main + footer");
+    assert.equal(footer.length, 1);
     assert.equal(page("a[href='/privacy']").length, 1);
     assert.equal(footer.find("a[href='/privacy']").text(), "Privacy policy");
     assert.equal(footer.find(`a[href='${apex}']`).text(), "About project");
-  }
-  for (const page of [eventPage, editionPage]) {
-    assert.equal(page("main + footer").length, 1);
-    assert.equal(page("footer [role='status']").length, 0);
+    assert.equal(footer.find("[role='status']").length, 0);
   }
 }
 
@@ -170,7 +183,13 @@ async function checkITPortal(
     it + "/",
     "IT conferences | Eventroam",
   );
-  assert(conferenceRoot("a[href='/privacy']").length);
+  checkCatalogHeader(
+    conferenceRoot,
+    it,
+    "Eventroam.IT",
+    "Eventroam IT conferences",
+    "IT conferences",
+  );
   const conferenceList = load(await get(it, "/?from=2027-03-01&to=2027-03-31"));
   assert.deepEqual(
     conferenceList("#edition-results [data-testid='result-name']")
@@ -264,6 +283,7 @@ async function checkITPortal(
     assert(!page("main").text().includes(fallback));
     assert(page("meta[name=description]").attr("content")?.includes(fallback));
   }
+  checkCatalogFooters(conferenceHistory, conference);
   const structured = JSON.parse(conference(jsonLdSelector).text());
   assert.equal(structured.description, fallback);
   assert.equal(structured.url, it + venuePath);
@@ -540,7 +560,14 @@ async function main() {
       assert(privacy(`a[href="${it}/privacy?analytics=off"]`).length > 0);
     }
     assert.equal(apexPage("a[href='/privacy']").length, 1);
-    checkCatalogFooters(discoveryPage, eventPage, editionPage);
+    checkCatalogHeader(
+      discoveryPage,
+      festivals,
+      "Eventroam.Fest",
+      "Eventroam festivals",
+      "Festivals",
+    );
+    checkCatalogFooters(eventPage, editionPage);
     assert.equal(
       (await httpGet(port, "https://unknown.example", "/privacy")).status,
       404,

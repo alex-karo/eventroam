@@ -4,8 +4,8 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: white;
+  border-radius: var(--panel-radius);
+  background: var(--surface);
   box-shadow: var(--panel-shadow);
 }
 .detailPanel p {
@@ -13,52 +13,53 @@
 }
 .cardHeader {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
   gap: 8px;
   flex: none;
-  padding: 16px 20px 0;
+  padding: 10px 12px 0 20px;
 }
-.detailPanel .cardHeader h2 {
-  margin: 0;
-  align-self: center;
-  max-height: 5.4em;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
+.cardTitle {
+  margin: 0 0 8px;
   font: 700 24px/1.25 var(--font-sans);
   letter-spacing: -0.5px;
 }
-.cardControls {
-  display: flex;
-  gap: 2px;
-}
-.detailPanel .cardControls button {
+.detailPanel .cardClose {
+  grid-column: 2;
+  align-self: start;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: none;
   width: 44px;
   height: 44px;
   padding: 0;
   border-color: transparent;
+  border-radius: var(--panel-radius);
   background: transparent;
 }
-.detailPanel .cardControls button:hover {
+.detailPanel .cardClose:hover {
   background: var(--tint);
 }
-.cardControls button.cardExpand {
-  display: none;
-}
-.cardControls :global(.fact-icon) {
+.cardClose :global(.fact-icon) {
   margin: 0;
 }
 .cardScroll {
+  --scroll-fade: 14px;
   flex: 1 1 auto;
   overflow-y: auto;
   min-height: 0;
-  padding: 8px 20px 20px;
+  padding: 5px 20px var(--scroll-fade);
+  scroll-padding-bottom: var(--scroll-fade);
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
+  mask-image: linear-gradient(
+    black calc(100% - var(--scroll-fade)),
+    transparent
+  );
+}
+.cardScroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .detailPanel h2 a {
   color: var(--ink);
@@ -69,7 +70,9 @@
   align-items: center;
   gap: 8px;
   flex: none;
-  padding: 0 20px 20px;
+  padding: 9px 20px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 .detailPanel .viewEdition {
   display: inline-flex;
@@ -102,18 +105,23 @@
   gap: 4px;
   padding: 0;
 }
-.detailPanel {
-  border-radius: var(--panel-radius);
-}
 .previewFacts {
   display: grid;
-  gap: 8px;
+  gap: 7px;
+}
+.previewPlace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+.previewPlace > :global(.fact) {
+  min-width: 0;
 }
 .detailPanel :global(.fact) {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   font-size: 14px;
   line-height: 22px;
@@ -124,14 +132,20 @@
   margin: 2px 0 0;
 }
 .previewDate {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  overflow-wrap: anywhere;
 }
-.previewDate :global(.fact) {
+.detailPanel .previewDate :global(.fact) {
   font-size: 15px;
 }
+.previewDate :global(.date-range) {
+  font-weight: 600;
+}
 .detailPanel .previewDate :global(.edition-state) {
-  margin: 0 0 0 28px;
+  margin: 0;
   color: var(--muted);
   font-size: 12px;
 }
@@ -141,14 +155,14 @@
   font-weight: 700;
 }
 .detailPanel :global(.fact-tags) {
-  margin: 0 0 10px;
+  margin: 0;
 }
 .detailPanel
   :global(.fact-tags)
   :is(:global(.term-topic), :global(.term-genre)) {
   border-color: transparent;
   border-radius: var(--panel-radius);
-  padding: 3px 9px;
+  padding: 3px 8px;
   font-size: 12px;
 }
 .detailPanel :global(.fact-tags) :global(.term-topic) {
@@ -157,37 +171,56 @@
   font-weight: 500;
 }
 .detailPanel .previewSummary {
-  margin: 16px 0 0;
+  margin: 12px 0 0;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.6;
 }
 @media (max-width: 740px) {
+  .detailPanel :is(button, .viewEdition),
+  .detailPanel .cardFooter :global(.external-link) {
+    border-radius: 0;
+  }
   .detailPanel {
-    display: grid;
-    grid-template-rows: auto minmax(3rem, 1fr) auto;
-    border-radius: 16px 16px 0 0;
     box-shadow: 0 -4px 16px #15152218;
   }
+  .detailPanel:not(:has(.cardFooter)) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
   .detailPanel .cardScroll {
-    /* Keep long facts out of the card's minimum height. */
-    contain: size;
-    padding: 8px 16px 16px;
+    padding-inline: 16px;
   }
-  .detailPanel .cardHeader {
-    padding: 8px 16px 0;
+  .cardHeader {
+    padding: 4px 8px 0 16px;
   }
-  .detailPanel .cardHeader h2 {
-    max-height: 2.5em;
-    font-size: 20px;
+  .cardTitle {
+    font-size: 19px;
+    line-height: 1.18;
   }
-  .detailPanel .cardFooter {
-    padding: 0 16px 12px;
+  .cardFooter {
+    padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   }
-  .cardControls button.cardExpand {
-    display: inline-flex;
+  .detailPanel .previewPrice {
+    margin-top: 3px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
   }
-  .detailPanel[data-expanded="false"] .cardMore {
-    display: none;
+  .detailPanel .previewSummary {
+    margin-top: 9px;
+    line-height: 1.45;
+  }
+}
+@media (max-width: 345px) {
+  .cardHeader {
+    padding-left: 12px;
+  }
+  .detailPanel .cardScroll {
+    padding-inline: 12px;
+  }
+  .cardTitle {
+    font-size: 17px;
+  }
+  .detailPanel .previewDate :global(.fact) {
+    font-size: 14px;
   }
 }

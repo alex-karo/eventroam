@@ -1,0 +1,109 @@
+.headerSearch {
+  flex: 1;
+  min-width: 0;
+  max-width: 480px;
+  margin-inline-start: auto;
+}
+.headerSearch .openSearch,
+.headerSearch .closeSearch {
+  display: none;
+  min-width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--surface);
+}
+.headerSearch :is(.openSearch, .closeSearch):hover {
+  background: rgb(255 255 255 / 12%);
+}
+.headerSearch :is(.openSearch, .closeSearch):focus-visible {
+  outline-color: var(--tint);
+  outline-offset: -2px;
+}
+.headerSearch .openSearch:has(span) {
+  flex-direction: row-reverse;
+  padding-inline-end: 8px;
+}
+.openSearch span {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.searchControls {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+}
+.nameSearch {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 44px;
+  background: #262536;
+  color: var(--surface);
+  box-shadow: inset 0 0 0 1px #707085;
+}
+.nameSearch input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+.nameSearch input::placeholder {
+  color: #bab9c9;
+  opacity: 1;
+}
+.headerSearch .nameSearch button {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+.headerSearch .nameSearch button:hover {
+  background: rgb(255 255 255 / 12%);
+}
+.headerSearch .nameSearch :is(button, input):focus-visible {
+  outline-color: var(--tint);
+  outline-offset: -3px;
+}
+@media (max-width: 740px) {
+  .headerSearch {
+    display: flex;
+    justify-content: flex-end;
+    max-width: none;
+    margin-inline-start: 0;
+  }
+  .headerSearch[data-search-expanded="false"] .searchControls {
+    display: none;
+  }
+  .headerSearch[data-search-expanded="false"] .openSearch,
+  .headerSearch .closeSearch {
+    display: inline-flex;
+    max-width: 100%;
+  }
+  .searchControls {
+    flex: 1;
+  }
+  .headerSearch .nameSearch input {
+    padding-inline-start: 10px;
+    font-size: 16px;
+  }
+}

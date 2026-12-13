@@ -1,3 +1,5 @@
+import type { MapArea } from "@/features/discovery/model/map-area";
+
 export type Camera = { longitude: number; latitude: number; zoom: number };
 export type DiscoveryVisit = {
   rootUrl: string;
@@ -6,6 +8,7 @@ export type DiscoveryVisit = {
   selectedId: string | null;
   followMap: boolean;
   listLimit?: number;
+  areaList?: { area: MapArea; scroll: number };
 };
 const stateKey = "eventroamDiscovery";
 const storagePrefix = "eventroam:discovery:";
@@ -56,6 +59,18 @@ export function readVisit(token: string | null): DiscoveryVisit | null {
     ) {
       return null;
     }
+    const area = value.areaList?.area;
+    const areaScroll = value.areaList?.scroll;
+    const validArea =
+      area &&
+      Number.isFinite(area.west) &&
+      Number.isFinite(area.east) &&
+      Number.isFinite(area.south) &&
+      Number.isFinite(area.north) &&
+      area.west <= area.east &&
+      -90 <= area.south &&
+      area.south <= area.north &&
+      area.north <= 90;
     return {
       rootUrl: `${url.pathname}${url.search}`,
       camera: c,
@@ -64,6 +79,15 @@ export function readVisit(token: string | null): DiscoveryVisit | null {
       followMap: value.followMap ?? true,
       ...(Number.isSafeInteger(value.listLimit) && value.listLimit > 0
         ? { listLimit: value.listLimit }
+        : {}),
+      ...(validArea
+        ? {
+            areaList: {
+              area,
+              scroll:
+                Number.isFinite(areaScroll) && areaScroll >= 0 ? areaScroll : 0,
+            },
+          }
         : {}),
     };
   } catch {

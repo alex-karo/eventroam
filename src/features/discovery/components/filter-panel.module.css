@@ -5,7 +5,7 @@
   padding: 0;
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--panel-radius);
   background: white;
   box-shadow: var(--panel-shadow);
 }
@@ -326,7 +326,19 @@
   border-color: var(--accent);
 }
 @media (max-width: 740px) {
+  .filterPanel,
+  .filterPanel
+    :is(
+      .filterShortcuts button,
+      .filterActions button,
+      .filterClose,
+      .filterClearAll,
+      .filterRangeClear
+    ) {
+    border-radius: 0;
+  }
   .filterActions {
+    border-radius: 0;
     padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
   .filterInputPair {
@@ -372,9 +384,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
   }
-}
-.filterPanel {
-  border-radius: var(--panel-radius);
 }
 .filterPanel
   :where(

@@ -1,4 +1,4 @@
-import { openFilter } from "./discovery-controls";
+import { expectCompactMobileHeader, openFilter } from "./discovery-controls";
 import { expect, test } from "./fixtures";
 
 const it = "http://it.localhost:3137";
@@ -6,9 +6,29 @@ const period = "from=2027-03-01&to=2027-03-31";
 const edition = "/events/fictional-cloud-qa/helsinki-2027";
 
 test("IT visitors find a conference by topic and technology and return to their selection", async ({
+  isMobile,
   page,
-}, testInfo) => {
+}) => {
   await page.goto(`${it}/?${period}&view=list`);
+  const list = page.getByRole("region", { name: "List results" });
+  const map = page.getByRole("region", { name: "Map results" });
+  const toggle = page.locator('[aria-controls="edition-results"]');
+  const followMap = page.getByRole("checkbox", { name: "Follow map" });
+  await expect(list).toBeVisible();
+  if (isMobile) {
+    await expectCompactMobileHeader(page, "Eventroam IT conferences");
+    await expect(map).toBeHidden();
+    await expect(toggle).toHaveCount(1);
+    await expect(toggle).toHaveAccessibleName("Show map");
+    await expect(followMap).toHaveCount(0);
+    await expect(page.getByText("2 conferences", { exact: true })).toHaveCount(
+      1,
+    );
+  }
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveAccessibleName(
+    isMobile ? "2 conferences" : "IT conferences",
+  );
   await openFilter(page, "Topics");
   await page.getByRole("checkbox", { name: "Testing & QA" }).check();
   await page.getByRole("button", { name: "Show 2 events" }).click();
@@ -17,6 +37,14 @@ test("IT visitors find a conference by topic and technology and return to their 
     "Fictional Cloud QA",
     "Fictional Testing Days",
   ]);
+  if (isMobile) {
+    await expect(
+      list.getByRole("button", {
+        name: "Select Fictional Testing Days 2027",
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
   await expect(
     page.getByRole("button", { name: "Topics: Testing & QA" }),
   ).toHaveText(/Topics\s*· 1/);
@@ -30,16 +58,26 @@ test("IT visitors find a conference by topic and technology and return to their 
   await page.getByRole("checkbox", { name: "Kubernetes" }).check();
   await page.getByRole("button", { name: "Show 1 event" }).click();
   await expect(names).toHaveText(["Fictional Cloud QA"]);
+  await expect(heading).toHaveAccessibleName(
+    isMobile ? "1 conference" : "IT conferences",
+  );
   await expect(
     page.getByRole("button", { name: "Tech: Kubernetes" }),
   ).toHaveText(/Tech\s*· 1/);
   const saved = page.url();
   expect(new URL(saved).searchParams.get("topic")).toBe("testing-qa");
   expect(new URL(saved).searchParams.get("technology")).toBe("kubernetes");
-  await names.click();
+  const result = list.getByRole("button", {
+    name: "Show on map: Fictional Cloud QA 2027",
+  });
+  await result.click();
   const preview = page.getByRole("region", {
     name: "Selected edition details",
   });
+  if (isMobile) {
+    await expect(map).toBeVisible();
+    await expect(list).toBeHidden();
+  }
   await expect(preview.getByText("Hybrid", { exact: true })).toBeVisible();
   await expect(
     preview.getByText("Testing & QA", { exact: true }),
@@ -47,17 +85,13 @@ test("IT visitors find a conference by topic and technology and return to their 
   await expect(preview.getByText("Kubernetes", { exact: true })).toBeVisible();
   await expect(preview.locator(".date-range")).toHaveText("8–12 Mar 2027");
   const price = preview.locator(".price-amount");
-  const mobile = testInfo.project.name === "mobile";
-  if (mobile) {
-    await expect(price).toBeHidden();
-    await preview.getByRole("button", { name: "Expand details" }).click();
-  }
   await expect(price).toBeVisible();
   await expect(price).toHaveText("€240.00");
-  if (mobile) {
-    await preview.getByRole("button", { name: "Collapse details" }).click();
-    await expect(price).toBeHidden();
-  }
+  await price.scrollIntoViewIfNeeded();
+  await expect(price).toBeInViewport();
+  await expect(
+    preview.getByRole("link", { name: "View conference" }),
+  ).toBeInViewport();
   const opened = page.waitForEvent("popup");
   await preview.getByRole("link", { name: "View conference" }).click();
   const detail = await opened;
@@ -117,9 +151,31 @@ test("IT visitors find a conference by topic and technology and return to their 
     preview.getByRole("link", { name: "View conference" }),
   ).toBeVisible();
   await expect(page).toHaveURL(saved);
+  if (isMobile) {
+    await preview.getByRole("button", { name: "Close details" }).click();
+    await expect(result).toBeFocused();
+    await expect(list).toBeVisible();
+    await expect(map).toBeHidden();
+    await expect(toggle).toHaveAccessibleName("Show map");
+    await toggle.click();
+    await expect(map).toBeVisible();
+    await expect(list).toBeHidden();
+    await expect(toggle).toHaveCount(1);
+    await expect(toggle).toHaveAccessibleName("Expand list");
+    await expect(followMap).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /^List these\b/ }),
+    ).toHaveCount(0);
+    await expect(heading).toHaveAccessibleName("1 conference");
+    await expect(page.getByText("1 conference", { exact: true })).toHaveCount(
+      1,
+    );
+  }
   await page.goto(saved);
   await expect(names).toHaveText(["Fictional Cloud QA"]);
-  await page.getByRole("link", { name: "Eventroam IT conferences" }).click();
+  const brand = page.getByRole("link", { name: "Eventroam IT conferences" });
+  await expect(brand).toHaveText("Eventroam.IT");
+  await brand.click();
   await expect(page).toHaveURL(it + "/");
   await expect(
     page.getByRole("button", { name: "Tech", exact: true }),

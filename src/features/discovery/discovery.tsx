@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { captureAnalytics } from "@/site/analytics-client";
-import { CatalogFooter } from "@/components/site/catalog-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { DiscoveryCatalog } from "@/catalog/read/contracts";
 import { DiscoveryNotices } from "./components/discovery-notices";
-import {
-  DiscoveryResults,
-  ResultsStatus,
-} from "./components/discovery-results";
+import { DiscoveryResults } from "./components/discovery-results";
+import { DiscoverySearch } from "./components/discovery-search";
 import { DiscoveryToolbar } from "./components/discovery-toolbar";
 import { FilterPanel } from "./components/filter-panel";
 import { MonthStrip } from "./components/month-strip";
@@ -28,6 +32,21 @@ import styles from "./discovery.module.css";
 
 const searchErrorId = "search-error";
 const wideLayout = "(min-width: 741px)";
+const mobileLayout = "(max-width: 740px)";
+
+function subscribeToMobileLayout(listener: () => void) {
+  const query = window.matchMedia(mobileLayout);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+function readMobileLayout() {
+  return window.matchMedia(mobileLayout).matches;
+}
+
+function readServerLayout() {
+  return false;
+}
 
 export function Discovery({
   apexHref,
@@ -52,6 +71,11 @@ export function Discovery({
 }>) {
   const { catalog, status, retry } = useDiscoveryCatalog(initialCatalog);
   const catalogReady = status === "ready";
+  const isMobile = useSyncExternalStore(
+    subscribeToMobileLayout,
+    readMobileLayout,
+    readServerLayout,
+  );
   const today = useMemo(() => new Date(initialNow), [initialNow]);
   const filters = useDiscoveryFilters({
     initialFilters,
@@ -68,7 +92,6 @@ export function Discovery({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const monthsRef = useRef<HTMLDivElement>(null);
   const resultsPanelRef = useRef<HTMLDivElement>(null);
-  const [legendHost, setLegendHost] = useState<HTMLDivElement | null>(null);
   const mapLayout = useMemo<MapLayout>(
     () => ({
       readViewport(canvas) {
@@ -108,6 +131,7 @@ export function Discovery({
   );
   const visit = useDiscoveryVisit({
     initialView,
+    isMobile,
     applied,
     vocabulary: catalog,
     selectedId,
@@ -126,7 +150,14 @@ export function Discovery({
   });
 
   const [mapArea, setMapArea] = useState<MapArea | null>(null);
-  const activeArea = catalogReady && visit.followMap ? mapArea : null;
+  const mobileListArea =
+    isMobile && visit.view === "list" ? visit.listArea : null;
+  const desktopArea =
+    catalogReady && !isMobile && visit.followMap ? mapArea : null;
+  const activeArea = mobileListArea ?? desktopArea;
+  const mobileMapArea =
+    isMobile && visit.view === "map" && catalogReady ? mapArea : null;
+  const previewArea = mobileMapArea ?? activeArea;
   const results = useMemo(
     () =>
       invalidUrl
@@ -135,15 +166,19 @@ export function Discovery({
     [invalidUrl, catalog, applied, today],
   );
   const listResults = activeArea ? filterMapArea(results, activeArea) : results;
+  const mobileAreaCount = useMemo(
+    () => (mobileMapArea ? filterMapArea(results, mobileMapArea).length : null),
+    [mobileMapArea, results],
+  );
   const preview = useMemo(() => {
     if (!panel) {
       return null;
     }
-    const summaries = activeArea
-      ? filterMapArea(catalog.summaries, activeArea)
+    const summaries = previewArea
+      ? filterMapArea(catalog.summaries, previewArea)
       : catalog.summaries;
     return previewFilters(summaries, pending, catalog, today);
-  }, [panel, activeArea, catalog, pending, today]);
+  }, [panel, previewArea, catalog, pending, today]);
 
   const closeOnEscape = useEffectEvent(() => {
     if (panel) {
@@ -189,9 +224,31 @@ export function Discovery({
 
   const clearFilters = () => filters.clear(visit.pushFilters);
 
+  function showMobileAreaList() {
+    if (mobileMapArea && mobileAreaCount) {
+      visit.switchView("list", mobileMapArea);
+    }
+  }
+
   return (
     <div ref={rootRef} className={styles.discovery}>
-      <SiteHeader scope={scope} catalogHref={catalogHref} />
+      <SiteHeader
+        scope={scope}
+        catalogHref={catalogHref}
+        apexHref={apexHref}
+        search={
+          <DiscoverySearch
+            scope={scope}
+            activeQuery={applied.q}
+            query={filters.query}
+            searchError={filters.searchError}
+            searchErrorId={searchErrorId}
+            disabled={!catalogReady}
+            onQueryChange={filters.changeQuery}
+            onSearch={() => filters.search(visit.pushFilters)}
+          />
+        }
+      />
       <div className={styles.discoveryStage}>
         <DiscoveryToolbar
           toolbarRef={toolbarRef}
@@ -199,13 +256,8 @@ export function Discovery({
           applied={applied}
           vocabulary={catalog}
           panel={panel}
-          query={filters.query}
-          searchError={filters.searchError}
-          searchErrorId={searchErrorId}
           triggers={filters.triggers}
           disabled={!catalogReady}
-          onQueryChange={filters.changeQuery}
-          onSearch={() => filters.search(visit.pushFilters)}
           onOpenPanel={filters.openPanel}
           onClear={clearFilters}
         />
@@ -246,7 +298,6 @@ export function Discovery({
         <DiscoveryResults
           panelRef={resultsPanelRef}
           mapLayout={mapLayout}
-          legendHost={legendHost}
           scope={scope}
           results={results}
           mapTopics={{ terms: catalog.topics, selected: applied.topics }}
@@ -260,8 +311,13 @@ export function Discovery({
           }
           catalogStatus={status}
           onCatalogRetry={retry}
+          isMobile={isMobile}
           listResults={listResults}
           activeArea={activeArea}
+          mobileAreaCount={mobileAreaCount}
+          mobileListInMapArea={mobileListArea !== null}
+          onListThisArea={showMobileAreaList}
+          onShowAll={() => visit.switchView("list")}
           mapArea={mapArea}
           onAreaChange={setMapArea}
           viewToggle={viewToggle}
@@ -282,16 +338,6 @@ export function Discovery({
           today={today}
         />
       </div>
-      <CatalogFooter apexHref={apexHref}>
-        {(catalogReady || invalidUrl) && (
-          <ResultsStatus
-            results={listResults}
-            activeArea={activeArea}
-            invalidUrl={invalidUrl}
-            legendRef={setLegendHost}
-          />
-        )}
-      </CatalogFooter>
     </div>
   );
 }

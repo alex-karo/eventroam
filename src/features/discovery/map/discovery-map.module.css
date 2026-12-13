@@ -8,7 +8,8 @@
   gap: 0.25rem;
 }
 
-.controls button {
+.controls button,
+.legendControl[type="button"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -37,11 +38,39 @@
 }
 
 .controls button:hover,
-.controls button:focus-visible {
+.controls button:focus-visible,
+.legendControl[type="button"]:hover,
+.legendControl[type="button"]:focus-visible {
   background: var(--tint);
 }
 
+.legendControl {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 12px;
+  height: 44px;
+}
+
+.legendSymbols {
+  display: grid;
+  grid-template-columns: repeat(2, 15px);
+  gap: 2px;
+}
+
+.legendSymbols svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 2px;
+}
+
 @media (min-width: 741px) {
+  .legendControl {
+    top: var(--stage-inset);
+    left: var(--map-panel-left);
+  }
+
   .controls {
     bottom: calc(2.75rem + var(--analytics-banner-height, 0px));
   }
@@ -58,15 +87,49 @@
   }
 }
 
+@media (min-width: 741px) and (max-width: 1100px) {
+  .legendControl {
+    top: calc(var(--stage-inset) + var(--toolbar-space));
+  }
+}
+
 @media (max-width: 740px) {
+  .mapShell {
+    --map-control-top: var(--mobile-map-control-top, 68px);
+  }
+
+  :global([data-selected="true"]) .mapShell {
+    --map-control-top: 10px;
+  }
+
   .controls {
-    bottom: calc(32px + env(safe-area-inset-bottom));
-    flex-direction: row;
+    inset: var(--map-control-top) auto auto 10px;
+    gap: 4px;
+  }
+
+  .legendControl {
+    inset: calc(var(--map-control-top) + 92px) auto auto 10px;
+  }
+
+  .controls button[type="button"],
+  .legendControl[type="button"] {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 0;
   }
 
   .controls button {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
+    position: relative;
+  }
+
+  .controls button::after,
+  .legendControl::after {
+    /* Keep a 44 px touch target around each 40 px button. */
+    position: absolute;
+    inset: -3px;
+    content: "";
   }
 }
 
@@ -201,10 +264,13 @@
 }
 @media (max-width: 740px) {
   .mapFallback {
-    top: 12px;
-    left: 12px;
-    right: 12px;
-    max-height: calc(100% - 24px);
+    --map-fallback-top: var(--mobile-map-control-top, 68px);
+    inset: var(--map-fallback-top) 10px auto;
+    max-height: calc(100% - var(--map-fallback-top) - 10px);
     overflow: auto;
+  }
+
+  :global([data-selected="true"]) .mapFallback {
+    --map-fallback-top: 10px;
   }
 }

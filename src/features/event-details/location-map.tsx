@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as mapboxgl from "mapbox-gl/esm";
-import { mapboxRequest } from "@/site/mapbox";
+import { applyMapboxPalette, mapboxRequest, mapboxStyle } from "@/site/mapbox";
 import styles from "./location-map.module.css";
 
 export function locationZoom(precision: string) {
@@ -22,6 +22,7 @@ export function LocationMap({
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState(false);
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+  const style = mapboxStyle();
   useEffect(() => {
     if (!token || !container.current) {
       return;
@@ -39,26 +40,30 @@ export function LocationMap({
         if (!gl.supported()) {
           throw new Error("Map unavailable");
         }
-        map = new gl.Map({
+        const instance = new gl.Map({
           container: container.current,
           accessToken: token,
-          style:
-            process.env.NEXT_PUBLIC_MAPBOX_STYLE ||
-            "mapbox://styles/mapbox/streets-v12",
+          style,
           center: [longitude, latitude],
           zoom: locationZoom(precision),
           scrollZoom: false,
           attributionControl: true,
           transformRequest: mapboxRequest,
         });
-        map.addControl(
+        map = instance;
+        instance.once("style.load", () => {
+          if (!disposed) {
+            applyMapboxPalette(instance, style);
+          }
+        });
+        instance.addControl(
           new gl.NavigationControl({ showCompass: false }),
           "top-right",
         );
-        marker = new gl.Marker({ color: "#151522" })
+        marker = new gl.Marker({ color: "#5144B5" })
           .setLngLat([longitude, latitude])
-          .addTo(map);
-        map.on("error", () => setError(true));
+          .addTo(instance);
+        instance.on("error", () => setError(true));
         observer = new ResizeObserver(() => map?.resize());
         observer.observe(container.current);
       } catch {
@@ -74,7 +79,7 @@ export function LocationMap({
       marker?.remove();
       map?.remove();
     };
-  }, [token, latitude, longitude, precision]);
+  }, [token, style, latitude, longitude, precision]);
   return (
     <div className={styles.map}>
       {token && (

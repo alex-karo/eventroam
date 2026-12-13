@@ -37,7 +37,7 @@
 .groupMarker:hover .groupDial,
 .groupMarker[aria-expanded="true"] .groupDial {
   box-shadow:
-    0 0 0 2px var(--ink),
+    0 0 0 2px var(--accent),
     0 2px 6px #15152244;
 }
 
@@ -132,6 +132,16 @@
   text-align: center;
 }
 
+@media (max-width: 740px) {
+  .groupStatus {
+    top: max(68px, 28%);
+    inset-inline: 58px 10px;
+    max-width: min(230px, calc(100% - 68px));
+    margin-inline: auto;
+    transform: none;
+  }
+}
+
 .genreSymbol {
   box-sizing: border-box;
   width: 30px;
@@ -148,19 +158,14 @@
   width: 30px;
   height: 30px;
   place-items: center;
-  pointer-events: none;
+  /* Mapbox sets inline pointer events when it shows the marker. */
+  pointer-events: none !important;
 }
 
-.festivalFlag {
-  position: absolute;
-  top: 50%;
-  left: 100%;
-  transform: translateY(-50%);
-}
-
-.selectedFestivalMarker[data-flag-side="left"] .festivalFlag {
-  right: 100%;
-  left: auto;
+.selectedFestivalMarker .genreSymbol {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 1px 5px #15152244;
 }
 
 .spokeName {
@@ -250,22 +255,6 @@
   .spokeMarker:hover .spokeCaption {
     display: grid;
   }
-}
-
-.legendTrigger[type="button"] {
-  min-height: 34px;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  white-space: nowrap;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.legendTrigger[type="button"]:hover {
-  background: transparent;
-  color: var(--accent);
 }
 
 .legendDialog {

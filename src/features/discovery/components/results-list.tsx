@@ -19,6 +19,7 @@ export function ResultsList({
   onClear,
   incomplete = false,
   areaEmpty = false,
+  areaEmptyDescription = "Move the map or turn Follow map off to see more events.",
 }: Readonly<{
   scope?: HomeScope;
   results: DiscoverySummary[];
@@ -27,6 +28,7 @@ export function ResultsList({
   onSelect: (id: string) => void;
   onClear: () => void;
   areaEmpty?: boolean;
+  areaEmptyDescription?: string;
   incomplete?: boolean;
 }>) {
   const { item } = catalogLabels[scope];
@@ -123,7 +125,7 @@ export function ResultsList({
               {areaEmpty ? (
                 <>
                   <p>No events in this map area.</p>
-                  <p>Move the map or turn Follow map off to see more events.</p>
+                  <p>{areaEmptyDescription}</p>
                 </>
               ) : (
                 <>

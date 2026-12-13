@@ -15,7 +15,7 @@ import type { FeatureCollection, GeoJsonProperties, Point } from "geojson";
 import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import type { Camera } from "@/site/discovery-context";
-import { mapboxRequest } from "@/site/mapbox";
+import { applyMapboxPalette, mapboxRequest, mapboxStyle } from "@/site/mapbox";
 import { hasMapPoint, type MapArea } from "../model/map-area";
 import { MapLegend } from "./festival-map-overlays";
 import { FestivalGroupExpansion } from "./festival-group-expansion";
@@ -32,10 +32,7 @@ import {
   festivalLabelLayer,
   festivalMaxZoom,
 } from "./festival-map-layers";
-import {
-  positionFestivalFlag,
-  updateFestivalFlag,
-} from "./selected-festival-marker";
+import { createMarkerSymbol } from "./map-marker-symbol";
 import { selectionOffset, type Rect } from "./selection-visibility";
 import { useMapGroup } from "./use-map-group";
 import styles from "./discovery-map.module.css";
@@ -59,8 +56,8 @@ type Props = {
   selectedId: string | null;
   onSelect: (id: string) => void;
   cardRef: RefObject<HTMLElement | null>;
+  viewToggle?: RefObject<HTMLButtonElement | null>;
   layout: MapLayout;
-  legendHost?: HTMLDivElement | null;
   restoreCamera: Camera | null;
   preserveSelectionCamera: boolean;
   onCameraChange: (camera: Camera) => void;
@@ -191,8 +188,9 @@ function placeSelectedMarker(
     summary.longitude +
     360 * Math.round((instance.getCenter().lng - summary.longitude) / 360);
   const coords: [number, number] = [longitude, summary.latitude];
-  const element = marker.getElement();
-  updateFestivalFlag(element, summary, model);
+  const icon = createMarkerSymbol(model.editionMarker(summary).marker);
+  icon.classList.add(festivalStyles.genreSymbol);
+  marker.getElement().replaceChildren(icon);
   marker.setLngLat(coords).addTo(instance);
   return coords;
 }
@@ -203,7 +201,7 @@ function panSelectionIntoView(
   coords: [number, number] | null,
   readViewport: MapLayout["readViewport"],
   zoomControls: HTMLDivElement | null,
-  flagHeight: number | undefined,
+  legendButton: HTMLButtonElement | null,
 ) {
   if (!instance || !element?.clientWidth || !element.clientHeight || !coords) {
     return;
@@ -218,7 +216,7 @@ function panSelectionIntoView(
     { x: projected.x + rect.left, y: projected.y + rect.top },
     viewport,
     obstruction ?? null,
-    flagHeight,
+    legendButton?.getBoundingClientRect(),
   );
   if (Math.abs(offset.x) > 0.5 || Math.abs(offset.y) > 0.5) {
     instance.panTo(coords, {
@@ -262,12 +260,12 @@ function readMapArea(
     instance.getPitch() === 0
   ) {
     const canvas = element.getBoundingClientRect();
-    const { viewport } = readViewport(canvas);
+    const { viewport, wide } = readViewport(canvas);
     const { left, top, bottom } = viewport;
-    const right = Math.min(
-      viewport.right,
-      zoomControls?.getBoundingClientRect().left ?? viewport.right,
-    );
+    const right =
+      wide && zoomControls
+        ? Math.min(viewport.right, zoomControls.getBoundingClientRect().left)
+        : viewport.right;
     if (left < right && top < bottom) {
       const northwest = instance.unproject([
         left - canvas.left,
@@ -534,6 +532,7 @@ function useDiscoveryMap({
 }: Readonly<Props>) {
   const container = useRef<HTMLDivElement>(null);
   const zoomControls = useRef<HTMLDivElement>(null);
+  const legendButton = useRef<HTMLButtonElement>(null);
   const { readViewport } = layout;
   const map = useRef<mapboxgl.Map | null>(null);
   const loadedMap = useRef<mapboxgl.Map | null>(null);
@@ -607,29 +606,12 @@ function useDiscoveryMap({
       latestModel.current,
     );
   }, []);
-  const positionFlag = useCallback(() => {
-    const instance = map.current;
-    const marker = selectedMarker.current;
-    if (!instance || !marker?.getElement().isConnected) {
-      return;
-    }
-    const canvas = instance.getContainer().getBoundingClientRect();
-    const { viewport, wide, cardRect } = readViewport(canvas);
-    const { x, y } = instance.project(marker.getLngLat());
-    return positionFestivalFlag(
-      marker.getElement(),
-      { x: canvas.left + x, y: canvas.top + y },
-      viewport,
-      wide ? cardRect : (zoomControls.current?.getBoundingClientRect() ?? null),
-    );
-  }, [readViewport]);
   const revealSelection = useCallback(() => {
     if (pendingAreaReport.current) {
       pendingAreaReport.current.revealSelection = true;
       return;
     }
     const coords = updateSelectedMarker();
-    const flagHeight = positionFlag();
     if (!shouldPreserveCamera()) {
       panSelectionIntoView(
         map.current,
@@ -637,10 +619,10 @@ function useDiscoveryMap({
         coords,
         readViewport,
         zoomControls.current,
-        flagHeight,
+        legendButton.current,
       );
     }
-  }, [positionFlag, readViewport, shouldPreserveCamera, updateSelectedMarker]);
+  }, [readViewport, shouldPreserveCamera, updateSelectedMarker]);
   const reportAreaOnRender = useCallback(() => {
     const instance = map.current;
     if (!instance || pendingAreaReport.current) {
@@ -682,9 +664,7 @@ function useDiscoveryMap({
     latestModel.current = model;
   }, [model]);
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-  const style =
-    process.env.NEXT_PUBLIC_MAPBOX_STYLE ||
-    "mapbox://styles/mapbox/streets-v12";
+  const style = mapboxStyle();
   useEffect(() => {
     reportArea();
   }, [followMap, error, token]);
@@ -724,10 +704,12 @@ function useDiscoveryMap({
             return;
           }
         }
+        const element = container.current;
         const instance = new gl.Map({
-          container: container.current,
+          container: element,
           accessToken: token,
           style,
+          projection: "mercator",
           center: [0, 20],
           zoom: 1.25,
           maxZoom: festivalMaxZoom,
@@ -749,12 +731,20 @@ function useDiscoveryMap({
         });
         observer = new ResizeObserver(() => {
           instance.resize();
-          if (fitInitially()) {
+          const fitted = fitInitially();
+          if (fitted) {
             reportAreaOnRender();
           }
           revealSelection();
+          if (
+            !fitted &&
+            loadedMap.current &&
+            !readViewport(element.getBoundingClientRect()).wide
+          ) {
+            reportAreaOnRender();
+          }
         });
-        observer.observe(container.current);
+        observer.observe(element);
         instance.on("error", () =>
           setError("Map could not load. Use the list to explore editions."),
         );
@@ -762,6 +752,7 @@ function useDiscoveryMap({
           if (disposed) {
             return;
           }
+          applyMapboxPalette(instance, style);
           addEditionLayers(
             instance,
             readEditionData(),
@@ -810,7 +801,6 @@ function useDiscoveryMap({
       });
       instance.on("zoomstart", () => dismissGroup());
       instance.on("moveend", (event) => {
-        positionFlag();
         if (isInitialFitPending()) {
           return;
         }
@@ -829,7 +819,6 @@ function useDiscoveryMap({
         if (!pending) {
           return;
         }
-        // Mapbox changes between globe and flat projections during rendering.
         pendingAreaReport.current = null;
         reportArea();
         if (pending.revealSelection) {
@@ -860,7 +849,6 @@ function useDiscoveryMap({
     style,
     fitInitially,
     isInitialFitPending,
-    positionFlag,
     revealSelection,
     preserveCurrentCamera,
     reportAreaOnRender,
@@ -878,12 +866,10 @@ function useDiscoveryMap({
     }
     showPreview(null);
     updateSelectedMarker();
-    positionFlag();
   }, [
     data,
     dismissGroup,
     fitInitially,
-    positionFlag,
     reportAreaOnRender,
     updateSelectedMarker,
   ]);
@@ -918,6 +904,7 @@ function useDiscoveryMap({
   return {
     container,
     zoomControls,
+    legendButton,
     configured: Boolean(token),
     error,
     group,
@@ -942,6 +929,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
   const {
     container,
     zoomControls,
+    legendButton,
     configured,
     error,
     zoomIn,
@@ -954,7 +942,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
 
   if (!configured) {
     return (
-      <div className={styles.mapFallback} role="status">
+      <div className={styles.mapFallback} data-map-fallback role="status">
         Map is not configured. Explore editions in the list.
       </div>
     );
@@ -981,11 +969,11 @@ export function DiscoveryMap(props: Readonly<Props>) {
           </button>
         </div>
       )}
-      {!error && props.legendHost && (
+      {!error && (
         <MapLegend
           topics={props.mapTopics.terms}
           genres={props.festivalGenres?.terms}
-          host={props.legendHost}
+          triggerRef={legendButton}
         />
       )}
       {!error && group && (
@@ -995,12 +983,14 @@ export function DiscoveryMap(props: Readonly<Props>) {
           model={model}
           readViewport={props.layout.readViewport}
           controls={zoomControls}
+          legend={legendButton}
+          viewToggle={props.viewToggle}
           onClose={closeGroup}
           onSelect={selectGroupEdition}
         />
       )}
       {error && (
-        <div className={styles.mapFallback} role="status">
+        <div className={styles.mapFallback} data-map-fallback role="status">
           {error}
         </div>
       )}

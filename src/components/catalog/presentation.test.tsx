@@ -363,7 +363,9 @@ test("Edition opening shows facts, price and booking links", () => {
       .map((_, el) => $(el).attr("href"))
       .get(),
   ).toEqual(edition.links.slice(1, 3).map((link) => link.url));
-  expect($(".edition-headline").children("h1 + .fact-tags")).toHaveLength(1);
+  expect($(".edition-key-facts ~ [aria-label='Classifications']")).toHaveLength(
+    1,
+  );
   const channels = booking.children(".external-links + .edition-channels");
   expect(channels.find(".edition-channel-row a").first().attr("href")).toBe(
     edition.links[0].url,
@@ -783,7 +785,7 @@ test("selected preview shows compact facts, short text, and named link icons", (
       .map((_, tag) => $(tag).text())
       .get(),
   ).toEqual(["Music", "Wine", "Electronic"]);
-  expect(card.find("#selected-edition-more > p").text()).toBe(
+  expect(card.find('[aria-label="Edition information"] > p').text()).toBe(
     edition.shortDescription,
   );
   const external = card.find('footer [aria-label="External links"] a');
@@ -797,11 +799,15 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(external.text()).toBe("");
   expect(card.find('a[href="https://instagram.com/example"]')).toHaveLength(0);
   expect(card.find("footer > a").text()).toContain("View festival");
-  expect(
-    card.find('button[aria-label="Expand details"]').attr("aria-expanded"),
-  ).toBe("false");
-  expect(card.find('button[aria-label="Close details"]')).toHaveLength(1);
-  const pageLinks = card.find("header h2 a, footer > a");
+  expect(card.find('button[aria-label$=" details"]')).toHaveLength(1);
+  expect(card.find('header button[aria-label="Close details"]')).toHaveLength(
+    1,
+  );
+  expect(card.find("header time").first().attr("datetime")).toBe(
+    edition.startsOn,
+  );
+  expect(card.find("h2 a").text()).toBe(edition.eventName);
+  const pageLinks = card.find("h2 a, footer > a");
   expect(pageLinks).toHaveLength(2);
   pageLinks.each((_, link) => {
     expect($(link).attr("target")).toBe("_blank");
@@ -866,7 +872,7 @@ test.each([null, "  "])(
         />,
       ),
     );
-    expect($("#selected-edition-more > p")).toHaveLength(0);
+    expect($('[aria-label="Edition information"] > p')).toHaveLength(0);
   },
 );
 
@@ -985,7 +991,7 @@ test("An edition without links, a price, or ticket categories has no actions are
       />,
     ),
   );
-  expect(page(".edition-booking, .edition-headline .fact-tags")).toHaveLength(
+  expect(page(".edition-booking, [aria-label='Classifications']")).toHaveLength(
     0,
   );
 });

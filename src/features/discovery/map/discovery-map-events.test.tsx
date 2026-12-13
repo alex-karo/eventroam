@@ -180,6 +180,7 @@ async function mountMap({
   expect(mock.Map).toHaveBeenCalledWith(
     expect.objectContaining({
       accessToken: "local-test-token",
+      projection: "mercator",
       transformRequest: mapboxRequest,
     }),
   );
@@ -349,7 +350,7 @@ test("a worldwide selection starts in the default overview", async () => {
 
 test.each([
   { wide: true, northwest: [210, 70], southeast: [744, 520] },
-  { wide: false, northwest: [0, 0], southeast: [744, 600] },
+  { wide: false, northwest: [0, 0], southeast: [390, 600] },
 ])(
   "a rendered flat map reports the inner rectangle (wide=$wide)",
   async ({ wide, northwest, southeast }) => {
@@ -366,11 +367,19 @@ test.each([
     vi.spyOn(
       view.getByLabelText("Event map"),
       "getBoundingClientRect",
-    ).mockReturnValue(new DOMRect(20, 30, 800, 600));
+    ).mockReturnValue(new DOMRect(20, 30, wide ? 800 : 390, 600));
     vi.spyOn(
       view.getByRole("group", { name: "Map controls" }),
       "getBoundingClientRect",
-    ).mockReturnValue(new DOMRect(764, 467, 44, 80));
+    ).mockReturnValue(
+      wide ? new DOMRect(764, 467, 44, 80) : new DOMRect(30, 98, 40, 84),
+    );
+    vi.spyOn(
+      view.getByRole("button", { name: "Map legend" }),
+      "getBoundingClientRect",
+    ).mockReturnValue(
+      wide ? new DOMRect(420, 54, 44, 44) : new DOMRect(30, 190, 40, 40),
+    );
 
     act(() => mock.handlers.moveend({ originalEvent: { type: "wheel" } }));
     expect(props.onAreaChange).not.toHaveBeenCalled();
@@ -408,7 +417,7 @@ test.each([
   },
 );
 
-test("only completed user movement changes the area; resize and programmatic pans still save the camera", async () => {
+test("completed user movement reports the area; resize and pan events only save the camera", async () => {
   const { props } = await setup();
   act(() => mock.handlers.movestart({ originalEvent: { type: "mousedown" } }));
   expect(props.onAreaChange).not.toHaveBeenCalled();
@@ -432,6 +441,50 @@ test("only completed user movement changes the area; resize and programmatic pan
     zoom: 5,
   });
 });
+
+test.each([false, true])(
+  "a canvas resize updates the area only on the narrow layout (wide=%s)",
+  async (wide) => {
+    let resizeCanvas: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(element: Element) {
+          if (element.getAttribute("aria-label") === "Event map") {
+            resizeCanvas = this.callback;
+          }
+        }
+        disconnect() {}
+      },
+    );
+    const { props } = await setup({
+      layout: {
+        ...narrowLayout,
+        readViewport: (canvas) => ({ viewport: canvas, wide, cardRect: null }),
+      },
+    });
+    Object.assign(mock.area, { west: 10, east: 20 });
+    mock.map.triggerRepaint.mockClear();
+    act(() => {
+      resizeCanvas?.();
+      resizeCanvas?.();
+    });
+    expect(mock.map.resize).toHaveBeenCalledTimes(2);
+    expect(props.onAreaChange).not.toHaveBeenCalled();
+    renderMap();
+
+    if (wide) {
+      expect(mock.map.triggerRepaint).not.toHaveBeenCalled();
+      expect(props.onAreaChange).not.toHaveBeenCalled();
+    } else {
+      expect(mock.map.triggerRepaint).toHaveBeenCalledOnce();
+      expect(props.onAreaChange).toHaveBeenCalledExactlyOnceWith(mock.area);
+    }
+    expect(mock.map.fitBounds).toHaveBeenCalledOnce();
+    expect(mock.map.panTo).not.toHaveBeenCalled();
+  },
+);
 
 test("the pending area is reported before a selection pans the map", async () => {
   const { props, view } = await setup();

@@ -1,14 +1,3 @@
-.nameSearch input {
-  min-width: 0;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  outline-offset: -2px;
-}
-.discoveryControls .nameSearch button {
-  font-size: 20px;
-  line-height: 1;
-}
 .discoveryControls .clearFilters {
   border-color: transparent;
   color: var(--muted);
@@ -23,60 +12,27 @@
   background: var(--tint);
   border-color: var(--accent);
 }
-@media (pointer: coarse) {
-  .discoveryControls .filterTrigger {
-    min-height: 44px;
-  }
-}
-.discoveryControls :where(.filterTrigger, .clearFilters, .nameSearch button) {
+.discoveryControls :where(.filterTrigger, .clearFilters) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
 }
-.discoveryControls :is(.nameSearch button, .clearFilters) {
+.discoveryControls .clearFilters {
   flex: none;
   width: 44px;
   height: 44px;
   padding: 0;
 }
-.discoveryControls .nameSearch input {
-  padding: 10px 12px;
-  line-height: 20px;
-}
-.discoveryControls .nameSearch button {
-  border: 0;
-  border-radius: 0 7px 7px 0;
-  background: transparent;
-}
-.discoveryControls .nameSearch button:hover {
-  background: var(--soft);
-}
 .discoveryControls {
-  display: flex;
-  gap: 12px;
-  align-items: center;
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--panel-shadow);
 }
-.nameSearch {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 44px;
-  border: 1px solid var(--control);
-  border-radius: 8px;
-  flex: 1;
-  width: auto;
-  margin: 0;
-  background: var(--canvas);
-}
 .filterToolbar {
   display: grid;
-  flex: 0 1 380px;
   grid-template-columns: repeat(3, minmax(0, 1fr)) 44px;
   gap: 6px;
   min-width: 0;
@@ -106,22 +62,13 @@
 }
 @media (max-width: 740px) {
   .discoveryControls {
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 12px 4px;
+    padding: 2px 12px 4px;
     border: 0;
     border-radius: 0;
     box-shadow: none;
   }
-  .nameSearch {
-    flex-basis: 100%;
-    min-height: 44px;
-  }
-  .discoveryControls .nameSearch input {
-    font-size: 16px;
-  }
-  .filterToolbar {
-    flex-basis: 100%;
+  .discoveryControls :is(.filterTrigger, .clearFilters) {
+    border-radius: 0;
   }
   .discoveryControls .filterTrigger {
     gap: 4px;

@@ -94,11 +94,6 @@ export function EditionDetailsPage({
         <header className="edition-opening edition-columns">
           <div className="edition-headline">
             <h1>{edition.name ?? `${event.name} ${edition.year}`}</h1>
-            <Terms
-              terms={edition.terms}
-              scrollable
-              firstFacet={scope === "it" ? "topic" : "genre"}
-            />
           </div>
           <div className="edition-facts">
             <Status edition={edition} now={now} showScheduled={false} />
@@ -127,6 +122,10 @@ export function EditionDetailsPage({
               )}
               <Size edition={edition} />
             </div>
+            <Terms
+              terms={edition.terms}
+              firstFacet={scope === "it" ? "topic" : "genre"}
+            />
             {(description || pastEditions.length > 0) && (
               <div className="edition-about">
                 {description && <p>{description}</p>}

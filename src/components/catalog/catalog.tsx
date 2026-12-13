@@ -153,18 +153,12 @@ export function TicketPrice({
 export function Terms({
   terms,
   firstFacet = "genre",
-  scrollable = false,
 }: Readonly<{
   terms: PublicEdition["terms"];
   firstFacet?: "genre" | "topic";
-  scrollable?: boolean;
 }>) {
   return terms.length > 0 ? (
-    <ul
-      className="fact-tags"
-      aria-label="Classifications"
-      tabIndex={scrollable ? 0 : undefined}
-    >
+    <ul className="fact-tags" aria-label="Classifications">
       {terms
         .toSorted(
           (a, b) =>

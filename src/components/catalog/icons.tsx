@@ -2,6 +2,13 @@ import type { ReactNode } from "react";
 
 const paths: Record<string, ReactNode> = {
   close: <path d="m6 6 12 12M6 18 18 6" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  list: (
+    <>
+      <path d="M10 6h10M10 12h10M10 18h10" />
+      <path d="M5 6h.01M5 12h.01M5 18h.01" strokeWidth="3" />
+    </>
+  ),
   "chevron-up": <path d="m6 15 6-6 6 6" />,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "arrow-right": <path d="M5 12h14m-5-5 5 5-5 5" />,

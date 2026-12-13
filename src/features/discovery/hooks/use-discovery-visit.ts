@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { captureAnalytics } from "@/site/analytics-client";
 import type { DiscoveryVocabulary } from "@/catalog/read/contracts";
 import {
@@ -12,6 +18,7 @@ import {
   serializeFilters,
   type Filters,
 } from "../model/discovery";
+import type { MapArea } from "../model/map-area";
 import {
   normalizeDiscoveryLocation,
   pushDiscoveryFilters,
@@ -22,6 +29,7 @@ import {
 
 export function useDiscoveryVisit({
   initialView,
+  isMobile,
   applied,
   vocabulary,
   selectedId,
@@ -30,6 +38,7 @@ export function useDiscoveryVisit({
   restoreSelection,
 }: Readonly<{
   initialView: DiscoveryView;
+  isMobile: boolean;
   applied: Filters;
   vocabulary: DiscoveryVocabulary;
   selectedId: string | null;
@@ -38,6 +47,7 @@ export function useDiscoveryVisit({
   restoreSelection: (id: string | null, filters: Filters | null) => void;
 }>) {
   const [view, setView] = useState(initialView);
+  const [listArea, setListArea] = useState<MapArea | null>(null);
   const [followMap, setFollowMap] = useState(true);
   const [visitToken, setVisitToken] = useState<string | null>(null);
   const [visitReady, setVisitReady] = useState(false);
@@ -46,7 +56,10 @@ export function useDiscoveryVisit({
   const [listLimit, setListLimit] = useState(discoveryPageSize);
   const camera = useRef<Camera | null>(null);
   const listColumn = useRef<HTMLDivElement>(null);
-  const listScroll = useRef(0);
+  const allListScroll = useRef(0);
+  const areaListScroll = useRef(0);
+  const listScroll =
+    isMobile && view === "list" && listArea ? areaListScroll : allListScroll;
   const restoreListWhen = useRef<"visible" | "catalog" | null>(null);
   const pendingSelection = useRef<{
     id: string | null;
@@ -64,12 +77,15 @@ export function useDiscoveryVisit({
     saveVisit(token, {
       rootUrl: `${window.location.pathname}${window.location.search}`,
       camera: camera.current,
-      scroll: listScroll.current,
+      scroll: allListScroll.current,
       selectedId: pendingSelection.current
         ? pendingSelection.current.id
         : selectedId,
       followMap,
       listLimit,
+      ...(listArea
+        ? { areaList: { area: listArea, scroll: areaListScroll.current } }
+        : {}),
     });
   }
 
@@ -80,6 +96,8 @@ export function useDiscoveryVisit({
     setVisitReady(true);
     const location = readDiscoveryLocation(vocabulary);
     setView(location.view);
+    const areaList = location.view === "list" ? visit?.areaList : undefined;
+    setListArea(areaList?.area ?? null);
     restoreFilters(location.filters, location.error);
     if (location.filters && !location.error) {
       normalizeDiscoveryLocation(serializeFilters(location.filters).toString());
@@ -89,9 +107,12 @@ export function useDiscoveryVisit({
     setPreserveSelectionCamera(!!visit?.camera);
     setFollowMap(visit?.followMap ?? true);
     setListLimit(visit?.listLimit ?? discoveryPageSize);
-    listScroll.current = visit?.scroll ?? 0;
+    allListScroll.current = visit?.scroll ?? 0;
+    areaListScroll.current = areaList?.scroll ?? 0;
     restoreListWhen.current =
-      !catalogReady && listScroll.current > 0 ? "catalog" : "visible";
+      !catalogReady && (allListScroll.current > 0 || areaListScroll.current > 0)
+        ? "catalog"
+        : "visible";
     const restored = {
       id: visit?.selectedId ?? null,
       filters: location.filters,
@@ -127,6 +148,10 @@ export function useDiscoveryVisit({
       column.scrollTop = listScroll.current;
     }
   });
+  useLayoutEffect(() => {
+    // The same element can show a different list when its scope changes.
+    restoreListWhen.current ??= "visible";
+  }, [listScroll]);
   useEffect(() => {
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(restoreListScroll);
@@ -139,7 +164,15 @@ export function useDiscoveryVisit({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [view, visitToken, selectedId, applied, catalogReady, listLimit]);
+  }, [
+    view,
+    visitToken,
+    selectedId,
+    applied,
+    catalogReady,
+    listLimit,
+    listScroll,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -163,7 +196,16 @@ export function useDiscoveryVisit({
     if (visitReady) {
       saveCurrentContext();
     }
-  }, [visitReady, visitToken, selectedId, applied, view, followMap, listLimit]);
+  }, [
+    visitReady,
+    visitToken,
+    selectedId,
+    applied,
+    view,
+    followMap,
+    listLimit,
+    listArea,
+  ]);
 
   function pushFilters(filters: Filters) {
     saveContext();
@@ -191,12 +233,16 @@ export function useDiscoveryVisit({
     pendingSelection.current = null;
   }
 
-  function switchView(next: DiscoveryView) {
-    if (next === view) {
+  function switchView(next: DiscoveryView, area: MapArea | null = null) {
+    if (next === view && area === listArea) {
       return;
     }
     saveAndKeepListScroll();
-    captureAnalytics("discovery_view_changed", { view: next });
+    if (next !== view) {
+      captureAnalytics("discovery_view_changed", { view: next });
+    }
+    areaListScroll.current = 0;
+    setListArea(area);
     setView(next);
     setVisitToken(pushDiscoveryView(next));
   }
@@ -208,6 +254,7 @@ export function useDiscoveryVisit({
 
   return {
     view,
+    listArea,
     switchView,
     visitReady,
     followMap,

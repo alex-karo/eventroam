@@ -106,9 +106,12 @@ a:hover {
   margin-top: 2rem;
 }
 .discovery-header {
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-height: 64px;
   padding: 10px 24px;
   background: var(--ink);
@@ -124,59 +127,129 @@ a:hover {
 .discovery-brand span {
   color: var(--coral);
 }
-.discovery-scope {
-  border-left: 1px solid var(--control);
-  padding-left: 16px;
-  color: var(--tint);
-  font-family: var(--font-mono);
-  font-size: 12px;
+.discovery-header .discovery-brand:focus-visible {
+  outline: 3px solid var(--tint);
+  outline-offset: 3px;
+}
+.site-menu {
+  position: relative;
+  flex: none;
+  justify-self: start;
+}
+.discovery-header .site-menu-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--surface);
+}
+.discovery-header .site-menu-toggle:is(:hover, [aria-expanded="true"]) {
+  background: rgb(255 255 255 / 12%);
+}
+.discovery-header .site-menu-toggle:focus-visible {
+  outline: 3px solid var(--tint);
+  outline-offset: -2px;
+}
+.site-menu-links {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: 0;
+  display: grid;
+  width: max-content;
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+.site-menu-links[hidden] {
+  display: none;
+}
+.discovery-header .site-menu-links a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.discovery-header .site-menu-links a:is(:hover, :focus-visible) {
+  background: var(--soft);
+}
+.discovery-header .site-menu-links a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
 }
 .edition-date {
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   align-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 8px 4px;
-  background: var(--canvas);
+  gap: 2px;
   font-family: var(--font-mono);
-  line-height: 1.1;
 }
 .edition-date span {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
+  line-height: 14px;
   text-transform: uppercase;
   color: var(--muted);
 }
 .edition-date strong {
-  margin-top: 3px;
-  font: 500 26px/1 var(--font-sans);
+  font: 600 24px/1 var(--font-sans);
 }
 @media (max-width: 740px) {
   .discovery-header {
-    gap: 8px;
+    gap: 4px;
+    min-height: 52px;
+    padding: 4px 8px;
+  }
+  .discovery-header:has(> [data-search-expanded="false"]) {
+    display: grid;
+    grid-template-columns: minmax(44px, 1fr) max-content minmax(44px, 1fr);
+  }
+  .discovery-header:has(> [data-search-expanded="true"]) .discovery-brand {
+    display: none;
+  }
+  .discovery-brand {
+    font-size: 22px;
   }
 }
 
-/* Festival facts and detail pages share the same compact controls. */
 .festival-details {
+  --detail-line: #e8e7ef;
+  --detail-radius: 12px;
+  --detail-highlight: #f0eefc;
   max-width: 70rem;
   padding-top: 1.5rem;
   overflow-wrap: anywhere;
 }
 .catalog.festival-details h1 {
-  font-size: clamp(2rem, 4vw, 3.5rem);
-  font-weight: 500;
-  letter-spacing: -0.04em;
-  line-height: 1.15;
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.catalog.festival-details > p {
+  max-width: 62ch;
+  line-height: 1.55;
+  white-space: pre-line;
 }
 .catalog.festival-details section {
   margin-top: 1.5rem;
   padding-top: 0.5rem;
+  border-color: var(--detail-line);
 }
 .catalog.festival-details h2 {
   margin-top: 0.75rem;
   font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 .fact {
   display: flex;
@@ -253,16 +326,17 @@ a:focus-visible {
   gap: 0.75rem;
 }
 .similar-festivals > li {
-  border: 1px solid var(--line);
-  border-radius: var(--panel-radius);
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
   padding: 0.85rem;
+  background: var(--surface);
 }
 .similar-festivals h3 {
   font-weight: 600;
 }
 .edition-history li {
   padding: 0.6rem 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--detail-line);
 }
 .edition-history small {
   margin-left: 0.65rem;
@@ -271,6 +345,9 @@ a:focus-visible {
 @media (max-width: 740px) {
   .catalog.festival-details {
     padding: 1.25rem 1rem 3rem;
+  }
+  .catalog.festival-details h1 {
+    font-size: clamp(2rem, 9vw, 2.25rem);
   }
 }
 .external-links-icons .external-link {
@@ -329,9 +406,6 @@ a:focus-visible {
   color: var(--muted);
 }
 
-.discovery-header a:focus-visible {
-  outline-color: var(--tint);
-}
 .festival-details > section > p {
   max-width: 65ch;
 }
@@ -398,17 +472,10 @@ a:focus-visible {
 }
 .edition-headline {
   grid-area: headline;
-  margin-bottom: 1.375rem;
-  padding-bottom: 0.9375rem;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.125rem;
 }
 .catalog.edition-details h1 {
   margin: 0;
-  font-size: clamp(2.4375rem, 6.2vw, 4.3125rem);
-  font-weight: 700;
-  line-height: 0.99;
-  letter-spacing: -0.068em;
-  overflow-wrap: anywhere;
 }
 .edition-facts {
   grid-area: facts;
@@ -429,7 +496,9 @@ a:focus-visible {
 }
 .edition-key-facts {
   display: grid;
-  gap: 3px;
+  gap: 4px;
+  font-size: 1.125rem;
+  font-weight: 600;
 }
 .edition-extra-facts {
   display: flex;
@@ -442,10 +511,6 @@ a:focus-visible {
   gap: 8px;
   margin: 0;
 }
-.edition-key-facts {
-  font-size: 1.125rem;
-  font-weight: 600;
-}
 .edition-key-facts .date-range {
   font-weight: 700;
 }
@@ -456,38 +521,35 @@ a:focus-visible {
   font-size: 0.75em;
 }
 .edition-extra-facts:not(:empty) {
-  margin-top: 6px;
+  margin-top: 0.625rem;
+  color: var(--muted);
   font-size: 0.875rem;
 }
 .edition-facts .fact-icon {
   width: 18px;
   height: 18px;
 }
-.edition-headline .fact-tags {
-  flex-wrap: nowrap;
-  gap: 6px;
-  min-width: 0;
+.edition-facts .fact-tags {
+  gap: 2px 6px;
+  max-width: 62ch;
   margin: 0.5rem 0 0;
-  overflow-x: auto;
-  white-space: nowrap;
 }
-.edition-headline .fact-tags li {
-  flex: none;
+.edition-facts .fact-tags li {
   padding: 0;
   border: 0;
   background: none;
   color: var(--muted);
   font-size: 0.8125rem;
 }
-.edition-headline .fact-tags li + li::before {
+.edition-facts .fact-tags li + li::before {
   content: "·" / "";
   margin-inline-end: 6px;
 }
 .edition-booking {
-  --booking-padding-inline: 10px;
+  --booking-padding-inline: 12px;
   grid-area: booking;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .edition-booking .edition-price-missing {
@@ -521,11 +583,15 @@ a:focus-visible {
   min-height: 44px;
   justify-content: space-between;
   padding: 8px var(--booking-padding-inline);
-  border-radius: 5px;
+  border-color: var(--detail-line);
+  border-radius: var(--detail-radius);
   color: var(--ink);
   font-size: 0.875rem;
   font-weight: 700;
   text-decoration: none;
+}
+.edition-booking :where(.external-links) > .external-link:hover {
+  background: var(--detail-highlight);
 }
 .edition-booking .external-link-primary {
   background: var(--accent);
@@ -541,16 +607,16 @@ a:focus-visible {
   container: edition-channels / inline-size;
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: white;
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
+  background: var(--surface);
 }
 .edition-channel-row {
   anchor-name: --edition-channel-row;
   display: flex;
   flex-wrap: wrap;
   overflow: clip;
-  border-radius: 4px;
+  border-radius: calc(var(--detail-radius) - 1px);
 }
 .edition-channel-row,
 .edition-channel-panel {
@@ -649,7 +715,7 @@ a:focus-visible {
   white-space: nowrap;
 }
 .edition-channels .external-link:is(:hover, :focus-visible) {
-  background: var(--tint);
+  background: var(--detail-highlight);
 }
 .edition-channels .external-link:focus-visible {
   outline: 3px solid var(--accent);
@@ -671,10 +737,10 @@ a:focus-visible {
   inline-size: min(240px, anchor-size(--edition-channel-row inline));
   margin: 0;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: white;
-  box-shadow: 0 6px 20px rgb(22 16 42 / 14%);
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgb(21 21 34 / 9%);
 }
 .edition-channel-panel .external-link {
   inline-size: 100%;
@@ -698,16 +764,17 @@ a:focus-visible {
 }
 .edition-about {
   max-width: 62ch;
-  margin-top: 0.875rem;
+  margin-top: 1.125rem;
 }
 .edition-about > p {
   margin: 0;
+  line-height: 1.55;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 .catalog.edition-details > :is(#location, #tickets) {
-  margin-top: 1.25rem;
-  padding-top: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
 }
 .catalog.edition-details > #location > h2,
 .ticket-strip-heading > h2 {
@@ -737,7 +804,7 @@ a:focus-visible {
   height: 44px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: var(--panel-radius);
+  border-radius: var(--detail-radius);
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
@@ -747,7 +814,7 @@ a:focus-visible {
   cursor: default;
 }
 .ticket-strip-controls button:not([aria-disabled="true"]):hover {
-  background: var(--tint);
+  background: var(--detail-highlight);
 }
 .ticket-strip-controls button:focus-visible {
   outline: 3px solid var(--accent);
@@ -778,15 +845,15 @@ a:focus-visible {
   display: grid;
   grid-row: span 2;
   grid-template-rows: subgrid;
-  border: 1px solid var(--line);
-  border-radius: var(--panel-radius);
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
   background: var(--surface);
   overflow-wrap: anywhere;
   scroll-snap-align: start;
 }
 .edition-details .ticket-categories > .edition-featured-ticket {
-  background: #f2effc;
-  border-top: 3px solid var(--accent);
+  background: var(--detail-highlight);
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 .ticket-category-body {
   padding: 1rem;
@@ -810,7 +877,7 @@ a:focus-visible {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.25rem 0.5rem;
-  border-top: 1px dashed var(--line);
+  border-top: 1px dashed var(--detail-line);
   padding: 0.625rem 1rem;
 }
 .ticket-category-stub::before,
@@ -820,7 +887,7 @@ a:focus-visible {
   top: -0.4375rem;
   width: 0.4375rem;
   height: 0.875rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--detail-line);
   background: var(--canvas);
 }
 .ticket-category-stub::before {
@@ -940,7 +1007,7 @@ a:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: 0 0.75rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--detail-line);
   padding-block: 0.25rem;
 }
 .past-editions small {
@@ -968,8 +1035,8 @@ a:focus-visible {
   }
 }
 .edition-location-card {
-  border: 1px solid var(--line);
-  border-radius: var(--panel-radius);
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
   background: var(--surface);
   overflow: hidden;
 }
@@ -1036,14 +1103,11 @@ a:focus-visible {
     padding-bottom: 1rem;
   }
   .edition-headline {
-    margin-bottom: 1rem;
+    margin-bottom: 0.875rem;
   }
   .edition-booking {
     max-width: 330px;
     margin-top: 1rem;
-  }
-  .catalog.edition-details h1 {
-    font-size: clamp(2.1875rem, 8vw, 3rem);
   }
   .edition-key-facts {
     font-size: 1rem;
@@ -1154,9 +1218,6 @@ body {
     flex: 1;
   }
 }
-.discovery-header {
-  flex: none;
-}
 body:has(> .catalog-footer:is(.event-footer, .edition-footer)) {
   display: flex;
   flex-direction: column;
@@ -1195,17 +1256,6 @@ body > .catalog-footer:is(.event-footer, .edition-footer) {
   min-height: 34px;
 }
 @media (max-width: 740px) {
-  .discovery-header {
-    min-height: 56px;
-    padding: 12px 16px;
-  }
-  .discovery-brand {
-    font-size: 24px;
-  }
-  .discovery-scope {
-    display: inline;
-    margin-left: auto;
-  }
   .catalog-footer {
     gap: 0 24px;
     flex-wrap: wrap;

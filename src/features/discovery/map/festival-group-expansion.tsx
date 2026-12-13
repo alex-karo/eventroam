@@ -160,6 +160,8 @@ export function FestivalGroupExpansion({
   model,
   readViewport,
   controls,
+  legend,
+  viewToggle,
   onClose,
   onSelect,
 }: Readonly<{
@@ -167,6 +169,8 @@ export function FestivalGroupExpansion({
   model: EditionMapModel;
   readViewport: MapLayout["readViewport"];
   controls: RefObject<HTMLDivElement | null>;
+  legend: RefObject<HTMLButtonElement | null>;
+  viewToggle?: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onSelect: (id: string) => void;
 }>) {
@@ -184,19 +188,38 @@ export function FestivalGroupExpansion({
       return;
     }
     const zoomControls = controls.current;
+    const legendButton = legend.current;
+    const listToggle = viewToggle?.current;
     const position = () => {
       if (!trigger.isConnected) {
         setLayout(null);
         return;
       }
       const canvas = shell.getBoundingClientRect();
-      const { viewport } = readViewport(canvas);
+      const { viewport, wide } = readViewport(canvas);
+      const zoomRect = zoomControls?.getBoundingClientRect();
       const local = (rect: Rect, inset = 0) => ({
         left: rect.left - canvas.left + inset,
         top: rect.top - canvas.top + inset,
         right: rect.right - canvas.left - inset,
         bottom: rect.bottom - canvas.top - inset,
       });
+      const groupViewport = local(viewport, 6);
+      if (!wide && zoomRect) {
+        // The results bar ends just above the zoom controls on mobile.
+        groupViewport.top = Math.max(
+          groupViewport.top,
+          zoomRect.top - canvas.top - 2,
+        );
+      }
+      const obstructions = zoomRect ? [local(zoomRect, -4)] : [];
+      if (!wide && legendButton) {
+        obstructions.push(local(legendButton.getBoundingClientRect(), -4));
+      }
+      const listRect = !wide && listToggle?.getBoundingClientRect();
+      if (listRect && listRect.width && listRect.height) {
+        obstructions.push(local(listRect, -4));
+      }
       const anchor = trigger.getBoundingClientRect();
       setLayout(
         layoutGroup(
@@ -204,11 +227,9 @@ export function FestivalGroupExpansion({
             x: (anchor.left + anchor.right) / 2 - canvas.left,
             y: (anchor.top + anchor.bottom) / 2 - canvas.top,
           },
-          local(viewport, 6),
+          groupViewport,
           memberCount,
-          zoomControls
-            ? local(zoomControls.getBoundingClientRect(), -4)
-            : undefined,
+          obstructions,
         ),
       );
     };
@@ -218,8 +239,11 @@ export function FestivalGroupExpansion({
     if (zoomControls) {
       observer.observe(zoomControls);
     }
+    if (listToggle) {
+      observer.observe(listToggle);
+    }
     return () => observer.disconnect();
-  }, [controls, memberCount, readViewport, trigger]);
+  }, [controls, legend, memberCount, readViewport, trigger, viewToggle]);
 
   return (
     <section

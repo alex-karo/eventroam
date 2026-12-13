@@ -1,5 +1,11 @@
-import { openFilter } from "./discovery-controls";
-import { expect, test, type Page, type Route } from "./fixtures";
+import { openFilter, openResultList } from "./discovery-controls";
+import {
+  addEarlierFestivalResults,
+  expect,
+  test,
+  type Page,
+  type Route,
+} from "./fixtures";
 
 const year = "/?from=2027-01-01&to=2027-12-31";
 const preview = (page: Page) =>
@@ -28,6 +34,7 @@ test("a month that excludes the selected edition keeps month focus", async ({
 }) => {
   await page.clock.install({ time: new Date(2026, 11, 15, 12) });
   await page.goto(year);
+  await openResultList(page);
   await details(page, "Fictional Atlantic Sounds 2027").click();
   await expect(preview(page)).toBeVisible();
   const month = page.getByRole("button", { name: "Dec 2026", exact: true });
@@ -44,6 +51,7 @@ test("a late first response cannot replace a newer selection", async ({
     pending.push(route);
   });
   await page.goto(year);
+  await openResultList(page);
 
   await details(page, "Fictional Atlantic Sounds 2027").click();
   await expect.poll(() => pending.length).toBe(1);
@@ -75,6 +83,7 @@ test("closing before a response keeps the preview closed and restores focus", as
     pending = route;
   });
   await page.goto(year);
+  await openResultList(page);
 
   const opener = details(page, "Fictional Atlantic Sounds 2027");
   await opener.click();
@@ -105,6 +114,7 @@ test("retry keeps the original opener and Escape closes filters before details",
     }
   });
   await page.goto(year);
+  await openResultList(page);
 
   const opener = details(page, "Fictional Atlantic Sounds 2027");
   await opener.click();
@@ -131,7 +141,14 @@ test("closing a mobile card restores the list view and scroll position", async (
 }, info) => {
   test.skip(info.project.name !== "mobile", "This checks the mobile card.");
   await page.setViewportSize({ width: 390, height: 568 });
+  await addEarlierFestivalResults(page);
   await page.goto(`${year}&view=list`);
+  const list = page.getByRole("region", { name: "List results" });
+  const map = page.getByRole("region", { name: "Map results" });
+  await expect(
+    list.getByText("Earlier festival 1", { exact: true }),
+  ).toBeVisible();
+  await expect(map).toBeHidden();
   const last = details(page, "Fictional Rhône Sessions 2027");
   await last.scrollIntoViewIfNeeded();
   const column = page.locator("#edition-results");
@@ -143,11 +160,16 @@ test("closing a mobile card restores the list view and scroll position", async (
   await expect(card.getByRole("heading")).toHaveText(
     "Fictional Rhône Sessions",
   );
-  await expect(page.getByRole("region", { name: "List results" })).toBeHidden();
-  await card.getByRole("button", { name: "Expand details" }).click();
+  await expect(list).toBeHidden();
+  await expect(map).toBeVisible();
+  await expect(
+    card.getByRole("link", { name: "View festival", exact: true }),
+  ).toBeInViewport();
   await card.getByRole("button", { name: "Close details" }).click();
 
   await expect(last).toBeFocused();
+  await expect(list).toBeVisible();
+  await expect(map).toBeHidden();
   await expect(
     page.locator('[aria-controls="edition-results"]'),
   ).toHaveAttribute("aria-expanded", "true");
@@ -158,6 +180,6 @@ test("closing a mobile card restores the list view and scroll position", async (
 
   await last.click();
   await expect(
-    card.getByRole("button", { name: "Expand details" }),
-  ).toHaveAttribute("aria-expanded", "false");
+    card.getByRole("group", { name: "Edition information" }),
+  ).toHaveJSProperty("scrollTop", 0);
 });

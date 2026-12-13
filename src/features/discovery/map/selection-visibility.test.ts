@@ -44,22 +44,22 @@ test("selection moves only enough to leave the actual side or bottom card", () =
   ).toEqual({ x: 0, y: 190 });
 });
 
-test("a tall flag clears the top edge and the card", () => {
-  expect(selectionOffset({ x: 600, y: 78 }, viewport, null, 88)).toEqual({
+test("selection stays clear of the legend and the preview panel", () => {
+  const legend = { left: 412, right: 456, top: 62, bottom: 106 };
+  expect(selectionOffset({ x: 432, y: 100 }, viewport, null, legend)).toEqual({
     x: 0,
-    y: -17,
+    y: -24,
+  });
+  expect(selectionOffset({ x: 480, y: 100 }, viewport, null, legend)).toEqual({
+    x: 0,
+    y: 0,
   });
   expect(
     selectionOffset(
-      { x: 600, y: 750 },
+      { x: 432, y: 100 },
       viewport,
-      {
-        left: 410,
-        right: 1390,
-        top: 600,
-        bottom: 840,
-      },
-      88,
+      { left: 410, right: 600, top: 145, bottom: 690 },
+      legend,
     ),
-  ).toEqual({ x: 0, y: 195 });
+  ).toEqual({ x: -42, y: 0 });
 });

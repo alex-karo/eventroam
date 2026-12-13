@@ -1,6 +1,6 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { catalogLabels, editionPath } from "@/site/site";
-import { useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import type { DetailState } from "@/features/discovery/hooks/use-selected-edition";
 import { isPastEdition } from "@/catalog/domain/dates";
@@ -60,7 +60,6 @@ export function SelectedPreview({
   now: Date;
 }>) {
   const { item } = catalogLabels[scope];
-  const [expanded, setExpanded] = useState(false);
   if (detailState.status === "idle") {
     return null;
   }
@@ -68,16 +67,40 @@ export function SelectedPreview({
   const detail = detailState.status === "ready" ? detailState.data : null;
   const path = detail ? editionPath(detail.eventSlug, detail.key) : "";
   const description = detail?.shortDescription?.trim();
+  const past = detail && isPastEdition(detail, now);
   return (
     <section
       ref={panelRef}
       className={`${layoutStyles.previewPlacement} ${styles.detailPanel}`}
-      data-expanded={expanded}
       aria-live="polite"
       aria-label="Selected edition details"
     >
       <header className={styles.cardHeader}>
-        <h2>
+        {detail && (
+          <div className={styles.previewDate}>
+            <Dates edition={detail} />
+            {(detail.status !== "scheduled" || past) && (
+              <Status edition={detail} now={now} />
+            )}
+          </div>
+        )}
+        <button
+          className={styles.cardClose}
+          type="button"
+          onClick={onClose}
+          aria-label="Close details"
+          title="Close details"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+      <div
+        className={styles.cardScroll}
+        role="group"
+        aria-label="Edition information"
+        tabIndex={detail ? 0 : undefined}
+      >
+        <h2 className={styles.cardTitle}>
           {detail ? (
             <a
               href={path}
@@ -91,29 +114,6 @@ export function SelectedPreview({
             "Edition details"
           )}
         </h2>
-        <div className={styles.cardControls}>
-          <button
-            className={styles.cardExpand}
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            aria-expanded={expanded}
-            aria-controls="selected-edition-more"
-            aria-label={expanded ? "Collapse details" : "Expand details"}
-            title={expanded ? "Collapse details" : "Expand details"}
-          >
-            <Icon name={expanded ? "chevron-down" : "chevron-up"} />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close details"
-            title="Close details"
-          >
-            <Icon name="close" />
-          </button>
-        </div>
-      </header>
-      <div id="selected-edition-more" className={styles.cardScroll}>
         {detailState.status === "loading" && <p>Loading edition details…</p>}
         {detailState.status === "error" && (
           <div role="alert">
@@ -125,29 +125,24 @@ export function SelectedPreview({
         )}
         {detail && (
           <>
-            <Terms
-              terms={detail.terms.filter(
-                ({ facet }) =>
-                  facet === "topic" ||
-                  facet === (scope === "it" ? "technology" : "genre"),
-              )}
-              firstFacet="topic"
-            />
             <div className={styles.previewFacts}>
-              <div className={styles.previewDate}>
-                <Dates edition={detail} />
-                {(detail.status !== "scheduled" ||
-                  isPastEdition(detail, now)) && (
-                  <Status edition={detail} now={now} />
-                )}
+              <div className={styles.previewPlace}>
+                <Location edition={detail} compact />
+                <Attendance mode={detail.attendanceMode} />
               </div>
-              <Location edition={detail} compact />
-              <Attendance mode={detail.attendanceMode} />
+              <Terms
+                terms={detail.terms.filter(
+                  ({ facet }) =>
+                    facet === "topic" ||
+                    facet === (scope === "it" ? "technology" : "genre"),
+                )}
+                firstFacet="topic"
+              />
               <Size edition={detail} showLabel={false} />
               <TicketPrice
                 edition={detail}
                 now={now}
-                className={styles.cardMore}
+                className={styles.previewPrice}
               />
             </div>
             {description && (
@@ -170,9 +165,7 @@ export function SelectedPreview({
           <ExternalLinks
             links={previewLinks(detail.links)}
             appearance="icon"
-            historicalYear={
-              isPastEdition(detail, now) ? detail.year : undefined
-            }
+            historicalYear={past ? detail.year : undefined}
           />
         </footer>
       )}

@@ -1,5 +1,4 @@
-import { useId, useRef } from "react";
-import { createPortal } from "react-dom";
+import { useId, useRef, type Ref } from "react";
 import type { DiscoveryTerm } from "@/catalog/read/contracts";
 import { Icon } from "@/components/catalog/icons";
 import { genreStyles, neutralGenre } from "./festival-genres";
@@ -10,6 +9,7 @@ import {
   type MapSymbol,
 } from "./map-marker-symbol";
 import { neutralTopic, topicStyles } from "./map-topics";
+import mapStyles from "./discovery-map.module.css";
 import styles from "./festival-map.module.css";
 
 export function MarkerSymbol({
@@ -59,17 +59,34 @@ function legendEntries(
   });
 }
 
+const conferenceLegendSymbols = topicStyles.filter(({ slug }) =>
+  [
+    "software-engineering",
+    "cloud-devops",
+    "data-databases",
+    "security",
+  ].includes(slug),
+);
+
+const festivalLegendSymbols = [
+  ...genreStyles.filter(({ slug }) => ["hip-hop-rap", "rock"].includes(slug)),
+  ...topicStyles.filter(({ slug }) =>
+    ["food-and-drink", "outdoor"].includes(slug),
+  ),
+];
+
 export function MapLegend({
   topics,
   genres,
-  host,
+  triggerRef,
 }: Readonly<{
   topics: readonly DiscoveryTerm[];
   genres?: readonly DiscoveryTerm[];
-  host: HTMLDivElement;
+  triggerRef: Ref<HTMLButtonElement>;
 }>) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const symbols = genres ? festivalLegendSymbols : conferenceLegendSymbols;
   const entries = [
     ...legendEntries(topics, topicStyles),
     { symbol: neutralTopic, title: "Mixed / other topics" },
@@ -80,11 +97,14 @@ export function MapLegend({
         ]
       : []),
   ];
-  return createPortal(
+  return (
     <>
       <button
-        className={styles.legendTrigger}
+        ref={triggerRef}
+        className={mapStyles.legendControl}
         type="button"
+        aria-label="Map legend"
+        title="Map legend"
         aria-haspopup="dialog"
         aria-controls={id}
         onClick={(event) => {
@@ -92,7 +112,11 @@ export function MapLegend({
           dialog.current?.showModal();
         }}
       >
-        Map legend
+        <span className={mapStyles.legendSymbols} aria-hidden="true">
+          {symbols.map((symbol) => (
+            <MarkerSymbol key={symbol.slug} symbol={symbol} />
+          ))}
+        </span>
       </button>
       <dialog
         id={id}
@@ -141,7 +165,6 @@ export function MapLegend({
           {genres && <p>A gray ring can mark a group with no music genres.</p>}
         </div>
       </dialog>
-    </>,
-    host,
+    </>
   );
 }
