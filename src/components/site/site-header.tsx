@@ -4,6 +4,7 @@ import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { catalogLabels } from "@/site/site";
 import { CatalogSearch } from "./catalog-search";
 import { SiteMenu } from "./site-menu";
+import styles from "./site-header.module.css";
 
 export function SiteHeader({
   scope,
@@ -20,10 +21,10 @@ export function SiteHeader({
   // Reload the discovery page to clear its active filters and map selection.
   const HomeLink = catalogHref ? "a" : Link;
   return (
-    <header className="discovery-header">
+    <header className={styles.header}>
       <SiteMenu apexHref={apexHref} />
       <HomeLink
-        className="discovery-brand"
+        className={styles.brand}
         href={catalogHref ?? "/"}
         aria-label={`Eventroam ${scope === "it" ? title : "festivals"}`}
       >

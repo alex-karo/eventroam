@@ -1,0 +1,159 @@
+:global(.catalog) .channels {
+  --organizer-control: 36px;
+  container: edition-channels / inline-size;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
+  background: var(--surface);
+}
+:where(.channels) :global(.edition-channel-row) {
+  anchor-name: --edition-channel-row;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: clip;
+  border-radius: calc(var(--detail-radius) - 1px);
+}
+:where(.channels) :global(.edition-channel-row),
+:where(.channels) :global(.edition-channel-panel) {
+  --organizer-row-1: flex;
+  --organizer-row-2: flex;
+  /* When a link fits in the row, hide its copy in the popover. */
+  @media not (pointer: coarse) {
+    @container edition-channels (min-width: 144px) {
+      --organizer-row-3: flex;
+      --organizer-menu-3: none;
+    }
+    @container edition-channels (min-width: 180px) {
+      --organizer-row-4: flex;
+      --organizer-menu-4: none;
+    }
+    @container edition-channels (min-width: 216px) {
+      --organizer-row-5: flex;
+      --organizer-menu-5: none;
+    }
+    @container edition-channels (min-width: 252px) {
+      --organizer-row-6: flex;
+      --organizer-menu-6: none;
+    }
+    @container edition-channels (min-width: 288px) {
+      --organizer-row-7: flex;
+      --organizer-menu-7: none;
+    }
+  }
+  @media (pointer: coarse) {
+    @container edition-channels (min-width: 160px) {
+      --organizer-row-3: flex;
+      --organizer-menu-3: none;
+    }
+    @container edition-channels (min-width: 204px) {
+      --organizer-row-4: flex;
+      --organizer-menu-4: none;
+    }
+    @container edition-channels (min-width: 248px) {
+      --organizer-row-5: flex;
+      --organizer-menu-5: none;
+    }
+    @container edition-channels (min-width: 292px) {
+      --organizer-row-6: flex;
+      --organizer-menu-6: none;
+    }
+    @container edition-channels (min-width: 336px) {
+      --organizer-row-7: flex;
+      --organizer-menu-7: none;
+    }
+  }
+}
+:where(.channels) :global(.edition-channel-item) {
+  display: flex;
+  flex: 1 0 auto;
+}
+:where(.channels) :global(.edition-channel-item):has(a > span) {
+  flex-basis: 72px;
+  min-width: 0;
+}
+:where(.channels) :global(.edition-channel-row) :global(.edition-channel-more) {
+  display: none;
+}
+@supports (container-type: inline-size) and
+  (width: anchor-size(--edition-channel-row inline)) and selector(:popover-open) {
+  :where(.channels)
+    :global(.edition-channel-row)
+    :global(.edition-channel-item) {
+    display: var(--row-display);
+  }
+  :where(.channels)
+    :global(.edition-channel-row)
+    :global(.edition-channel-more) {
+    display: var(--menu-display);
+  }
+}
+.channels :global(.external-link) {
+  min-height: var(--organizer-control);
+  border-radius: 0;
+  padding-inline: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+:where(.channels) :global(.edition-channel-row) :global(.external-link) {
+  flex: 1 0 auto;
+  min-width: var(--organizer-control);
+  padding: 0;
+  border: 0;
+}
+:where(.channels)
+  :global(.edition-channel-row)
+  :global(.external-link):has(> span) {
+  flex: 1;
+  justify-content: flex-start;
+}
+:where(.channels) :global(.edition-channel-row) :global(.external-link) > span {
+  padding-inline: var(--booking-padding-inline);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.channels :global(.external-link):is(:hover, :focus-visible) {
+  background: var(--detail-highlight);
+}
+.channels :global(.external-link):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -2px;
+}
+:where(.channels) :global(.edition-channel-more) {
+  cursor: pointer;
+}
+:where(.channels) :global(.edition-channel-panel) {
+  display: none;
+}
+:where(.channels) :global(.edition-channel-panel):popover-open {
+  position: fixed;
+  inset: auto;
+  inset-block-start: calc(anchor(--edition-channel-row end) + 4px);
+  inset-inline-end: anchor(--edition-channel-row end);
+  display: grid;
+  overflow: clip;
+  inline-size: min(240px, anchor-size(--edition-channel-row inline));
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgb(21 21 34 / 9%);
+}
+:where(.channels) :global(.edition-channel-panel) :global(.external-link) {
+  inline-size: 100%;
+  justify-content: flex-start;
+  border: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+@media (pointer: coarse) {
+  :global(.catalog) .channels {
+    --organizer-control: 44px;
+  }
+}

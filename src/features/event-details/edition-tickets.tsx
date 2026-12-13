@@ -3,6 +3,7 @@ import { TicketPrice } from "@/components/catalog/catalog";
 import { categoryPrice } from "@/components/catalog/format";
 import { EditionTicketStrip } from "./edition-ticket-strip";
 import { ticketIsUnavailable, type TicketOffer } from "./edition-ticket-offer";
+import styles from "./edition-tickets.module.css";
 
 const availabilityLabels = {
   available: "Available",
@@ -34,7 +35,11 @@ export function EditionTickets({
       );
 
   return (
-    <section id="tickets" aria-labelledby="ticket-categories-heading">
+    <section
+      id="tickets"
+      className={styles.section}
+      aria-labelledby="ticket-categories-heading"
+    >
       <EditionTicketStrip past={past}>
         {categories.map((category, index) => {
           const availability = category.availability ?? "unknown";
@@ -53,7 +58,7 @@ export function EditionTickets({
                 <h3>{category.label}</h3>
                 {category.terms && <p>{category.terms}</p>}
               </div>
-              <div className="ticket-category-stub">
+              <div className={styles.stub}>
                 <span className="ticket-category-price">
                   {categoryPrice(category)}
                 </span>

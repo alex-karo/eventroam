@@ -1,0 +1,53 @@
+.menu {
+  position: relative;
+  flex: none;
+  justify-self: start;
+}
+.menu .toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--surface);
+}
+.menu .toggle:is(:hover, [aria-expanded="true"]) {
+  background: rgb(255 255 255 / 12%);
+}
+.menu .toggle:focus-visible {
+  outline: 3px solid var(--tint);
+  outline-offset: -2px;
+}
+.links {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: 0;
+  width: max-content;
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+.links:not([hidden]) {
+  display: grid;
+  animation: var(--catalog-reveal, none);
+}
+.menu .links a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.menu .links a:is(:hover, :focus-visible) {
+  background: var(--soft);
+}
+.menu .links a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}

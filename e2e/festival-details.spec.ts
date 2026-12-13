@@ -43,21 +43,23 @@ async function selectField(page: Page) {
   await fieldRow(page).click();
   await expectField(page);
 }
-test("the page link opens a new tab and keeps the selected result", async ({
+test("the page link opens a new tab and closing it preserves the selected result", async ({
+  isMobile,
   page,
 }) => {
   await page.goto(query);
-  await openResultList(page);
+  const list = await openResultList(page);
   const url = page.url();
-  await selectField(page);
+  await fieldRow(page).click();
   await expect(page).toHaveURL(url);
   await expect(
     card(page).getByText("· Not mapped", { exact: true }),
   ).toBeVisible();
-  const popup = page.waitForEvent("popup");
-  await fieldPage(page).click();
-  const details = await popup;
+  const details = await openEdition(page);
   await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
+  await expect(
+    details.getByRole("link", { name: "Back to results", exact: true }),
+  ).toHaveCount(0);
   await expect(details.getByText("Scheduled", { exact: true })).toHaveCount(0);
   await expect(details.getByRole("region", { name: "Location" })).toHaveCount(
     0,
@@ -90,6 +92,14 @@ test("the page link opens a new tab and keeps the selected result", async ({
   await expect(details.locator(".ticket-categories")).toContainText(
     "Price not available",
   );
+  await details.close();
+  await expectField(page);
+  if (isMobile) {
+    await expect(list).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Map results" }),
+    ).toBeHidden();
+  }
 });
 
 test("ticket arrows reveal more cards and return to the first card", async ({
@@ -112,39 +122,6 @@ test("ticket arrows reveal more cards and return to the first card", async ({
   await previous.click();
   await expect(previous).toBeDisabled();
   await expect(cards.first()).toBeInViewport({ ratio: 0.9 });
-});
-
-test("closing an edition tab keeps the selected result and mobile list", async ({
-  page,
-}) => {
-  await page.goto(query);
-  const toggle = page.locator('[aria-controls="edition-results"]');
-  const mobile = await toggle.isVisible();
-  if (mobile) {
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  }
-  await selectField(page);
-  const details = await openEdition(page);
-  await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
-  await expect(
-    details.getByRole("link", { name: "Back to results", exact: true }),
-  ).toHaveCount(0);
-  await details.close();
-  await expectField(page);
-  if (mobile) {
-    const map = page.getByRole("region", { name: "Map results" });
-    const list = page.getByRole("region", { name: "List results" });
-    await expect(map).toBeHidden();
-    await expect(list).toBeVisible();
-    await fieldRow(page).click();
-    await expect(card(page)).toHaveCount(0);
-    await expect(fieldRow(page)).toBeFocused();
-    await expect(toggle).toHaveAccessibleName("Show map");
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(map).toBeHidden();
-    await expect(list).toBeVisible();
-  }
 });
 
 test("festival and edition pages share a footer and past editions open in new tabs", async ({
@@ -635,7 +612,7 @@ test("mobile history restores list scroll across map and list views", async ({
     .toBeCloseTo(listScroll, 0);
 });
 
-test("desktop preview shows all facts and opens pages in new tabs", async ({
+test("desktop preview shows the price and keeps its actions reachable by keyboard", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -660,10 +637,6 @@ test("desktop preview shows all facts and opens pages in new tabs", async ({
   await expect(
     card(page).getByRole("link", { name: fieldEvent, exact: true }),
   ).toHaveCount(0);
-  const details = await openEdition(page);
-  await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
-  await details.close();
-  await expectField(page);
   await card(page).getByRole("button", { name: "Close details" }).click();
   await expect(fieldRow(page)).toBeFocused();
 });

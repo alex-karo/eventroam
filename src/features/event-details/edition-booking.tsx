@@ -5,6 +5,7 @@ import { basePrice, categoryPrice } from "@/components/catalog/format";
 import { editionLinks } from "./edition-links";
 import type { TicketOffer } from "./edition-ticket-offer";
 import { OrganizerLinks } from "./organizer-links";
+import styles from "./edition-booking.module.css";
 
 function bookingPrice(
   edition: PublicEdition,
@@ -63,7 +64,7 @@ export function EditionBooking({
 
   return (
     <Container
-      className="edition-booking"
+      className={`edition-booking ${styles.booking}`}
       aria-label={hasTicketContent ? "Tickets" : undefined}
     >
       {price ? (

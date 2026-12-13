@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/catalog/icons";
+import styles from "./site-menu.module.css";
 
 export function SiteMenu({ apexHref }: Readonly<{ apexHref: string }>) {
   const [open, setOpen] = useState(false);
@@ -30,7 +31,7 @@ export function SiteMenu({ apexHref }: Readonly<{ apexHref: string }>) {
 
   return (
     <div
-      className="site-menu"
+      className={styles.menu}
       ref={menu}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -47,7 +48,7 @@ export function SiteMenu({ apexHref }: Readonly<{ apexHref: string }>) {
     >
       <button
         ref={toggle}
-        className="site-menu-toggle"
+        className={styles.toggle}
         type="button"
         aria-label="Site menu"
         aria-expanded={open}
@@ -57,7 +58,7 @@ export function SiteMenu({ apexHref }: Readonly<{ apexHref: string }>) {
         <Icon name="menu" />
       </button>
       <nav
-        className="site-menu-links"
+        className={styles.links}
         id={menuId}
         aria-label="Site links"
         hidden={!open}

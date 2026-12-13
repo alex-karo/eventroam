@@ -87,7 +87,7 @@ function isAreaMovement(event: {
 
 export function mapFeatures(
   summaries: DiscoverySummary[],
-  pointProperties?: (summary: DiscoverySummary) => GeoJsonProperties,
+  pointProperties: (summary: DiscoverySummary) => GeoJsonProperties,
 ): FeatureCollection<Point> {
   return {
     type: "FeatureCollection",
@@ -100,7 +100,7 @@ export function mapFeatures(
       },
       properties: {
         id: summary.id,
-        ...pointProperties?.(summary),
+        ...pointProperties(summary),
       },
     })),
   };
@@ -343,10 +343,10 @@ function fitMapToResults(
   element: HTMLDivElement,
   bounds: NonNullable<ReturnType<typeof mapBounds>>,
   leftPadding: number,
-  readViewport?: MapLayout["readViewport"],
+  readViewport: MapLayout["readViewport"],
 ) {
   const rect = element.getBoundingClientRect();
-  const layout = readViewport?.(rect);
+  const { wide, viewport } = readViewport(rect);
   const top = Math.min(110, Math.max(20, element.clientHeight / 6));
   const bottom = Math.min(80, element.clientHeight / 6);
   instance.fitBounds(
@@ -356,12 +356,10 @@ function fitMapToResults(
     ],
     {
       padding: {
-        top: layout?.wide
-          ? Math.max(top, layout.viewport.top - rect.top + 26)
-          : top,
+        top: wide ? Math.max(top, viewport.top - rect.top + 26) : top,
         right: Math.min(64, element.clientWidth / 8),
-        bottom: layout?.wide
-          ? Math.max(bottom, rect.bottom - layout.viewport.bottom + 26)
+        bottom: wide
+          ? Math.max(bottom, rect.bottom - viewport.bottom + 26)
           : bottom,
         left: leftPadding,
       },
@@ -385,7 +383,7 @@ function useMapCamera(
   container: RefObject<HTMLDivElement | null>,
   {
     initialFitSummaries,
-    layout: { readFitLeftPadding },
+    layout: { readFitLeftPadding, readViewport },
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,
@@ -397,7 +395,6 @@ function useMapCamera(
     | "preserveSelectionCamera"
     | "onCameraInteraction"
   >,
-  readFestivalViewport?: MapLayout["readViewport"],
 ) {
   const initialFitPending = useRef(true);
   const summariesForFirstFit = useRef(initialFitSummaries);
@@ -444,11 +441,11 @@ function useMapCamera(
         element,
         bounds,
         readFitLeftPadding(element.clientWidth),
-        readFestivalViewport,
+        readViewport,
       );
     }
     return true;
-  }, [loadedMap, container, readFitLeftPadding, readFestivalViewport]);
+  }, [loadedMap, container, readFitLeftPadding, readViewport]);
 
   const restoreIfReady = useCallback(
     (camera: Camera | null) => {
@@ -627,18 +624,13 @@ function useDiscoveryMap({
     preserveCurrentCamera,
     fitInitially,
     restoreIfReady,
-  } = useMapCamera(
-    loadedMap,
-    container,
-    {
-      initialFitSummaries,
-      layout,
-      restoreCamera,
-      preserveSelectionCamera,
-      onCameraInteraction,
-    },
-    readViewport,
-  );
+  } = useMapCamera(loadedMap, container, {
+    initialFitSummaries,
+    layout,
+    restoreCamera,
+    preserveSelectionCamera,
+    onCameraInteraction,
+  });
   const updateSelectedMarker = useCallback(() => {
     const instance = map.current;
     const summary = latestSummaries.current.find(
@@ -1021,26 +1013,26 @@ export function DiscoveryMap(props: Readonly<Props>) {
         aria-label="Event map"
       />
       {!error && (
-        <div
-          ref={zoomControls}
-          className={styles.controls}
-          role="group"
-          aria-label="Map controls"
-        >
-          <button type="button" onClick={zoomIn} aria-label="Zoom in">
-            <Icon name="plus" />
-          </button>
-          <button type="button" onClick={zoomOut} aria-label="Zoom out">
-            <Icon name="minus" />
-          </button>
+        <div className={styles.controls}>
+          <div
+            ref={zoomControls}
+            className={styles.zoomControls}
+            role="group"
+            aria-label="Map controls"
+          >
+            <button type="button" onClick={zoomIn} aria-label="Zoom in">
+              <Icon name="plus" />
+            </button>
+            <button type="button" onClick={zoomOut} aria-label="Zoom out">
+              <Icon name="minus" />
+            </button>
+          </div>
+          <MapLegend
+            topics={props.mapTopics.terms}
+            genres={props.festivalGenres?.terms}
+            triggerRef={legendButton}
+          />
         </div>
-      )}
-      {!error && (
-        <MapLegend
-          topics={props.mapTopics.terms}
-          genres={props.festivalGenres?.terms}
-          triggerRef={legendButton}
-        />
       )}
       {!error && group && (
         <FestivalGroupExpansion

@@ -1,15 +1,24 @@
 .controls {
   position: absolute;
   right: 0.75rem;
-  bottom: 2.75rem;
+  bottom: var(--desktop-map-controls-bottom);
   z-index: 3;
+  pointer-events: none;
+}
+
+.controls > * {
+  pointer-events: auto;
+}
+
+.controls,
+.zoomControls {
   display: flex;
   flex-direction: column;
   gap: var(--map-control-gap);
 }
 
-.controls > button[type="button"],
-.mapShell > .legendControl {
+.zoomControls > button[type="button"],
+.controls > .legendControl {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -19,8 +28,7 @@
 }
 
 .legendControl {
-  position: absolute;
-  z-index: 3;
+  order: -1;
 }
 
 .legendSymbols {
@@ -37,18 +45,6 @@
 }
 
 @media (min-width: 741px) {
-  .legendControl {
-    right: 0.75rem;
-    bottom: calc(
-      var(--desktop-map-controls-bottom) + 2 *
-        (var(--map-control-size) + var(--map-control-gap))
-    );
-  }
-
-  .controls {
-    bottom: var(--desktop-map-controls-bottom);
-  }
-
   .mapShell :global(.mapboxgl-ctrl-bottom-left),
   .mapShell :global(.mapboxgl-ctrl-bottom-right) {
     bottom: var(--analytics-banner-height, 0px);
@@ -60,21 +56,12 @@
 }
 
 @media (max-width: 740px) {
-  .mapShell {
-    --mobile-map-controls-inset: 10px;
-  }
-
   .controls {
-    inset: var(--mobile-map-controls-inset) auto auto
-      var(--mobile-map-controls-inset);
+    inset: 10px auto auto 10px;
   }
 
   .legendControl {
-    top: calc(
-      var(--mobile-map-controls-inset) + 2 *
-        (var(--map-control-size) + var(--map-control-gap))
-    );
-    left: var(--mobile-map-controls-inset);
+    order: 0;
   }
 
   .mapShell :global(.mapboxgl-ctrl-attrib.mapboxgl-compact-show) {
@@ -198,18 +185,14 @@
 }
 .mapFallback {
   position: absolute;
-  top: 72px;
-  left: 16px;
+  top: 110px;
+  left: calc(var(--results-width) + 48px);
   right: 16px;
   z-index: 2;
   padding: 12px;
   border: 1px solid var(--warning);
   border-radius: 8px;
   background: var(--warning-surface);
-}
-.mapFallback {
-  left: calc(var(--results-width) + 48px);
-  top: 110px;
 }
 @media (max-width: 740px) {
   .mapFallback {

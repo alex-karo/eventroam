@@ -1,0 +1,57 @@
+.booking {
+  --booking-padding-inline: 12px;
+  grid-area: booking;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.booking :global(.edition-price-missing) {
+  margin: 0;
+}
+.booking :global(.price-qualification) {
+  margin: 3px 0 0;
+  font-size: 0.75rem;
+}
+:where(.booking) :global(.edition-offer-price) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 6px;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+:where(.booking) :global(.edition-offer-price) :global(.price-amount) {
+  font-size: 1.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+}
+.booking :global(.external-links) {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+}
+.booking :where(:global(.external-links)) > :global(.external-link) {
+  min-height: 44px;
+  justify-content: space-between;
+  padding: 8px var(--booking-padding-inline);
+  border-color: var(--detail-line);
+  border-radius: var(--detail-radius);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.booking :where(:global(.external-links)) > :global(.external-link):hover {
+  background: var(--detail-highlight);
+}
+.booking :global(.external-link-primary) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+.booking :global(.external-link-primary):is(:hover, :focus-visible) {
+  background: #3d2c8c;
+  border-color: #3d2c8c;
+}

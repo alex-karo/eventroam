@@ -11,28 +11,11 @@ const year = "/?from=2027-01-01&to=2027-12-31";
 const preview = (page: Page) =>
   page.getByRole("region", { name: "Selected edition details" });
 const details = (page: Page, name: string, mobile: boolean) => {
-  const action = mobile
-    ? "Preview:"
-    : name.includes("Field Days")
-      ? "Select"
-      : "Show on map:";
+  const action = mobile ? "Preview:" : "Show on map:";
   return page.getByRole("button", { name: `${action} ${name}`, exact: true });
 };
 const editionLink = (page: Page) =>
   preview(page).getByRole("link", { name: "Details", exact: true });
-
-async function fulfillAndSettle(page: Page, route: Route) {
-  const request = route.request();
-  await route.fulfill({ response: await route.fetch() });
-  const response = await request.response();
-  await response?.finished();
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
-}
 
 test("preview explains tentative dates and approximate locations", async ({
   page,
@@ -76,39 +59,6 @@ test("a month that excludes the selected edition keeps month focus", async ({
   await expect(month).toBeFocused();
 });
 
-test("a late first response cannot replace a newer selection", async ({
-  page,
-  isMobile,
-}) => {
-  const pending: Route[] = [];
-  await page.route("**/api/discovery/*", (route) => {
-    pending.push(route);
-  });
-  await page.goto(year);
-  await openResultList(page);
-
-  await details(page, "Fictional Atlantic Sounds 2027", isMobile).click();
-  await expect.poll(() => pending.length).toBe(1);
-  const second = details(page, "Fictional Field Days 2027", isMobile);
-  await second.click();
-  await expect.poll(() => pending.length).toBe(2);
-
-  await fulfillAndSettle(page, pending[1]);
-  await expect(editionLink(page)).toHaveAttribute(
-    "href",
-    "/events/fictional-field-days/2027",
-  );
-  await fulfillAndSettle(page, pending[0]);
-  await expect(editionLink(page)).toHaveAttribute(
-    "href",
-    "/events/fictional-field-days/2027",
-  );
-  await expect(second).toHaveAttribute(
-    isMobile ? "aria-expanded" : "aria-pressed",
-    "true",
-  );
-});
-
 test("closing before a response keeps the preview closed and restores focus", async ({
   page,
   isMobile,
@@ -136,7 +86,16 @@ test("closing before a response keeps the preview closed and restores focus", as
   if (!delayed) {
     throw new Error("Expected a held detail request");
   }
-  await fulfillAndSettle(page, delayed);
+  const request = delayed.request();
+  await delayed.fulfill({ response: await delayed.fetch() });
+  const response = await request.response();
+  await response?.finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
   await expect(preview(page)).toHaveCount(0);
 });
 

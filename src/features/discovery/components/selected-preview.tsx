@@ -16,6 +16,8 @@ import {
 } from "@/components/catalog/catalog";
 import { Icon } from "@/components/catalog/icons";
 import { ExternalLinks } from "@/components/catalog/external-links";
+import layoutStyles from "../discovery.module.css";
+import styles from "./selected-preview.module.css";
 
 function previewLinks(links: PublicEdition["links"]) {
   const selected: PublicEdition["links"] = [];
@@ -41,9 +43,6 @@ function previewLinks(links: PublicEdition["links"]) {
   }
   return selected;
 }
-
-import layoutStyles from "../discovery.module.css";
-import styles from "./selected-preview.module.css";
 
 function useMapPreviewHeight(
   panelRef: RefObject<HTMLElement | null>,
@@ -99,7 +98,7 @@ function useMapPreviewHeight(
 
 export function SelectedPreview({
   scope = "festivals",
-  layout = "desktop",
+  inline = false,
   detailState,
   panelRef,
   onClose,
@@ -107,7 +106,7 @@ export function SelectedPreview({
   now,
 }: Readonly<{
   scope?: HomeScope;
-  layout?: "desktop" | "list" | "map";
+  inline?: boolean;
   detailState: DetailState;
   panelRef: RefObject<HTMLElement | null>;
   onClose: () => void;
@@ -115,7 +114,6 @@ export function SelectedPreview({
   now: Date;
 }>) {
   const { item } = catalogLabels[scope];
-  const inline = layout === "list";
   const closeRef = useRef<HTMLButtonElement>(null);
   const selectedId = detailState.status === "idle" ? null : detailState.id;
   useMapPreviewHeight(panelRef, detailState, inline);
@@ -129,7 +127,6 @@ export function SelectedPreview({
     return null;
   }
   const detail = detailState.status === "ready" ? detailState.data : null;
-  const path = detail ? editionPath(detail.eventSlug, detail.key) : "";
   const description = detail?.shortDescription?.trim();
   const past = detail && isPastEdition(detail, now);
   const facets =
@@ -181,22 +178,12 @@ export function SelectedPreview({
         {detail && (
           <>
             <div className={styles.previewFacts}>
-              <Terms terms={terms} firstFacet="topic" limit={7} />
+              <Terms terms={terms} limit={7} />
               <div className={styles.previewDate}>
                 <Dates edition={detail} tentativeIndicator="icon" />
-                <Status
-                  edition={detail}
-                  now={now}
-                  showScheduled={false}
-                  showAnnounced={false}
-                />
+                <Status edition={detail} now={now} showAnnounced={false} />
               </div>
-              <Location
-                edition={detail}
-                compact="venue"
-                singleLine
-                showPrecision="icon"
-              />
+              <Location edition={detail} preview />
               <TicketPrice edition={detail} now={now} />
               <div className={styles.extraFacts}>
                 <Attendance mode={detail.attendanceMode} />
@@ -216,7 +203,7 @@ export function SelectedPreview({
         <footer className={styles.cardFooter}>
           <a
             className={`${styles.viewEdition} ${layoutStyles.editionAction}`}
-            href={path}
+            href={editionPath(detail.eventSlug, detail.key)}
             target="_blank"
             rel="noopener noreferrer"
             title={`Open ${item} page in a new tab`}

@@ -20,6 +20,11 @@ const resultList = (page: Page) =>
 const mapLegend = (page: Page) =>
   page.getByRole("button", { name: "Map legend", exact: true });
 const selectedPoint = (page: Page) => page.getByTestId("selected-map-point");
+const atlanticSoundsRow = (page: Page) =>
+  page.getByRole("button", {
+    name: "Show on map: Fictional Atlantic Sounds 2027",
+    exact: true,
+  });
 
 test.skip(
   process.env.E2E_REAL_MAP !== "1",
@@ -42,6 +47,13 @@ async function renderedCamera(page: Page) {
     )
     .getAttribute("href");
   return new URL(href!).hash.slice(2).split("/").map(Number);
+}
+async function tapCenteredFestival(page: Page) {
+  await expect.poll(() => camera(page)).toMatchObject({ zoom: 10 });
+  await expect(async () => {
+    await eventMap(page).tap();
+    await expect(selectedPoint(page)).toBeInViewport({ timeout: 1_000 });
+  }).toPass({ timeout: 12_000 });
 }
 async function expectClearSelection(page: Page) {
   await expect
@@ -336,8 +348,9 @@ test("selecting a point covered by the results reveals it between overlays", asy
 
 for (const change of ["moved", "removed"] as const) {
   test(`catalog retry updates a selected point when coordinates are ${change}`, async ({
+    isMobile,
     page,
-  }, info) => {
+  }) => {
     let refresh = false;
     await page.route("**/api/discovery", async (route) => {
       if (!refresh) {
@@ -361,26 +374,21 @@ for (const change of ["moved", "removed"] as const) {
         },
       });
     });
+    if (isMobile) {
+      await startAtCamera(page, { ...lisbon, zoom: 10 });
+    }
     await page.goto(earlySummer);
-    await openResultList(page);
     const retry = page.getByRole("button", { name: "Retry", exact: true });
     await expect(retry).toBeVisible();
-    const followMap = page.locator('input[aria-describedby="follow-map-help"]');
-    if (info.project.name !== "mobile") {
+    const followMap = page.getByRole("checkbox", { name: "Follow map" });
+    if (isMobile) {
+      await tapCenteredFestival(page);
+    } else {
       await expect(followMap).toBeDisabled();
+      const row = atlanticSoundsRow(page);
+      await row.click();
+      await expect(row).toHaveAttribute("aria-pressed", "true");
     }
-    await page
-      .getByRole("button", {
-        name: "Show on map: Fictional Atlantic Sounds 2027",
-        includeHidden: true,
-      })
-      .click();
-    await expect(
-      page.getByRole("button", {
-        name: "Show on map: Fictional Atlantic Sounds 2027",
-        includeHidden: true,
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
     await expect(preview(page).getByRole("heading", { level: 2 })).toHaveText(
       "Fictional Atlantic Sounds",
     );
@@ -394,7 +402,7 @@ for (const change of ["moved", "removed"] as const) {
     refresh = true;
     await retry.click();
     await expect(retry).toHaveCount(0);
-    if (info.project.name !== "mobile") {
+    if (!isMobile) {
       await expect(followMap).toBeEnabled();
     }
     if (change === "removed") {
@@ -410,49 +418,46 @@ for (const change of ["moved", "removed"] as const) {
   });
 }
 test("opening an edition tab preserves a camera panned away from the selection", async ({
+  isMobile,
   page,
-}, info) => {
+}) => {
+  if (isMobile) {
+    await startAtCamera(page, { ...lisbon, zoom: 10 });
+  }
   await page.goto("/?from=2027-01-01&to=2027-12-31");
-  await openResultList(page);
   const follow = page.getByRole("checkbox", { name: "Follow map" });
-  if (info.project.name !== "mobile") {
+  const row = atlanticSoundsRow(page);
+  if (isMobile) {
+    await tapCenteredFestival(page);
+  } else {
     await expect(follow).toBeEnabled();
     await follow.uncheck();
+    await row.click();
+    await expect(row).toHaveAttribute("aria-pressed", "true");
   }
-  const select = page.getByRole("button", {
-    name: "Show on map: Fictional Atlantic Sounds 2027",
-    includeHidden: true,
-  });
-  await select.click();
-  await expect(
-    page.getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-      includeHidden: true,
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
   await expect
     .poll(() => camera(page))
     .toMatchObject({ zoom: expect.any(Number) });
-  const map = await eventMap(page).boundingBox();
-  const y =
-    info.project.name === "mobile" ? map!.y + map!.height / 2 : map!.y + 160;
-  const startX = info.project.name === "mobile" ? map!.x + 30 : map!.x + 410;
-  const point = page.getByTestId("selected-map-point");
+  const map = (await eventMap(page).boundingBox())!;
+  const y = isMobile ? map.y + map.height / 2 : map.y + 160;
+  const startX = isMobile ? map.x + 30 : map.x + 410;
+  const point = selectedPoint(page);
+  await expect(point).toBeInViewport();
   const pointOutside = async () => {
     const marker = await point.boundingBox();
     return (
       marker !== null &&
-      (marker.x >= map!.x + map!.width ||
-        marker.x + marker.width <= map!.x ||
-        marker.y >= map!.y + map!.height ||
-        marker.y + marker.height <= map!.y)
+      (marker.x >= map.x + map.width ||
+        marker.x + marker.width <= map.x ||
+        marker.y >= map.y + map.height ||
+        marker.y + marker.height <= map.y)
     );
   };
   for (let attempt = 0; attempt < 3 && !(await pointOutside()); attempt++) {
     const initial = await camera(page);
     await page.mouse.move(startX, y);
     await page.mouse.down();
-    await page.mouse.move(map!.x + map!.width - 30, y, { steps: 10 });
+    await page.mouse.move(map.x + map.width - 30, y, { steps: 10 });
     await page.mouse.up();
     await expect.poll(() => camera(page)).not.toEqual(initial);
   }
@@ -464,12 +469,7 @@ test("opening an edition tab preserves a camera panned away from the selection",
     "Fictional Atlantic Sounds 2027",
   );
   await details.close();
-  await expect(
-    page.getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-      includeHidden: true,
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toBeVisible();
   await expect(point).toHaveCount(1);
   await expect.poll(() => renderedCamera(page)).toEqual(rendered);
   const viewport = page.viewportSize()!;
@@ -479,26 +479,20 @@ test("opening an edition tab preserves a camera panned away from the selection",
   expect(restored.longitude).toBeCloseTo(saved.longitude, 5);
   expect(restored.latitude).toBeCloseTo(saved.latitude, 5);
   expect(restored.zoom).toBeCloseTo(saved.zoom, 6);
-  if (info.project.name !== "mobile") {
-    await expect(
-      page.getByRole("checkbox", { name: "Follow map", includeHidden: true }),
-    ).not.toBeChecked();
+  if (!isMobile) {
+    await expect(row).toHaveAttribute("aria-pressed", "true");
+    await expect(follow).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await row.click();
+    await expect(row).toHaveAttribute("aria-pressed", "true");
+    await expect(point).toBeInViewport();
+    expect((await camera(page)).zoom).toBeCloseTo(saved.zoom, 6);
   }
-
-  await page.keyboard.press("Escape");
-  await select.click();
-  await expect(
-    page.getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-      includeHidden: true,
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(point).toBeInViewport();
-  expect((await camera(page)).zoom).toBeCloseTo(saved.zoom, 6);
 });
 test("clustered selection stays visible and preserves the camera when opening details", async ({
+  isMobile,
   page,
-}, info) => {
+}) => {
   await page.route("**/api/discovery", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
@@ -524,42 +518,44 @@ test("clustered selection stays visible and preserves the camera when opening de
   await expect
     .poll(() => camera(page))
     .toMatchObject({ zoom: expect.any(Number) });
-  const outsideCluster = page.getByRole("button", {
-    name: "Show on map: Fictional Rhône Sessions 2027",
-    includeHidden: true,
+  const outsideCluster = resultList(page).getByText(
+    "Fictional Rhône Sessions",
+    {
+      exact: true,
+    },
+  );
+  const groupButton = page.getByRole("button", {
+    name: /^2 festival editions/,
   });
+  const group = page.getByRole("region", { name: "2 festival editions" });
+  const member = group.getByRole("button", {
+    name: /Fictional Atlantic Sounds/,
+  });
+  const row = atlanticSoundsRow(page);
+  const selectEdition = async () => {
+    if (isMobile) {
+      await groupButton.tap();
+      await member.tap();
+    } else {
+      await row.click();
+      await expect(row).toHaveAttribute("aria-pressed", "true");
+    }
+  };
   const heading = page.getByRole("heading", { level: 1 });
   const activeHeading = /^\d+ festivals? in map area$/;
   await expect(heading).toHaveAccessibleName(activeHeading);
   await expect(outsideCluster).toHaveCount(1);
   const before = await camera(page);
-  await openResultList(page);
-  await page
-    .getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-      includeHidden: true,
-    })
-    .click();
-  await expect(
-    page.getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-      includeHidden: true,
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
-  const point = page.getByTestId("selected-map-point");
+  await selectEdition();
+  const point = selectedPoint(page);
   await expect(point).toBeVisible();
   await expectClearSelection(page);
   expect((await camera(page)).zoom).toBeCloseTo(before.zoom, 6);
   const selected = await camera(page);
   await page.keyboard.press("Escape");
-  await expect(resultList(page)).toBeVisible();
+  await expect(preview(page)).toBeHidden();
   expect(await camera(page)).toEqual(selected);
-  await page
-    .getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-      includeHidden: true,
-    })
-    .click();
+  await selectEdition();
   await expect(
     preview(page).getByRole("link", { name: "Details", exact: true }),
   ).toBeVisible();
@@ -570,35 +566,29 @@ test("clustered selection stays visible and preserves the camera when opening de
     details.getByLabel("Edition location map").locator("canvas"),
   ).toBeVisible();
   await details.close();
-  await expect(
-    page.getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-      includeHidden: true,
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toBeVisible();
+  if (!isMobile) {
+    await expect(row).toHaveAttribute("aria-pressed", "true");
+  }
   await expect
     .poll(() => camera(page))
     .toMatchObject({ zoom: beforeDetails.zoom });
   const restored = await camera(page);
   expect(restored.latitude).toBeCloseTo(beforeDetails.latitude, 5);
   expect(restored.longitude).toBeCloseTo(beforeDetails.longitude, 5);
-  if (info.project.name !== "mobile") {
+  if (!isMobile) {
     await page.keyboard.press("Escape");
   } else {
-    await expect(preview(page)).toBeVisible();
     await expect(resultList(page)).toBeHidden();
   }
   const beforeGroup = await camera(page);
-  await page.getByRole("button", { name: /^2 festival editions/ }).click();
+  await groupButton.click();
   await expect(preview(page)).toBeHidden();
-  const group = page.getByRole("region", { name: "2 festival editions" });
-  await expect(
-    group.getByRole("button", { name: /Fictional Atlantic Sounds/ }),
-  ).toBeVisible();
+  await expect(member).toBeVisible();
   expect(await camera(page)).toEqual(beforeGroup);
   await expect(heading).toHaveAccessibleName(activeHeading);
   await expect(outsideCluster).toHaveCount(1);
-  if (info.project.name === "mobile") {
+  if (isMobile) {
     await expect(eventMap(page)).toBeVisible();
     await expect(resultList(page)).toBeHidden();
     await openResultList(page);
@@ -848,26 +838,25 @@ test.describe("with the analytics banner", () => {
   });
 
   test("the selected point stays clear of the detail card", async ({
+    isMobile,
     page,
   }) => {
-    await page.goto("/?from=2027-01-01&to=2027-12-31");
+    if (isMobile) {
+      await startAtCamera(page, { ...lisbon, zoom: 10 });
+    }
+    await page.goto(earlySummer);
     const banner = page.getByRole("complementary", {
       name: "Analytics choice",
     });
     await expect(banner).toBeVisible();
-    await openResultList(page);
-    await page
-      .getByRole("button", {
-        name: "Show on map: Fictional Atlantic Sounds 2027",
-        includeHidden: true,
-      })
-      .click();
-    await expect(
-      page.getByRole("button", {
-        name: "Show on map: Fictional Atlantic Sounds 2027",
-        includeHidden: true,
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
+    if (isMobile) {
+      await tapCenteredFestival(page);
+    } else {
+      const row = atlanticSoundsRow(page);
+      await row.click();
+      await expect(row).toHaveAttribute("aria-pressed", "true");
+    }
+    await expect(preview(page)).toBeVisible();
     await expectClearSelection(page);
     await collapseDevBadge(page);
     await banner.getByRole("button", { name: "Disable analytics" }).click();

@@ -20,6 +20,7 @@ import { EditionLocation } from "./edition-location";
 import { selectTicketOffer } from "./edition-ticket-offer";
 import { EditionTickets } from "./edition-tickets";
 import { PastEditions } from "./past-editions";
+import styles from "./detail-pages.module.css";
 
 function pastEditionLinks(
   editions: PublicEdition[],
@@ -86,28 +87,27 @@ export function EditionDetailsPage({
         crossOrigin="anonymous"
       />
       <SiteHeader scope={scope} apexHref={apex} />
-      <main className="catalog festival-details edition-details">
-        <Link className="edition-back" href="/">
+      <main className={`catalog ${styles.details} ${styles.edition}`}>
+        <Link className={styles.back} href="/">
           <Icon name="arrow-left" />
           All {scope === "it" ? "IT conferences" : "festivals"}
         </Link>
-        <header className="edition-opening edition-columns">
-          <div className="edition-headline">
+        <header className={`edition-opening ${styles.columns}`}>
+          <div className={styles.headline}>
             <h1>{edition.name ?? `${event.name} ${edition.year}`}</h1>
           </div>
           <div className="edition-facts">
-            <Status edition={edition} now={now} showScheduled={false} />
+            <Status edition={edition} now={now} />
             <div className="edition-key-facts">
               <Dates edition={edition} />
               <Location
                 edition={edition}
-                showUnmapped={false}
                 address={
                   located ? undefined : (edition.venueAddress ?? undefined)
                 }
               />
             </div>
-            <div className="edition-extra-facts">
+            <div className={styles.extraFacts}>
               <Attendance mode={edition.attendanceMode} />
               <TalkLanguages languages={edition.languages} />
               <Size edition={edition} />
@@ -145,7 +145,7 @@ export function EditionDetailsPage({
           />
         )}
       </main>
-      <CatalogFooter apexHref={apex} className="edition-footer" />
+      <CatalogFooter apexHref={apex} layout="edition" />
     </>
   );
 }

@@ -42,7 +42,7 @@
 }
 .filterPanel .filterClearAll {
   min-height: 44px;
-  padding: 6px;
+  padding: 10px 8px;
   border: 0;
   margin-left: auto;
   color: var(--muted);
@@ -72,7 +72,8 @@
 .filterPanel .filterClose {
   flex: none;
   min-height: 36px;
-  width: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   font-size: 22px;
@@ -399,15 +400,6 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-}
-.filterPanel .filterClose {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-}
-.filterPanel .filterClearAll {
-  padding: 10px 8px;
 }
 @media (max-width: 420px) {
   .filterPanel .filterGroups button > :global(.fact-icon) {

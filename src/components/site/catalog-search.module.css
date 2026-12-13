@@ -4,21 +4,25 @@
   max-width: 320px;
   margin-inline-start: auto;
 }
-.headerSearch .openSearch,
-.headerSearch .closeSearch {
-  display: none;
-  min-width: 44px;
+.headerSearch :is(.openSearch, .closeSearch),
+.headerSearch .nameSearch button {
   height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+.headerSearch .openSearch,
+.headerSearch .closeSearch {
+  display: none;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   color: var(--surface);
 }
-.headerSearch :is(.openSearch, .closeSearch):hover {
+.headerSearch :is(.openSearch, .closeSearch):hover,
+.headerSearch .nameSearch button:hover {
   background: rgb(255 255 255 / 12%);
 }
 .headerSearch :is(.openSearch, .closeSearch):focus-visible {
@@ -73,15 +77,7 @@
   flex: 0 0 44px;
   place-items: center;
   width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
   color: inherit;
-}
-.headerSearch .nameSearch button:hover {
-  background: rgb(255 255 255 / 12%);
 }
 .headerSearch .nameSearch :is(button, input):focus-visible {
   outline: 3px solid var(--tint);

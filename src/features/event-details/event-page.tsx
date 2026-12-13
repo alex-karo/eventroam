@@ -6,6 +6,7 @@ import { EditionHistory } from "@/components/catalog/edition-history";
 import { placeName } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import { editionPath, siteOrigins } from "@/site/site";
+import styles from "./detail-pages.module.css";
 
 export function EventDetailsPage({
   event,
@@ -16,7 +17,7 @@ export function EventDetailsPage({
   return (
     <>
       <SiteHeader scope={event.homeScope} apexHref={apex} />
-      <main className="catalog festival-details">
+      <main className={`catalog ${styles.details} ${styles.event}`}>
         <h1>{event.name}</h1>
         {description && <p>{description}</p>}
         {alternatives.length > 0 && (
@@ -46,7 +47,7 @@ export function EventDetailsPage({
           <EditionHistory editions={event.editions} />
         </section>
       </main>
-      <CatalogFooter apexHref={apex} className="event-footer" />
+      <CatalogFooter apexHref={apex} layout="event" />
     </>
   );
 }

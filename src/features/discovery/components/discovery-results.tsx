@@ -54,7 +54,6 @@ export function DiscoveryResults({
   listResults,
   isMobile,
   mobileAreaCount,
-  mobileListInMapArea,
   activeArea,
   mapArea,
   onAreaChange,
@@ -79,7 +78,6 @@ export function DiscoveryResults({
   listResults: DiscoverySummary[];
   isMobile: boolean;
   mobileAreaCount: number | null;
-  mobileListInMapArea: boolean;
   activeArea: MapArea | null;
   mapArea: MapArea | null;
   onAreaChange: (area: MapArea | null) => void;
@@ -96,6 +94,7 @@ export function DiscoveryResults({
   const { view, followMap, listColumn, listLimit, showMore } = visit;
   const { selectedId, panelRef: cardRef } = selection;
   const inlinePreview = isMobile && view === "list";
+  const mobileListInMapArea = inlinePreview && activeArea !== null;
   const catalogReady = catalogStatus === "ready";
   const count = mobileAreaCount ?? listResults.length;
   const countItem = count === 1 ? item : `${item}s`;
@@ -129,7 +128,7 @@ export function DiscoveryResults({
       shouldFocusHeading.current = false;
       headingRef.current?.focus({ preventScroll: true });
     }
-  }, [view, mobileListInMapArea]);
+  }, [mobileListInMapArea]);
 
   useEffect(() => {
     if (!selectedId || revealListId.current !== selectedId) {
@@ -188,7 +187,7 @@ export function DiscoveryResults({
   const preview = (
     <SelectedPreview
       scope={scope}
-      layout={isMobile ? view : "desktop"}
+      inline={inlinePreview}
       detailState={selection.state}
       panelRef={cardRef}
       onClose={selection.close}

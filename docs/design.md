@@ -16,7 +16,7 @@ The catalog and project presentation use these shared rules. Check sizes and col
 
 Reference: [Together AI analysis](https://getdesign.md/together.ai/design-md) and its [design preview](https://getdesign.md/design-md/together.ai/preview). This is an independent interpretation on getdesign.md, not an official Together AI design system.
 
-Use its contrast between dark and light surfaces, clear type hierarchy, small corner radii, and limited gradient treatment. The Eventroam adaptation uses a dark header above a light catalog and map. List rows use a date block. The selected preview and the edition page show the date range as text.
+Use its contrast between dark and light surfaces, clear type hierarchy, small corner radii, and limited gradient treatment. The Eventroam adaptation uses a dark header above a light catalog and map. List rows show the date range above the event name.
 
 Give the event name and dates the strongest emphasis. The discovery screen needs no large hero section. The project pages use a thin coral-to-lavender rule above the catalog preview and each service case.
 
@@ -64,7 +64,7 @@ Use sentence case. Uppercase is limited to short month labels. Keep long names i
 
 Use a 4 px spacing unit: 4, 8, 12, 16, 24, 32, 48, and 64 px. Start with 16–24 px panel padding. Use the [result row guidance](#result-row) for discovery rows.
 
-Use 4 px corners on buttons and date blocks, 8 px on search fields, and up to 12 px on floating panels. The mobile results sheet uses 16 px top corners. Use circles for map markers and compact icon controls. Keep borders at 1 px. Separate rows with lines instead of placing each row in a raised card.
+Use 4 px corners on buttons and up to 12 px on floating panels. Use circles for map markers and compact icon controls. Keep borders at 1 px. Separate rows with lines instead of placing each row in a raised card.
 
 Only floating panels need a soft shadow: start with `0 12px 32px rgb(21 21 34 / 12%)`. Use surface contrast for other layers.
 

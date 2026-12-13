@@ -1,16 +1,15 @@
 import Link from "next/link";
+import styles from "./catalog-footer.module.css";
 
 export function CatalogFooter({
   apexHref,
-  className,
+  layout,
 }: Readonly<{
   apexHref: string;
-  className?: string;
+  layout: "event" | "edition";
 }>) {
   return (
-    <footer
-      className={className ? `catalog-footer ${className}` : "catalog-footer"}
-    >
+    <footer className={`${styles.footer} ${styles[layout]}`}>
       <Link href="/privacy" prefetch={false}>
         Privacy policy
       </Link>

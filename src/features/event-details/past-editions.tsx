@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import styles from "./past-editions.module.css";
 
 type PastEdition = {
   year: number;
@@ -24,10 +25,10 @@ export function PastEditions({
   const visibleEditions = editions.filter(({ year }) => year === selectedYear);
 
   return (
-    <nav className="past-editions" aria-label="Past editions">
-      <div className="past-editions-row">
+    <nav className={`past-editions ${styles.nav}`} aria-label="Past editions">
+      <div className={styles.row}>
         <strong>Past editions</strong>
-        <div className="past-editions-years">
+        <div className={styles.years}>
           {years.slice(0, 3).map((year) => {
             const matches = editions.filter((edition) => edition.year === year);
             const [edition] = matches;
@@ -73,11 +74,7 @@ export function PastEditions({
         </div>
         {years.length > 3 && <a href={showAllHref}>Show all</a>}
       </div>
-      <ul
-        className="past-editions-list"
-        id={listId}
-        hidden={selectedYear === null}
-      >
+      <ul className={styles.list} id={listId} hidden={selectedYear === null}>
         {visibleEditions.map(({ title, href, dates, status }) => (
           <li key={href}>
             <a

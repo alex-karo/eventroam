@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/catalog/icons";
+import styles from "./edition-tickets.module.css";
 
 export function EditionTicketStrip({
   children,
@@ -52,10 +53,10 @@ export function EditionTicketStrip({
 
   return (
     <>
-      <div className="ticket-strip-heading">
+      <div className={styles.heading}>
         <h2 id="ticket-categories-heading">Ticket categories</h2>
         {(canGoBack || canGoForward) && (
-          <div className="ticket-strip-controls">
+          <div className={styles.controls}>
             <button
               type="button"
               aria-label="Previous ticket"

@@ -72,6 +72,7 @@ test("facts have readable dates, inclusive duration, country names, and decorati
   ).toContain("1 day");
   const place = renderToStaticMarkup(
     <Location
+      preview
       edition={{
         ...edition,
         venueName: null,
@@ -90,7 +91,7 @@ test("facts have readable dates, inclusive duration, country names, and decorati
 });
 
 test.each([
-  ["Test Region", "Test Region, Portugal"],
+  ["Test Region", "Festival grounds, Test Region, Portugal"],
   [null, "Festival grounds, Portugal"],
 ] as const)(
   "compact place without a locality (%s)",
@@ -828,7 +829,7 @@ test("selected preview shows compact facts, short text, and named link icons", (
   ).toHaveLength(1);
   expect(
     info.find(
-      '.fact > button[aria-label="Approximate location"] + .fact-location-line',
+      '.fact > button[aria-label="Approximate location"] + span [title="Festival grounds, Test Valley, Portugal"]',
     ),
   ).toHaveLength(1);
   const content = info.text();
@@ -884,7 +885,7 @@ test.each([
     const $ = load(
       renderToStaticMarkup(
         <SelectedPreview
-          layout="list"
+          inline
           detailState={{ status: "ready", id: edition.id, data: edition }}
           panelRef={createRef<HTMLElement>()}
           onClose={() => undefined}

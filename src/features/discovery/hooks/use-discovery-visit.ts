@@ -217,11 +217,6 @@ export function useDiscoveryVisit({
     setVisitToken(pushDiscoveryFilters(filters));
   }
 
-  function saveAndKeepListScroll() {
-    saveContext();
-    restoreListWhen.current ??= "visible";
-  }
-
   function saveListScroll() {
     if (!catalogReady && listColumn.current?.clientHeight) {
       restoreListWhen.current = null;
@@ -260,11 +255,13 @@ export function useDiscoveryVisit({
   }
 
   function switchView(next: DiscoveryView, area: MapArea | null = null) {
-    if (next === view && area === listArea) {
+    const viewChanged = next !== view;
+    if (!viewChanged && area === listArea) {
       return;
     }
-    saveAndKeepListScroll();
-    if (next !== view) {
+    saveContext();
+    restoreListWhen.current ??= "visible";
+    if (viewChanged) {
       captureAnalytics("discovery_view_changed", { view: next });
     }
     if (next === "list") {

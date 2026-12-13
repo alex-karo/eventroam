@@ -15,7 +15,9 @@ test("map features retain point identity and exclude unlocated summaries", () =>
     latitude: null,
     longitude: null,
   });
-  expect(mapFeatures([located, unlocated])).toEqual({
+  expect(
+    mapFeatures([located, unlocated], () => ({ markerIcon: "other" })),
+  ).toEqual({
     type: "FeatureCollection",
     features: [
       {
@@ -24,6 +26,7 @@ test("map features retain point identity and exclude unlocated summaries", () =>
         geometry: { type: "Point", coordinates: [-9, 0] },
         properties: {
           id: "located",
+          markerIcon: "other",
         },
       },
     ],

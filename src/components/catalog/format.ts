@@ -48,13 +48,10 @@ export function placeName(
     PublicEdition,
     "venueName" | "locality" | "administrativeArea" | "countryCode"
   >,
-  compact: boolean | "venue" = false,
+  compact = false,
 ) {
   const places = compact
-    ? [
-        compact === "venue" && edition.venueName,
-        edition.locality || edition.administrativeArea || edition.venueName,
-      ]
+    ? [edition.venueName, edition.locality || edition.administrativeArea]
     : [edition.venueName, edition.locality, edition.administrativeArea];
   return [
     ...new Set([...places, countryName(edition.countryCode)].filter(Boolean)),

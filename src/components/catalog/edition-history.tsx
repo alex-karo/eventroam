@@ -1,6 +1,8 @@
 import type { PublicEdition } from "@/catalog/read/contracts";
 import { editionPath } from "@/site/site";
 import { dateRange } from "./format";
+import styles from "./edition-history.module.css";
+
 export function EditionHistory({
   editions,
 }: Readonly<{
@@ -10,7 +12,7 @@ export function EditionHistory({
     (a, b) => b.startsOn.localeCompare(a.startsOn) || a.id.localeCompare(b.id),
   );
   return (
-    <ul className="edition-history">
+    <ul className={`edition-history ${styles.history}`}>
       {sorted.map((edition) => {
         const repeated =
           editions.filter((item) => item.year === edition.year).length > 1;

@@ -309,7 +309,6 @@ export function Discovery({
           listResults={listResults}
           activeArea={activeArea}
           mobileAreaCount={mobileAreaCount}
-          mobileListInMapArea={mobileListArea !== null}
           mapArea={mapArea}
           onAreaChange={setMapArea}
           viewToggle={viewToggle}

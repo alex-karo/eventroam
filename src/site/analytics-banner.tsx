@@ -8,6 +8,7 @@ import {
   startAnalytics,
   syncAnalyticsStorage,
 } from "@/site/analytics-client";
+import styles from "./analytics-banner.module.css";
 
 export function AnalyticsBanner() {
   const [choice, setChoice] = useState<AnalyticsChoice | "loading">("loading");
@@ -57,7 +58,8 @@ export function AnalyticsBanner() {
   return (
     <aside
       ref={banner}
-      className="analytics-banner"
+      className={styles.banner}
+      data-analytics-banner=""
       aria-label="Analytics choice"
     >
       <p>
@@ -67,7 +69,7 @@ export function AnalyticsBanner() {
           Learn more
         </Link>
       </p>
-      <div className="analytics-banner-actions">
+      <div className={styles.actions}>
         <button type="button" onClick={() => choose("disabled")}>
           Disable analytics
         </button>
