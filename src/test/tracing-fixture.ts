@@ -388,21 +388,11 @@ export async function runTraceFixture(
 export { readTraceRows } from "./read-observability";
 
 if (process.argv[1]?.endsWith("/tracing-fixture.ts")) {
-  if (process.argv[2] === "read") {
-    import("./read-observability").then(async ({ readTraceRows }) => {
-      process.stdout.write(
-        JSON.stringify(
-          await readTraceRows(process.env.CATALOG_OBSERVABILITY_DATABASE_PATH!),
-        ),
-      );
+  runTraceFixture()
+    .then((result) => process.stdout.write(JSON.stringify(result)))
+    .catch(() => {
+      process.exitCode = 1;
     });
-  } else {
-    runTraceFixture()
-      .then((result) => process.stdout.write(JSON.stringify(result)))
-      .catch(() => {
-        process.exitCode = 1;
-      });
-  }
 }
 
 function fixtureResearchToolCalls(scenario: TraceFixtureScenario) {

@@ -395,22 +395,26 @@ test("short buffered writer exits and a different process can read its final spa
     CATALOG_TRACING: "true",
     CATALOG_OBSERVABILITY_DATABASE_PATH: path,
   };
-  const script = resolve("src/test/tracing-fixture.ts");
   const writer = await execute(
     process.execPath,
-    ["--import", "tsx", script, "write"],
+    ["--import", "tsx", resolve("src/test/tracing-fixture.ts")],
     { env },
   );
-  expect(JSON.parse(writer.stdout).result.researchStatus).toBe("partial");
-  expect(JSON.parse(writer.stdout).durationMs).toBeLessThan(5_000);
+  const written = JSON.parse(writer.stdout);
+  expect(written.result.researchStatus).toBe("partial");
+  expect(written.durationMs).toBeLessThan(5_000);
   expect(writer.stderr).toBe("");
-  const reader = await execute(
-    process.execPath,
-    ["--import", "tsx", script, "read"],
-    { env },
+  const reader = await execute(process.execPath, [
+    "--import",
+    "tsx",
+    resolve("src/test/read-observability.ts"),
+    path,
+  ]);
+  const saved: Awaited<ReturnType<typeof readTraceRows>> = JSON.parse(
+    reader.stdout,
   );
-  expect(JSON.parse(reader.stdout)).toBeTruthy();
-  const saved = await readTraceRows(path);
+  expect(saved.mastra_ai_spans.length).toBeGreaterThan(0);
+  expect(saved.mastra_logs).toEqual([]);
   expect(
     saved.mastra_metrics.some(
       (metric) =>
@@ -420,10 +424,9 @@ test("short buffered writer exits and a different process can read its final spa
   ).toBe(true);
   expect(
     saved.mastra_metrics.every(
-      (metric) => metric.runId === JSON.parse(writer.stdout).result.runId,
+      (metric) => metric.runId === written.result.runId,
     ),
   ).toBe(true);
-  await spansAt(path);
 }, 15_000);
 
 function normalize(

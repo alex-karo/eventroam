@@ -244,7 +244,15 @@ function editResult(
 }
 
 test("direct field edits preserve explicit null and reject invalid arguments before any write", async () => {
-  const target = { kind: "event", id: STUDIO_FIXTURE_EVENT_ID };
+  // The job submission test refreshes the shared Studio event.
+  const { client } = openDatabase(studio.catalogPath, { fileMustExist: true });
+  let eventId: string;
+  try {
+    eventId = testFixtures(client).event({ slug: "mcp-field-edit-fixture" }).id;
+  } finally {
+    client.close();
+  }
+  const target = { kind: "event", id: eventId };
   const original = "A description to clear";
   const setFields = (set: object, extraTargets: object[] = []) =>
     call("update_catalog_fields", {

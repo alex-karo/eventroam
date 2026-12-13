@@ -1,6 +1,4 @@
 import { Classifier } from "@mastra/core/classifier";
-import { OpenRouter } from "@openrouter/sdk";
-import { OpenRouterError } from "@openrouter/sdk/models/errors";
 
 export const decisionModel = "perplexity/pplx-decider-v1.3:free";
 export const decisionClassifierId = "openrouter-decisions";
@@ -32,6 +30,10 @@ export async function scoreDecisions(
   );
   const timeout = AbortSignal.timeout(options.timeoutMs ?? 10_000);
   try {
+    const [{ OpenRouter }, { OpenRouterError }] = await Promise.all([
+      import("@openrouter/sdk"),
+      import("@openrouter/sdk/models/errors"),
+    ]);
     const openrouter = new OpenRouter({
       apiKey: options.apiKey,
       retryConfig: { strategy: "none" },
