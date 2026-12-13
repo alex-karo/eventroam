@@ -302,6 +302,27 @@ async function checkITPortal(
     assert(page("meta[name=description]").attr("content")?.includes(fallback));
   }
   checkCatalogFooters(conferenceHistory, conference);
+  assert.match(
+    conference(".edition-facts").text(),
+    /Talk languages: English, Finnish/,
+  );
+  const booking = conference(".edition-booking");
+  assert.equal(booking.find(".price-amount").text(), "€240.00");
+  assert.equal(
+    booking
+      .find('[aria-label="Organizer links"] a[aria-label="Website"]')
+      .attr("href"),
+    "https://example.org/cloud-qa",
+  );
+  assert.equal(
+    booking.find(".external-link-primary").attr("href"),
+    "https://example.org/cloud-qa/tickets",
+  );
+  assert.equal(
+    conference(".edition-featured-ticket h3").text(),
+    "Conference pass",
+  );
+  assert.match(conference("#tickets").text(), /Day pass/);
   const structured = JSON.parse(conference(jsonLdSelector).text());
   assert.equal(structured.description, fallback);
   assert.equal(structured.url, it + venuePath);

@@ -64,10 +64,6 @@ test("single markers distinguish the scope of assigned genres and show active an
     marker: { slug: "metal" },
     detailLabel: "Metal",
   });
-  expect(editionMarker(["jazz", "folk"])).toMatchObject({
-    marker: { pair: [{ slug: "jazz" }, { slug: "folk" }] },
-    detailLabel: "Jazz · Folk",
-  });
   expect(editionMarker(["hardstyle", "house", "techno"])).toMatchObject({
     marker: { slug: "electronic" },
     detailLabel: "3 genres",

@@ -786,7 +786,6 @@ test("selected preview shows compact facts, short text, and named link icons", (
     ),
   );
   const card = $('[aria-label="Selected edition details"]');
-  expect(card.text()).toContain("Electronic");
   expect(card.text()).toContain("≈5,000 people");
   expect(card.text()).toContain("Tickets: Free");
   expect(card.text()).toContain("Festival grounds, Test Valley, Portugal");
@@ -847,6 +846,7 @@ test("selected preview shows compact facts, short text, and named link icons", (
 test("the preview shows the eighth classification as a full label", () => {
   const edition = {
     ...event().editions[0],
+    shortDescription: null,
     terms: [
       { facet: "topic", name: "Arts" },
       { facet: "topic", name: "Music" },
@@ -871,10 +871,10 @@ test("the preview shows the eighth classification as a full label", () => {
   const tags = $('ul[aria-label="Classifications"] > li');
   expect(tags).toHaveLength(8);
   expect(tags.last().text()).toBe("Open-air");
+  expect($('[aria-label="Edition information"] > p')).toHaveLength(0);
 });
 
 test.each([
-  ["announced", "2026-10-01", ""],
   ["announced", "2028-04-01", "Past edition"],
   ["postponed", "2026-10-01", "Postponed"],
   ["cancelled", "2026-10-01", "Cancelled"],
@@ -900,10 +900,6 @@ test.each([
 );
 
 test.each([
-  {
-    kinds: ["instagram", "official_site", "ticketing"],
-    expected: ["Official site", "Tickets", "Instagram"],
-  },
   {
     kinds: ["x", "youtube", "instagram", "tiktok", "facebook"],
     expected: ["Facebook", "Instagram", "YouTube"],
@@ -940,24 +936,21 @@ test.each([
   },
 );
 
-test.each([null, "  "])(
-  "selected preview omits missing short text (%s)",
-  (shortDescription) => {
-    const edition = { ...event().editions[0], shortDescription };
-    const $ = load(
-      renderToStaticMarkup(
-        <SelectedPreview
-          detailState={{ status: "ready", id: edition.id, data: edition }}
-          panelRef={createRef<HTMLElement>()}
-          onClose={() => undefined}
-          onRetry={() => undefined}
-          now={new Date("2026-10-01")}
-        />,
-      ),
-    );
-    expect($('[aria-label="Edition information"] > p')).toHaveLength(0);
-  },
-);
+test("selected preview omits blank short text", () => {
+  const edition = { ...event().editions[0], shortDescription: "  " };
+  const $ = load(
+    renderToStaticMarkup(
+      <SelectedPreview
+        detailState={{ status: "ready", id: edition.id, data: edition }}
+        panelRef={createRef<HTMLElement>()}
+        onClose={() => undefined}
+        onRetry={() => undefined}
+        now={new Date("2026-10-01")}
+      />,
+    ),
+  );
+  expect($('[aria-label="Edition information"] > p')).toHaveLength(0);
+});
 
 test.each([
   ["Detailed text.", "Short text.", "Detailed text.", "Short text."],

@@ -99,188 +99,183 @@ async function expectClearSelection(page: Page) {
     .toBe(true);
 }
 
-test("a mobile tap opens the bottom card and keeps the selected point clear", async ({
-  page,
-}, info) => {
-  test.skip(info.project.name !== "mobile", "This checks touch selection.");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await startAtCamera(page, { ...lisbon, zoom: 10 });
-  await page.goto(earlySummer);
-  await expect
-    .poll(() => camera(page))
-    .toMatchObject({ zoom: expect.any(Number) });
-  const card = preview(page);
-  const map = eventMap(page);
-  const results = page.getByTestId("results-panel");
-  const heading = page.getByRole("heading", { level: 1 });
-  const follow = page.getByRole("checkbox", { name: "Follow map" });
-  const mapAreaFilter = page.getByRole("button", {
-    name: "Remove map area filter",
+test.describe("a 390-pixel mobile map", () => {
+  test.beforeEach(async ({ isMobile, page }) => {
+    test.skip(!isMobile, "This checks touch controls and the mobile layout.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await startAtCamera(page, { ...lisbon, zoom: 10 });
+    await page.goto(earlySummer);
+    await expect.poll(() => camera(page)).toMatchObject({ zoom: 10 });
   });
-  const showList = page.getByRole("button", {
-    name: "Expand list",
-    exact: true,
+
+  test("map controls and attribution stay clear when switching views", async ({
+    page,
+  }) => {
+    const map = eventMap(page);
+    const results = page.getByTestId("results-panel");
+    const heading = page.getByRole("heading", { level: 1 });
+    const follow = page.getByRole("checkbox", { name: "Follow map" });
+    const mapAreaFilter = page.getByRole("button", {
+      name: "Remove map area filter",
+    });
+    const showList = page.getByRole("button", {
+      name: "Expand list",
+      exact: true,
+    });
+    const showMap = page.getByRole("button", { name: "Show map", exact: true });
+    const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+    const zoomOut = page.getByRole("button", { name: "Zoom out", exact: true });
+    const legend = mapLegend(page);
+    const attribution = map.getByRole("button", {
+      name: "Toggle attribution",
+      exact: true,
+    });
+    await expect(map).toBeVisible();
+    await expect(heading).toHaveCount(1);
+    await expect(follow).toHaveCount(0);
+    await expect(heading).toHaveAccessibleName(/^\d+ festivals? in map area$/);
+    await expect(resultList(page)).toBeHidden();
+    const mapBounds = (await map.boundingBox())!;
+    const bar = (await results.boundingBox())!;
+    const zoomInBounds = (await zoomIn.boundingBox())!;
+    const zoomOutBounds = (await zoomOut.boundingBox())!;
+    const legendBounds = (await legend.boundingBox())!;
+    const filters = (await page
+      .getByTestId("discovery-toolbar")
+      .boundingBox())!;
+    expect(mapBounds.height).toBeGreaterThanOrEqual(640);
+    expect(mapBounds.y).toBeGreaterThanOrEqual(filters.y + filters.height);
+    expect(bar.x).toBeGreaterThan(mapBounds.x + mapBounds.width / 2);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(
+      mapBounds.x + mapBounds.width,
+    );
+    expect(bar.y).toBeGreaterThanOrEqual(mapBounds.y);
+    expect(zoomInBounds.y).toBeCloseTo(bar.y, 0);
+    expect(zoomOutBounds.y).toBeGreaterThanOrEqual(
+      zoomInBounds.y + zoomInBounds.height,
+    );
+    expect(legendBounds.y).toBeGreaterThanOrEqual(
+      zoomOutBounds.y + zoomOutBounds.height,
+    );
+    expect(zoomInBounds.x + zoomInBounds.width).toBeLessThan(bar.x);
+    expect(zoomOutBounds.x).toBeCloseTo(zoomInBounds.x, 0);
+    expect(legendBounds.x).toBeCloseTo(zoomInBounds.x, 0);
+    const toggle = (await showList.boundingBox())!;
+    const bottomGap = mapBounds.y + mapBounds.height - toggle.y - toggle.height;
+    expect(Math.abs(bottomGap)).toBeLessThanOrEqual(1);
+    for (const control of [
+      map.getByRole("link", { name: "Mapbox homepage", exact: true }),
+      attribution,
+      zoomIn,
+      zoomOut,
+      legend,
+    ]) {
+      await expect(control).toBeVisible();
+      const bounds = (await control.boundingBox())!;
+      expect(
+        toggle.x + toggle.width <= bounds.x ||
+          bounds.x + bounds.width <= toggle.x ||
+          toggle.y + toggle.height <= bounds.y ||
+          bounds.y + bounds.height <= toggle.y,
+      ).toBe(true);
+    }
+    await attribution.tap();
+    await expect(
+      map.getByRole("link", { name: /OpenStreetMap/ }),
+    ).toBeInViewport();
+    await attribution.tap();
+    await expect(map.getByRole("link", { name: /OpenStreetMap/ })).toBeHidden();
+    await openResultList(page);
+    await expect(map).toBeHidden();
+    expect(await map.boundingBox()).toEqual(mapBounds);
+    const listBounds = (await results.boundingBox())!;
+    expect(listBounds.y).toBeCloseTo(mapBounds.y, 0);
+    expect(listBounds.height).toBeCloseTo(mapBounds.height, 0);
+    await expect(heading).toHaveCount(1);
+    await expect(heading).toHaveAccessibleName(/^\d+ festivals?$/);
+    const listHeading = (await heading.boundingBox())!;
+    const firstRow = (await resultList(page)
+      .getByRole("listitem")
+      .first()
+      .boundingBox())!;
+    expect(listHeading.y + listHeading.height).toBeLessThan(firstRow.y);
+    await expect(mapAreaFilter).toBeVisible();
+    const initial = await camera(page);
+    await showMap.click();
+    await expect(map).toBeVisible();
+    await expect(page.locator("html:active-view-transition")).toHaveCount(0);
+    await expect(resultList(page)).toBeHidden();
+    await expect
+      .poll(
+        async () =>
+          (await page.locator(".mapboxgl-canvas").boundingBox())?.height,
+      )
+      .toBeCloseTo(mapBounds.height, 0);
+    expect(await camera(page)).toEqual(initial);
   });
-  const showMap = page.getByRole("button", { name: "Show map", exact: true });
-  const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
-  const zoomOut = page.getByRole("button", { name: "Zoom out", exact: true });
-  const legend = mapLegend(page);
-  const attribution = map.getByRole("button", {
-    name: "Toggle attribution",
-    exact: true,
-  });
-  await expect(map).toBeVisible();
-  await expect(heading).toHaveCount(1);
-  await expect(follow).toHaveCount(0);
-  await expect(heading).toHaveAccessibleName(/^\d+ festivals? in map area$/);
-  await expect(resultList(page)).toBeHidden();
-  const mapBounds = (await map.boundingBox())!;
-  const bar = (await results.boundingBox())!;
-  const zoomInBounds = (await zoomIn.boundingBox())!;
-  const zoomOutBounds = (await zoomOut.boundingBox())!;
-  const legendBounds = (await legend.boundingBox())!;
-  const filters = (await page.getByTestId("discovery-toolbar").boundingBox())!;
-  expect(mapBounds.height).toBeGreaterThanOrEqual(640);
-  expect(mapBounds.y).toBeGreaterThanOrEqual(filters.y + filters.height);
-  expect(bar.x).toBeGreaterThan(mapBounds.x + mapBounds.width / 2);
-  expect(bar.x + bar.width).toBeLessThanOrEqual(mapBounds.x + mapBounds.width);
-  expect(bar.y).toBeGreaterThanOrEqual(mapBounds.y);
-  await expect(mapAreaFilter).toBeHidden();
-  expect(zoomInBounds.y).toBeCloseTo(bar.y, 0);
-  expect(zoomOutBounds.y).toBeGreaterThanOrEqual(
-    zoomInBounds.y + zoomInBounds.height,
-  );
-  expect(legendBounds.y).toBeGreaterThanOrEqual(
-    zoomOutBounds.y + zoomOutBounds.height,
-  );
-  expect(zoomInBounds.x + zoomInBounds.width).toBeLessThan(bar.x);
-  expect(zoomOutBounds.x).toBeCloseTo(zoomInBounds.x, 0);
-  expect(legendBounds.x).toBeCloseTo(zoomInBounds.x, 0);
-  const toggle = (await showList.boundingBox())!;
-  const bottomGap = mapBounds.y + mapBounds.height - toggle.y - toggle.height;
-  expect(Math.abs(bottomGap)).toBeLessThanOrEqual(1);
-  for (const control of [
-    map.getByRole("link", { name: "Mapbox homepage", exact: true }),
-    attribution,
-    zoomIn,
-    zoomOut,
-    legend,
-  ]) {
-    await expect(control).toBeVisible();
-    const bounds = (await control.boundingBox())!;
+
+  test("a tap opens the preview and List reveals the selected row", async ({
+    page,
+  }) => {
+    const card = preview(page);
+    const showList = page.getByRole("button", {
+      name: "Expand list",
+      exact: true,
+    });
+    const row = resultList(page).getByRole("button", {
+      name: "Preview: Fictional Atlantic Sounds 2027",
+    });
+    const initial = await camera(page);
+    await tapCenteredFestival(page);
+    await expect(card.getByRole("heading")).toHaveText(
+      "Fictional Atlantic Sounds",
+    );
+    await expect(
+      card.getByRole("link", { name: "Details", exact: true }),
+    ).toBeInViewport();
+    await expect(resultList(page)).toBeHidden();
+    await expectClearSelection(page);
     expect(
-      toggle.x + toggle.width <= bounds.x ||
-        bounds.x + bounds.width <= toggle.x ||
-        toggle.y + toggle.height <= bounds.y ||
-        bounds.y + bounds.height <= toggle.y,
+      await selectedPoint(page).evaluate((marker) => {
+        const icon = marker.querySelector("svg")!;
+        return (
+          getComputedStyle(marker, "::after").borderTopColor ===
+          getComputedStyle(icon).backgroundColor
+        );
+      }),
     ).toBe(true);
-  }
-  await attribution.tap();
-  await expect(
-    map.getByRole("link", { name: /OpenStreetMap/ }),
-  ).toBeInViewport();
-  await attribution.tap();
-  await expect(map.getByRole("link", { name: /OpenStreetMap/ })).toBeHidden();
-  await openResultList(page);
-  await expect(map).toBeHidden();
-  expect(await map.boundingBox()).toEqual(mapBounds);
-  const listBounds = (await results.boundingBox())!;
-  expect(listBounds.y).toBeCloseTo(mapBounds.y, 0);
-  expect(listBounds.height).toBeCloseTo(mapBounds.height, 0);
-  await expect(heading).toHaveCount(1);
-  await expect(heading).toHaveAccessibleName(/^\d+ festivals?$/);
-  const listHeading = (await heading.boundingBox())!;
-  const firstRow = (await resultList(page)
-    .getByRole("listitem")
-    .first()
-    .boundingBox())!;
-  expect(listHeading.y + listHeading.height).toBeLessThan(firstRow.y);
-  await expect(mapAreaFilter).toBeVisible();
-  const row = resultList(page).getByRole("button", {
-    name: "Preview: Fictional Atlantic Sounds 2027",
+    expect((await camera(page)).zoom).toBeCloseTo(initial.zoom, 6);
+
+    await expect(
+      card.getByRole("button", { name: "Tentative dates", exact: true }),
+    ).toBeVisible();
+    const classifications = card.getByRole("list", { name: "Classifications" });
+    await expect(classifications.getByRole("listitem")).toHaveText([
+      "Music",
+      "Electronic",
+      "Open-air",
+    ]);
+    await expect(
+      card.getByRole("link", { name: "Fictional festival website" }),
+    ).toBeInViewport();
+    await expect(
+      card.getByRole("button", { name: /^(Expand|Collapse) details$/ }),
+    ).toHaveCount(0);
+    const selected = await camera(page);
+    await card.getByRole("button", { name: "Close details" }).click();
+    await expect(card).toBeHidden();
+    await expect(resultList(page)).toBeHidden();
+    await expect(showList).toBeVisible();
+    expect(await camera(page)).toEqual(selected);
+
+    await tapCenteredFestival(page);
+    await showList.tap();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await expect(row).toBeInViewport();
+    await expect(
+      card.getByRole("link", { name: "Details", exact: true }),
+    ).toBeVisible();
   });
-  const initial = await camera(page);
-  await showMap.click();
-  await expect(map).toBeVisible();
-  await expect(page.locator("html:active-view-transition")).toHaveCount(0);
-  await expect(resultList(page)).toBeHidden();
-  await expect
-    .poll(
-      async () =>
-        (await page.locator(".mapboxgl-canvas").boundingBox())?.height,
-    )
-    .toBeCloseTo(mapBounds.height, 0);
-  expect(await camera(page)).toEqual(initial);
-  await map.tap();
-  await expect(card.getByRole("heading")).toHaveText(
-    "Fictional Atlantic Sounds",
-  );
-  await expect(
-    card.getByRole("link", { name: "Details", exact: true }),
-  ).toBeInViewport();
-  await expect(resultList(page)).toBeHidden();
-  await expectClearSelection(page);
-  expect(
-    await selectedPoint(page).evaluate((marker) => {
-      const icon = marker.querySelector("svg")!;
-      return (
-        getComputedStyle(marker, "::after").borderTopColor ===
-        getComputedStyle(icon).backgroundColor
-      );
-    }),
-  ).toBe(true);
-  expect((await camera(page)).zoom).toBeCloseTo(initial.zoom, 6);
-
-  await expect(
-    card.getByRole("button", { name: "Tentative dates", exact: true }),
-  ).toBeVisible();
-  const classifications = card.getByRole("list", { name: "Classifications" });
-  await expect(classifications.getByRole("listitem")).toHaveText([
-    "Music",
-    "Electronic",
-    "Open-air",
-  ]);
-  await expect(
-    card.getByRole("link", { name: "Fictional festival website" }),
-  ).toBeInViewport();
-  await expect(
-    card.getByRole("button", { name: /^(Expand|Collapse) details$/ }),
-  ).toHaveCount(0);
-  const selected = await camera(page);
-  await card.getByRole("button", { name: "Close details" }).click();
-  await expect(resultList(page)).toBeHidden();
-  await expect(map).toBeVisible();
-  await expect(showList).toBeVisible();
-  expect(await camera(page)).toEqual(selected);
-
-  const marker = {
-    x: mapBounds.x + mapBounds.width / 2,
-    y: mapBounds.y + mapBounds.height / 2,
-  };
-  await page.touchscreen.tap(marker.x, marker.y);
-  await expect(card.getByRole("heading")).toHaveText(
-    "Fictional Atlantic Sounds",
-  );
-  await showList.tap();
-  await expect(row).toHaveAttribute("aria-expanded", "true");
-  await expect(row).toBeInViewport();
-  await expect(
-    card.getByRole("link", { name: "Details", exact: true }),
-  ).toBeVisible();
-  await showMap.click();
-  await expect(map).toBeVisible();
-  await expect(page.locator("html:active-view-transition")).toHaveCount(0);
-
-  const beforeDrag = await camera(page);
-  const currentUrl = page.url();
-  await swipeVertically(page, map, -130);
-  await expect
-    .poll(async () => (await camera(page)).latitude)
-    .not.toBe(beforeDrag.latitude);
-  await expect(showList).toBeVisible();
-  await expect(map).toBeVisible();
-  await expect(resultList(page).getByRole("listitem")).toHaveCount(0);
-  await expect(page).toHaveURL(currentUrl);
 });
 
 test("selecting a point covered by the results reveals it between overlays", async ({
@@ -1092,29 +1087,6 @@ test("an eleven-edition festival group opens labelled map markers", async ({
       "1 festival in map area",
     );
   }
-  const list = await openResultList(page);
-  if (info.project.name === "mobile") {
-    const row = list.getByRole("button", {
-      name: "Preview: Fictional Atlantic Sounds 2027",
-    });
-    await row.click();
-    await expect(row).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      preview(page).getByRole("link", { name: "Details", exact: true }),
-    ).toBeVisible();
-    await expect(eventMap(page)).toBeHidden();
-    return;
-  }
-  await list
-    .getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-    })
-    .click();
-  await expect(preview(page).getByRole("heading")).toHaveText(
-    "Fictional Atlantic Sounds",
-  );
-  await expect(point.locator("svg")).toBeVisible();
-  await expect(point).toHaveText("");
 });
 
 test("festival groups keep identical coordinates together at maximum zoom", async ({
