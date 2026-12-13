@@ -555,6 +555,26 @@ test("switching to a marker already in view stops the previous selection pan", a
   expect(props.onAreaChange).not.toHaveBeenCalled();
 });
 
+test("reduced motion keeps the selected point without animating its outline", async () => {
+  const { build } = testFixtures();
+  const first = build.summary({ id: "first", longitude: -5, latitude: 35 });
+  const second = build.summary({ id: "second", longitude: -4, latitude: 35 });
+  const { props, view } = await setup({ summaries: [first, second] });
+  const marker = mock.Overlay.mock.calls[0][0]!.element!;
+  const animate = vi.fn();
+  const motion = { matches: true };
+  Object.assign(marker, { animate, getAnimations: () => [] });
+  vi.stubGlobal("matchMedia", () => motion);
+
+  view.rerender(<DiscoveryMap {...props} selectedId={first.id} />);
+  expect(animate).toHaveBeenCalledOnce();
+
+  motion.matches = false;
+  view.rerender(<DiscoveryMap {...props} selectedId={second.id} />);
+  expect(marker.dataset.editionId).toBe(second.id);
+  expect(animate).toHaveBeenCalledOnce();
+});
+
 test("zoom controls report their areas", async () => {
   const { props, view } = await setup();
   fireEvent.click(view.getByRole("button", { name: "Zoom in" }));
