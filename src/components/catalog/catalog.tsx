@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import { durationDays, isPastEdition } from "@/catalog/domain/dates";
+import { FactUncertainty } from "./fact-uncertainty";
 import { Icon } from "./icons";
 import {
   basePrice,
@@ -17,9 +18,14 @@ export function Dates({
   tentativeIndicator?: "text" | "icon";
 }>) {
   const [first, last] = dateRangeParts(edition.startsOn, edition.endsOn);
+  const tentative = edition.dateState === "provisional";
   return (
     <p className="fact">
-      <Icon name="calendar" />
+      {tentative && tentativeIndicator === "icon" ? (
+        <FactUncertainty kind="date" />
+      ) : (
+        <Icon name="calendar" />
+      )}
       <span className="date-facts">
         {edition.status === "postponed" && (
           <>
@@ -34,12 +40,9 @@ export function Dates({
             </>
           )}
         </span>
-        {edition.dateState === "provisional" &&
-          (tentativeIndicator === "icon" ? (
-            <FactWarning label="Tentative dates" />
-          ) : (
-            <span className="date-badge">Tentative dates</span>
-          ))}
+        {tentative && tentativeIndicator === "text" && (
+          <span className="date-badge">Tentative dates</span>
+        )}
         <Duration edition={edition} />
       </span>
     </p>
@@ -52,13 +55,6 @@ function Duration({
   return (
     <span className="fact-duration">
       {days} {days === 1 ? "day" : "days"}
-    </span>
-  );
-}
-function FactWarning({ label }: Readonly<{ label: string }>) {
-  return (
-    <span className="fact-warning" role="img" aria-label={label} title={label}>
-      <Icon name="warning" />
     </span>
   );
 }
@@ -78,10 +74,15 @@ export function Location({
   address?: string;
 }>) {
   const located = edition.latitude !== null && edition.longitude !== null;
+  const approximate = located && edition.coordinatePrecision !== "exact";
   const place = placeName(edition, compact);
   return (
     <p className="fact">
-      <Icon name="place" />
+      {approximate && showPrecision === "icon" ? (
+        <FactUncertainty kind="location" />
+      ) : (
+        <Icon name="place" />
+      )}
       <span className={singleLine ? "fact-location-line" : undefined}>
         {singleLine ? (
           <span className="fact-location-name" title={place}>
@@ -91,17 +92,7 @@ export function Location({
           place
         )}
         {address && <span className="fact-venue-address">{address}</span>}
-        {showPrecision &&
-          located &&
-          edition.coordinatePrecision !== "exact" &&
-          (showPrecision === "icon" ? (
-            <>
-              {" "}
-              <FactWarning label="Approximate location" />
-            </>
-          ) : (
-            " · Approximate location"
-          ))}
+        {approximate && showPrecision === true && " · Approximate location"}
         {showUnmapped && !located && (
           <>
             {" "}
@@ -228,11 +219,12 @@ export function Terms({
   const sorted = terms.toSorted(
     (a, b) => Number(b.facet === firstFacet) - Number(a.facet === firstFacet),
   );
-  const hidden = sorted.slice(limit);
+  const visibleCount = sorted.length === limit + 1 ? sorted.length : limit;
+  const hidden = sorted.slice(visibleCount);
   const moreTerms = hidden.map(({ name }) => name).join(", ");
   return (
     <ul className="fact-tags" aria-label="Classifications">
-      {sorted.slice(0, limit).map((term) => (
+      {sorted.slice(0, visibleCount).map((term) => (
         <li
           className={
             term.facet === "genre" || term.facet === "topic"

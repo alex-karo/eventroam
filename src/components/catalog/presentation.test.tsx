@@ -823,11 +823,13 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(card.find("header h2 a")).toHaveLength(0);
   const info = card.find('[aria-label="Edition information"]');
   expect(info.find("time").first().attr("datetime")).toBe(edition.startsOn);
-  expect(info.find('[role="img"][aria-label="Tentative dates"]')).toHaveLength(
-    1,
-  );
   expect(
-    info.find('[role="img"][aria-label="Approximate location"]'),
+    info.find('.fact > button[aria-label="Tentative dates"] + .date-facts'),
+  ).toHaveLength(1);
+  expect(
+    info.find(
+      '.fact > button[aria-label="Approximate location"] + .fact-location-line',
+    ),
   ).toHaveLength(1);
   const content = info.text();
   expect(content.indexOf("Music")).toBeLessThan(content.indexOf("2 days"));
@@ -839,6 +841,35 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(pageLink.attr("target")).toBe("_blank");
   expect(pageLink.attr("rel")).toBe("noopener noreferrer");
   expect(pageLink.attr("href")).not.toContain("discovery=");
+});
+
+test("the preview shows the eighth classification as a full label", () => {
+  const edition = {
+    ...event().editions[0],
+    terms: [
+      { facet: "topic", name: "Arts" },
+      { facet: "topic", name: "Music" },
+      ...["Blues", "Funk", "Jazz", "Reggae", "Rock"].map((name) => ({
+        facet: "genre",
+        name,
+      })),
+      { facet: "format", name: "Open-air" },
+    ],
+  };
+  const $ = load(
+    renderToStaticMarkup(
+      <SelectedPreview
+        detailState={{ status: "ready", id: edition.id, data: edition }}
+        panelRef={createRef<HTMLElement>()}
+        onClose={() => undefined}
+        onRetry={() => undefined}
+        now={new Date("2026-10-01")}
+      />,
+    ),
+  );
+  const tags = $('ul[aria-label="Classifications"] > li');
+  expect(tags).toHaveLength(8);
+  expect(tags.last().text()).toBe("Open-air");
 });
 
 test.each([

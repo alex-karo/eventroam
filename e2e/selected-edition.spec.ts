@@ -34,6 +34,33 @@ async function fulfillAndSettle(page: Page, route: Route) {
   );
 }
 
+test("preview explains tentative dates and approximate locations", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto(year);
+  await openResultList(page);
+  await details(page, "Fictional Atlantic Sounds 2027", isMobile).click();
+  const card = preview(page);
+  const dates = card.getByRole("button", { name: "Tentative dates" });
+  if (isMobile) {
+    await dates.tap();
+  } else {
+    await dates.hover();
+    await expect(dates.getByText("Tentative dates")).toBeVisible();
+    await dates.focus();
+  }
+  await expect(dates.getByText("Tentative dates")).toBeVisible();
+  await dates.press("Escape");
+  await expect(dates.getByText("Tentative dates")).toHaveCount(0);
+  await expect(dates).toBeFocused();
+  await expect(card).toBeVisible();
+
+  const location = card.getByRole("button", { name: "Approximate location" });
+  await location.focus();
+  await expect(location.getByText("Approximate location")).toBeVisible();
+});
+
 test("a month that excludes the selected edition keeps month focus", async ({
   page,
   isMobile,

@@ -54,10 +54,8 @@
     bottom: var(--analytics-banner-height, 0px);
   }
 
-  :global(html:has(.analytics-banner))
-    .mapShell
-    :global(.mapboxgl-ctrl-bottom-left) {
-    left: calc(var(--results-width) + 32px);
+  .mapShell :global(.mapboxgl-ctrl-bottom-left) {
+    left: var(--results-width);
   }
 }
 

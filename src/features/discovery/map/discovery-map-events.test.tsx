@@ -67,7 +67,10 @@ const mock = vi.hoisted(() => {
     triggerRepaint: vi.fn(),
     fitBounds: vi.fn(() => move()),
     jumpTo: vi.fn(() => move()),
-    panTo: vi.fn(() => move()),
+    panTo: vi.fn((_coords?: [number, number], _options?: object, data?: Data) =>
+      move(data),
+    ),
+    stop: vi.fn(),
     resize: vi.fn(() => move()),
     easeTo: vi.fn((_options, data) => move(data)),
     zoomIn: vi.fn((_options, data) => move(data)),
@@ -510,6 +513,46 @@ test("the pending area is reported before a selection pans the map", async () =>
   renderMap();
   expect(props.onAreaChange).toHaveBeenCalledExactlyOnceWith(mock.area);
   expect(props.onAreaChange).toHaveBeenCalledBefore(mock.map.panTo);
+  expect(mock.map.panTo).toHaveBeenCalledExactlyOnceWith(
+    [-5, 35],
+    { offset: [-372, -100], duration: 300 },
+    { selectionPan: true },
+  );
+});
+
+test("switching to a marker already in view stops the previous selection pan", async () => {
+  const { build } = testFixtures();
+  const first = build.summary({ id: "first", longitude: -5, latitude: 35 });
+  const second = build.summary({ id: "second", longitude: -4, latitude: 35 });
+  const { props, view } = await setup({ summaries: [first, second] });
+  vi.spyOn(
+    view.getByLabelText("Event map"),
+    "getBoundingClientRect",
+  ).mockReturnValue(new DOMRect(0, 0, 800, 600));
+  mock.map.project.mockReturnValueOnce({ x: -50, y: 200 });
+  mock.map.panTo.mockImplementationOnce((_coords, _options, data) => {
+    mock.handlers.movestart(data!);
+  });
+  view.rerender(
+    <DiscoveryMap
+      {...props}
+      selectedId={first.id}
+      preserveSelectionCamera={false}
+    />,
+  );
+  expect(mock.map.panTo).toHaveBeenCalledOnce();
+
+  mock.map.project.mockReturnValueOnce({ x: 400, y: 300 });
+  view.rerender(
+    <DiscoveryMap
+      {...props}
+      selectedId={second.id}
+      preserveSelectionCamera={false}
+    />,
+  );
+  expect(mock.map.stop).toHaveBeenCalledOnce();
+  expect(mock.map.panTo).toHaveBeenCalledOnce();
+  expect(props.onAreaChange).not.toHaveBeenCalled();
 });
 
 test("zoom controls report their areas", async () => {

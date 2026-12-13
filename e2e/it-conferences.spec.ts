@@ -83,6 +83,12 @@ test("IT visitors find a conference by topic and technology and return to their 
   await expect(
     preview.getByText("Example Hall, Helsinki, Finland", { exact: true }),
   ).toBeVisible();
+  await expect(
+    preview.getByRole("button", { name: "Approximate location" }),
+  ).toBeVisible();
+  await expect(
+    preview.getByRole("button", { name: "Tentative dates" }),
+  ).toHaveCount(0);
   await expect(preview.getByText("Hybrid", { exact: true })).toBeVisible();
   await expect(
     preview.getByText("Testing & QA", { exact: true }),

@@ -220,7 +220,7 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
   expect((await camera(page)).zoom).toBeCloseTo(initial.zoom, 6);
 
   await expect(
-    card.getByRole("img", { name: "Tentative dates", exact: true }),
+    card.getByRole("button", { name: "Tentative dates", exact: true }),
   ).toBeVisible();
   const classifications = card.getByRole("list", { name: "Classifications" });
   await expect(classifications.getByRole("listitem")).toHaveText([

@@ -391,7 +391,7 @@ a:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fact-location-line > :is(.fact-warning, .location-note) {
+.fact-location-line > .location-note {
   flex: none;
 }
 .price-amount {

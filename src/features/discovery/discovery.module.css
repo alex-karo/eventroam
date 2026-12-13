@@ -100,17 +100,15 @@
 .resultsPanel {
   position: absolute;
   z-index: 3;
-  top: var(--stage-inset);
-  bottom: var(--stage-bottom);
-  left: var(--stage-inset);
+  top: 0;
+  bottom: var(--analytics-banner-height, 0px);
+  left: 0;
   width: var(--results-width);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border-right: 1px solid var(--line);
   background: var(--surface);
-  box-shadow: var(--panel-shadow);
 }
 .resultsHeading {
   flex: none;
@@ -320,6 +318,7 @@
   .resultsPanel {
     width: 100%;
     flex: none;
+    border: 1px solid var(--line);
     border-radius: 0;
   }
   .viewMap .resultsPanel {

@@ -261,13 +261,17 @@ function panSelectionIntoView(
     legendButton?.getBoundingClientRect(),
   );
   if (Math.abs(offset.x) > 0.5 || Math.abs(offset.y) > 0.5) {
-    instance.panTo(coords, {
-      offset: [
-        projected.x - offset.x - element.clientWidth / 2,
-        projected.y - offset.y - element.clientHeight / 2,
-      ],
-      duration: 0,
-    });
+    instance.panTo(
+      coords,
+      {
+        offset: [
+          projected.x - offset.x - element.clientWidth / 2,
+          projected.y - offset.y - element.clientHeight / 2,
+        ],
+        duration: 300,
+      },
+      { selectionPan: true },
+    );
   }
 }
 
@@ -614,6 +618,7 @@ function useDiscoveryMap({
   const latestSelected = useRef(selectedId);
   const latestModel = useRef(model);
   const selectedMarker = useRef<mapboxgl.Marker | null>(null);
+  const selectionPan = useRef(false);
   const pendingAreaReport = useRef<{ revealSelection: boolean } | null>(null);
   const cameraChanged = useEffectEvent(onCameraChange);
   const {
@@ -698,6 +703,9 @@ function useDiscoveryMap({
     latestSummaries.current = summaries;
   }, [summaries, selectedId, preserveCurrentCamera]);
   useEffect(() => {
+    if (selectedId !== latestSelected.current && selectionPan.current) {
+      map.current?.stop();
+    }
     latestSelected.current = selectedId;
   }, [selectedId]);
   useEffect(() => {
@@ -834,6 +842,9 @@ function useDiscoveryMap({
 
     function bindCameraEvents(instance: mapboxgl.Map) {
       instance.on("movestart", (event) => {
+        if ("selectionPan" in event && event.selectionPan === true) {
+          selectionPan.current = true;
+        }
         if (isAreaMovement(event)) {
           dismissGroup();
           preserveCurrentCamera();
@@ -841,6 +852,9 @@ function useDiscoveryMap({
       });
       instance.on("zoomstart", () => dismissGroup());
       instance.on("moveend", (event) => {
+        if ("selectionPan" in event && event.selectionPan === true) {
+          selectionPan.current = false;
+        }
         if (isInitialFitPending()) {
           return;
         }
@@ -878,6 +892,7 @@ function useDiscoveryMap({
       groups.current?.remove();
       groups.current = null;
       loadedMap.current = null;
+      selectionPan.current = false;
       pendingAreaReport.current = null;
       observer?.disconnect();
       popup.current?.remove();

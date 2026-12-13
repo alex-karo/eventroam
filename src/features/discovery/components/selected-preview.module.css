@@ -166,21 +166,38 @@
 .previewDate :global(.date-range) {
   font-weight: 600;
 }
-.detailPanel :global(.fact-warning) {
+.detailPanel :global(.fact-uncertainty) {
+  position: relative;
   display: inline-grid;
   place-items: center;
-  align-self: center;
-  vertical-align: middle;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  background: var(--warning-surface);
+  width: 26px;
+  height: 28px;
+  margin: -3px -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--panel-radius);
+  background: transparent;
   color: var(--warning);
 }
-.detailPanel :global(.fact-warning) :global(.fact-icon) {
-  width: 14px;
-  height: 14px;
+.detailPanel :global(.fact-uncertainty) :global(.fact-icon) {
+  width: 18px;
+  height: 18px;
   margin: 0;
+}
+.detailPanel :global(.fact-uncertainty) > span {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: 1;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 .detailPanel .previewDate :global(.edition-state) {
   margin: 0;
