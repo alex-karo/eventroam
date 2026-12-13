@@ -12,9 +12,10 @@ export function EventDetailsPage({
   alternatives,
 }: Readonly<{ event: PublicEvent; alternatives: SimilarFestival[] }>) {
   const description = event.description?.trim();
+  const { apex } = siteOrigins();
   return (
     <>
-      <SiteHeader scope={event.homeScope} />
+      <SiteHeader scope={event.homeScope} apexHref={apex} />
       <main className="catalog festival-details">
         <h1>{event.name}</h1>
         {description && <p>{description}</p>}
@@ -45,7 +46,7 @@ export function EventDetailsPage({
           <EditionHistory editions={event.editions} />
         </section>
       </main>
-      <CatalogFooter apexHref={siteOrigins().apex} className="event-footer" />
+      <CatalogFooter apexHref={apex} className="event-footer" />
     </>
   );
 }

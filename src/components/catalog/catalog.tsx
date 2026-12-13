@@ -96,11 +96,17 @@ export function Status({
   edition,
   now = new Date(),
   showScheduled = true,
-}: Readonly<{ edition: PublicEdition; now?: Date; showScheduled?: boolean }>) {
-  const schedule =
-    showScheduled || edition.status !== "scheduled"
-      ? scheduleStatusLabels[edition.status]
-      : null;
+  showAnnounced = true,
+}: Readonly<{
+  edition: PublicEdition;
+  now?: Date;
+  showScheduled?: boolean;
+  showAnnounced?: boolean;
+}>) {
+  const hideSchedule =
+    (edition.status === "scheduled" && !showScheduled) ||
+    (edition.status === "announced" && !showAnnounced);
+  const schedule = hideSchedule ? null : scheduleStatusLabels[edition.status];
   const past = isPastEdition(edition, now) ? "Past edition" : null;
   const label = [schedule, past].filter(Boolean).join(" · ");
 

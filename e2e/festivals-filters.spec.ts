@@ -624,8 +624,8 @@ test("returning to the catalog restores results beyond the first group", async (
     await page.getByRole("button", { name: "Close details" }).click();
   }
   await more.click();
-  const event = page.getByRole("link", {
-    name: "Open page for Fictional Rhône Sessions 2027",
+  const event = page.getByRole("button", {
+    name: "Show on map: Fictional Rhône Sessions 2027",
   });
   await event.scrollIntoViewIfNeeded();
   const column = page.locator("#edition-results");

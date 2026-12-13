@@ -425,6 +425,10 @@ test("completed user movement reports the area; resize and pan events only save 
   act(() => mock.handlers.moveend({ originalEvent: { type: "mouseup" } }));
   renderMap();
   expect(props.onAreaChange).toHaveBeenCalledExactlyOnceWith(mock.area);
+  expect(props.onCameraChange).toHaveBeenLastCalledWith(
+    { longitude: -5, latitude: 35, zoom: 5 },
+    true,
+  );
   props.onAreaChange.mockClear();
   for (const type of ["resize", "orientationchange", "fullscreenchange"]) {
     act(() => mock.handlers.moveend({ originalEvent: { type } }));
@@ -435,11 +439,10 @@ test("completed user movement reports the area; resize and pan events only save 
   });
   renderMap();
   expect(props.onAreaChange).not.toHaveBeenCalled();
-  expect(props.onCameraChange).toHaveBeenLastCalledWith({
-    longitude: -5,
-    latitude: 35,
-    zoom: 5,
-  });
+  expect(props.onCameraChange).toHaveBeenLastCalledWith(
+    { longitude: -5, latitude: 35, zoom: 5 },
+    false,
+  );
 });
 
 test.each([false, true])(

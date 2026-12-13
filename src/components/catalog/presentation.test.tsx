@@ -798,7 +798,7 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(external.eq(2).attr("href")).toBe("https://facebook.com/example");
   expect(external.text()).toBe("");
   expect(card.find('a[href="https://instagram.com/example"]')).toHaveLength(0);
-  expect(card.find("footer > a").text()).toContain("View festival");
+  expect(card.find("footer > a").text().trim()).toBe("Details");
   expect(card.find('button[aria-label$=" details"]')).toHaveLength(1);
   expect(card.find('header button[aria-label="Close details"]')).toHaveLength(
     1,
@@ -815,6 +815,32 @@ test("selected preview shows compact facts, short text, and named link icons", (
     expect($(link).attr("href")).not.toContain("discovery=");
   });
 });
+
+test.each([
+  ["announced", "2026-10-01", ""],
+  ["announced", "2028-04-01", "Past edition"],
+  ["postponed", "2026-10-01", "Postponed"],
+  ["cancelled", "2026-10-01", "Cancelled"],
+] as const)(
+  "inline preview shows relevant status for %s on %s",
+  (status, today, expected) => {
+    const edition = { ...event().editions[0], status };
+    const $ = load(
+      renderToStaticMarkup(
+        <SelectedPreview
+          layout="list"
+          detailState={{ status: "ready", id: edition.id, data: edition }}
+          panelRef={createRef<HTMLElement>()}
+          onClose={() => undefined}
+          onRetry={() => undefined}
+          now={new Date(today)}
+        />,
+      ),
+    );
+
+    expect($(".edition-state").text()).toBe(expected);
+  },
+);
 
 test.each([
   {

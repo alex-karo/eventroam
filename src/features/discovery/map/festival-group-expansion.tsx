@@ -205,15 +205,8 @@ export function FestivalGroupExpansion({
         bottom: rect.bottom - canvas.top - inset,
       });
       const groupViewport = local(viewport, 6);
-      if (!wide && zoomRect) {
-        // The results bar ends just above the zoom controls on mobile.
-        groupViewport.top = Math.max(
-          groupViewport.top,
-          zoomRect.top - canvas.top - 2,
-        );
-      }
       const obstructions = zoomRect ? [local(zoomRect, -4)] : [];
-      if (!wide && legendButton) {
+      if (legendButton) {
         obstructions.push(local(legendButton.getBoundingClientRect(), -4));
       }
       const listRect = !wide && listToggle?.getBoundingClientRect();

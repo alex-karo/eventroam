@@ -5,51 +5,22 @@
   z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--map-control-gap);
 }
 
-.controls button,
-.legendControl[type="button"] {
+.controls > button[type="button"],
+.mapShell > .legendControl {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-width: 44px;
-  width: 44px;
-  min-height: 44px;
+  width: var(--map-control-size);
+  height: var(--map-control-size);
   padding: 0;
-  border: 1px solid var(--control);
-  border-radius: var(--radius);
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 20px;
-  box-shadow: 0 2px 8px #00000018;
-  cursor: pointer;
-}
-
-@media (pointer: coarse) {
-  .controls button {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-  }
-}
-
-.controls button:hover,
-.controls button:focus-visible,
-.legendControl[type="button"]:hover,
-.legendControl[type="button"]:focus-visible {
-  background: var(--tint);
 }
 
 .legendControl {
   position: absolute;
   z-index: 3;
-  top: 12px;
-  left: 12px;
-  height: 44px;
 }
 
 .legendSymbols {
@@ -67,12 +38,15 @@
 
 @media (min-width: 741px) {
   .legendControl {
-    top: var(--stage-inset);
-    left: var(--map-panel-left);
+    right: 0.75rem;
+    bottom: calc(
+      var(--desktop-map-controls-bottom) + 2 *
+        (var(--map-control-size) + var(--map-control-gap))
+    );
   }
 
   .controls {
-    bottom: calc(2.75rem + var(--analytics-banner-height, 0px));
+    bottom: var(--desktop-map-controls-bottom);
   }
 
   .mapShell :global(.mapboxgl-ctrl-bottom-left),
@@ -87,49 +61,26 @@
   }
 }
 
-@media (min-width: 741px) and (max-width: 1100px) {
-  .legendControl {
-    top: calc(var(--stage-inset) + var(--toolbar-space));
-  }
-}
-
 @media (max-width: 740px) {
   .mapShell {
-    --map-control-top: var(--mobile-map-control-top, 68px);
-  }
-
-  :global([data-selected="true"]) .mapShell {
-    --map-control-top: 10px;
+    --mobile-map-controls-inset: 10px;
   }
 
   .controls {
-    inset: var(--map-control-top) auto auto 10px;
-    gap: 4px;
+    inset: var(--mobile-map-controls-inset) auto auto
+      var(--mobile-map-controls-inset);
   }
 
   .legendControl {
-    inset: calc(var(--map-control-top) + 92px) auto auto 10px;
+    top: calc(
+      var(--mobile-map-controls-inset) + 2 *
+        (var(--map-control-size) + var(--map-control-gap))
+    );
+    left: var(--mobile-map-controls-inset);
   }
 
-  .controls button[type="button"],
-  .legendControl[type="button"] {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-    border-radius: 0;
-  }
-
-  .controls button {
-    position: relative;
-  }
-
-  .controls button::after,
-  .legendControl::after {
-    /* Keep a 44 px touch target around each 40 px button. */
-    position: absolute;
-    inset: -3px;
-    content: "";
+  .mapShell :global(.mapboxgl-ctrl-attrib.mapboxgl-compact-show) {
+    margin-bottom: var(--mobile-toggle-height);
   }
 }
 
@@ -264,13 +215,9 @@
 }
 @media (max-width: 740px) {
   .mapFallback {
-    --map-fallback-top: var(--mobile-map-control-top, 68px);
+    --map-fallback-top: 60px;
     inset: var(--map-fallback-top) 10px auto;
     max-height: calc(100% - var(--map-fallback-top) - 10px);
     overflow: auto;
-  }
-
-  :global([data-selected="true"]) .mapFallback {
-    --map-fallback-top: 10px;
   }
 }

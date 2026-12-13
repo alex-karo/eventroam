@@ -6,13 +6,16 @@ import { ResultsList } from "./results-list";
 
 afterEach(cleanup);
 
-test("map selection and page navigation have separate targets", () => {
+test("the full row selects the event for preview", () => {
   const edition = testFixtures().build.summary({
     latitude: 38,
     longitude: -9,
     locality: "Test Valley",
     administrativeArea: "Test Region",
     venueName: "Long festival venue name at the old market",
+    startsOn: "2027-01-30",
+    endsOn: "2027-01-31",
+    sizeEstimate: 60000,
   });
   const onSelect = vi.fn();
   const props = {
@@ -29,17 +32,10 @@ test("map selection and page navigation have separate targets", () => {
       exact: true,
     }),
   ).toBeTruthy();
-  const page = view.getByRole("link", { name: /^Open page for/ });
-  fireEvent.click(selection);
+  expect(view.queryByRole("link")).toBeNull();
+  expect(selection.textContent).toContain("30–31 Jan 2027");
+  fireEvent.click(within(selection).getByText("≈60K"));
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(edition.id);
-  expect(page.getAttribute("href")).toBe(
-    `/events/${edition.eventSlug}/${edition.key}`,
-  );
-  expect(page.getAttribute("target")).toBe("_blank");
-  expect(page.getAttribute("rel")).toBe("noopener noreferrer");
-  expect(selection.contains(page)).toBe(false);
-  fireEvent.click(page);
-  expect(onSelect).toHaveBeenCalledTimes(1);
   view.rerender(<ResultsList {...props} selectedId={edition.id} />);
   expect(selection.getAttribute("aria-pressed")).toBe("true");
 });
@@ -60,5 +56,5 @@ test("an event without coordinates can be selected without a map claim", () => {
   );
   expect(view.getByRole("button", { name: /^Select / })).toBeTruthy();
   expect(view.getByText("Not mapped")).toBeTruthy();
-  expect(view.getByRole("link", { name: /^Open page for/ })).toBeTruthy();
+  expect(view.queryByRole("link")).toBeNull();
 });

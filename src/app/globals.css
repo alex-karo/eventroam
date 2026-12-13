@@ -116,6 +116,10 @@ a:hover {
   padding: 10px 24px;
   background: var(--ink);
   color: white;
+  font: 400 14px/1.5 var(--font-sans);
+}
+.discovery-header button:not(:disabled) {
+  cursor: pointer;
 }
 .discovery-brand {
   color: white !important;
@@ -183,23 +187,6 @@ a:hover {
 .discovery-header .site-menu-links a:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: -3px;
-}
-.edition-date {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 2px;
-  font-family: var(--font-mono);
-}
-.edition-date span {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  line-height: 14px;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.edition-date strong {
-  font: 600 24px/1 var(--font-sans);
 }
 @media (max-width: 740px) {
   .discovery-header {
@@ -409,17 +396,10 @@ a:focus-visible {
 .festival-details > section > p {
   max-width: 65ch;
 }
-.edition-site-header,
 .edition-footer,
 .catalog.edition-details {
   --edition-max-width: 1120px;
   --edition-gutter: 48px;
-}
-.discovery-header.edition-site-header {
-  padding-inline: max(
-    var(--edition-gutter),
-    (100% - var(--edition-max-width)) / 2
-  );
 }
 .catalog.edition-details {
   width: calc(100% - 2 * var(--edition-gutter));
@@ -427,14 +407,12 @@ a:focus-visible {
   padding-inline: 0;
 }
 @media (max-width: 880px) {
-  .edition-site-header,
   .edition-footer,
   .catalog.edition-details {
     --edition-gutter: 32px;
   }
 }
 @media (max-width: 670px) {
-  .edition-site-header,
   .edition-footer,
   .catalog.edition-details {
     --edition-gutter: 18px;

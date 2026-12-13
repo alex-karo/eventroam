@@ -9,6 +9,7 @@ export type DiscoveryVisit = {
   followMap: boolean;
   listLimit?: number;
   areaList?: { area: MapArea; scroll: number };
+  mapAreaCleared?: boolean;
 };
 const stateKey = "eventroamDiscovery";
 const storagePrefix = "eventroam:discovery:";
@@ -77,6 +78,7 @@ export function readVisit(token: string | null): DiscoveryVisit | null {
       scroll: value.scroll,
       selectedId: value.selectedId,
       followMap: value.followMap ?? true,
+      ...(value.mapAreaCleared === true ? { mapAreaCleared: true } : {}),
       ...(Number.isSafeInteger(value.listLimit) && value.listLimit > 0
         ? { listLimit: value.listLimit }
         : {}),

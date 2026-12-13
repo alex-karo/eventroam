@@ -23,7 +23,7 @@ const fieldRow = (page: Page) =>
     includeHidden: true,
   });
 const fieldPage = (page: Page) =>
-  card(page).getByRole("link", { name: "View festival", exact: true });
+  card(page).getByRole("link", { name: "Details", exact: true });
 
 async function expectField(page: Page) {
   await expect(fieldRow(page)).toHaveAttribute("aria-pressed", "true");
@@ -114,7 +114,7 @@ test("closing an edition tab keeps selection and returns to the mobile list afte
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
   }
   await selectField(page);
-  const details = await openEdition(page, field);
+  const details = await openEdition(page);
   await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
   await expect(
     details.getByRole("link", { name: "Back to results", exact: true }),
@@ -214,7 +214,6 @@ for (const width of [320, 390]) {
       exact: true,
     });
     const followMap = page.getByRole("checkbox", { name: "Follow map" });
-    const listThese = page.getByRole("button", { name: /^List these\b/ });
     await expectCompactMobileHeader(page, "Eventroam festivals");
     await expect(toggle).toHaveCount(1);
     await expect(toggle).toHaveAccessibleName("Expand list");
@@ -228,7 +227,6 @@ for (const width of [320, 390]) {
       1,
     );
     await expect(followMap).toHaveCount(0);
-    await expect(listThese).toHaveCount(0);
     await expect(toggle).toBeInViewport({ ratio: 1 });
     const mapBox = (await map.boundingBox())!;
     const monthsBox = (await page
@@ -244,8 +242,9 @@ for (const width of [320, 390]) {
     expect(
       Math.abs(mapBox.y + mapBox.height - viewportHeight),
     ).toBeLessThanOrEqual(1);
-    expect(cardBox.x - mapBox.x).toBeGreaterThanOrEqual(0);
-    expect(cardBox.x - mapBox.x).toBeLessThanOrEqual(24);
+    const summaryRightGap = mapBox.x + mapBox.width - cardBox.x - cardBox.width;
+    expect(summaryRightGap).toBeGreaterThanOrEqual(0);
+    expect(summaryRightGap).toBeLessThanOrEqual(24);
     expect(cardBox.y - mapBox.y).toBeGreaterThanOrEqual(0);
     expect(cardBox.y - mapBox.y).toBeLessThanOrEqual(24);
     expect(headingBox.x).toBeGreaterThanOrEqual(cardBox.x);
@@ -263,8 +262,7 @@ for (const width of [320, 390]) {
     ).toBeLessThanOrEqual(1);
     const mapButtonGap =
       mapBox.y + mapBox.height - listButton.y - listButton.height;
-    expect(mapButtonGap).toBeGreaterThanOrEqual(0);
-    expect(mapButtonGap).toBeLessThanOrEqual(64);
+    expect(Math.abs(mapButtonGap)).toBeLessThanOrEqual(1);
     expect(listButton.height).toBeGreaterThanOrEqual(44);
     await toggle.press("Enter");
     await expect(toggle).toBeFocused();
@@ -281,7 +279,7 @@ for (const width of [320, 390]) {
     );
     await expect(followMap).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Show all", exact: true }),
+      page.getByRole("button", { name: "Remove map area filter" }),
     ).toHaveCount(0);
     await expect(list.getByRole("listitem")).toHaveCount(12);
     await expect(toggle).toBeInViewport({ ratio: 1 });
@@ -298,8 +296,7 @@ for (const width of [320, 390]) {
     ).toBeLessThanOrEqual(1);
     const listButtonGap =
       expanded.y + expanded.height - mapButton.y - mapButton.height;
-    expect(listButtonGap).toBeGreaterThanOrEqual(0);
-    expect(listButtonGap).toBeLessThan(mapButtonGap);
+    expect(Math.abs(listButtonGap)).toBeLessThanOrEqual(1);
     expect(mapButton.height).toBeGreaterThanOrEqual(44);
     const column = page.locator("#edition-results");
     const scroll = await column.evaluate((element) => {
@@ -451,7 +448,7 @@ test("reload clears a selection removed from eligible results", async ({
 }) => {
   await page.goto(query);
   await selectField(page);
-  const details = await openEdition(page, field);
+  const details = await openEdition(page);
   await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
   await details.close();
   await page.route("**/api/discovery", async (route) => {
@@ -485,8 +482,8 @@ test("browser history restores list scroll and separate search entries", async (
   await selectField(page);
   const column = page.locator("#edition-results");
   await expect(column.getByTestId("result-name")).toHaveCount(5);
-  const lastPage = column.getByRole("link", {
-    name: "Open page for Fictional Rhône Sessions 2027",
+  const lastRow = column.getByRole("button", {
+    name: "Show on map: Fictional Rhône Sessions 2027",
   });
   const { scroll, end } = await column.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -497,11 +494,9 @@ test("browser history restores list scroll and separate search entries", async (
   });
   expect(scroll).toBeGreaterThan(0);
   expect(Math.abs(scroll - end)).toBeLessThanOrEqual(1);
-  await expect(lastPage).toBeInViewport();
-  const details = await openEdition(page, "Fictional Rhône Sessions 2027");
-  await expect(details.getByRole("heading", { level: 1 })).toHaveText(
-    "Fictional Rhône Sessions 2027",
-  );
+  await expect(lastRow).toBeInViewport();
+  const details = await openEdition(page);
+  await expect(details.getByRole("heading", { level: 1 })).toHaveText(field);
   await details.close();
   await expectField(page);
   await expect
@@ -598,8 +593,8 @@ test("mobile history restores list scroll across map and list views", async ({
     list.getByText("Earlier festival 1", { exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("link", {
-      name: "Open page for Fictional Rhône Sessions 2027",
+    .getByRole("button", {
+      name: "Show on map: Fictional Rhône Sessions 2027",
     })
     .scrollIntoViewIfNeeded();
   const column = page.locator("#edition-results");
@@ -646,11 +641,11 @@ test("desktop preview shows all facts and opens pages in new tabs", async ({
     card(page).getByRole("link", { name: "Tickets", exact: true }),
   ).toBeFocused();
   await expect(
-    card(page).getByRole("link", { name: "View festival", exact: true }),
+    card(page).getByRole("link", { name: "Details", exact: true }),
   ).toBeInViewport();
   for (const link of [
     card(page).getByRole("link", { name: fieldEvent, exact: true }),
-    card(page).getByRole("link", { name: "View festival", exact: true }),
+    card(page).getByRole("link", { name: "Details", exact: true }),
   ]) {
     const popup = page.waitForEvent("popup");
     await link.click();

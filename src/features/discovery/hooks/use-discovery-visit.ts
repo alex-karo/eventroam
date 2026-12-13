@@ -48,6 +48,7 @@ export function useDiscoveryVisit({
 }>) {
   const [view, setView] = useState(initialView);
   const [listArea, setListArea] = useState<MapArea | null>(null);
+  const [mapAreaCleared, setMapAreaCleared] = useState(false);
   const [followMap, setFollowMap] = useState(true);
   const [visitToken, setVisitToken] = useState<string | null>(null);
   const [visitReady, setVisitReady] = useState(false);
@@ -83,6 +84,7 @@ export function useDiscoveryVisit({
         : selectedId,
       followMap,
       listLimit,
+      ...(mapAreaCleared ? { mapAreaCleared: true } : {}),
       ...(listArea
         ? { areaList: { area: listArea, scroll: areaListScroll.current } }
         : {}),
@@ -96,8 +98,9 @@ export function useDiscoveryVisit({
     setVisitReady(true);
     const location = readDiscoveryLocation(vocabulary);
     setView(location.view);
-    const areaList = location.view === "list" ? visit?.areaList : undefined;
+    const areaList = visit?.areaList;
     setListArea(areaList?.area ?? null);
+    setMapAreaCleared(visit?.mapAreaCleared ?? false);
     restoreFilters(location.filters, location.error);
     if (location.filters && !location.error) {
       normalizeDiscoveryLocation(serializeFilters(location.filters).toString());
@@ -205,6 +208,7 @@ export function useDiscoveryVisit({
     followMap,
     listLimit,
     listArea,
+    mapAreaCleared,
   ]);
 
   function pushFilters(filters: Filters) {
@@ -241,14 +245,36 @@ export function useDiscoveryVisit({
     if (next !== view) {
       captureAnalytics("discovery_view_changed", { view: next });
     }
-    areaListScroll.current = 0;
-    setListArea(area);
+    if (next === "list") {
+      if (
+        !area ||
+        listArea?.west !== area.west ||
+        area.east !== listArea.east ||
+        area.south !== listArea.south ||
+        area.north !== listArea.north
+      ) {
+        areaListScroll.current = 0;
+      }
+      setListArea(area);
+    }
     setView(next);
     setVisitToken(pushDiscoveryView(next));
   }
 
-  function changeCamera(next: Camera) {
+  function openList(area: MapArea | null) {
+    switchView("list", isMobile && !mapAreaCleared ? area : null);
+  }
+
+  function clearListArea() {
+    switchView("list");
+    setMapAreaCleared(true);
+  }
+
+  function changeCamera(next: Camera, userMoved: boolean) {
     camera.current = next;
+    if (userMoved && isMobile && view === "map") {
+      setMapAreaCleared(false);
+    }
     saveContext();
   }
 
@@ -256,6 +282,8 @@ export function useDiscoveryVisit({
     view,
     listArea,
     switchView,
+    openList,
+    clearListArea,
     visitReady,
     followMap,
     setFollowMap,

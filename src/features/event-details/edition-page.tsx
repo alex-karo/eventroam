@@ -73,6 +73,7 @@ export function EditionDetailsPage({
   const current =
     !past && edition.status !== "cancelled" && edition.status !== "postponed";
   const scope = event.homeScope;
+  const { apex } = siteOrigins();
   const offer = selectTicketOffer(edition, { current, scope });
   const description = event.description?.trim();
   const pastEditions = pastEditionLinks(event.editions, edition, now);
@@ -85,7 +86,7 @@ export function EditionDetailsPage({
         type="font/ttf"
         crossOrigin="anonymous"
       />
-      <SiteHeader scope={scope} className="edition-site-header" />
+      <SiteHeader scope={scope} apexHref={apex} />
       <main className="catalog festival-details edition-details">
         <Link className="edition-back" href="/">
           <Icon name="arrow-left" />
@@ -155,7 +156,7 @@ export function EditionDetailsPage({
           />
         )}
       </main>
-      <CatalogFooter apexHref={siteOrigins().apex} className="edition-footer" />
+      <CatalogFooter apexHref={apex} className="edition-footer" />
     </>
   );
 }

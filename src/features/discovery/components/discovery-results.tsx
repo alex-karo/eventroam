@@ -18,6 +18,8 @@ type ResultsVisit = Pick<
   ReturnType<typeof useDiscoveryVisit>,
   | "view"
   | "switchView"
+  | "openList"
+  | "clearListArea"
   | "visitReady"
   | "followMap"
   | "setFollowMap"
@@ -45,8 +47,6 @@ export function DiscoveryResults({
   isMobile,
   mobileAreaCount,
   mobileListInMapArea,
-  onListThisArea,
-  onShowAll,
   activeArea,
   mapArea,
   onAreaChange,
@@ -72,8 +72,6 @@ export function DiscoveryResults({
   isMobile: boolean;
   mobileAreaCount: number | null;
   mobileListInMapArea: boolean;
-  onListThisArea: () => void;
-  onShowAll: () => void;
   activeArea: MapArea | null;
   mapArea: MapArea | null;
   onAreaChange: (area: MapArea | null) => void;
@@ -89,29 +87,15 @@ export function DiscoveryResults({
   const { title, item } = catalogLabels[scope];
   const { view, followMap, listColumn, listLimit, showMore } = visit;
   const { selectedId, panelRef: cardRef } = selection;
+  const inlinePreview = isMobile && view === "list";
   const catalogReady = catalogStatus === "ready";
-  const mobileMapCount = isMobile && view === "map" ? mobileAreaCount : null;
-  const count = mobileMapCount ?? listResults.length;
+  const count = mobileAreaCount ?? listResults.length;
   const countItem = count === 1 ? item : `${item}s`;
   const countLabel = `${count.toLocaleString("en")} ${countItem}`;
+  const emptyMobileArea = catalogReady && mobileListInMapArea && count === 0;
   const inMapArea = isMobile
-    ? mobileMapCount !== null || mobileListInMapArea
+    ? mobileAreaCount !== null || emptyMobileArea
     : activeArea !== null;
-  const areaAction =
-    view === "list"
-      ? {
-          show: isMobile && mobileListInMapArea,
-          text: "Show all",
-          label: undefined,
-          run: onShowAll,
-        }
-      : {
-          show: catalogReady && (mobileMapCount ?? 0) > 0,
-          text: "List these",
-          label: `List these ${countLabel}`,
-          run: onListThisArea,
-        };
-  const nextView = view === "list" ? "map" : "list";
   const headingRef = useRef<HTMLHeadingElement>(null);
   const shouldFocusHeading = useRef(false);
 
@@ -122,17 +106,39 @@ export function DiscoveryResults({
     }
   }, [view, mobileListInMapArea]);
 
-  function openMapGroup() {
-    if (selectedId !== null && view === "list" && isMobile) {
+  function switchMobileView() {
+    if (view === "list") {
       visit.switchView("map");
+    } else {
+      visit.openList(mapArea);
     }
     selection.close({ restoreFocus: false });
   }
 
+  function selectListRow(id: string) {
+    if (inlinePreview && id === selectedId) {
+      selection.close({ restoreFocus: false });
+      return;
+    }
+    onSelect(id, "list");
+  }
+
+  const preview = (
+    <SelectedPreview
+      scope={scope}
+      key={selectedId}
+      layout={isMobile ? view : "desktop"}
+      detailState={selection.state}
+      panelRef={cardRef}
+      onClose={selection.close}
+      onRetry={(id) => void selection.select(id)}
+      now={today}
+    />
+  );
+
   return (
     <div
       className={`${styles.discoveryResultsShell} ${view === "list" ? styles.viewList : styles.viewMap}`}
-      data-selected={selectedId !== null}
     >
       <button
         ref={viewToggle}
@@ -141,7 +147,7 @@ export function DiscoveryResults({
         aria-label={view === "list" ? "Show map" : "Expand list"}
         aria-expanded={view === "list"}
         aria-controls="edition-results"
-        onClick={() => visit.switchView(nextView)}
+        onClick={switchMobileView}
       >
         <Icon name={view === "list" ? "map" : "list"} />
         {view === "list" ? "Map" : "List"}
@@ -158,7 +164,10 @@ export function DiscoveryResults({
               {catalogStatus === "loading" ? (
                 <span role="status">Loading all events…</span>
               ) : (
-                catalogReady && inMapArea && " in map area"
+                catalogReady &&
+                inMapArea && (
+                  <span className={styles.resultsAreaLabel}> in map area</span>
+                )
               )}
             </span>
           </h1>
@@ -180,17 +189,28 @@ export function DiscoveryResults({
               </span>
             </>
           )}
-          {areaAction.show && (
+          {mobileListInMapArea && (
             <button
               type="button"
               className={styles.mobileAreaAction}
-              aria-label={areaAction.label}
+              aria-label={
+                emptyMobileArea ? undefined : "Remove map area filter"
+              }
               onClick={() => {
                 shouldFocusHeading.current = true;
-                areaAction.run();
+                visit.clearListArea();
               }}
             >
-              {areaAction.text}
+              {emptyMobileArea ? (
+                "Show all"
+              ) : (
+                <>
+                  Map area
+                  <span className={styles.mobileAreaDismiss}>
+                    <Icon name="close" />
+                  </span>
+                </>
+              )}
             </button>
           )}
         </div>
@@ -211,7 +231,6 @@ export function DiscoveryResults({
           >
             {notices}
             <ResultsList
-              scope={scope}
               results={listResults.slice(0, listLimit)}
               incomplete={!catalogReady}
               areaEmpty={Boolean(activeArea) && results.length > 0}
@@ -221,8 +240,9 @@ export function DiscoveryResults({
                   : undefined
               }
               selectedId={selectedId}
+              inlinePreview={inlinePreview ? preview : undefined}
               error={urlError}
-              onSelect={(id) => onSelect(id, "list")}
+              onSelect={selectListRow}
               onClear={onClear}
             />
             {listResults.length > listLimit && (
@@ -243,7 +263,7 @@ export function DiscoveryResults({
             summaries={results}
             mapTopics={mapTopics}
             festivalGenres={festivalGenres}
-            onOpenGroup={openMapGroup}
+            onOpenGroup={() => selection.close({ restoreFocus: false })}
             initialFitSummaries={initialFitSummaries}
             selectedId={selectedId}
             onSelect={(id) => onSelect(id, "map")}
@@ -259,15 +279,7 @@ export function DiscoveryResults({
           />
         )}
       </section>
-      <SelectedPreview
-        scope={scope}
-        key={selectedId}
-        detailState={selection.state}
-        panelRef={cardRef}
-        onClose={selection.close}
-        onRetry={(id) => void selection.select(id)}
-        now={today}
-      />
+      {!inlinePreview && preview}
     </div>
   );
 }

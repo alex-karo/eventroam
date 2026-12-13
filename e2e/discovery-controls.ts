@@ -119,19 +119,10 @@ export async function swipeVertically(
   }
 }
 
-export async function openEdition(page: Page, name: string) {
-  let link = page.getByRole("link", {
-    name: `Open page for ${name}`,
-    exact: true,
-    includeHidden: true,
-  });
-  if (!(await link.isVisible())) {
-    const href = await link.getAttribute("href");
-    link = page
-      .getByRole("region", { name: "Selected edition details" })
-      .getByRole("link", { name: /^View (festival|conference)$/ });
-    await expect(link).toHaveAttribute("href", href!);
-  }
+export async function openEdition(page: Page) {
+  const link = page
+    .getByRole("region", { name: "Selected edition details" })
+    .getByRole("link", { name: "Details", exact: true });
   const popup = page.waitForEvent("popup");
   await link.click();
   return popup;

@@ -77,7 +77,7 @@
 .detailPanel .viewEdition {
   display: inline-flex;
   flex: 1;
-  min-width: 124px;
+  min-width: max-content;
   min-height: 44px;
   align-items: center;
   justify-content: center;
@@ -89,6 +89,7 @@
   font-size: 14px;
   color: white;
   font-weight: 500;
+  white-space: nowrap;
 }
 .detailPanel .viewEdition:hover {
   background: color-mix(in srgb, var(--accent) 88%, var(--ink));
@@ -177,49 +178,53 @@
   line-height: 1.6;
 }
 @media (max-width: 740px) {
-  .detailPanel :is(button, .viewEdition),
-  .detailPanel .cardFooter :global(.external-link) {
+  .detailPanel button {
     border-radius: 0;
   }
   .detailPanel {
-    box-shadow: 0 -4px 16px #15152218;
-  }
-  .detailPanel:not(:has(.cardFooter)) {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-radius: var(--radius);
+    box-shadow: 0 2px 12px #15152228;
   }
   .detailPanel .cardScroll {
-    padding-inline: 16px;
+    padding: 2px 12px 8px;
+    mask-image: none;
   }
   .cardHeader {
-    padding: 4px 8px 0 16px;
+    padding: 0 4px 0 12px;
   }
   .cardTitle {
     font-size: 19px;
     line-height: 1.18;
   }
   .cardFooter {
-    padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-  }
-  .detailPanel .previewPrice {
-    margin-top: 3px;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
+    padding: 4px 12px;
   }
   .detailPanel .previewSummary {
     margin-top: 9px;
     line-height: 1.45;
   }
+
+  .inlinePreview {
+    margin: 0 12px 10px 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .inlinePreview .cardScroll {
+    padding: 3px 0 6px;
+    overflow: visible;
+  }
+  .inlinePreview .previewPlace:empty {
+    display: none;
+  }
+  .inlinePreview .cardFooter {
+    padding: 0;
+    border-top: 0;
+    background: transparent;
+  }
 }
 @media (max-width: 345px) {
-  .cardHeader {
-    padding-left: 12px;
-  }
-  .detailPanel .cardScroll {
-    padding-inline: 12px;
-  }
-  .cardTitle {
-    font-size: 17px;
-  }
   .detailPanel .previewDate :global(.fact) {
     font-size: 14px;
   }

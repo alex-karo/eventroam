@@ -1,7 +1,7 @@
 .headerSearch {
   flex: 1;
   min-width: 0;
-  max-width: 480px;
+  max-width: 320px;
   margin-inline-start: auto;
 }
 .headerSearch .openSearch,
@@ -22,7 +22,7 @@
   background: rgb(255 255 255 / 12%);
 }
 .headerSearch :is(.openSearch, .closeSearch):focus-visible {
-  outline-color: var(--tint);
+  outline: 3px solid var(--tint);
   outline-offset: -2px;
 }
 .headerSearch .openSearch:has(span) {
@@ -47,9 +47,12 @@
   align-items: center;
   min-width: 0;
   height: 44px;
-  background: #262536;
+  background: rgb(255 255 255 / 4%);
   color: var(--surface);
-  box-shadow: inset 0 0 0 1px #707085;
+  box-shadow: inset 0 -1px rgb(255 255 255 / 36%);
+}
+.nameSearch:focus-within {
+  box-shadow: inset 0 -1px var(--tint);
 }
 .nameSearch input {
   flex: 1;
@@ -62,7 +65,7 @@
   color: inherit;
 }
 .nameSearch input::placeholder {
-  color: #bab9c9;
+  color: #c4c3d2;
   opacity: 1;
 }
 .headerSearch .nameSearch button {
@@ -81,7 +84,7 @@
   background: rgb(255 255 255 / 12%);
 }
 .headerSearch .nameSearch :is(button, input):focus-visible {
-  outline-color: var(--tint);
+  outline: 3px solid var(--tint);
   outline-offset: -3px;
 }
 @media (max-width: 740px) {

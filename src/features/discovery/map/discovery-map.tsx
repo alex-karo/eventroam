@@ -60,7 +60,7 @@ type Props = {
   layout: MapLayout;
   restoreCamera: Camera | null;
   preserveSelectionCamera: boolean;
-  onCameraChange: (camera: Camera) => void;
+  onCameraChange: (camera: Camera, userMoved: boolean) => void;
   onCameraInteraction: () => void;
   followMap: boolean;
   onAreaChange: (area: MapArea | null) => void;
@@ -212,9 +212,14 @@ function panSelectionIntoView(
   const projected = instance.project(coords);
   const { viewport, wide, cardRect } = readViewport(rect);
   const obstruction = wide ? cardRect : zoomControls?.getBoundingClientRect();
+  // Leave the map area filter unchanged when the mobile card covers the canvas.
+  const visibleViewport =
+    !wide && cardRect && cardRect.top - viewport.top >= 100
+      ? { ...viewport, bottom: Math.min(viewport.bottom, cardRect.top) }
+      : viewport;
   const offset = selectionOffset(
     { x: projected.x + rect.left, y: projected.y + rect.top },
-    viewport,
+    visibleViewport,
     obstruction ?? null,
     legendButton?.getBoundingClientRect(),
   );
@@ -805,12 +810,16 @@ function useDiscoveryMap({
           return;
         }
         const center = instance.getCenter();
-        cameraChanged({
-          longitude: center.lng,
-          latitude: center.lat,
-          zoom: instance.getZoom(),
-        });
-        if (isAreaMovement(event)) {
+        const userMoved = isAreaMovement(event);
+        cameraChanged(
+          {
+            longitude: center.lng,
+            latitude: center.lat,
+            zoom: instance.getZoom(),
+          },
+          userMoved,
+        );
+        if (userMoved) {
           reportAreaOnRender();
         }
       });

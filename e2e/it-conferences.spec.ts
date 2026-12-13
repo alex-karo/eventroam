@@ -90,10 +90,10 @@ test("IT visitors find a conference by topic and technology and return to their 
   await price.scrollIntoViewIfNeeded();
   await expect(price).toBeInViewport();
   await expect(
-    preview.getByRole("link", { name: "View conference" }),
+    preview.getByRole("link", { name: "Details", exact: true }),
   ).toBeInViewport();
   const opened = page.waitForEvent("popup");
-  await preview.getByRole("link", { name: "View conference" }).click();
+  await preview.getByRole("link", { name: "Details", exact: true }).click();
   const detail = await opened;
   await expect(detail).toHaveURL(it + edition);
   await expect(detail.locator("link[rel=canonical]")).toHaveAttribute(
@@ -148,7 +148,7 @@ test("IT visitors find a conference by topic and technology and return to their 
   await expect(detail.locator("#tickets").getByText("Day pass")).toBeVisible();
   await detail.close();
   await expect(
-    preview.getByRole("link", { name: "View conference" }),
+    preview.getByRole("link", { name: "Details", exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(saved);
   if (isMobile) {
@@ -163,9 +163,6 @@ test("IT visitors find a conference by topic and technology and return to their 
     await expect(toggle).toHaveCount(1);
     await expect(toggle).toHaveAccessibleName("Expand list");
     await expect(followMap).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: /^List these\b/ }),
-    ).toHaveCount(0);
     await expect(heading).toHaveAccessibleName("1 conference");
     await expect(page.getByText("1 conference", { exact: true })).toHaveCount(
       1,

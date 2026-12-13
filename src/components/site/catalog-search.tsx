@@ -1,14 +1,16 @@
+"use client";
+
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { Icon } from "@/components/catalog/icons";
 import { catalogLabels } from "@/site/site";
 
-import styles from "./discovery-search.module.css";
+import styles from "./catalog-search.module.css";
 
-export function DiscoverySearch({
+export function CatalogSearch({
   scope,
-  activeQuery,
+  activeQuery = "",
   query,
   searchError,
   searchErrorId,
@@ -17,13 +19,13 @@ export function DiscoverySearch({
   onSearch,
 }: Readonly<{
   scope: HomeScope;
-  activeQuery: string;
-  query: string;
-  searchError: string | null;
-  searchErrorId: string;
+  activeQuery?: string;
+  query?: string;
+  searchError?: string | null;
+  searchErrorId?: string;
   disabled?: boolean;
-  onQueryChange: (value: string) => void;
-  onSearch: () => void;
+  onQueryChange?: (value: string) => void;
+  onSearch?: () => void;
 }>) {
   const { item } = catalogLabels[scope];
   const [mobileExpanded, setMobileExpanded] = useState<boolean | null>(null);
@@ -80,14 +82,19 @@ export function DiscoverySearch({
           <Icon name="arrow-left" />
         </button>
         <form
+          action="/"
+          method="get"
           className={styles.nameSearch}
           role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!disabled) {
-              onSearch();
-            }
-          }}
+          onSubmit={
+            onSearch &&
+            ((event) => {
+              event.preventDefault();
+              if (!disabled) {
+                onSearch();
+              }
+            })
+          }
         >
           <label className="sr-only" htmlFor="name-search">
             Search {item} names
@@ -95,9 +102,12 @@ export function DiscoverySearch({
           <input
             ref={input}
             id="name-search"
+            name="q"
             disabled={disabled}
             value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
+            onChange={
+              onQueryChange && ((event) => onQueryChange(event.target.value))
+            }
             aria-invalid={searchError ? true : undefined}
             aria-describedby={searchError ? searchErrorId : undefined}
             placeholder={`Find a ${item}…`}

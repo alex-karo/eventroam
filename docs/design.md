@@ -24,21 +24,21 @@ Give the event name and dates the strongest emphasis. The discovery screen needs
 
 Use these shared roles on every public page. Do not define a separate palette for discovery and details.
 
-| Role            | Value     | Use                                              |
-| --------------- | --------- | ------------------------------------------------ |
-| Ink             | `#151522` | Main text, header, primary buttons               |
-| Canvas          | `#FAFAFC` | Page background                                  |
-| Surface         | `#FFFFFF` | List, fields, panels                             |
-| Muted text      | `#60606F` | Supporting text on light surfaces                |
-| Divider         | `#DEDEE7` | Decorative separators                            |
-| Control border  | `#858593` | Field and control boundaries                     |
-| Lavender        | `#DCD9FA` | Selected row and selected filter surface         |
-| Violet          | `#5144B5` | Links, map markers, focus on light surfaces      |
-| Coral           | `#E96851` | Decorative brand accent                          |
-| Warning text    | `#865000` | Uncertain or provisional data                    |
-| Warning surface | `#FFF3D6` | Warning background                               |
-| Error text      | `#A3293A` | Error text and error border                      |
-| Error surface   | `#FFF0F2` | Error background                                 |
+| Role            | Value     | Use                                         |
+| --------------- | --------- | ------------------------------------------- |
+| Ink             | `#151522` | Main text, header, primary buttons          |
+| Canvas          | `#FAFAFC` | Page background                             |
+| Surface         | `#FFFFFF` | List, fields, panels                        |
+| Muted text      | `#60606F` | Supporting text on light surfaces           |
+| Divider         | `#DEDEE7` | Decorative separators                       |
+| Control border  | `#858593` | Field and control boundaries                |
+| Lavender        | `#DCD9FA` | Selected row and selected filter surface    |
+| Violet          | `#5144B5` | Links, map markers, focus on light surfaces |
+| Coral           | `#E96851` | Decorative brand accent                     |
+| Warning text    | `#865000` | Uncertain or provisional data               |
+| Warning surface | `#FFF3D6` | Warning background                          |
+| Error text      | `#A3293A` | Error text and error border                 |
+| Error surface   | `#FFF0F2` | Error background                            |
 
 Use white text on Ink and Violet. Use Ink on Lavender and light surfaces. Use Lavender for keyboard focus on the dark header. Coral is not the default text, button, or warning color. The brand gradient runs from Coral to Lavender and has no status meaning.
 
@@ -48,21 +48,21 @@ Always add a label or shape to a status or selection. Color alone must not carry
 
 Use Space Grotesk for titles, body text, and controls. Use IBM Plex Mono for short date labels, counts, and compact data. Load the actual font files when implementing; a CSS family name alone does not load a font. Provide sans-serif and monospace fallbacks and check the fallback layout.
 
-| Role                   | Target                                                         |
-| ---------------------- | -------------------------------------------------------------- |
-| Edition page title     | 35–64 px, weight 700, line height 0.99                         |
-| Section or panel title | 20–24 px; weight 500; line height 1.25                         |
-| List event name        | 17–19 px; weight 600; line height 1.3                          |
-| Body and form input    | 16 px; weight 400; line height 1.5                             |
-| Control label          | 14–16 px; weight 500; line height 1.3                          |
-| Supporting text        | 13–14 px; line height 1.45                                     |
-| Short mono label       | 12–13 px; line height 1.4                                      |
+| Role                   | Target                                 |
+| ---------------------- | -------------------------------------- |
+| Edition page title     | 35–64 px, weight 700, line height 0.99 |
+| Section or panel title | 20–24 px; weight 500; line height 1.25 |
+| List event name        | 17–19 px; weight 600; line height 1.3  |
+| Body and form input    | 16 px; weight 400; line height 1.5     |
+| Control label          | 14–16 px; weight 500; line height 1.3  |
+| Supporting text        | 13–14 px; line height 1.45             |
+| Short mono label       | 12–13 px; line height 1.4              |
 
-Use sentence case. Uppercase is limited to short month labels. Keep long names in the regular face and allow them to wrap. Use tabular numbers for counts. Display full dates, including the year, near the compact date block; the block alone is not a complete date range.
+Use sentence case. Uppercase is limited to short month labels. Keep long names in the regular face and allow them to wrap. Use tabular numbers for counts. Include the year in the date range.
 
 ## Space and shape
 
-Use a 4 px spacing unit: 4, 8, 12, 16, 24, 32, 48, and 64 px. Start with 16–24 px panel padding. Use the [result row guidance](#result-row-and-date-block) for discovery rows.
+Use a 4 px spacing unit: 4, 8, 12, 16, 24, 32, 48, and 64 px. Start with 16–24 px panel padding. Use the [result row guidance](#result-row) for discovery rows.
 
 Use 4 px corners on buttons and date blocks, 8 px on search fields, and up to 12 px on floating panels. The mobile results sheet uses 16 px top corners. Use circles for map markers and compact icon controls. Keep borders at 1 px. Separate rows with lines instead of placing each row in a raised card.
 
@@ -74,7 +74,7 @@ Place the discovery controls above the list and map. Use the [discovery componen
 
 Keep the header compact, approximately 64 px on desktop. Keep filter access visible and prevent panels from covering required map attribution. Allow the list and panels to scroll within their available space.
 
-On small screens, start with the map below the header and filters. Put the count for the current map area at the top left. Offer List these to open a list limited to that area at the time of the switch. Stack Zoom in, Zoom out, and Map legend vertically below the count. In List mode, hide the map and put the result count above the list. Use Show all to clear an area limit. Use one raised List or Map button centered at the bottom to switch modes. The List button opens all results that match the filters. Keep the button clear of map attribution and the phone’s safe area. Keep map gestures and list scrolling available. Stack fields when they no longer fit. Allow the header to grow when text wraps. Use compact 32 px month buttons. Keep primary controls at least 44 px high for touch. Check 320, 390, 768, and 1440 px widths, plus 200% zoom. No page-level horizontal scroll is acceptable.
+On small screens, start with the map below the header and filters. Show the map count in small text on a translucent background at the top right. Stack Zoom in, Zoom out, and Map legend at the top left. In List mode, hide the map and put the result count above the list. Center the List or Map button against the bottom edge and round its top corners. Keep the label above the phone’s safe area and keep the map attribution accessible. List opens results in the current map area. Show a removable Map area filter beside the list count. Use Show all if the area has no results. Keep map gestures and list scrolling available. Stack fields when they no longer fit. Allow the header to grow when text wraps. Use compact 32 px month buttons. Keep primary controls at least 44 px high for touch. Check 320, 390, 768, and 1440 px widths, plus 200% zoom. No page-level horizontal scroll is acceptable.
 
 Event and edition pages use the same header, fonts, and controls. Put the edition name across the full width. Show plain classification tags below the key facts. Separate them with middle dots and wrap them as needed. Show dates, venue, and the full description on the left. Put the price and ticket links in a narrow right column up to 228 px wide. When an edition has no ticket link, show Website as the full-width main action if an official site exists. Keep secondary organizer links below the main actions in one compact white panel with a single outline. Show Website first as a text link if it is secondary, then icons for additional official pages and social accounts. Use the link labels as accessible names. Set the row limit by panel width and pointer type. When there are more links than slots, use the last slot for a More button that shows the remaining links by name. Keep the links accessible when there is no price or ticket link. Use 44 × 44 px touch targets on touchscreens. On phones, show the facts before booking actions.
 
@@ -86,11 +86,15 @@ Follow the description with up to three years in a Past editions row when there 
 
 ### Header and search
 
-Use Ink for the header with white text. Use Eventroam.Fest and Eventroam.IT as the catalog wordmarks. Put Privacy policy and About project in the catalog header menu. On desktop, place the menu on the left, the wordmark next to it, and a dark search field with square corners on the right. On phones, keep one compact row with the menu on the left, the wordmark in the center, and Open search on the right. Give the controls space between them. Open the dark search field in the same row and hide the wordmark while it is open. Keep the active query visible when the search field is closed. Search must have a visible label or an accessible name and a clear boundary. Preserve the name search behavior. Do not add unsupported accounts, saved events, or navigation destinations.
+Use Ink for the header with white text. Use Eventroam.Fest and Eventroam.IT as the catalog wordmarks. Put Privacy policy and About project in the catalog header menu. On desktop, place the menu on the left, the wordmark next to it, and a compact dark search field on the right. Use a thin underline to mark the edge of the field. On phones, keep one compact row with the menu on the left, the wordmark in the center, and Open search on the right. Give the controls space between them. Open the dark search field in the same row and hide the wordmark while it is open. Keep the active query visible when the search field is closed. Search must have a visible label or an accessible name and a clear boundary. Preserve the name search behavior. Do not add unsupported accounts, saved events, or navigation destinations.
 
-### Result row and date block
+Use the same header on the catalog home, event, edition, and privacy pages. When a visitor searches from another page, open the matching results on that catalog’s home page.
 
-On desktop, keep the catalog heading and Follow map in the same row. Show “in map area” under the heading when Follow map limits the results. Use compact result rows with 10 px vertical padding on desktop and 7 px on phones. Use 16 px names. Place the date in a fixed-width left column and the name and facts in a flexible column. Show the available city, region, and country in the row. The main row button selects the event and shows its location on the map. A separate 44 × 44 px link in the top right corner opens its edition page in a new tab. Use the new-page icon. Keep this link outside the row button and label it for screen readers. Use a month label and day number in the compact date block. Keep full date ranges in the text. Show status text only when needed.
+### Result row
+
+On desktop, keep the catalog heading and Follow map in the same row. Show “in map area” under the heading when Follow map limits the results. Use 10 px vertical padding on desktop and 7 px on phones. Show the date range once, above the name, with the duration beside it. When the estimated attendance is known, show the people icon and a short estimate on the right. Show the full estimate in the preview.
+
+Use the full row width for the 16 px event name. Below it, show the available city, region, and country. The entire row opens the preview and shows the event on the map when it has coordinates. Use the preview to open the edition page in a new tab.
 
 Use Lavender for the selected row, with a Violet side rule and a pressed state on its row button. Use a light neutral surface on hover. Keep hover, keyboard focus, and selection distinct. Show uncertainty labels and missing location information in plain text.
 
@@ -98,23 +102,23 @@ Use Lavender for the selected row, with a Violet side rule and a pressed state o
 
 Primary action: Ink with white text. Secondary action: Surface with a Control border. Selected option: Lavender with Ink text and a Violet border. Preserve visible focus on all states. Disabled controls must still be readable and must expose their disabled state.
 
-Keep input labels above fields. Keep long values readable in the filter pickers. Use the [filter panel](../src/features/discovery/components/filter-panel.tsx) for pending and applied values, button summaries, and filter actions.
+Use the same filter, month, zoom, and legend button styles on desktop and phones. Use 44 × 44 px buttons for zoom and legend. Hide filter icons when space is limited. Keep input labels above fields. Keep long values readable in the filter pickers. Use the [filter panel](../src/features/discovery/components/filter-panel.tsx) for pending and applied values, button summaries, and filter actions.
 
 Festivals uses the same tree and selection controls for Topic and Music. On IT, the Topics panel shows a tree and the Tech panel shows a flat list. Each panel has its own search. On desktop, use the map area to set the location scope when Follow map is on.
 
 ### Map and preview
 
-Use a light map with low visual noise. Keep place names readable. Use genre icons and labels for a festival that has the Music topic. Use topic icons and labels for other festivals and for IT conferences. Use matching values when the relevant filter applies. Keep marker size the same when a filter matches. Give each supported family an icon and color. A child uses its family icon. Show one genre or topic as one icon. Show both names for two genres or topics. Use one full circle when they share an icon. Use a split circle with a thin white divider when the icons differ. Show the common icon and a count for three or more. Use the common icon for a value without its own icon. Use the common music icon if a music festival has no genres. On desktop, put the Map legend icon button at the top left of the map. Give it the accessible name Map legend. Open a translucent dialog over the map with a visible Close button.
+Use a light map with low visual noise. Keep place names readable. Use genre icons and labels for a festival that has the Music topic. Use topic icons and labels for other festivals and for IT conferences. Use matching values when the relevant filter applies. Keep marker size the same when a filter matches. Give each supported family an icon and color. A child uses its family icon. Show one genre or topic as one icon. Show both names for two genres or topics. Use one full circle when they share an icon. Use a split circle with a thin white divider when the icons differ. Show the common icon and a count for three or more. Use the common icon for a value without its own icon. Use the common music icon if a music festival has no genres. On desktop, put the Map legend button above Zoom in and Zoom out on the right. Give it the accessible name Map legend. Open a translucent dialog over the map with a visible Close button.
 
-Use a 2 × 2 grid of catalog-specific marker symbols and their marker colors on the legend button. Keep the legend the same as visitors filter or move the map. Show topic and music genre symbols on Festivals and topic symbols on IT.
+Use a 2 × 2 grid of one-color symbols on the legend button. Show Electronic, Rock, Pop, and Folk on Festivals. Show topic symbols on IT. Keep the marker colors in the dialog. Keep the legend the same as visitors filter or move the map.
 
 Put the name and a short start date close to the icon when there is space. Show the day and short month, then the genre or topic when known. Use one translucent background that follows the width of each line. Keep the icon and selection highlight for the selected edition. Hide its map label while the preview is open.
 
 Use a ring around the edition count to show which music genres occur in a Festivals group or which topics occur in an IT group. Open group members around the ring and connect their markers to it. Show the event name once per member in the open group. Put it beside the marker where there is room. Add the short date and genre or topic on a second line when both lines fit. Show the edition name on hover or keyboard focus. Use the event name when the edition name is missing. Keep the current zoom. If the group does not fit, show it in batches and add a marker that opens the next batch. Check contrast against land and water. Preserve cluster counts, location precision, and accessible selection behavior.
 
-Use a compact white preview with dates, place, and the estimated number of people when known. Show topics first, followed by music genres on Festivals or technologies on IT. Show known conference attendance. Use the locality and country. If the locality is absent, use the administrative area or venue. Show the short event description when available. Keep date qualifications, status labels other than Scheduled, past status, and missing map information visible. Align each fact icon with the first line of text. Use a primary Violet View festival or View conference link with the new-page icon. Show at most three external links as named icons in the footer, with one link per type and no duplicate URLs. The link order is official site, tickets, Facebook, Instagram, YouTube, TikTok, X. Both the title and the main preview link open the Edition in a new tab. Provide clear loading and error states.
+Use a compact white preview with dates, place, and the estimated number of people when known. Show topics first, followed by music genres on Festivals or technologies on IT. Show known conference attendance. Use the locality and country. If the locality is absent, use the administrative area or venue. Show the short event description when available. Keep date qualifications, status labels other than Scheduled, past status, and missing map information visible. Align each fact icon with the first line of text. Use a primary Violet Details link with the new-page icon. Show at most three external links as named icons in the footer, with one link per type and no duplicate URLs. The link order is official site, tickets, Facebook, Instagram, YouTube, TikTok, X. Both the title and the main preview link open the Edition in a new tab. Provide clear loading and error states.
 
-Show the full card and the available base price at every screen size. Put the date next to the close control and give the title the full card width. Keep the actions visible as the content scrolls. On phones, show the map and preview when a visitor selects an event in either mode. Hide the results panel and mode button and move the zoom buttons up. Size the preview to its content, up to 350 px or 60% of the space below the filters, whichever is smaller. Closing the preview restores the previous mode and list scroll position. Keep catalog errors and Retry accessible while the card is open. Missing coordinates must not remove an otherwise eligible event from the list. Moving the map must not change result eligibility.
+On desktop, put the date next to the close control and give the title the full card width. Keep the actions visible as the content scrolls. On phones, keep the header, filters, and mode button visible. In Map mode, show the event name, date, place, available base price, and Details above the List button. In List mode, use the row to expand and collapse the preview. Keep the name, dates, and place in the row. The preview shows cancellations, postponements, past editions, and any available attendance mode, categories, base price, and description. Use the same Details and external link styles as on desktop. Keep catalog errors and Retry accessible while the preview is open. Missing coordinates must not remove an otherwise eligible event from the list.
 
 ### Event details and images
 

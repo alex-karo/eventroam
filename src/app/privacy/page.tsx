@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteHeader } from "@/components/site/site-header";
 import { pageMetadata } from "@/site/server/metadata";
 import { requestSite } from "@/site/server/public-request";
 
@@ -14,13 +15,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PrivacyPage() {
-  const { origins } = await requestSite();
+  const { site, origins } = await requestSite();
   const itOrigin = process.env.PUBLIC_IT_ORIGIN ? origins.it : null;
-  return (
+  const policy = (
     <main className="catalog privacy-page">
-      <nav aria-label="Breadcrumb">
-        <Link href="/">Back to Eventroam</Link>
-      </nav>
+      {site === "apex" && (
+        <nav aria-label="Breadcrumb">
+          <Link href="/">Back to Eventroam</Link>
+        </nav>
+      )}
       <h1>Privacy policy</h1>
       <p>Last updated: 2 December 2026</p>
       <p className="privacy-summary">
@@ -198,5 +201,11 @@ export default async function PrivacyPage() {
         </p>
       </section>
     </main>
+  );
+  return (
+    <>
+      {site !== "apex" && <SiteHeader scope={site} apexHref={origins.apex} />}
+      {policy}
+    </>
   );
 }

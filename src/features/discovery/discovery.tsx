@@ -9,12 +9,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { captureAnalytics } from "@/site/analytics-client";
+import { CatalogSearch } from "@/components/site/catalog-search";
 import { SiteHeader } from "@/components/site/site-header";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { DiscoveryCatalog } from "@/catalog/read/contracts";
 import { DiscoveryNotices } from "./components/discovery-notices";
 import { DiscoveryResults } from "./components/discovery-results";
-import { DiscoverySearch } from "./components/discovery-search";
 import { DiscoveryToolbar } from "./components/discovery-toolbar";
 import { FilterPanel } from "./components/filter-panel";
 import { MonthStrip } from "./components/month-strip";
@@ -96,14 +96,17 @@ export function Discovery({
     () => ({
       readViewport(canvas) {
         const wide = window.matchMedia(wideLayout).matches;
+        const card = panelRef.current;
+        const cardRect = card?.getClientRects().length
+          ? card.getBoundingClientRect()
+          : null;
         if (!wide) {
-          return { viewport: canvas, wide, cardRect: null };
+          return { viewport: canvas, wide, cardRect };
         }
 
         const results = resultsPanelRef.current?.getBoundingClientRect();
         const toolbar = toolbarRef.current?.getBoundingClientRect();
         const months = monthsRef.current?.getBoundingClientRect();
-        const card = panelRef.current;
         return {
           viewport: {
             left: Math.max(canvas.left, results?.right ?? canvas.left),
@@ -112,9 +115,7 @@ export function Discovery({
             bottom: Math.min(canvas.bottom, months?.top ?? canvas.bottom),
           },
           wide,
-          cardRect: card?.getClientRects().length
-            ? card.getBoundingClientRect()
-            : null,
+          cardRect,
         };
       },
       readFitLeftPadding(canvasWidth) {
@@ -218,17 +219,11 @@ export function Discovery({
     visit.cancelSelectionRestore();
     visit.saveAndKeepListScroll();
     captureAnalytics("edition_details_selected", { selection_source: source });
-    visit.setPreserveSelectionCamera(false);
+    visit.setPreserveSelectionCamera(isMobile && source === "list");
     void selection.select(id);
   }
 
   const clearFilters = () => filters.clear(visit.pushFilters);
-
-  function showMobileAreaList() {
-    if (mobileMapArea && mobileAreaCount) {
-      visit.switchView("list", mobileMapArea);
-    }
-  }
 
   return (
     <div ref={rootRef} className={styles.discovery}>
@@ -237,7 +232,7 @@ export function Discovery({
         catalogHref={catalogHref}
         apexHref={apexHref}
         search={
-          <DiscoverySearch
+          <CatalogSearch
             scope={scope}
             activeQuery={applied.q}
             query={filters.query}
@@ -316,8 +311,6 @@ export function Discovery({
           activeArea={activeArea}
           mobileAreaCount={mobileAreaCount}
           mobileListInMapArea={mobileListArea !== null}
-          onListThisArea={showMobileAreaList}
-          onShowAll={() => visit.switchView("list")}
           mapArea={mapArea}
           onAreaChange={setMapArea}
           viewToggle={viewToggle}

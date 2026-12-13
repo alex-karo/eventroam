@@ -25,6 +25,7 @@
   padding: 0;
 }
 .discoveryControls {
+  container-type: inline-size;
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -41,8 +42,8 @@
 .discoveryControls .filterTrigger {
   min-width: 0;
   min-height: 44px;
-  gap: 5px;
-  padding: 6px 8px;
+  gap: 4px;
+  padding: 6px;
   font-size: 14px;
   line-height: 15px;
 }
@@ -56,6 +57,9 @@
   flex: none;
   color: var(--muted);
 }
+.filterTrigger[data-active="true"] .filterChevron {
+  display: none;
+}
 .discoveryControls .filterChevron :global(.fact-icon) {
   width: 14px;
   height: 14px;
@@ -67,24 +71,14 @@
     border-radius: 0;
     box-shadow: none;
   }
-  .discoveryControls :is(.filterTrigger, .clearFilters) {
-    border-radius: 0;
-  }
-  .discoveryControls .filterTrigger {
-    gap: 4px;
-    padding: 6px 4px;
-    font-size: 13px;
-  }
+}
+@container (max-width: 370px) {
   .filterChevron {
     display: none;
   }
-  .discoveryControls .filterTrigger > :global(.fact-icon) {
-    width: 16px;
-    height: 16px;
-  }
 }
-@media (max-width: 420px) {
-  .discoveryControls button.filterTrigger > :global(.fact-icon) {
+@container (max-width: 320px) {
+  .discoveryControls .filterTrigger > :global(.fact-icon) {
     display: none;
   }
 }

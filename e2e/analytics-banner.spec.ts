@@ -180,7 +180,7 @@ test("catalog retry stays usable with the banner and a selected map card", async
   await collapseDevBadge(page);
   await banner.getByRole("button", { name: "Disable analytics" }).click();
   await expect(banner).toHaveCount(0);
-  const details = await openEdition(page, "Fictional Atlantic Sounds 2027");
+  const details = await openEdition(page);
   await expect(details.getByRole("heading", { level: 1 })).toHaveText(
     "Fictional Atlantic Sounds 2027",
   );

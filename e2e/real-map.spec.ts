@@ -101,8 +101,8 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
   const results = page.getByTestId("results-panel");
   const heading = page.getByRole("heading", { level: 1 });
   const follow = page.getByRole("checkbox", { name: "Follow map" });
-  const listArea = page.getByRole("button", {
-    name: /^List these \d+ festivals?$/,
+  const mapAreaFilter = page.getByRole("button", {
+    name: "Remove map area filter",
   });
   const showList = page.getByRole("button", {
     name: "Expand list",
@@ -123,34 +123,29 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
   await expect(resultList(page)).toBeHidden();
   const mapBounds = (await map.boundingBox())!;
   const bar = (await results.boundingBox())!;
-  const headingBounds = (await heading.boundingBox())!;
   const zoomInBounds = (await zoomIn.boundingBox())!;
   const zoomOutBounds = (await zoomOut.boundingBox())!;
   const legendBounds = (await legend.boundingBox())!;
   const filters = (await page.getByTestId("discovery-toolbar").boundingBox())!;
   expect(mapBounds.height).toBeGreaterThanOrEqual(640);
   expect(mapBounds.y).toBeGreaterThanOrEqual(filters.y + filters.height);
-  expect(bar.x).toBeGreaterThanOrEqual(mapBounds.x);
-  expect(bar.x).toBeLessThan(mapBounds.x + mapBounds.width / 2);
+  expect(bar.x).toBeGreaterThan(mapBounds.x + mapBounds.width / 2);
+  expect(bar.x + bar.width).toBeLessThanOrEqual(mapBounds.x + mapBounds.width);
   expect(bar.y).toBeGreaterThanOrEqual(mapBounds.y);
-  const areaActionBounds = (await listArea.boundingBox())!;
-  expect(headingBounds.x + headingBounds.width).toBeLessThan(
-    areaActionBounds.x,
-  );
-  expect(zoomInBounds.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  await expect(mapAreaFilter).toBeHidden();
+  expect(zoomInBounds.y).toBeCloseTo(bar.y, 0);
   expect(zoomOutBounds.y).toBeGreaterThanOrEqual(
     zoomInBounds.y + zoomInBounds.height,
   );
   expect(legendBounds.y).toBeGreaterThanOrEqual(
     zoomOutBounds.y + zoomOutBounds.height,
   );
-  expect(zoomInBounds.x).toBeCloseTo(bar.x, 0);
+  expect(zoomInBounds.x + zoomInBounds.width).toBeLessThan(bar.x);
   expect(zoomOutBounds.x).toBeCloseTo(zoomInBounds.x, 0);
   expect(legendBounds.x).toBeCloseTo(zoomInBounds.x, 0);
   const toggle = (await showList.boundingBox())!;
   const bottomGap = mapBounds.y + mapBounds.height - toggle.y - toggle.height;
-  expect(bottomGap).toBeGreaterThanOrEqual(0);
-  expect(bottomGap).toBeLessThanOrEqual(toggle.height);
+  expect(Math.abs(bottomGap)).toBeLessThanOrEqual(1);
   for (const control of [
     map.getByRole("link", { name: "Mapbox homepage", exact: true }),
     attribution,
@@ -187,7 +182,7 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
     .first()
     .boundingBox())!;
   expect(listHeading.y + listHeading.height).toBeLessThan(firstRow.y);
-  await expect(listArea).toBeHidden();
+  await expect(mapAreaFilter).toBeVisible();
   await page
     .getByRole("button", {
       name: "Show on map: Fictional Atlantic Sounds 2027",
@@ -201,7 +196,10 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
   await expect(follow).toBeHidden();
   await expect(showMap).toBeHidden();
   await expect(showList).toBeHidden();
-  expect((await zoomIn.boundingBox())!.y).toBeLessThan(zoomInBounds.y);
+  expect((await zoomIn.boundingBox())!.y).toBeCloseTo(
+    (await map.boundingBox())!.y + 10,
+    0,
+  );
   const marker = (await page.getByTestId("selected-map-point").boundingBox())!;
   const selectedMap = (await map.boundingBox())!;
   const cardBounds = (await card.boundingBox())!;
@@ -242,7 +240,7 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
     "Fictional Atlantic Sounds",
   );
   await expect(
-    card.getByRole("link", { name: "View festival", exact: true }),
+    card.getByRole("link", { name: "Details", exact: true }),
   ).toBeInViewport();
   await expect(resultList(page)).toBeHidden();
   await expectClearSelection(page);
@@ -460,7 +458,7 @@ test("opening an edition tab preserves a camera panned away from the selection",
   await expect.poll(pointOutside).toBe(true);
   const saved = await camera(page);
   const rendered = await renderedCamera(page);
-  const details = await openEdition(page, "Fictional Atlantic Sounds 2027");
+  const details = await openEdition(page);
   await expect(details.getByRole("heading", { level: 1 })).toHaveText(
     "Fictional Atlantic Sounds 2027",
   );
@@ -565,11 +563,11 @@ test("clustered selection stays visible and preserves the camera when opening de
     })
     .click();
   await expect(
-    preview(page).getByRole("link", { name: "View festival", exact: true }),
+    preview(page).getByRole("link", { name: "Details", exact: true }),
   ).toBeVisible();
   await expectClearSelection(page);
   const beforeDetails = await camera(page);
-  const details = await openEdition(page, "Fictional Atlantic Sounds 2027");
+  const details = await openEdition(page);
   await expect(
     details.getByLabel("Edition location map").locator("canvas"),
   ).toBeVisible();
@@ -723,7 +721,7 @@ test("follow mode keeps layout changes stable and an empty area can recover with
   await expect(page.getByText("No events in this map area.")).toBeVisible();
 });
 
-test("mobile map results open a fixed area list and leave all filtered events available", async ({
+test("mobile List uses the map area and lets users remove it", async ({
   page,
 }, info) => {
   test.skip(
@@ -735,7 +733,9 @@ test("mobile map results open a fixed area list and leave all filtered events av
   const map = eventMap(page);
   const heading = page.getByRole("heading", { level: 1 });
   const names = page.getByTestId("result-name");
-  const listArea = page.getByRole("button", { name: "List these 1 festival" });
+  const removeArea = page.getByRole("button", {
+    name: "Remove map area filter",
+  });
   const showMap = page.getByRole("button", { name: "Show map", exact: true });
   const showAll = page.getByRole("button", { name: "Show all", exact: true });
   const allNames = ["Fictional Atlantic Sounds", "Fictional Field Days"];
@@ -743,27 +743,27 @@ test("mobile map results open a fixed area list and leave all filtered events av
   const initial = await camera(page);
 
   await openResultList(page);
-  await expect(heading).toHaveAccessibleName("2 festivals");
-  await expect(names).toHaveText(allNames);
-  await expect(showAll).toBeHidden();
-  await showMap.click();
-  await expect(heading).toHaveAccessibleName("1 festival in map area");
-  expect(await camera(page)).toEqual(initial);
-
-  await listArea.click();
-  await expect(resultList(page)).toBeVisible();
-  await expect(heading).toHaveAccessibleName("1 festival in map area");
+  await expect(heading).toHaveAccessibleName("1 festival");
   await expect(names).toHaveText([allNames[0]]);
-  await showAll.click();
+  await removeArea.click();
   await expect(heading).toHaveAccessibleName("2 festivals");
   await expect(names).toHaveText(allNames);
+  await expect(heading).toBeFocused();
   await page.goBack();
-  await expect(showAll).toBeVisible();
+  await expect(removeArea).toBeVisible();
   await expect(names).toHaveText([allNames[0]]);
   await page.goForward();
   await expect(names).toHaveText(allNames);
+  await showMap.click();
+  await expect(heading).toHaveAccessibleName("1 festival in map area");
+  expect(await camera(page)).toEqual(initial);
+  await openResultList(page);
+  await expect(names).toHaveText(allNames);
+  await expect(removeArea).toBeHidden();
   await page.goBack();
-  await expect(showAll).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(removeArea).toBeVisible();
 
   await page
     .getByRole("button", {
@@ -780,19 +780,29 @@ test("mobile map results open a fixed area list and leave all filtered events av
       .not.toBe(before.latitude);
   }
   await card.getByRole("button", { name: "Close details" }).click();
-  await expect(showAll).toBeVisible();
-  await expect(heading).toHaveAccessibleName("1 festival in map area");
+  await expect(removeArea).toBeVisible();
+  await expect(heading).toHaveAccessibleName("1 festival");
   await expect(names).toHaveText([allNames[0]]);
 
   await showMap.click();
   await expect(heading).toHaveAccessibleName("0 festivals in map area");
-  await expect(page.getByRole("button", { name: /^List these/ })).toHaveCount(
-    0,
-  );
   await expect(page).toHaveURL(earlySummer);
   await openResultList(page);
+  await expect(heading).toHaveAccessibleName("0 festivals in map area");
+  await expect(page.getByText("No events in this map area.")).toBeVisible();
+  await showAll.click();
   await expect(heading).toHaveAccessibleName("2 festivals");
   await expect(names).toHaveText(allNames);
+
+  await showMap.click();
+  const beforeZoom = await camera(page);
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect
+    .poll(async () => (await camera(page)).zoom)
+    .toBeGreaterThan(beforeZoom.zoom);
+  await openResultList(page);
+  await expect(showAll).toBeVisible();
+  await expect(names).toHaveCount(0);
 });
 
 test.describe("with the analytics banner", () => {
@@ -1264,6 +1274,13 @@ test("IT groups open on the map with topic markers and names", async ({
       eventName: "Nearby Security Conference",
       topics: ["security"],
     },
+    {
+      ...sample,
+      id: "unlocated",
+      eventName: "Unlocated Conference",
+      latitude: null,
+      longitude: null,
+    },
   ]);
   await page.goto(itMapMarch);
   if (info.project.name !== "mobile") {
@@ -1303,6 +1320,14 @@ test("IT groups open on the map with topic markers and names", async ({
   const price = preview(page).getByText("€240.00", { exact: true });
   await price.scrollIntoViewIfNeeded();
   await expect(price).toBeInViewport();
+  if (info.project.name === "mobile") {
+    await preview(page).getByRole("button", { name: "Close details" }).click();
+    const list = await openResultList(page);
+    await expect(list.getByRole("listitem")).toHaveCount(2);
+    await page.getByRole("button", { name: "Remove map area filter" }).click();
+    await expect(list.getByRole("listitem")).toHaveCount(3);
+    await expect(list.getByText("Unlocated Conference")).toBeVisible();
+  }
 });
 
 test("an IT group uses map markers on a short screen", async ({ page }) => {

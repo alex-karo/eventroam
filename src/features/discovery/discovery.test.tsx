@@ -144,7 +144,11 @@ async function setup() {
   const view = render(<Discovery {...props} />);
   await waitFor(() => expect(mock.props).not.toBeNull());
   if (window.matchMedia("(max-width: 740px)").matches) {
-    await view.findByRole("button", { name: "List these 2 festivals" });
+    await waitFor(() =>
+      expect(view.getByRole("heading", { level: 1 }).textContent).toBe(
+        "2 festivals in map area",
+      ),
+    );
   } else {
     await waitFor(() =>
       expect(
@@ -352,27 +356,27 @@ test("an empty area uses the heading switch for recovery and normal filter-empty
   expect(view.getByRole("button", { name: "Clear all filters" })).toBeTruthy();
 });
 
-test("mobile List opens all results, while List these keeps the area until Show all", async () => {
+test("mobile List uses the map area until removed and reapplies it after user movement", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query === "(max-width: 740px)",
     addEventListener() {},
     removeEventListener() {},
   }));
   const { view } = await setup();
-  const porto = { name: /^Show on map: Porto Festival/ };
-  const lisbon = { name: /^Show on map: Lisbon Festival/ };
-  const unlocated = { name: /^Select Unlocated Festival/ };
+  const porto = { name: /^Preview: Porto Festival/ };
+  const lisbon = { name: /^Preview: Lisbon Festival/ };
+  const unlocated = { name: /^Preview: Unlocated Festival/ };
+  const mapAreaFilter = { name: "Remove map area filter" };
+  const showList = () =>
+    fireEvent.click(view.getByRole("button", { name: "Expand list" }));
+  const showMap = () =>
+    fireEvent.click(view.getByRole("button", { name: "Show map" }));
 
-  fireEvent.click(view.getByRole("button", { name: "Expand list" }));
-  expect(view.getByRole("button", porto)).toBeTruthy();
-  expect(view.getByRole("button", unlocated)).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Show all" })).toBeNull();
-
-  fireEvent.click(view.getByRole("button", { name: "Show map" }));
-  fireEvent.click(view.getByRole("button", { name: "List these 2 festivals" }));
+  showList();
   expect(new URLSearchParams(window.location.search).get("view")).toBe("list");
   expect(view.getByRole("button", lisbon)).toBeTruthy();
   expect(view.queryByRole("button", porto)).toBeNull();
+  expect(view.queryByRole("button", unlocated)).toBeNull();
 
   act(() =>
     mock.props!.onAreaChange({ west: -9, east: -8, south: 40, north: 42 }),
@@ -380,15 +384,65 @@ test("mobile List opens all results, while List these keeps the area until Show 
   expect(view.getByRole("button", lisbon)).toBeTruthy();
   expect(view.queryByRole("button", porto)).toBeNull();
 
-  fireEvent.click(view.getByRole("button", { name: "Show all" }));
+  fireEvent.click(view.getByRole("button", mapAreaFilter));
   expect(view.getByRole("button", porto)).toBeTruthy();
   expect(view.getByRole("button", unlocated)).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Show all" })).toBeNull();
+  expect(view.queryByRole("button", mapAreaFilter)).toBeNull();
 
+  showMap();
+  act(() =>
+    mock.props!.onCameraChange(
+      { longitude: -8.6, latitude: 41, zoom: 7 },
+      false,
+    ),
+  );
+  showList();
+  expect(view.getByRole("button", unlocated)).toBeTruthy();
+
+  showMap();
+  act(() =>
+    mock.props!.onCameraChange(
+      { longitude: -8.6, latitude: 41, zoom: 8 },
+      true,
+    ),
+  );
+  showList();
+  expect(view.getByRole("button", mapAreaFilter)).toBeTruthy();
+  expect(view.getByRole("button", porto)).toBeTruthy();
+  expect(view.queryByRole("button", lisbon)).toBeNull();
+});
+
+test("mobile preview stays inside its list row and leaves the mode switch available", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 740px)",
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const { view } = await setup();
+  fireEvent.click(view.getByRole("button", { name: "Expand list" }));
+  const row = view.getByRole("button", { name: /^Preview: Lisbon Festival/ });
+  const card = { name: "Selected edition details" };
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+  expect(row.parentElement?.contains(view.getByRole("region", card))).toBe(
+    true,
+  );
+  expect(view.queryByRole("button", { name: "Close details" })).toBeNull();
+  expect(mock.props!.preserveSelectionCamera).toBe(true);
+
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-expanded")).toBe("false");
+  expect(view.queryByRole("region", card)).toBeNull();
+
+  fireEvent.click(row);
   fireEvent.click(view.getByRole("button", { name: "Show map" }));
-  expect(
-    view.getByRole("button", { name: "List these 1 festival" }),
-  ).toBeTruthy();
+  expect(view.queryByRole("region", card)).toBeNull();
+  act(() => mock.props!.onSelect("lisbon"));
+  expect(view.getByRole("region", card)).toBeTruthy();
+  expect(view.getByRole("button", { name: "Close details" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Expand list" }));
+  expect(view.queryByRole("region", card)).toBeNull();
+  expect(view.getByRole("button", { name: "Show map" })).toBeTruthy();
 });
 
 test("a list selection stays open outside the area and closes back to List mode", async () => {
@@ -426,7 +480,10 @@ test("visit restoration keeps the follow setting and uses the restored map area"
   const token = historyVisitToken()!;
   fireEvent.click(view.getByRole("checkbox", { name: "Follow map" }));
   act(() =>
-    mock.props!.onCameraChange({ longitude: -8.5, latitude: 41, zoom: 8 }),
+    mock.props!.onCameraChange(
+      { longitude: -8.5, latitude: 41, zoom: 8 },
+      true,
+    ),
   );
   expect(readVisit(token)?.followMap).toBe(false);
   view.unmount();

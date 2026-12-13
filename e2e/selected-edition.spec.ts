@@ -163,7 +163,7 @@ test("closing a mobile card restores the list view and scroll position", async (
   await expect(list).toBeHidden();
   await expect(map).toBeVisible();
   await expect(
-    card.getByRole("link", { name: "View festival", exact: true }),
+    card.getByRole("link", { name: "Details", exact: true }),
   ).toBeInViewport();
   await card.getByRole("button", { name: "Close details" }).click();
 

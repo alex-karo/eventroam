@@ -7,8 +7,15 @@
   --stage-inset: 24px;
   --stage-bottom: 32px;
   --map-bottom: calc(var(--stage-bottom) + var(--analytics-banner-height, 0px));
-  /* Keep ten pixels of clearance above the vertical zoom controls. */
-  --desktop-zoom-clearance: calc(146px + var(--analytics-banner-height, 0px));
+  --map-control-size: 44px;
+  --map-control-gap: 4px;
+  --desktop-map-controls-bottom: calc(
+    2.75rem + var(--analytics-banner-height, 0px)
+  );
+  --desktop-map-controls-clearance: calc(
+    var(--desktop-map-controls-bottom) + 3 * var(--map-control-size) + 2 *
+      var(--map-control-gap) + 10px
+  );
   --results-width: 360px;
   --map-panel-left: calc(var(--results-width) + 2 * var(--stage-inset));
   --toolbar-space: 72px;
@@ -213,7 +220,7 @@
   bottom: auto;
   width: var(--toolbar-width);
   max-height: max(
-    calc(100% - var(--filter-top) - var(--desktop-zoom-clearance)),
+    calc(100% - var(--filter-top) - var(--desktop-map-controls-clearance)),
     min(240px, calc(100% - var(--filter-top) - 12px))
   );
 }
@@ -226,7 +233,9 @@
     var(--preview-width),
     calc(100% - var(--map-panel-left) - var(--stage-inset))
   );
-  max-height: calc(100% - var(--preview-top) - var(--desktop-zoom-clearance));
+  max-height: calc(
+    100% - var(--preview-top) - var(--desktop-map-controls-clearance)
+  );
 }
 .discoveryMonths {
   position: absolute;
@@ -246,8 +255,6 @@
   .discovery {
     --stage-inset: 16px;
     --results-width: 300px;
-    /* Leave room for the map legend below the toolbar. */
-    --preview-top: calc(var(--stage-inset) + var(--toolbar-space) + 48px);
     --preview-width: 320px;
   }
   .filterPlacement {
@@ -267,32 +274,14 @@
 @media (max-width: 740px) {
   .discovery {
     --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
-    --mobile-map-control-top: 68px;
-    --mobile-toggle-height: 44px;
-    --mobile-map-toggle-bottom: max(
-      34px,
-      calc(var(--mobile-safe-bottom) + 10px)
-    );
-    --mobile-list-toggle-bottom: calc(12px + var(--mobile-safe-bottom));
-    --mobile-list-bottom-space: calc(
-      var(--mobile-list-toggle-bottom) + var(--mobile-toggle-height) + 16px
-    );
+    --mobile-toggle-height: calc(44px + var(--mobile-safe-bottom));
+    --mobile-list-bottom-space: calc(var(--mobile-toggle-height) + 16px);
     --mobile-banner-height: var(--analytics-banner-height, 0px);
     height: calc(100dvh - var(--mobile-banner-height));
     min-height: max(390px, calc(540px - var(--mobile-banner-height)));
   }
-  .discovery:has(
-    .discoveryResultsShell[data-selected="true"],
-    .resultsContent :is(.notice, .catalogLoadStatus)
-  ) {
+  .discovery:has(.resultsContent :is(.notice, .catalogLoadStatus)) {
     min-height: max(440px, calc(540px - var(--mobile-banner-height)));
-  }
-  .discovery:has(
-    .discoveryResultsShell[data-selected="true"]
-      .resultsContent
-      :is(.notice, .catalogLoadStatus)
-  ) {
-    min-height: max(510px, calc(540px - var(--mobile-banner-height)));
   }
   .toolbarPlacement {
     position: relative;
@@ -314,9 +303,6 @@
     border-radius: 0;
     box-shadow: none;
   }
-  .discovery .discoveryMonths button {
-    border-radius: 0;
-  }
   .discoveryStage {
     display: flex;
     flex-direction: column;
@@ -336,20 +322,23 @@
     flex: none;
     border-radius: 0;
   }
-  .viewMap:not([data-selected="true"]) .resultsPanel {
-    inset: 10px auto auto 10px;
+  .viewMap .resultsPanel {
+    inset: 10px 10px auto auto;
     width: max-content;
     max-width: calc(100% - 20px);
     overflow: visible;
-    box-shadow: 0 3px 12px rgb(21 21 34 / 15%);
+    border: 0;
+    background: rgb(255 255 255 / 82%);
+    box-shadow: none;
+    pointer-events: none;
   }
-  .viewList:not([data-selected="true"]) .resultsPanel {
+  .viewList .resultsPanel {
     inset: 0;
     border-radius: 0;
     box-shadow: none;
   }
   /* Keep the same canvas size and exclude map controls from keyboard focus. */
-  .viewList:not([data-selected="true"]) :is(.mapRegion, .mapRegion *) {
+  .viewList :is(.mapRegion, .mapRegion *) {
     visibility: hidden;
     pointer-events: none;
   }
@@ -357,14 +346,22 @@
     min-height: 50px;
     padding: 2px 12px;
   }
-  .viewMap:not([data-selected="true"]) .resultsHeading {
-    min-height: 48px;
-    padding-inline: 8px;
-    border-bottom: 0;
+  .viewMap .resultsHeading {
+    display: block;
+    min-height: 0;
+    padding: 4px 6px;
+    border: 0;
   }
   .resultsHeading h1 {
     font-size: 17px;
     font-weight: 600;
+  }
+  .viewMap .resultsHeading h1 {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: normal;
+    line-height: 16px;
   }
   .resultsHeading h1:focus-visible {
     outline: 2px solid var(--accent);
@@ -375,6 +372,14 @@
     font-size: 11px;
     line-height: 14px;
   }
+  .viewMap .resultsAreaLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .followMap {
     display: none;
   }
@@ -382,6 +387,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 4px;
     min-width: 44px;
     min-height: 44px;
     border-color: var(--line);
@@ -392,10 +398,29 @@
     font-weight: 600;
     white-space: nowrap;
   }
+  .discovery .mobileAreaAction:has(.mobileAreaDismiss) {
+    gap: 8px;
+    border: 0;
+    border-radius: 999px;
+    padding: 0 8px 0 12px;
+    background: var(--tint);
+  }
+  .discovery .mobileAreaAction:has(.mobileAreaDismiss):hover {
+    background: color-mix(in srgb, var(--tint) 88%, var(--accent));
+  }
+  .mobileAreaDismiss {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+  }
   .discovery .sheetToggle {
     position: absolute;
     z-index: 4;
-    bottom: var(--mobile-map-toggle-bottom);
+    bottom: 0;
     left: 50%;
     translate: -50% 0;
     display: inline-flex;
@@ -404,12 +429,12 @@
     min-width: 112px;
     min-height: var(--mobile-toggle-height);
     border: 0;
-    border-radius: 0;
+    border-radius: 12px 12px 0 0;
     background: var(--accent);
     box-shadow: 0 4px 12px rgb(21 21 34 / 24%);
     color: white;
     gap: 8px;
-    padding: 8px 16px;
+    padding: 8px 16px calc(8px + var(--mobile-safe-bottom));
     font-size: 14px;
     font-weight: 600;
     line-height: 20px;
@@ -417,21 +442,15 @@
   .discovery .sheetToggle:hover {
     background: color-mix(in srgb, var(--accent) 86%, var(--ink));
   }
-  .discovery .viewList .sheetToggle {
-    bottom: var(--mobile-list-toggle-bottom);
-  }
-  .discovery [data-selected="true"] .sheetToggle {
-    display: none;
-  }
   .listColumn {
     flex: 1;
     padding-bottom: var(--mobile-list-bottom-space);
     scroll-padding-bottom: var(--mobile-list-bottom-space);
   }
-  .viewMap:not([data-selected="true"]) .listColumn {
+  .viewMap .listColumn {
     display: contents;
   }
-  .viewMap:not([data-selected="true"])
+  .viewMap
     :is(
       .resultsContent,
       .showMoreResults,
@@ -440,82 +459,47 @@
     ) {
     display: none;
   }
-  .viewMap:not([data-selected="true"])
-    .resultsContent:has(.catalogLoadStatus, .notice) {
-    --mobile-notice-top: var(--mobile-map-control-top);
+  .viewMap .resultsContent:has(.catalogLoadStatus, .notice) {
+    --mobile-notice-top: 44px;
     position: absolute;
-    /* The card sits 10px from the viewport with a 1px border. */
-    top: calc(var(--mobile-notice-top) - 11px);
-    left: 47px;
+    top: calc(var(--mobile-notice-top) - 10px);
+    right: 0;
     width: min(360px, calc(100cqw - 68px));
     max-height: calc(
-      100cqh - var(--mobile-notice-top) - var(--mobile-map-toggle-bottom) -
-        var(--mobile-toggle-height) - 8px
+      100cqh - var(--mobile-notice-top) - var(--mobile-toggle-height) - 8px
     );
     display: flex;
     flex-direction: column;
     gap: 8px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    pointer-events: auto;
   }
-  .viewMap:not([data-selected="true"]):has([data-map-fallback])
+  .viewMap:has([data-map-fallback])
     .resultsContent:has(.catalogLoadStatus, .notice) {
     --mobile-notice-top: 146px;
-    left: -1px;
     width: min(360px, calc(100cqw - 20px));
   }
-  .viewMap:not([data-selected="true"]) .catalogLoadStatus {
+  .viewMap .catalogLoadStatus {
     border: 1px solid var(--line);
     border-radius: 0;
   }
-  .viewMap:not([data-selected="true"]) .discoveryNotices {
+  .viewMap .discoveryNotices {
     padding: 0;
   }
-  .viewMap:not([data-selected="true"]) .listRegion .notice {
+  .viewMap .listRegion .notice {
     margin: 0;
   }
   .discovery .notice {
     border-radius: 0;
   }
-  .discoveryResultsShell[data-selected="true"] .resultsPanel,
-  .discoveryResultsShell[data-selected="true"] .listColumn {
-    display: contents;
-  }
-  .discoveryResultsShell[data-selected="true"] .resultsHeading,
-  .discoveryResultsShell[data-selected="true"]
-    :is(.listRegion, .showMoreResults) {
-    display: none;
-  }
-  .discoveryResultsShell[data-selected="true"]
-    :is(.discoveryNotices, .catalogLoadStatus) {
-    min-height: 0;
-    max-height: min(96px, 25%);
-    flex: 0 1 auto;
-    overflow-y: auto;
-  }
-  .discoveryResultsShell[data-selected="true"] .catalogLoadStatus {
-    order: 1;
-    flex-shrink: 0;
-  }
-  .discoveryResultsShell[data-selected="true"] .discoveryNotices {
-    order: 2;
-    padding: 8px;
-  }
-  .discoveryResultsShell[data-selected="true"] .mapRegion {
-    position: relative;
-    inset: auto;
-    flex: 1 1 0;
-    min-height: 180px;
-  }
-  .discovery .previewPlacement {
-    position: relative;
-    inset: auto;
-    order: 3;
-    width: 100%;
-    min-height: 0;
-    max-height: min(350px, 60%);
-    flex: 0 1 auto;
-    border-radius: 0;
+  .previewPlacement {
+    top: auto;
+    right: 8px;
+    bottom: calc(var(--mobile-toggle-height) + 8px);
+    left: 8px;
+    width: auto;
+    max-height: min(220px, 60%);
   }
   .filterPlacement {
     position: fixed;

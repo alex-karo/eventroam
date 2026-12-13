@@ -1,6 +1,6 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { catalogLabels, editionPath } from "@/site/site";
-import type { RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import type { DetailState } from "@/features/discovery/hooks/use-selected-edition";
 import { isPastEdition } from "@/catalog/domain/dates";
@@ -46,6 +46,7 @@ import styles from "./selected-preview.module.css";
 
 export function SelectedPreview({
   scope = "festivals",
+  layout = "desktop",
   detailState,
   panelRef,
   onClose,
@@ -53,6 +54,7 @@ export function SelectedPreview({
   now,
 }: Readonly<{
   scope?: HomeScope;
+  layout?: "desktop" | "list" | "map";
   detailState: DetailState;
   panelRef: RefObject<HTMLElement | null>;
   onClose: () => void;
@@ -60,10 +62,19 @@ export function SelectedPreview({
   now: Date;
 }>) {
   const { item } = catalogLabels[scope];
+  const inline = layout === "list";
+  const compactMap = layout === "map";
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const selectedId = detailState.status === "idle" ? null : detailState.id;
+  useEffect(() => {
+    if (selectedId && !inline) {
+      closeRef.current?.focus({ preventScroll: true });
+    }
+  }, [selectedId, inline]);
+
   if (detailState.status === "idle") {
     return null;
   }
-  const selectedId = detailState.id;
   const detail = detailState.status === "ready" ? detailState.data : null;
   const path = detail ? editionPath(detail.eventSlug, detail.key) : "";
   const description = detail?.shortDescription?.trim();
@@ -71,54 +82,59 @@ export function SelectedPreview({
   return (
     <section
       ref={panelRef}
-      className={`${layoutStyles.previewPlacement} ${styles.detailPanel}`}
+      className={`${styles.detailPanel} ${inline ? styles.inlinePreview : layoutStyles.previewPlacement}`}
       aria-live="polite"
       aria-label="Selected edition details"
     >
-      <header className={styles.cardHeader}>
-        {detail && (
-          <div className={styles.previewDate}>
-            <Dates edition={detail} />
-            {(detail.status !== "scheduled" || past) && (
-              <Status edition={detail} now={now} />
-            )}
-          </div>
-        )}
-        <button
-          className={styles.cardClose}
-          type="button"
-          onClick={onClose}
-          aria-label="Close details"
-          title="Close details"
-        >
-          <Icon name="close" />
-        </button>
-      </header>
+      {!inline && (
+        <header className={styles.cardHeader}>
+          {detail && (
+            <div className={styles.previewDate}>
+              <Dates edition={detail} />
+              {(detail.status !== "scheduled" || past) && (
+                <Status edition={detail} now={now} />
+              )}
+            </div>
+          )}
+          <button
+            ref={closeRef}
+            className={styles.cardClose}
+            type="button"
+            onClick={onClose}
+            aria-label="Close details"
+            title="Close details"
+          >
+            <Icon name="close" />
+          </button>
+        </header>
+      )}
       <div
         className={styles.cardScroll}
         role="group"
         aria-label="Edition information"
-        tabIndex={detail ? 0 : undefined}
+        tabIndex={detail && !inline ? 0 : undefined}
       >
-        <h2 className={styles.cardTitle}>
-          {detail ? (
-            <a
-              href={path}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`Open ${item} page in a new tab`}
-            >
-              {detail.eventName}
-            </a>
-          ) : (
-            "Edition details"
-          )}
-        </h2>
+        {!inline && (
+          <h2 className={styles.cardTitle}>
+            {detail ? (
+              <a
+                href={path}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Open ${item} page in a new tab`}
+              >
+                {detail.eventName}
+              </a>
+            ) : (
+              "Edition details"
+            )}
+          </h2>
+        )}
         {detailState.status === "loading" && <p>Loading edition details…</p>}
         {detailState.status === "error" && (
           <div role="alert">
             <p>Could not load edition details.</p>
-            <button type="button" onClick={() => onRetry(selectedId)}>
+            <button type="button" onClick={() => onRetry(detailState.id)}>
               Retry details
             </button>
           </div>
@@ -126,26 +142,35 @@ export function SelectedPreview({
         {detail && (
           <>
             <div className={styles.previewFacts}>
+              {inline && (
+                <Status
+                  edition={detail}
+                  now={now}
+                  showScheduled={false}
+                  showAnnounced={false}
+                />
+              )}
               <div className={styles.previewPlace}>
-                <Location edition={detail} compact />
-                <Attendance mode={detail.attendanceMode} />
+                {!inline && <Location edition={detail} compact />}
+                {!compactMap && <Attendance mode={detail.attendanceMode} />}
+                {compactMap && <TicketPrice edition={detail} now={now} />}
               </div>
-              <Terms
-                terms={detail.terms.filter(
-                  ({ facet }) =>
-                    facet === "topic" ||
-                    facet === (scope === "it" ? "technology" : "genre"),
-                )}
-                firstFacet="topic"
-              />
-              <Size edition={detail} showLabel={false} />
-              <TicketPrice
-                edition={detail}
-                now={now}
-                className={styles.previewPrice}
-              />
+              {!compactMap && (
+                <Terms
+                  terms={detail.terms.filter(
+                    ({ facet }) =>
+                      facet === "topic" ||
+                      facet === (scope === "it" ? "technology" : "genre"),
+                  )}
+                  firstFacet="topic"
+                />
+              )}
+              {layout === "desktop" && (
+                <Size edition={detail} showLabel={false} />
+              )}
+              {!compactMap && <TicketPrice edition={detail} now={now} />}
             </div>
-            {description && (
+            {description && !compactMap && (
               <p className={styles.previewSummary}>{description}</p>
             )}
           </>
@@ -160,13 +185,15 @@ export function SelectedPreview({
             rel="noopener noreferrer"
             title={`Open ${item} page in a new tab`}
           >
-            View {item} <Icon name="new-page" />
+            Details <Icon name="new-page" />
           </a>
-          <ExternalLinks
-            links={previewLinks(detail.links)}
-            appearance="icon"
-            historicalYear={past ? detail.year : undefined}
-          />
+          {!compactMap && (
+            <ExternalLinks
+              links={previewLinks(detail.links)}
+              appearance="icon"
+              historicalYear={past ? detail.year : undefined}
+            />
+          )}
         </footer>
       )}
     </section>

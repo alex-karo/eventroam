@@ -15,30 +15,32 @@ import styles from "./festival-map.module.css";
 export function MarkerSymbol({
   symbol,
   className,
+  monochrome = false,
 }: Readonly<{
   symbol: MapMarker;
   className?: string;
+  monochrome?: boolean;
 }>) {
   const { size, paths } = markerArtwork(symbol);
+  const markerStyle =
+    "pair" in symbol ? { padding: 0 } : { backgroundColor: symbol.color };
   return (
     <svg
       className={className}
       viewBox={`0 0 ${size} ${size}`}
       fill="none"
-      stroke="white"
+      stroke={monochrome ? "currentColor" : "white"}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={
-        "pair" in symbol ? { padding: 0 } : { backgroundColor: symbol.color }
-      }
+      style={monochrome ? undefined : markerStyle}
       aria-hidden="true"
     >
       {paths.map((shape, index) => (
         <path
           key={index}
           d={shape.path}
-          fill={shape.fill}
+          fill={shape.fill && monochrome ? "currentColor" : shape.fill}
           stroke={shape.fill ? "none" : undefined}
           strokeWidth={shape.strokeWidth}
           transform={symbolTransform(shape)}
@@ -68,12 +70,9 @@ const conferenceLegendSymbols = topicStyles.filter(({ slug }) =>
   ].includes(slug),
 );
 
-const festivalLegendSymbols = [
-  ...genreStyles.filter(({ slug }) => ["hip-hop-rap", "rock"].includes(slug)),
-  ...topicStyles.filter(({ slug }) =>
-    ["food-and-drink", "outdoor"].includes(slug),
-  ),
-];
+const festivalLegendSymbols = ["electronic", "rock", "pop", "folk"]
+  .map((slug) => genreStyles.find((symbol) => symbol.slug === slug))
+  .filter((symbol) => symbol !== undefined);
 
 export function MapLegend({
   topics,
@@ -114,7 +113,7 @@ export function MapLegend({
       >
         <span className={mapStyles.legendSymbols} aria-hidden="true">
           {symbols.map((symbol) => (
-            <MarkerSymbol key={symbol.slug} symbol={symbol} />
+            <MarkerSymbol key={symbol.slug} symbol={symbol} monochrome />
           ))}
         </span>
       </button>
