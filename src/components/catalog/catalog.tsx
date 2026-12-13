@@ -67,20 +67,29 @@ export function Location({
   showPrecision = false,
   showUnmapped = true,
   compact = false,
+  singleLine = false,
   address,
 }: Readonly<{
   edition: PublicEdition;
   showPrecision?: boolean | "icon";
   showUnmapped?: boolean;
-  compact?: boolean;
+  compact?: boolean | "venue";
+  singleLine?: boolean;
   address?: string;
 }>) {
   const located = edition.latitude !== null && edition.longitude !== null;
+  const place = placeName(edition, compact);
   return (
     <p className="fact">
       <Icon name="place" />
-      <span>
-        {placeName(edition, compact)}
+      <span className={singleLine ? "fact-location-line" : undefined}>
+        {singleLine ? (
+          <span className="fact-location-name" title={place}>
+            {place}
+          </span>
+        ) : (
+          place
+        )}
         {address && <span className="fact-venue-address">{address}</span>}
         {showPrecision &&
           located &&
@@ -118,6 +127,28 @@ export function Attendance({
     </p>
   );
 }
+
+const languageNames = new Intl.DisplayNames("en", { type: "language" });
+
+export function TalkLanguages({
+  languages,
+}: Readonly<{ languages: PublicEdition["languages"] }>) {
+  if (!languages?.length) {
+    return null;
+  }
+  return (
+    <p className="fact">
+      <Icon name="languages" />
+      <span>
+        <span className="sr-only">Talk languages: </span>
+        <span>
+          {languages.map((code) => languageNames.of(code)).join(", ")}
+        </span>
+      </span>
+    </p>
+  );
+}
+
 export function Status({
   edition,
   now = new Date(),

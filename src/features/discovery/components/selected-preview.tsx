@@ -1,6 +1,6 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { catalogLabels, editionPath } from "@/site/site";
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import type { DetailState } from "@/features/discovery/hooks/use-selected-edition";
 import { isPastEdition } from "@/catalog/domain/dates";
@@ -9,6 +9,7 @@ import {
   Dates,
   Location,
   Status,
+  TalkLanguages,
   TicketPrice,
   Terms,
   Size,
@@ -44,6 +45,58 @@ function previewLinks(links: PublicEdition["links"]) {
 import layoutStyles from "../discovery.module.css";
 import styles from "./selected-preview.module.css";
 
+function useMapPreviewHeight(
+  panelRef: RefObject<HTMLElement | null>,
+  state: DetailState,
+  inline: boolean,
+) {
+  const lastHeight = useRef(0);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (
+      inline ||
+      !panel?.animate ||
+      !window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+    ) {
+      lastHeight.current = 0;
+      return;
+    }
+
+    const from = lastHeight.current;
+    if (state.status === "loading") {
+      if (!from) {
+        return;
+      }
+      // Keep the frame in place while the next event loads.
+      panel.style.height = `${from}px`;
+      return () => {
+        panel.style.height = "";
+      };
+    }
+
+    const to = panel.getBoundingClientRect().height;
+    lastHeight.current = to;
+    if (!from || from === to) {
+      return;
+    }
+    const resize = panel.animate(
+      { height: [`${from}px`, `${to}px`] },
+      {
+        id: "preview-height",
+        duration: 200,
+        easing: "ease-out",
+      },
+    );
+    return () => {
+      // A response or another selection can interrupt an active transition.
+      if (resize.playState === "running") {
+        lastHeight.current = panel.getBoundingClientRect().height;
+      }
+      resize.cancel();
+    };
+  }, [panelRef, state, inline]);
+}
+
 export function SelectedPreview({
   scope = "festivals",
   layout = "desktop",
@@ -63,10 +116,9 @@ export function SelectedPreview({
 }>) {
   const { item } = catalogLabels[scope];
   const inline = layout === "list";
-  const compactMap = layout === "map";
-  const desktop = layout === "desktop";
   const closeRef = useRef<HTMLButtonElement>(null);
   const selectedId = detailState.status === "idle" ? null : detailState.id;
+  useMapPreviewHeight(panelRef, detailState, inline);
   useEffect(() => {
     if (selectedId && !inline) {
       closeRef.current?.focus({ preventScroll: true });
@@ -80,33 +132,24 @@ export function SelectedPreview({
   const path = detail ? editionPath(detail.eventSlug, detail.key) : "";
   const description = detail?.shortDescription?.trim();
   const past = detail && isPastEdition(detail, now);
-  const terms = detail?.terms.filter(
-    ({ facet }) =>
-      facet === "topic" || facet === (scope === "it" ? "technology" : "genre"),
-  );
-  const title = !inline && (
-    <h2 className={styles.cardTitle}>
-      {detail?.eventName ?? "Edition details"}
-    </h2>
+  const facets =
+    scope === "it" ? ["topic", "technology"] : ["topic", "genre", "format"];
+  const terms = facets.flatMap(
+    (facet) => detail?.terms.filter((term) => term.facet === facet) ?? [],
   );
   return (
     <section
       ref={panelRef}
-      className={`${styles.detailPanel} ${inline ? styles.inlinePreview : layoutStyles.previewPlacement} ${desktop ? styles.desktopPreview : ""}`}
+      className={`${styles.detailPanel} ${inline ? styles.inlinePreview : layoutStyles.previewPlacement}`}
+      data-loading={detailState.status === "loading"}
       aria-live="polite"
       aria-label="Selected edition details"
     >
       {!inline && (
         <header className={styles.cardHeader}>
-          {desktop && title}
-          {detail && compactMap && (
-            <div className={styles.previewDate}>
-              <Dates edition={detail} />
-              {(detail.status !== "scheduled" || past) && (
-                <Status edition={detail} now={now} />
-              )}
-            </div>
-          )}
+          <h2 key={detailState.status} className={styles.cardTitle}>
+            {detail?.eventName ?? "Edition details"}
+          </h2>
           <button
             ref={closeRef}
             className={styles.cardClose}
@@ -120,12 +163,12 @@ export function SelectedPreview({
         </header>
       )}
       <div
+        key={`${selectedId}-${detailState.status}`}
         className={styles.cardScroll}
         role="group"
         aria-label="Edition information"
         tabIndex={detail && !inline ? 0 : undefined}
       >
-        {compactMap && title}
         {detailState.status === "loading" && <p>Loading edition details…</p>}
         {detailState.status === "error" && (
           <div role="alert">
@@ -138,47 +181,32 @@ export function SelectedPreview({
         {detail && (
           <>
             <div className={styles.previewFacts}>
-              {inline && (
+              <Terms terms={terms} firstFacet="topic" limit={7} />
+              <div className={styles.previewDate}>
+                <Dates edition={detail} tentativeIndicator="icon" />
                 <Status
                   edition={detail}
                   now={now}
                   showScheduled={false}
                   showAnnounced={false}
                 />
-              )}
-              {terms && !compactMap && (
-                <Terms
-                  terms={terms}
-                  firstFacet="topic"
-                  limit={desktop ? 7 : undefined}
-                />
-              )}
-              {desktop && (
-                <div className={styles.previewDate}>
-                  <Dates edition={detail} tentativeIndicator="icon" />
-                  <Status
-                    edition={detail}
-                    now={now}
-                    showScheduled={false}
-                    showAnnounced={false}
-                  />
-                </div>
-              )}
-              <div className={styles.previewPlace}>
-                {!inline && (
-                  <Location
-                    edition={detail}
-                    compact
-                    showPrecision={desktop ? "icon" : false}
-                  />
-                )}
-                {!compactMap && <Attendance mode={detail.attendanceMode} />}
-                {compactMap && <TicketPrice edition={detail} now={now} />}
               </div>
-              {!compactMap && <Size edition={detail} showLabel={false} />}
-              {!compactMap && <TicketPrice edition={detail} now={now} />}
+              <Location
+                edition={detail}
+                compact="venue"
+                singleLine
+                showPrecision="icon"
+              />
+              <TicketPrice edition={detail} now={now} />
+              <div className={styles.extraFacts}>
+                <Attendance mode={detail.attendanceMode} />
+                {scope === "it" && (
+                  <TalkLanguages languages={detail.languages} />
+                )}
+                <Size edition={detail} showLabel={false} />
+              </div>
             </div>
-            {description && !compactMap && (
+            {description && (
               <p className={styles.previewSummary}>{description}</p>
             )}
           </>
@@ -195,13 +223,11 @@ export function SelectedPreview({
           >
             Details <Icon name="new-page" />
           </a>
-          {!compactMap && (
-            <ExternalLinks
-              links={previewLinks(detail.links)}
-              appearance="icon"
-              historicalYear={past ? detail.year : undefined}
-            />
-          )}
+          <ExternalLinks
+            links={previewLinks(detail.links)}
+            appearance="icon"
+            historicalYear={past ? detail.year : undefined}
+          />
         </footer>
       )}
     </section>

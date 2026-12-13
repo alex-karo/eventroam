@@ -213,7 +213,7 @@ test("the default area limits rows and pending counts while the map keeps all fi
   window.history.replaceState({}, "", "/?country=PT&place=Lisbon");
   const { view, rows } = await setup();
   const heading = view.getByRole("heading", { level: 1 });
-  expect(heading.textContent).toContain("in map area");
+  expect(heading.textContent).toBe("2 festivals in map area");
   expect(
     view.getByRole("button", { name: /^Show on map: Spanish Gathering/ }),
   ).toBeTruthy();
@@ -236,9 +236,7 @@ test("the default area limits rows and pending counts while the map keeps all fi
   expect(view.getByRole("button", { name: "Show 2 events" })).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Cancel" }));
   fireEvent.click(checkbox);
-  expect(view.getByRole("heading", { level: 1 }).textContent).not.toContain(
-    "in map area",
-  );
+  expect(heading.textContent).toBe("4 festivals");
   expect(
     view.getByRole("button", { name: /^Select Unlocated Festival/ }),
   ).toBeTruthy();

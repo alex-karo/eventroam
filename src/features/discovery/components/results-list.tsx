@@ -65,12 +65,19 @@ export function ResultsList({
               );
               const notMapped = !hasMapPoint(edition);
               const selected = selectedId === edition.id;
+              const expanded = expandable && selected;
               const mapAction = notMapped ? "Select" : "Show on map:";
               const action = expandable ? "Preview:" : mapAction;
               const categories = categoriesFor(edition);
-              const categoriesId = categories.visible.length
-                ? `${listId}-categories-${edition.id}`
-                : undefined;
+              const categoriesId =
+                !expanded && categories.visible.length
+                  ? `${listId}-categories-${edition.id}`
+                  : undefined;
+              const name = (
+                <span className={styles.editionName} data-testid="result-name">
+                  {edition.eventName}
+                </span>
+              );
               return (
                 <li
                   key={edition.id}
@@ -85,19 +92,23 @@ export function ResultsList({
                     }
                     aria-label={`${action} ${detailLabel}`}
                     aria-describedby={categoriesId}
-                    aria-expanded={expandable ? selected : undefined}
+                    aria-expanded={expandable ? expanded : undefined}
                     aria-pressed={!expandable ? selected : undefined}
                   >
                     <span className={styles.editionMeta}>
-                      <span className={styles.editionDate}>
-                        <time dateTime={edition.startsOn}>{first}</time>
-                        {edition.endsOn !== edition.startsOn && (
-                          <>
-                            –<wbr />
-                            <time dateTime={edition.endsOn}>{last}</time>
-                          </>
-                        )}
-                      </span>
+                      {expanded ? (
+                        name
+                      ) : (
+                        <span className={styles.editionDate}>
+                          <time dateTime={edition.startsOn}>{first}</time>
+                          {edition.endsOn !== edition.startsOn && (
+                            <>
+                              –<wbr />
+                              <time dateTime={edition.endsOn}>{last}</time>
+                            </>
+                          )}
+                        </span>
+                      )}
                       {categoriesId && (
                         <ResultCategoryBadges
                           id={categoriesId}
@@ -110,29 +121,28 @@ export function ResultsList({
                         </span>
                       )}
                     </span>
-                    <span
-                      className={styles.editionName}
-                      data-testid="result-name"
-                    >
-                      {edition.eventName}
-                    </span>
-                    <span className={styles.editionPlace}>
-                      {place || "Location not announced"}
-                    </span>
-                    {(edition.dateState === "provisional" || notMapped) && (
-                      <span className={styles.editionStatuses}>
-                        {edition.dateState === "provisional" && (
-                          <span>Tentative dates</span>
-                        )}
-                        {notMapped && (
-                          <span title="Map location unavailable">
-                            Not mapped
+                    {!expanded && (
+                      <>
+                        {name}
+                        <span className={styles.editionPlace}>
+                          {place || "Location not announced"}
+                        </span>
+                        {(edition.dateState === "provisional" || notMapped) && (
+                          <span className={styles.editionStatuses}>
+                            {edition.dateState === "provisional" && (
+                              <span>Tentative dates</span>
+                            )}
+                            {notMapped && (
+                              <span title="Map location unavailable">
+                                Not mapped
+                              </span>
+                            )}
                           </span>
                         )}
-                      </span>
+                      </>
                     )}
                   </button>
-                  {selected && inlinePreview}
+                  {expanded && inlinePreview}
                 </li>
               );
             })}

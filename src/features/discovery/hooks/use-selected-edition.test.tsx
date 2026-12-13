@@ -169,7 +169,6 @@ function focusHarness() {
         <button data-origin>Open edition</button>
         <button data-fallback>Results</button>
         <SelectedPreview
-          key={hook.selectedId}
           detailState={hook.state}
           panelRef={hook.panelRef}
           onClose={hook.close}

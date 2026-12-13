@@ -26,7 +26,11 @@ export const topicStyles: readonly MapSymbol[] = [
   {
     slug: "moto",
     color: "#9b5224",
-    path: "M3 13a4 4 0 1 0 5 4l3-6h5l2 4m-7-4-2-2H5m7-3h4l3 7m0 0a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z",
+    strokeWidth: 1.65,
+    path: `M8.6 17a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 0 1 7.2 0Z
+      M22.6 17a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 0 1 7.2 0Z
+      M19 17 14.7 5h-3M16 8.5h3v2.8h-2M5 17l5.8-5.2m-5.4-2h3.1l2.3 2
+      Q12.5 7.9 15.8 8l1.5 3.8h-6.5l-.2 4.8h3.3l1.7-2.6`,
   },
   {
     slug: "snow-sports",

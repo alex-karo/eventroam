@@ -205,20 +205,20 @@
 }
 
 .selectedFestivalMarker {
+  --selected-marker-shadow: 0 0 0 2px white, 0 2px 8px 3px #15152255;
   z-index: 1;
   display: grid;
   width: 30px;
   height: 30px;
   place-items: center;
+  border-radius: 50%;
+  box-shadow: var(--selected-marker-shadow);
   /* Mapbox sets inline pointer events when it shows the marker. */
   pointer-events: none !important;
 }
 
 .selectedFestivalMarker .genreSymbol {
-  box-shadow:
-    0 0 0 3px var(--accent),
-    0 0 0 5px white,
-    0 2px 8px 4px #15152244;
+  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -226,7 +226,8 @@
     content: "";
     position: absolute;
     inset: -5px;
-    border: 2px solid var(--accent);
+    border: 2px solid var(--selection-pulse-color, white);
+    box-shadow: 0 0 3px #15152255;
     border-radius: 50%;
     pointer-events: none;
     animation: selectedMarkerPulse 1800ms ease-out infinite;

@@ -188,10 +188,42 @@ function placeSelectedMarker(
     summary.longitude +
     360 * Math.round((instance.getCenter().lng - summary.longitude) / 360);
   const coords: [number, number] = [longitude, summary.latitude];
-  const icon = createMarkerSymbol(model.editionMarker(summary).marker);
+  const symbol = model.editionMarker(summary).marker;
+  const icon = createMarkerSymbol(symbol);
   icon.classList.add(festivalStyles.genreSymbol);
-  marker.getElement().replaceChildren(icon);
-  marker.setLngLat(coords).addTo(instance);
+  const element = marker.getElement();
+  const attach = !element.isConnected;
+  const newSelection = attach || element.dataset.editionId !== summary.id;
+  element.dataset.editionId = summary.id;
+  const pulseColor = "pair" in symbol ? "var(--accent)" : symbol.color;
+  element.style.setProperty(
+    "--selection-pulse-color",
+    model.isFestival ? pulseColor : "",
+  );
+  element.replaceChildren(icon);
+  marker.setLngLat(coords);
+  if (attach) {
+    marker.addTo(instance);
+  }
+  if (
+    newSelection &&
+    element.animate &&
+    window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+  ) {
+    element
+      .getAnimations()
+      .find(({ id }) => id === "selection-outline")
+      ?.cancel();
+    element.animate(
+      {
+        boxShadow: [
+          "0 0 0 0 #fff0, 0 1px 5px 0 #15152244",
+          "var(--selected-marker-shadow)",
+        ],
+      },
+      { id: "selection-outline", duration: 180, easing: "ease-out" },
+    );
+  }
   return coords;
 }
 
@@ -215,7 +247,12 @@ function panSelectionIntoView(
   // Leave the map area filter unchanged when the mobile card covers the canvas.
   const visibleViewport =
     !wide && cardRect && cardRect.top - viewport.top >= 100
-      ? { ...viewport, bottom: Math.min(viewport.bottom, cardRect.top) }
+      ? {
+          left: viewport.left,
+          right: viewport.right,
+          top: viewport.top,
+          bottom: Math.min(viewport.bottom, cardRect.top),
+        }
       : viewport;
   const offset = selectionOffset(
     { x: projected.x + rect.left, y: projected.y + rect.top },
@@ -890,7 +927,12 @@ function useDiscoveryMap({
     }
     showPreview(null);
     revealSelection();
-    const observer = new ResizeObserver(revealSelection);
+    const observer = new ResizeObserver(([{ target }]) => {
+      // Avoid moving the map for each intermediate height of the preview.
+      if (!target.getAnimations().some(({ id }) => id === "preview-height")) {
+        revealSelection();
+      }
+    });
     if (cardRef.current) {
       observer.observe(cardRef.current);
     }

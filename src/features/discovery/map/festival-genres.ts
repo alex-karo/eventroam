@@ -20,12 +20,27 @@ export const genreStyles = [
   {
     slug: "blues",
     color: "#195682",
-    path: "M4 8h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Zm3 1v3m5-3v3m5-3v3",
+    strokeWidth: 1.55,
+    path: `M11.1 10.7Q10.1 9.1 8.7 9.5Q7.4 9.8 7.4 11.4Q7.5 12.5 5.1 12.2
+      Q3.1 11.9 2 13.6Q.3 15.9 4.2 19.8Q8.1 23.7 10.4 22Q12.1 20.9 11.8 18.9
+      Q11.5 16.5 12.6 16.6Q14.2 16.6 14.5 15.3Q14.9 13.9 13.3 12.9
+      M8.6 13.6L14.1 8.1M10.4 15.4L16.3 9.5M5 16.9L7.1 19
+      M10.3 15.4a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0Z
+      M13.1 5.7Q14.2 4.9 15.1 5.4L16.5 2.5Q16.9 1.5 17.8 2.2L18.6 2.9L20.1 2.8
+      Q20.9 2.8 20.8 4.1L20.5 7.1Q22.2 7.4 21.9 8.7Q21.4 10.5 16.5 9.3
+      Q12.3 7.9 12.3 6.7Q12.1 6 13.1 5.7ZM15.1 5.3Q17.6 7.1 20.6 7`,
   },
   {
     slug: "classical",
     color: "#684735",
-    path: "M3 5h18v14H3Zm5 0v8m4-8v8m4-8v8M6 13h4m4 0h4M8 13v6m4-6v6m4-6v6",
+    strokeWidth: 1.65,
+    path: `M13.4 7.8Q11.3 5.6 9.2 7.8Q9.5 10.9 6.3 9.2
+      Q4.2 9.9 2.8 12.7Q1.4 15.5 4.9 19.1Q8.5 22.6 11.3 21.2
+      Q14.1 19.8 14.8 17.7Q13.1 14.5 16.2 14.8Q18.4 12.7 16.2 10.6
+      L19.8 7.1Q20.1 3.9 16.9 4.2ZM15 4.8l4.2 4.2M14.8 9.2l-4.9 4.9
+      M8.7 12.9l2.4 2.4M7.9 11.6q.4 1.2-1.3 2M12.4 16.1q-1.7.8-1.3 2
+      M2.4 3.4l4 4M3.3 4.3Q2.7 5.5 5.1 8M16.8 17.2l4.8 4.8
+      M16 18.5l2.6 2.6q1 1 1.8-.3`,
   },
   {
     slug: "country",
@@ -76,6 +91,11 @@ export const genreStyles = [
     slug: "punk",
     color: "#2f6d2c",
     path: "M20.7 12a8.7 8.7 0 1 1-17.4 0 8.7 8.7 0 1 1 17.4 0ZM4.3 21.8l8.2-20.3 7.7 20.3M2.2 16l19.7-5.7",
+  },
+  {
+    slug: "reggae",
+    color: "#68751c",
+    path: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM12 7h.01m3 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   },
   { slug: "rock", color: "#9e3b50", path: "m13 2-9 12h7l-1 8 10-12h-7Z" },
 ] as const;
@@ -129,11 +149,12 @@ function mapCategoryModel(
 
   function appearance(assigned: string[], active: string[]) {
     const shown = [...new Set(active.length ? active : assigned)];
+    const families = [...new Set(shown.map(family))];
     let marker: MapMarker = neutral;
-    if (shown.length === 1) {
-      marker = style(shown[0]);
-    } else if (shown.length === 2) {
-      marker = combineSymbols(style(shown[0]), style(shown[1]));
+    if (families.length === 1) {
+      marker = style(families[0]);
+    } else if (families.length === 2) {
+      marker = combineSymbols(style(families[0]), style(families[1]));
     }
     return {
       marker,

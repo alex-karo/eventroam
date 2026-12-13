@@ -561,7 +561,7 @@
     bottom: calc(var(--mobile-toggle-height) + 8px);
     left: 8px;
     width: auto;
-    max-height: min(220px, 60%);
+    max-height: min(300px, 56%);
   }
   .filterPlacement {
     position: fixed;

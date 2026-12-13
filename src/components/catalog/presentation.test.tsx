@@ -788,9 +788,9 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(card.text()).toContain("Electronic");
   expect(card.text()).toContain("≈5,000 people");
   expect(card.text()).toContain("Tickets: Free");
-  expect(card.text()).toContain("Test Valley, Portugal");
+  expect(card.text()).toContain("Festival grounds, Test Valley, Portugal");
   expect(card.text()).not.toMatch(
-    /Festival grounds|Test Region|Scheduled|Announced|Tentative dates|Approximate location/,
+    /Test Region|Scheduled|Announced|Tentative dates|Approximate location/,
   );
   const tags = card.find('ul[aria-label="Classifications"] li');
   expect(

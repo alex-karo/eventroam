@@ -26,9 +26,7 @@ test("IT visitors find a conference by topic and technology and return to their 
     );
   }
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toHaveAccessibleName(
-    isMobile ? "2 conferences" : "IT conferences",
-  );
+  await expect(heading).toHaveAccessibleName("2 conferences");
   await openFilter(page, "Topics");
   await page.getByRole("checkbox", { name: "Testing & QA" }).check();
   await page.getByRole("button", { name: "Show 2 events" }).click();
@@ -58,9 +56,7 @@ test("IT visitors find a conference by topic and technology and return to their 
   await page.getByRole("checkbox", { name: "Kubernetes" }).check();
   await page.getByRole("button", { name: "Show 1 event" }).click();
   await expect(names).toHaveText(["Fictional Cloud QA"]);
-  await expect(heading).toHaveAccessibleName(
-    isMobile ? "1 conference" : "IT conferences",
-  );
+  await expect(heading).toHaveAccessibleName("1 conference");
   await expect(
     page.getByRole("button", { name: "Tech: Kubernetes" }),
   ).toHaveText(/Tech\s*· 1/);
@@ -80,20 +76,19 @@ test("IT visitors find a conference by topic and technology and return to their 
     await expect(map).toBeHidden();
     await expect(list).toBeVisible();
     await expect(result).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      preview.getByText("English, Finnish", { exact: true }),
+    ).toBeVisible();
   }
+  await expect(
+    preview.getByText("Example Hall, Helsinki, Finland", { exact: true }),
+  ).toBeVisible();
   await expect(preview.getByText("Hybrid", { exact: true })).toBeVisible();
   await expect(
     preview.getByText("Testing & QA", { exact: true }),
   ).toBeVisible();
   await expect(preview.getByText("Kubernetes", { exact: true })).toBeVisible();
-  if (isMobile) {
-    await expect(result.locator("time").first()).toHaveAttribute(
-      "datetime",
-      "2027-03-08",
-    );
-  } else {
-    await expect(preview.locator(".date-range")).toHaveText("8–12 Mar 2027");
-  }
+  await expect(preview.locator(".date-range")).toHaveText("8–12 Mar 2027");
   const price = preview.locator(".price-amount");
   await expect(price).toBeVisible();
   await expect(price).toHaveText("€240.00");

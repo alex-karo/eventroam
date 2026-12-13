@@ -79,6 +79,17 @@
     border-radius: 0;
     box-shadow: none;
   }
+  .discoveryControls :is(.filterTrigger, .clearFilters) {
+    position: relative;
+    min-height: 36px;
+    height: 36px;
+  }
+  .discoveryControls :is(.filterTrigger, .clearFilters)::after {
+    /* Keep a 44 px tap target in the space around each button. */
+    content: "";
+    position: absolute;
+    inset: -5px 0;
+  }
 }
 @container (max-width: 370px) {
   .filterChevron {

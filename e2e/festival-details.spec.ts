@@ -51,7 +51,9 @@ test("the page link opens a new tab and keeps the selected result", async ({
   const url = page.url();
   await selectField(page);
   await expect(page).toHaveURL(url);
-  await expect(fieldRow(page)).toContainText("Not mapped");
+  await expect(
+    card(page).getByText("· Not mapped", { exact: true }),
+  ).toBeVisible();
   const popup = page.waitForEvent("popup");
   await fieldPage(page).click();
   const details = await popup;
@@ -326,11 +328,11 @@ for (const width of [320, 390]) {
     await expect(list).toBeVisible();
     await expect(count).toBeVisible();
     await expect(toggle).toBeInViewport({ ratio: 1 });
-    await expect(fieldRow(page).locator("time").first()).toHaveAttribute(
+    await expect(card(page).locator("time").first()).toHaveAttribute(
       "datetime",
       "2027-07-01",
     );
-    await expect(fieldRow(page)).toContainText("Example Valley");
+    await expect(card(page)).toContainText("Example Valley");
     const price = card(page).getByText("From €69.90");
     await expect(price).toBeVisible();
     await price.scrollIntoViewIfNeeded();

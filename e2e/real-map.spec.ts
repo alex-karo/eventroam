@@ -208,11 +208,29 @@ test("a mobile tap opens the bottom card and keeps the selected point clear", as
   ).toBeInViewport();
   await expect(resultList(page)).toBeHidden();
   await expectClearSelection(page);
+  expect(
+    await selectedPoint(page).evaluate((marker) => {
+      const icon = marker.querySelector("svg")!;
+      return (
+        getComputedStyle(marker, "::after").borderTopColor ===
+        getComputedStyle(icon).backgroundColor
+      );
+    }),
+  ).toBe(true);
   expect((await camera(page)).zoom).toBeCloseTo(initial.zoom, 6);
 
   await expect(
-    card.getByText("Tentative dates", { exact: true }),
+    card.getByRole("img", { name: "Tentative dates", exact: true }),
   ).toBeVisible();
+  const classifications = card.getByRole("list", { name: "Classifications" });
+  await expect(classifications.getByRole("listitem")).toHaveText([
+    "Music",
+    "Electronic",
+    "Open-air",
+  ]);
+  await expect(
+    card.getByRole("link", { name: "Fictional festival website" }),
+  ).toBeInViewport();
   await expect(
     card.getByRole("button", { name: /^(Expand|Collapse) details$/ }),
   ).toHaveCount(0);
@@ -511,10 +529,7 @@ test("clustered selection stays visible and preserves the camera when opening de
     includeHidden: true,
   });
   const heading = page.getByRole("heading", { level: 1 });
-  const activeHeading =
-    info.project.name === "mobile"
-      ? /^\d+ festivals? in map area$/
-      : "Festivals in map area";
+  const activeHeading = /^\d+ festivals? in map area$/;
   await expect(heading).toHaveAccessibleName(activeHeading);
   await expect(outsideCluster).toHaveCount(1);
   const before = await camera(page);
@@ -652,7 +667,9 @@ test("follow mode keeps layout changes stable and an empty area can recover with
   await expect(follow).toBeEnabled();
   await expect(follow).toBeChecked();
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toHaveAccessibleName("Festivals in map area");
+  await expect(heading).toHaveAccessibleName(
+    /^[1-9]\d* festivals? in map area$/,
+  );
   const rows = page
     .locator("#edition-results")
     .getByRole("listitem", { includeHidden: true });
@@ -684,7 +701,7 @@ test("follow mode keeps layout changes stable and an empty area can recover with
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Close details" }).click();
   await expect(page.getByText("No events in this map area.")).toBeVisible();
-  await expect(heading).toHaveAccessibleName("Festivals in map area");
+  await expect(heading).toHaveAccessibleName("0 festivals in map area");
   const listTop = () =>
     page
       .locator("#edition-results")
@@ -692,7 +709,7 @@ test("follow mode keeps layout changes stable and an empty area can recover with
   const top = await listTop();
   await follow.uncheck();
   await expect(rows).not.toHaveCount(0);
-  await expect(heading).toHaveAccessibleName("Festivals");
+  await expect(heading).toHaveAccessibleName(/^[1-9]\d* festivals?$/);
   expect(await listTop()).toBe(top);
   await expect(page).toHaveURL(earlySummer);
   await page.reload();
@@ -974,7 +991,7 @@ test("an eleven-edition festival group opens labelled map markers", async ({
     legendDialog.getByText("Ring colors show which genres are present."),
   ).toBeVisible();
   const legendItems = legendDialog.getByRole("listitem");
-  for (const style of ["Arts", "Classical", "Hip-hop / rap"]) {
+  for (const style of ["Arts", "Classical", "Hip-hop / rap", "Reggae"]) {
     await expect(legendItems.filter({ hasText: style })).toBeVisible();
   }
   if (info.project.name === "desktop") {
@@ -1023,9 +1040,7 @@ test("an eleven-edition festival group opens labelled map markers", async ({
   expect(await camera(page)).toEqual(before);
   await expect(page).toHaveURL(festivalMapYear);
   await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
-    info.project.name === "mobile"
-      ? "11 festivals in map area"
-      : "Festivals in map area",
+    "11 festivals in map area",
   );
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
@@ -1290,9 +1305,7 @@ test("IT groups open on the map with topic markers and names", async ({
     ).toBeEnabled();
   }
   await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
-    info.project.name === "mobile"
-      ? "2 conferences in map area"
-      : "IT conferences in map area",
+    "2 conferences in map area",
   );
   const group = page.getByRole("button", {
     name: "2 conference editions, Engineering Leadership, Security, Testing & QA",
@@ -1322,6 +1335,18 @@ test("IT groups open on the map with topic markers and names", async ({
   await price.scrollIntoViewIfNeeded();
   await expect(price).toBeInViewport();
   if (info.project.name === "mobile") {
+    await expectClearSelection(page);
+    await expect(
+      preview(page).getByText("Example Hall, Helsinki, Finland"),
+    ).toBeVisible();
+    const languages = preview(page).getByText("English, Finnish", {
+      exact: true,
+    });
+    await languages.scrollIntoViewIfNeeded();
+    await expect(languages).toBeInViewport();
+    await expect(
+      preview(page).getByRole("link", { name: "Details", exact: true }),
+    ).toBeInViewport();
     await preview(page).getByRole("button", { name: "Close details" }).click();
     const list = await openResultList(page);
     await expect(list.getByRole("listitem")).toHaveCount(2);

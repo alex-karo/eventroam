@@ -11,6 +11,7 @@ import {
   Dates,
   Location,
   Status,
+  TalkLanguages,
   Terms,
   Size,
 } from "@/components/catalog/catalog";
@@ -19,8 +20,6 @@ import { EditionLocation } from "./edition-location";
 import { selectTicketOffer } from "./edition-ticket-offer";
 import { EditionTickets } from "./edition-tickets";
 import { PastEditions } from "./past-editions";
-
-const languageNames = new Intl.DisplayNames("en", { type: "language" });
 
 function pastEditionLinks(
   editions: PublicEdition[],
@@ -110,17 +109,7 @@ export function EditionDetailsPage({
             </div>
             <div className="edition-extra-facts">
               <Attendance mode={edition.attendanceMode} />
-              {edition.languages && edition.languages.length > 0 && (
-                <p className="fact">
-                  <Icon name="languages" />
-                  <span className="sr-only">Talk languages: </span>
-                  <span>
-                    {edition.languages
-                      .map((code) => languageNames.of(code))
-                      .join(", ")}
-                  </span>
-                </p>
-              )}
+              <TalkLanguages languages={edition.languages} />
               <Size edition={edition} />
             </div>
             <Terms

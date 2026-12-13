@@ -119,7 +119,7 @@ test("direct date ranges include overlap and history but exclude cancellations",
   await page.goto("/?from=2025-07-02&to=2025-07-02&view=list");
   await expectNames(page, ["Fictional Field Days"]);
   await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
-    testInfo.project.name === "mobile" ? "1 festival" : "Festivals",
+    "1 festival",
   );
   await expect(
     list(page).getByRole("button", {
@@ -134,7 +134,7 @@ test("direct date ranges include overlap and history but exclude cancellations",
   await page.goto("/?from=2026-07-02&to=2026-07-02&view=list");
   await expectNoResults(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
-    testInfo.project.name === "mobile" ? "0 festivals" : "Festivals",
+    "0 festivals",
   );
 
   await page.goto("/?from=2027-07-02&to=2027-07-02&view=list");
@@ -148,7 +148,7 @@ test("combined date, genre and name filters survive reload and view switch", asy
   const mobile = testInfo.project.name === "mobile";
   await page.goto(yearList);
   await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
-    mobile ? "4 festivals" : "Festivals",
+    "4 festivals",
   );
   await openFilter(page, "More");
   await page.getByLabel("From", { exact: true }).fill("2027-06-01");

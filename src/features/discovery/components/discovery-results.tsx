@@ -188,7 +188,6 @@ export function DiscoveryResults({
   const preview = (
     <SelectedPreview
       scope={scope}
-      key={selectedId}
       layout={isMobile ? view : "desktop"}
       detailState={selection.state}
       panelRef={cardRef}
@@ -227,7 +226,7 @@ export function DiscoveryResults({
       >
         <div className={styles.resultsHeading}>
           <h1 ref={headingRef} tabIndex={isMobile ? -1 : undefined}>
-            {isMobile && catalogReady ? countLabel : title}
+            {catalogReady ? countLabel : title}
             <span className={styles.resultsArea}>
               {catalogStatus === "loading" ? (
                 <span role="status">Loading all events…</span>
