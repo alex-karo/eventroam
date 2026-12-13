@@ -10,7 +10,12 @@ import {
 } from "./maps";
 import { myMapMarkdown, parseMyMap } from "./my-maps";
 import { FirecrawlError, getFirecrawlResponse } from "./firecrawl";
-import { getLightpandaResponse, LightpandaError } from "./lightpanda";
+import {
+  getLightpandaResponse,
+  LightpandaError,
+  MAX_LIGHTPANDA_DOM_BYTES,
+} from "./lightpanda";
+import { hasUsablePageContent } from "./render-decision";
 import {
   getBoundedResponse,
   UnsafeSourceError,
@@ -115,15 +120,11 @@ async function tryLightpanda(
       direct.finalUrl,
       {
         endpoint,
-        maxBytes: options.budget.limits.pageBytes,
         signal: options.signal,
         resolver: options.resolver,
       },
     );
-    const extracted = extractLightpandaSource(
-      response,
-      options.budget.limits.pageBytes,
-    );
+    const extracted = await extractLightpandaSource(response, options);
     options.log?.info("Source rendered with Lightpanda", fields);
     return { response, extracted, method: "lightpanda" };
   } catch (error) {
@@ -138,8 +139,11 @@ async function tryLightpanda(
   }
 }
 
-function extractLightpandaSource(response: BoundedResponse, maxBytes: number) {
-  if (response.body.length > maxBytes) {
+async function extractLightpandaSource(
+  response: BoundedResponse,
+  options: ReadPageOptions,
+) {
+  if (response.body.length > MAX_LIGHTPANDA_DOM_BYTES) {
     throw new LightpandaError("oversized_response");
   }
   const extracted = extractSource(
@@ -149,7 +153,13 @@ function extractLightpandaSource(response: BoundedResponse, maxBytes: number) {
   );
   if (
     (!extracted.markdown.trim() && !extracted.maps.length) ||
-    extracted.needsJavascript
+    (extracted.renderHtml !== undefined &&
+      !(await hasUsablePageContent(
+        extracted,
+        response.finalUrl,
+        "lightpanda",
+        options,
+      )))
   ) {
     throw new LightpandaError("lightpanda_incomplete_render");
   }
@@ -259,7 +269,7 @@ async function tryRenderedFallback(
   const needsRender =
     !extracted ||
     (response.status === 200 &&
-      extracted.needsJavascript &&
+      extracted.renderHtml !== undefined &&
       (response.contentType.includes("text/html") ||
         response.contentType.includes("application/xhtml+xml")));
   if (result.method !== "http" || !needsRender) {
@@ -270,13 +280,28 @@ async function tryRenderedFallback(
     ? "JavaScript source Firecrawl fallback failed"
     : "Compressed source Firecrawl fallback failed";
   try {
+    if (
+      extracted &&
+      (await hasUsablePageContent(
+        extracted,
+        response.finalUrl,
+        "http",
+        options,
+      ))
+    ) {
+      result.reasonCode = undefined;
+      return directMaps;
+    }
     const trigger = extracted ? "javascript_required" : "compressed";
     const fallback = await tryRenderSource(response, options, result, trigger);
     if (!fallback) {
       return directMaps;
     }
     const renderedResponse = fallback.response;
-    if (renderedResponse.body.length > options.budget.limits.pageBytes) {
+    if (
+      fallback.method === "firecrawl" &&
+      renderedResponse.body.length > options.budget.limits.pageBytes
+    ) {
       throw new FirecrawlError("oversized_response");
     }
     if (renderedResponse.status < 200 || renderedResponse.status >= 300) {
@@ -410,7 +435,10 @@ export async function readPage(
   const { response } = fetched;
   result.finalUrl = response.finalUrl;
   result.httpStatus = response.status;
-  if (response.body.length > options.budget.limits.pageBytes) {
+  if (
+    result.method !== "lightpanda" &&
+    response.body.length > budget.limits.pageBytes
+  ) {
     return { ...result, reasonCode: "oversized_response" };
   }
   if (response.status < 200 || response.status >= 300) {
@@ -442,7 +470,7 @@ export async function readPage(
   if (extracted) {
     result.markdown = extracted.markdown;
     result.status = "ok";
-    if (extracted.needsJavascript) {
+    if (extracted.renderHtml !== undefined && result.method === "http") {
       result.reasonCode = "javascript_required";
     }
   } else {

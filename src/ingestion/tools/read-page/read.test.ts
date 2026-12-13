@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 import { createResearchBudget } from "../../runtime/budget";
 import { readPage } from "./read";
-import { extractSource } from "./extract";
 import { createSourceSession } from "../session";
 import {
   assertPublicUrl,
@@ -23,12 +22,144 @@ function mockResponse(body: string, contentType = "text/html") {
   }));
 }
 
+function decisionResponse(score: number, missingMainContent = 0.1) {
+  return Response.json({
+    model: "fixture-decider",
+    answers: {
+      usable_content: { type: "noul", noul: score },
+      missing_main_content: { type: "noul", noul: missingMainContent },
+    },
+    usage: { input_tokens: 100, output_tokens: 2 },
+  });
+}
+
 describe("readPage", () => {
   beforeEach(() => {
     vi.stubEnv("FIRECRAWL_KEY", "");
     vi.stubEnv("LIGHTPANDA_URL", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "");
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("uses a short direct page with useful content without rendering", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "fixture-key");
+    vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(decisionResponse(0.7));
+    vi.stubGlobal("fetch", fetch);
+    const budget = createResearchBudget();
+    const lightpandaRequest = mockResponse("<p>Lightpanda</p>");
+    const firecrawlRequest = mockResponse("<p>Firecrawl</p>");
+    const result = await readPage(sourceUrl, {
+      request: mockResponse(
+        '<main><!-- internal comment --><a href="/schedule"><img src="/poster" alt="Festival programme, 10 June"></a></main><script src="/analytics.js"></script>',
+      ),
+      budget,
+      lightpandaRequest,
+      firecrawlRequest,
+      firecrawlKey: "test-key",
+    });
+
+    expect(result).toMatchObject({ method: "http", status: "ok" });
+    expect(result.reasonCode).toBeUndefined();
+    expect(result.markdown).toContain("Festival programme, 10 June");
+    expect(lightpandaRequest).not.toHaveBeenCalled();
+    expect(firecrawlRequest).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledOnce();
+    const request = new Request(...fetch.mock.calls[0]!);
+    expect(request.url).toBe("https://openrouter.ai/api/alpha/decisions");
+    const payload = await request.json();
+    expect(payload).toMatchObject({
+      model: "perplexity/pplx-decider-v1.3:free",
+      state: {
+        page: expect.stringContaining("Festival programme, 10 June"),
+        html: "<main><a><img></a></main>",
+      },
+      questions: {
+        usable_content: { type: "noul" },
+        missing_main_content: { type: "noul" },
+      },
+    });
+    expect(budget.snapshot()).toMatchObject({ pages: 1, modelCalls: 1 });
+  });
+
+  it.each([
+    {
+      missingScore: 0.1,
+      method: "lightpanda",
+      text: "Tickets go on sale 10 June",
+      calls: 0,
+    },
+    {
+      missingScore: 0.8,
+      method: "firecrawl",
+      text: "Tickets go on sale 12 June",
+      calls: 1,
+    },
+  ])(
+    "uses $method when the Lightpanda missing-content score is $missingScore",
+    async ({ missingScore, method, text, calls }) => {
+      vi.stubEnv("OPENROUTER_API_KEY", "fixture-key");
+      vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(decisionResponse(0.95, 0.8))
+        .mockResolvedValueOnce(decisionResponse(0.95, missingScore));
+      vi.stubGlobal("fetch", fetch);
+      const budget = createResearchBudget();
+      const emptyMain =
+        '<header><a href="/tickets">Tickets</a></header><main><div id="root"></div></main><script src="/app.js"></script>';
+      const firecrawlRequest = mockResponse(
+        "<p>Tickets go on sale 12 June</p>",
+      );
+      const result = await readPage(sourceUrl, {
+        request: mockResponse(emptyMain),
+        budget,
+        lightpandaRequest: mockResponse(
+          method === "lightpanda"
+            ? '<main>Tickets go on sale 10 June</main><script src="/app.js"></script>'
+            : emptyMain,
+        ),
+        firecrawlRequest,
+        firecrawlKey: "test-key",
+      });
+
+      expect(result).toMatchObject({ method, status: "ok" });
+      expect(result.reasonCode).toBeUndefined();
+      expect(result.markdown).toContain(text);
+      expect(firecrawlRequest).toHaveBeenCalledTimes(calls);
+      expect(budget.snapshot()).toMatchObject({
+        pages: 2 + calls,
+        modelCalls: 2,
+      });
+    },
+  );
+
+  it.each([
+    ["provider error", () => new Response(null, { status: 503 })],
+    ["invalid score", () => decisionResponse(1.1)],
+    ["invalid missing content score", () => decisionResponse(0.95, 1.1)],
+  ] as const)(
+    "keeps render fallback after a decision %s",
+    async (_issue, response) => {
+      vi.stubEnv("OPENROUTER_API_KEY", "fixture-key");
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response()));
+      const result = await readPage(sourceUrl, {
+        request: mockResponse(
+          '<main>Loading</main><script src="/app.js"></script>',
+        ),
+        budget: createResearchBudget(),
+        firecrawlRequest: mockResponse("<main>Festival on 10 June</main>"),
+        firecrawlKey: "test-key",
+      });
+      expect(result).toMatchObject({ method: "firecrawl", status: "ok" });
+      expect(result.markdown).toContain("Festival on 10 June");
+    },
+  );
 
   it.each(["javascript", "compressed"])(
     "uses Lightpanda for %s before Firecrawl",
@@ -174,6 +305,7 @@ describe("readPage", () => {
       attemptedUrl: sourceUrl,
       finalUrl: sourceUrl,
     });
+    expect(result.reasonCode).toBeUndefined();
     expect(result.markdown).toContain("Festival 2027");
     expect(result.markdown).not.toContain("secret");
     expect(budget.snapshot().pages).toBe(2);
@@ -181,6 +313,9 @@ describe("readPage", () => {
 
   it("tries Lightpanda first for a 403 after a cross-origin redirect without a Firecrawl key", async () => {
     vi.stubEnv("LIGHTPANDA_URL", "ws://lightpanda:9222/");
+    vi.stubEnv("OPENROUTER_API_KEY", "fixture-key");
+    const fetch = vi.fn().mockResolvedValue(decisionResponse(0.9));
+    vi.stubGlobal("fetch", fetch);
     const finalUrl = "https://redirected.example/blocked";
     const request = vi.fn(async () => ({
       finalUrl,
@@ -188,7 +323,9 @@ describe("readPage", () => {
       contentType: "text/html",
       body: Buffer.from('<form id="challenge-form"></form>'),
     }));
-    const lightpandaRequest = mockResponse("<p>Festival dates</p>");
+    const lightpandaRequest = mockResponse(
+      '<main>Festival on 10 June</main><script src="/app.js"></script>',
+    );
     const firecrawlRequest = mockResponse("<p>Firecrawl</p>");
     const result = await readPage(sourceUrl, {
       budget: createResearchBudget(),
@@ -199,7 +336,9 @@ describe("readPage", () => {
     expect(lightpandaRequest).toHaveBeenCalledWith(finalUrl, expect.anything());
     expect(firecrawlRequest).not.toHaveBeenCalled();
     expect(result).toMatchObject({ method: "lightpanda", status: "ok" });
-    expect(result.markdown).toContain("Festival dates");
+    expect(result.reasonCode).toBeUndefined();
+    expect(result.markdown).toContain("Festival on 10 June");
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it.each(["lightpanda_render_failed", "lightpanda_busy"])(
@@ -710,11 +849,6 @@ describe("readPage", () => {
       model: "fixture",
       limits: budget.limits,
     };
-    const extracted = extractSource(html, sourceUrl, "text/html");
-    expect(extracted.nonNavigationTextLength).toBeLessThan(200);
-    if (html.includes("<img")) {
-      expect(extracted.nonNavigationTextLength).toBe(0);
-    }
     const firecrawlRequest = mockResponse(html);
     const sources = createSourceSession(budget, config, [], {
       readPage: (url, options) =>

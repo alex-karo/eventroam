@@ -1,3 +1,4 @@
+import { executeWithContext } from "@mastra/core/observability";
 import type { CatalogAttempt } from "../attempt";
 import type { IngestionData } from "../contracts";
 import { createCollection } from "../evidence/collection";
@@ -69,7 +70,7 @@ export async function readInitialSource(
     owned.trace?.log,
   );
   const assignment = buildAssignment(owned.input, data.context!);
-  owned.collection = createCollection({
+  const collection = createCollection({
     runId: owned.ingestionRunId,
     startedAt: owned.started,
     sources: owned.sources,
@@ -88,10 +89,17 @@ export async function readInitialSource(
     tracing: owned.trace?.tracing,
     captureMetric: owned.captureMetric,
   });
-  if (owned.sources.initialUrl) {
-    await owned.track(owned.collection.inspectPage(owned.sources.initialUrl));
+  owned.collection = collection;
+  const { initialUrl } = owned.sources;
+  if (initialUrl) {
+    await owned.track(
+      executeWithContext({
+        span: owned.trace?.tracing.root,
+        fn: () => collection.inspectPage(initialUrl),
+      }),
+    );
   }
-  return { sources: owned.collection.sources };
+  return { sources: collection.sources };
 }
 
 export async function collectSourceEvidence(

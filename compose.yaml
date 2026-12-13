@@ -86,7 +86,7 @@ services:
       - --ws-max-concurrent
       - "0"
       - --http-max-response-size
-      - "2097152"
+      - "5242880"
       - --http-timeout
       - "10000"
     environment:

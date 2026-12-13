@@ -90,8 +90,7 @@ test.each([199, 200])(
       url,
       "text/html",
     );
-    expect(result.nonNavigationTextLength).toBe(length);
-    expect(result.needsJavascript).toBe(length < 200);
+    expect(result.renderHtml !== undefined).toBe(length < 200);
     expect(result.markdown).toContain(
       "https://festival.example/destination-with-a-long-label",
     );
@@ -142,17 +141,14 @@ test("missing or external skip targets and CSS names do not invent regions", () 
   expect(page).toContain("## News");
 });
 
-test("sparse script-backed pages expose their non-navigation text length", () => {
+test("long navigation does not suppress the render check for a sparse page", () => {
   const result = extractSource(
     `<header><nav>${"Festival navigation ".repeat(30)}</nav></header>
     <main>Loading festival details</main><script src="/app.js"></script>`,
     url,
     "text/html",
   );
-  expect(result.nonNavigationTextLength).toBe(
-    "Loading festival details".length,
-  );
-  expect(result.needsJavascript).toBe(true);
+  expect(result.renderHtml).toBe("<main>Loading festival details</main>");
 });
 
 test("short ordinary pages with scripts retain the existing sparse-page signal", () => {
@@ -161,8 +157,7 @@ test("short ordinary pages with scripts retain the existing sparse-page signal",
     url,
     "text/html",
   );
-  expect(result.nonNavigationTextLength).toBeLessThan(200);
-  expect(result.needsJavascript).toBe(true);
+  expect(result.renderHtml).toBeDefined();
 });
 
 test("JSON-LD alone does not count as an application script", () => {
@@ -171,7 +166,7 @@ test("JSON-LD alone does not count as an application script", () => {
     url,
     "text/html",
   );
-  expect(result.needsJavascript).toBe(false);
+  expect(result.renderHtml).toBeUndefined();
   expect(result.markdown).toContain("Festival 2027");
 });
 

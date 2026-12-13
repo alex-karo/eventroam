@@ -196,6 +196,9 @@ importers:
       '@mdream/js':
         specifier: 2.0.3
         version: 2.0.3
+      '@openrouter/sdk':
+        specifier: 1.5.217
+        version: 1.5.217
       '@tailwindcss/postcss':
         specifier: 4.3.3
         version: 4.3.3
@@ -1994,6 +1997,9 @@ packages:
   '@nolyfill/is-core-module@1.0.39':
     resolution: {integrity: sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==}
     engines: {node: '>=12.4.0'}
+
+  '@openrouter/sdk@1.5.217':
+    resolution: {integrity: sha512-5WOklLCvQCwKTQCyOZMlwcnmwp3WwNELoAZSmCzm7V78wN0B/GUjs1ZqS7IHAdPdKvenaLhQsN2lbpt4QMoS4A==}
 
   '@optimize-lodash/rollup-plugin@6.0.0':
     resolution: {integrity: sha512-zTNVDRHGcezQCT2UVK7CSqJi7YKyM1YTJPvCkbE3NecHCsI/mdlizXGqcXgoshzyemsfscY7Tf8MmGnor2HAFg==}
@@ -7751,6 +7757,10 @@ snapshots:
       fastq: 1.20.3
 
   '@nolyfill/is-core-module@1.0.39': {}
+
+  '@openrouter/sdk@1.5.217':
+    dependencies:
+      zod: 4.6.7
 
   '@optimize-lodash/rollup-plugin@6.0.0(rollup@4.69.0)':
     dependencies:

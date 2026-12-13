@@ -1,4 +1,5 @@
 import { SpanType, type AnyExportedSpan } from "@mastra/core/observability";
+import { decisionClassifierId } from "../openrouter-decisions";
 
 const omitted = Symbol("omitted reasoning block");
 
@@ -41,6 +42,12 @@ function omitEncryptedReasoning(value: unknown): unknown {
 }
 
 export function formatDuckDBSpan(span: AnyExportedSpan): AnyExportedSpan {
+  if (
+    span.type === SpanType.CLASSIFIER_EVALUATION &&
+    span.entityId === decisionClassifierId
+  ) {
+    return { ...span, input: undefined };
+  }
   if (
     span.type === SpanType.PROCESSOR_RUN &&
     span.entityId === "prepare-step" &&

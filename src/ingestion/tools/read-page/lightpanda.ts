@@ -7,7 +7,7 @@ import {
 } from "../network";
 
 const LIGHTPANDA_TIMEOUT_MS = 10_000;
-const maxRenderedBytes = 2 * 1024 * 1024;
+export const MAX_LIGHTPANDA_DOM_BYTES = 5 * 1024 * 1024;
 
 interface RenderFailureDetails {
   renderStage:
@@ -33,7 +33,6 @@ export class LightpandaError extends Error {
 
 interface LightpandaOptions {
   endpoint: string;
-  maxBytes: number;
   signal?: AbortSignal;
   resolver?: LookupHost;
 }
@@ -78,7 +77,7 @@ export async function getLightpandaResponse(
 async function readRenderedPage(
   browser: Browser,
   target: string,
-  { resolver, maxBytes }: LightpandaOptions,
+  { resolver }: LightpandaOptions,
   signal: AbortSignal,
   details: RenderFailureDetails,
 ): Promise<BoundedResponse> {
@@ -112,31 +111,25 @@ async function readRenderedPage(
   const finalUrl = page.url();
   await validateSourceUrl(finalUrl, resolver, signal);
   details.renderStage = "read_html";
-  const body = await readRenderedHtml(
-    page,
-    Math.min(maxBytes, maxRenderedBytes),
-  );
+  const body = await readRenderedHtml(page);
   return { finalUrl, status, contentType, body };
 }
 
-async function readRenderedHtml(
-  page: Page,
-  byteLimit: number,
-): Promise<Buffer> {
+async function readRenderedHtml(page: Page): Promise<Buffer> {
   const html = await page.locator("html").evaluate((root, limit) => {
     const html = root.outerHTML;
     if (html.length > limit || new TextEncoder().encode(html).length > limit) {
       return null;
     }
     return html;
-  }, byteLimit);
+  }, MAX_LIGHTPANDA_DOM_BYTES);
   if (html === null) {
     throw new LightpandaError("oversized_response");
   }
   if (typeof html !== "string") {
     throw new TypeError("Invalid rendered HTML");
   }
-  if (Buffer.byteLength(html) > byteLimit) {
+  if (Buffer.byteLength(html) > MAX_LIGHTPANDA_DOM_BYTES) {
     throw new LightpandaError("oversized_response");
   }
   return Buffer.from(html);

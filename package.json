@@ -55,6 +55,7 @@
     "@mastra/memory": "1.41.3",
     "@mastra/observability": "1.24.3",
     "@mdream/js": "2.0.3",
+    "@openrouter/sdk": "1.5.217",
     "@tailwindcss/postcss": "4.3.3",
     "better-sqlite3": "13.0.3",
     "cheerio": "1.2.0",
