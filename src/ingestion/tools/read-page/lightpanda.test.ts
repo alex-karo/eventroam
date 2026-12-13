@@ -81,6 +81,41 @@ it.each(["renderer", "studio"] as const)(
   },
 );
 
+it.each([0, 1])(
+  "applies the 5 MiB DOM limit with %i extra bytes",
+  async (extra) => {
+    vi.stubEnv("LIGHTPANDA_URL", endpoint);
+    const start = "<html><p>Festival dates</p><!--";
+    const end = "--></html>";
+    const outerHTML =
+      start +
+      "x".repeat(5 * 1024 * 1024 + extra - start.length - end.length) +
+      end;
+    mockHtmlPage((read, limit) => read({ outerHTML }, limit));
+    const page = await readPage(target, {
+      budget: createResearchBudget(),
+      resolver,
+      firecrawlKey: "",
+      request: vi.fn().mockResolvedValue({
+        finalUrl: target,
+        status: 403,
+        contentType: "text/html",
+        body: Buffer.from("Forbidden"),
+      }),
+    });
+    if (extra) {
+      expect(page).toMatchObject({ status: "failed", reasonCode: "http_403" });
+    } else {
+      expect(page).toMatchObject({
+        status: "ok",
+        method: "lightpanda",
+        markdown: expect.stringContaining("Festival dates"),
+      });
+      expect(page.reasonCode).toBeUndefined();
+    }
+  },
+);
+
 it("reads rendered HTML with a mixed-case content type after a direct 403", async () => {
   vi.stubEnv("LIGHTPANDA_URL", endpoint);
   mockHtmlPage(

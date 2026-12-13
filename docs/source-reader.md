@@ -24,23 +24,27 @@ JSON-LD adds selected structured fields. Valid coordinates from `Event.location.
 
 ## Fallback
 
-The reader tries Lightpanda first when configured. It can then try Firecrawl if needed and `FIRECRAWL_KEY` is set. Firecrawl uses raw HTML for HTTP 403. Other HTTP errors do not trigger fallback.
+The reader tries Lightpanda first when configured. It can then try Firecrawl if needed and `FIRECRAWL_KEY` is set. Firecrawl uses raw HTML for HTTP 403. After a successful render on HTTP 403, the reader reports the rendered response without a JavaScript limitation. Other HTTP errors do not trigger fallback.
 
 If a successful HTTP response for a supported text format arrives compressed, the reader tries to get rendered HTML. The reader detects compression from `Content-Encoding` or the gzip header. If rendering cannot run or fails, the reader reports `unreadable_response` or the applicable access restriction.
 
-For uncompressed HTTP 200 HTML, rendered fallback needs a script other than JSON-LD and fewer than 200 characters of body text outside navigation. A short page with an analytics script can meet this signal. A successful Firecrawl HTML response has no minimum text length. The reader keeps its extracted content, including links from images with no ordinary body text. If fallback cannot run or fails, the direct page stays `ok` with `javascript_required`.
+For uncompressed HTTP 200 HTML, the reader checks short pages with a script other than JSON-LD. The check applies when body text outside navigation has fewer than 200 characters. With `OPENROUTER_API_KEY` set, the reader sends up to 8,000 characters of extracted Markdown and 3,000 characters of body HTML to the OpenRouter Decisions model. The HTML has no scripts, comments, header, navigation, or footer. It keeps attributes that can identify app mounts and loading indicators.
 
-Lightpanda uses a fixed 10-second timeout. Firecrawl uses a fixed 30-second timeout. The run deadline cancels requests and rendering. A Lightpanda connection in progress can wait for its own timeout. If it connects after the deadline, the reader closes it before it loads the page.
+The request asks whether the page has usable event information and whether a substantial section still needs JavaScript. The reader keeps the direct response when the usable content score is at least 0.7 and the missing content score is below 0.8. The reader also uses this check on short Lightpanda results with scripts before it tries Firecrawl. An empty Markdown extraction or an unavailable decision uses the existing fallback.
 
-Head metadata, generated link labels, and output-only image text do not count toward this signal.
+A successful Firecrawl HTML response has no minimum text length. The reader keeps its extracted content, including links from images with no ordinary body text. If fallback cannot run or fails, the direct page stays `ok` with `javascript_required`.
 
-A selected render keeps available direct text, YAML metadata, JSON-LD, and map references in the direct-response section. Rendered content keeps its own source section. The reader does not merge metadata across these sections. Fallback uses the shared request, time, and byte limits.
+The decision request counts as a model call and can take up to 5 seconds. Check `Source render decision` logs for the decision score and outcome. Lightpanda uses a fixed 10-second timeout. Firecrawl uses a fixed 30-second timeout. The run deadline cancels requests and rendering. A Lightpanda connection in progress can wait for its own timeout. If it connects after the deadline, the reader closes it before it loads the page.
+
+Head metadata, generated link labels, and output-only image text do not count toward the 200-character threshold. They form part of the Markdown that the model can assess.
+
+A selected render keeps available direct text, YAML metadata, JSON-LD, and map references in the direct-response section. Rendered content keeps its own source section. The reader does not merge metadata across these sections. Fallback uses the shared request and time limits. `CATALOG_MAX_PAGE_BYTES` applies to direct HTTP and Firecrawl responses.
 
 ### Lightpanda pilot
 
 Compose starts Lightpanda with Studio on a dedicated network. For standalone Studio, run a trusted Lightpanda renderer with `--block-private-networks` and set `LIGHTPANDA_URL` to its CDP endpoint.
 
-Studio accepts up to 2 MiB of rendered HTML. A robots restriction reported by the renderer stops fallback.
+Compose sets a 5 MiB limit on each HTTP response that Lightpanda loads, including scripts. Studio applies a separate 5 MiB limit to the rendered HTML it reads from Lightpanda. A robots restriction reported by the renderer stops fallback.
 
 For `lightpanda_render_failed`, check `renderStage`, `renderFailure`, and `renderHttpStatus` in the log. `httpStatus` is the status of the direct request.
 

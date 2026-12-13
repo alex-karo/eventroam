@@ -205,6 +205,7 @@ export function extractSource(
   maps: MapReference[];
   needsJavascript: boolean;
   nonNavigationTextLength: number;
+  renderHtml?: string;
 } {
   if (
     contentType.includes("application/json") ||
@@ -294,16 +295,34 @@ export function extractSource(
   });
   // Measure before adding image alt text and fallback labels. They must not
   // change the sparse-page signal used to request rendering.
-  const contentText = clean(
-    $("body")
-      .clone()
-      .find(
-        "header, nav, footer, [role='banner'], [role='navigation'], [role='contentinfo']",
-      )
-      .remove()
-      .end()
-      .text(),
-  );
+  const contentBody = $("body")
+    .clone()
+    .find(
+      "header, nav, footer, [role='banner'], [role='navigation'], [role='contentinfo']",
+    )
+    .remove()
+    .end();
+  const contentText = clean(contentBody.text());
+  const needsJavascript =
+    hasApplicationScripts && contentText.length < MIN_SCRIPTED_TEXT_CHARS;
+  let renderHtml: string | undefined;
+  if (needsJavascript) {
+    // Keep mount and loading markers. The Markdown already has the link URLs.
+    const renderAttributes = new Set(["id", "class", "role", "aria-busy"]);
+    contentBody.find("*").each((_index, element) => {
+      for (const attr of Object.keys(element.attribs)) {
+        if (!renderAttributes.has(attr)) {
+          $(element).removeAttr(attr);
+        }
+      }
+    });
+    renderHtml = contentBody
+      .html()
+      ?.replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/>\s+</g, "><")
+      .trim()
+      .slice(0, 3_000);
+  }
   $("img").each((_index, element) => {
     const alt = clean($(element).attr("alt") ?? "");
     $(element).replaceWith($("<span>").text(alt ? ` ${alt} ` : ""));
@@ -341,8 +360,8 @@ export function extractSource(
   return {
     markdown: parts.join("\n\n").trim(),
     maps,
-    needsJavascript:
-      hasApplicationScripts && contentText.length < MIN_SCRIPTED_TEXT_CHARS,
+    needsJavascript,
     nonNavigationTextLength: contentText.length,
+    renderHtml,
   };
 }

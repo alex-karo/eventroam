@@ -7,7 +7,7 @@ import {
 } from "../network";
 
 const LIGHTPANDA_TIMEOUT_MS = 10_000;
-const maxRenderedBytes = 2 * 1024 * 1024;
+export const MAX_LIGHTPANDA_DOM_BYTES = 5 * 1024 * 1024;
 
 interface RenderFailureDetails {
   renderStage:
@@ -114,7 +114,7 @@ async function readRenderedPage(
   details.renderStage = "read_html";
   const body = await readRenderedHtml(
     page,
-    Math.min(maxBytes, maxRenderedBytes),
+    Math.min(maxBytes, MAX_LIGHTPANDA_DOM_BYTES),
   );
   return { finalUrl, status, contentType, body };
 }
