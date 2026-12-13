@@ -20,19 +20,6 @@ export function useSelectedEdition(fallbackFocus: () => HTMLElement | null) {
     };
   }, []);
 
-  useEffect(() => {
-    if (
-      selectedId &&
-      panelRef.current &&
-      getComputedStyle(panelRef.current).display !== "none"
-    ) {
-      const buttons = panelRef.current?.querySelectorAll("button");
-      Array.from(buttons ?? [])
-        .find((button) => getComputedStyle(button).display !== "none")
-        ?.focus();
-    }
-  }, [selectedId]);
-
   async function select(id: string) {
     if (
       selectedId !== id &&

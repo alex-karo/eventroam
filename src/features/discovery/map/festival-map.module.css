@@ -37,7 +37,7 @@
 .groupMarker:hover .groupDial,
 .groupMarker[aria-expanded="true"] .groupDial {
   box-shadow:
-    0 0 0 2px var(--ink),
+    0 0 0 2px var(--accent),
     0 2px 6px #15152244;
 }
 
@@ -69,6 +69,58 @@
 
 .groupExpansion:focus {
   outline: none;
+}
+
+.radialMarkers {
+  position: absolute;
+  inset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .radialMarkers {
+    transition:
+      transform 180ms ease-out,
+      opacity 120ms ease-out;
+  }
+
+  @starting-style {
+    .radialMarkers {
+      transform: scale(0);
+      opacity: 0;
+    }
+  }
+
+  .spokeMarker:not(.moreSpokes) {
+    animation: var(--catalog-reveal);
+  }
+
+  .spokeName {
+    opacity: 0;
+    transition: opacity 130ms ease-out 120ms;
+  }
+
+  .spokeName[data-placed="true"] {
+    opacity: 1;
+  }
+
+  @starting-style {
+    .spokeName[data-placed="true"] {
+      opacity: 0;
+    }
+  }
+
+  .groupExpansion[inert] .radialMarkers {
+    transform: scale(0);
+    opacity: 0;
+    transition:
+      transform 140ms ease-in,
+      opacity 140ms ease-in;
+  }
+
+  .groupExpansion[inert] .spokeName {
+    transition: opacity 70ms ease-in;
+    opacity: 0;
+  }
 }
 
 .groupSpokes {
@@ -132,6 +184,16 @@
   text-align: center;
 }
 
+@media (max-width: 740px) {
+  .groupStatus {
+    top: max(68px, 28%);
+    inset-inline: 58px 10px;
+    max-width: min(230px, calc(100% - 68px));
+    margin-inline: auto;
+    transform: none;
+  }
+}
+
 .genreSymbol {
   box-sizing: border-box;
   width: 30px;
@@ -143,24 +205,44 @@
 }
 
 .selectedFestivalMarker {
+  --selected-marker-shadow: 0 0 0 2px white, 0 2px 8px 3px #15152255;
   z-index: 1;
   display: grid;
   width: 30px;
   height: 30px;
   place-items: center;
-  pointer-events: none;
+  border-radius: 50%;
+  box-shadow: var(--selected-marker-shadow);
+  /* Mapbox sets inline pointer events when it shows the marker. */
+  pointer-events: none !important;
 }
 
-.festivalFlag {
-  position: absolute;
-  top: 50%;
-  left: 100%;
-  transform: translateY(-50%);
+.selectedFestivalMarker .genreSymbol {
+  box-shadow: none;
 }
 
-.selectedFestivalMarker[data-flag-side="left"] .festivalFlag {
-  right: 100%;
-  left: auto;
+@media (prefers-reduced-motion: no-preference) {
+  .selectedFestivalMarker::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border: 2px solid var(--selection-pulse-color, white);
+    box-shadow: 0 0 3px #15152255;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: selectedMarkerPulse 1800ms ease-out infinite;
+  }
+
+  @keyframes selectedMarkerPulse {
+    from {
+      opacity: 0.7;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.6);
+    }
+  }
 }
 
 .spokeName {
@@ -252,22 +334,6 @@
   }
 }
 
-.legendTrigger[type="button"] {
-  min-height: 34px;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  white-space: nowrap;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.legendTrigger[type="button"]:hover {
-  background: transparent;
-  color: var(--accent);
-}
-
 .legendDialog {
   position: fixed;
   inset: 0;
@@ -289,10 +355,12 @@
 .legendDialog[open] {
   display: flex;
   flex-direction: column;
+  animation: var(--catalog-reveal, none);
 }
 
 .legendDialog::backdrop {
   background: rgb(21 21 34 / 9%);
+  animation: var(--catalog-reveal, none);
 }
 
 .legendHeader {

@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { isAssignedCountryCode } from "@/catalog/domain/country-codes";
-import { localToday } from "@/catalog/domain/dates";
+import { localTodayByZone } from "@/catalog/domain/dates";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import {
   classifyDiscoveryRows,
@@ -72,17 +72,10 @@ export function initialDiscovery(
       countryHeader && isAssignedCountryCode(countryHeader)
         ? countryHeader
         : null;
-    const datesByZone = new Map<string | null, string>();
+    const todayInZone = localTodayByZone(now);
     function currentRows(rows: ReturnType<typeof publicSummaryRows>) {
       return rows
-        .filter(({ endsOn, timeZone }) => {
-          let today = datesByZone.get(timeZone);
-          if (today === undefined) {
-            today = localToday(timeZone, now);
-            datesByZone.set(timeZone, today);
-          }
-          return endsOn >= today;
-        })
+        .filter(({ endsOn, timeZone }) => endsOn >= todayInZone(timeZone))
         .sort(compareDiscoveryRows);
     }
 

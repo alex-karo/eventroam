@@ -1,20 +1,15 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import styles from "./catalog-footer.module.css";
 
 export function CatalogFooter({
   apexHref,
-  children,
-  className,
+  layout,
 }: Readonly<{
   apexHref: string;
-  children?: ReactNode;
-  className?: string;
+  layout: "event" | "edition";
 }>) {
   return (
-    <footer
-      className={className ? `catalog-footer ${className}` : "catalog-footer"}
-    >
-      {children}
+    <footer className={`${styles.footer} ${styles[layout]}`}>
       <Link href="/privacy" prefetch={false}>
         Privacy policy
       </Link>

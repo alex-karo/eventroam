@@ -11,8 +11,8 @@ import {
   normalizeDiscoveryLocation,
   pushDiscoveryFilters,
   pushDiscoveryView,
-} from "@/features/discovery/hooks/discovery-url";
-import { emptyFilters } from "@/features/discovery/model/discovery";
+} from "./hooks/discovery-url";
+import { emptyFilters } from "./model/discovery";
 const snapshot: DiscoveryVisit = {
   rootUrl: "/?topic=music&view=map",
   camera: { latitude: 38, longitude: -9, zoom: 8 },
@@ -83,6 +83,38 @@ test("older visits default follow mode to on and invalid flags reject the snapsh
     sessionStorage.setItem(key, JSON.stringify({ ...snapshot, followMap }));
     expect(readVisit("old")).toBeNull();
   }
+});
+test("the list area and its scroll stay in the visit without changing the URL", () => {
+  const token = pushDiscoveryView("list");
+  const scoped = {
+    ...snapshot,
+    rootUrl: "/?topic=music&view=list",
+    areaList: {
+      area: { west: 240, east: 690, south: -20, north: 35 },
+      scroll: 38,
+    },
+  };
+  saveVisit(token, scoped);
+  expect(beginVisit().visit).toEqual(scoped);
+  expect(window.location.search).toBe("?topic=music&view=list");
+
+  saveVisit(token, {
+    ...scoped,
+    areaList: { ...scoped.areaList, scroll: -1 },
+  });
+  expect(readVisit(token)).toEqual({
+    ...scoped,
+    areaList: { ...scoped.areaList, scroll: 0 },
+  });
+
+  saveVisit(token, {
+    ...scoped,
+    areaList: {
+      ...scoped.areaList,
+      area: { ...scoped.areaList.area, north: -40 },
+    },
+  });
+  expect(readVisit(token)).toEqual({ ...snapshot, rootUrl: scoped.rootUrl });
 });
 test("disabled storage keeps discovery usable", () => {
   const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {

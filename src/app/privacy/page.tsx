@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteHeader } from "@/components/site/site-header";
 import { pageMetadata } from "@/site/server/metadata";
 import { requestSite } from "@/site/server/public-request";
 
@@ -14,15 +15,17 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PrivacyPage() {
-  const { origins } = await requestSite();
+  const { site, origins } = await requestSite();
   const itOrigin = process.env.PUBLIC_IT_ORIGIN ? origins.it : null;
-  return (
+  const policy = (
     <main className="catalog privacy-page">
-      <nav aria-label="Breadcrumb">
-        <Link href="/">Back to Eventroam</Link>
-      </nav>
+      {site === "apex" && (
+        <nav aria-label="Breadcrumb">
+          <Link href="/">Back to Eventroam</Link>
+        </nav>
+      )}
       <h1>Privacy policy</h1>
-      <p>Last updated: 2 December 2026</p>
+      <p>Last updated: 10 December 2026</p>
       <p className="privacy-summary">
         We use basic statistics to improve Eventroam. Allow cookies enables
         return-visit analysis and browser error reports. You can also disable
@@ -61,7 +64,8 @@ export default async function PrivacyPage() {
           visit duration and page performance. Events include page paths,
           referring sources, campaign details, browser and device data, and
           action counts. We exclude search text and remove query strings and
-          fragments from analytics URLs.
+          fragments from analytics URLs. Cloudflare and our host Hetzner handle
+          analytics requests sent through this site to PostHog.
         </p>
         <p>
           Before you choose and with Basic statistics, analytics uses no
@@ -198,5 +202,11 @@ export default async function PrivacyPage() {
         </p>
       </section>
     </main>
+  );
+  return (
+    <>
+      {site !== "apex" && <SiteHeader scope={site} apexHref={origins.apex} />}
+      {policy}
+    </>
   );
 }

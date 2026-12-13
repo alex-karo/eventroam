@@ -1,9 +1,21 @@
-import { openFilter, filterOpener, clearFilters } from "./discovery-controls";
+import {
+  openFilter,
+  filterOpener,
+  clearFilters,
+  openNameSearch,
+  openResultList,
+} from "./discovery-controls";
 import { expect, test, type Page, type TestInfo } from "./fixtures";
 
 const year = "/?from=2027-01-01&to=2027-12-31";
+const yearList = `${year}&view=list`;
 const list = (page: Page) => page.getByRole("region", { name: "List results" });
-const count = (page: Page) => page.getByTestId("results-count");
+const allFestivals = [
+  "Fictional Atlantic Sounds",
+  "Fictional Field Days",
+  "Fictional Mediterranean Nights",
+  "Fictional Rhône Sessions",
+];
 const nearbyMonthButtons = (page: Page) =>
   page
     .getByRole("group", { name: "Nearby months" })
@@ -61,26 +73,38 @@ test("filter count badges fit a 320px viewport", async ({ page }) => {
 });
 
 async function expectNames(page: Page, names: string[]) {
-  await expect(list(page).getByTestId("result-name")).toHaveText(names);
-  await expect(count(page)).toHaveText(
-    `${names.length} ${names.length === 1 ? "event" : "events"}`,
-  );
+  await expect(page.getByTestId("result-name")).toHaveText(names);
 }
 
-async function expectViews(page: Page, testInfo: TestInfo) {
+async function expectNoResults(page: Page) {
+  await expect(list(page).getByTestId("result-name")).toHaveCount(0);
+  await expect(
+    list(page).getByText("No events match these filters."),
+  ).toBeVisible();
+}
+
+async function expectViews(page: Page, testInfo: TestInfo, empty = false) {
   await expect(list(page)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Map results" })).toBeVisible();
+  const map = page.getByRole("region", { name: "Map results" });
   const toggle = page.locator('[aria-controls="edition-results"]');
   if (testInfo.project.name === "mobile") {
-    await toggle.click();
+    await expect(map).toBeHidden();
+    await expect(toggle).toHaveAccessibleName("Show map");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(list(page)).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Map results" }),
-    ).toBeVisible();
     await toggle.click();
+    await expect(toggle).toHaveAccessibleName("Expand list");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(map).toBeVisible();
+    if (empty) {
+      await expectNoResults(page);
+    } else {
+      await expect(list(page)).toBeHidden();
+    }
+    await openResultList(page);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(map).toBeHidden();
   } else {
+    await expect(map).toBeVisible();
     await expect(toggle).toBeHidden();
   }
 }
@@ -92,18 +116,28 @@ async function openMore(page: Page) {
 test("direct date ranges include overlap and history but exclude cancellations", async ({
   page,
 }, testInfo) => {
-  await page.goto("/?from=2025-07-02&to=2025-07-02");
+  await page.goto("/?from=2025-07-02&to=2025-07-02&view=list");
   await expectNames(page, ["Fictional Field Days"]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
+    "1 festival",
+  );
   await expect(
-    page.getByText("On map: 0 · Not mapped: 1", { exact: true }),
-  ).toHaveCount(1);
+    list(page).getByRole("button", {
+      name:
+        testInfo.project.name === "mobile"
+          ? "Preview: Fictional Field Days 2025"
+          : "Select Fictional Field Days 2025",
+    }),
+  ).toContainText("Not mapped");
   await expectViews(page, testInfo);
 
-  await page.goto("/?from=2026-07-02&to=2026-07-02");
-  await expect(count(page)).toHaveText("0 events");
-  await expect(page.getByText("No events match these filters.")).toBeVisible();
+  await page.goto("/?from=2026-07-02&to=2026-07-02&view=list");
+  await expectNoResults(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
+    "0 festivals",
+  );
 
-  await page.goto("/?from=2027-07-02&to=2027-07-02");
+  await page.goto("/?from=2027-07-02&to=2027-07-02&view=list");
   await expectNames(page, ["Fictional Field Days"]);
   await expect(list(page).getByText("Tentative dates")).toBeVisible();
 });
@@ -111,7 +145,11 @@ test("direct date ranges include overlap and history but exclude cancellations",
 test("combined date, genre and name filters survive reload and view switch", async ({
   page,
 }, testInfo) => {
-  await page.goto(year);
+  const mobile = testInfo.project.name === "mobile";
+  await page.goto(yearList);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
+    "4 festivals",
+  );
   await openFilter(page, "More");
   await page.getByLabel("From", { exact: true }).fill("2027-06-01");
   await page.getByLabel("To", { exact: true }).fill("2027-07-31");
@@ -127,41 +165,77 @@ test("combined date, genre and name filters survive reload and view switch", asy
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
   await expectNames(page, ["Fictional Atlantic Sounds"]);
 
-  const search = page.getByRole("search");
+  if (mobile) {
+    await expect(page.getByRole("search")).toBeHidden();
+  }
+  const search = await openNameSearch(page);
   const searchInput = search.getByRole("textbox", {
     name: "Search festival names",
   });
   const searchButton = search.getByRole("button", {
     name: "Search festival names",
   });
+  const closeSearch = page.getByRole("button", { name: "Close search" });
+  if (mobile) {
+    await expect(searchInput).toBeFocused();
+    const menu = page.getByRole("button", { name: "Site menu", exact: true });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await expect(closeSearch).toBeInViewport({ ratio: 1 });
+    await expect(searchInput).toBeInViewport({ ratio: 1 });
+    await expect(searchButton).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("link", { name: "Eventroam festivals", exact: true }),
+    ).toBeHidden();
+    const menuBox = (await menu.boundingBox())!;
+    const closeBox = (await closeSearch.boundingBox())!;
+    const inputBox = (await searchInput.boundingBox())!;
+    const submitBox = (await searchButton.boundingBox())!;
+    expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(closeBox.x);
+    expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(inputBox.x);
+    expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(submitBox.x);
+    expect(
+      Math.abs(
+        menuBox.y + menuBox.height / 2 - (submitBox.y + submitBox.height / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+  }
   await searchInput.fill("no-such-festival");
   await searchButton.click();
-  await expect(count(page)).toHaveText("0 events");
+  await expectNoResults(page);
+  await openNameSearch(page);
   await searchInput.fill("atlantic");
   await searchButton.click();
 
   await expectNames(page, ["Fictional Atlantic Sounds"]);
   await expect(
-    page.getByText("On map: 1 · Not mapped: 0", { exact: true }),
-  ).toHaveCount(1);
+    list(page).getByRole("button", {
+      name: mobile
+        ? "Preview: Fictional Atlantic Sounds 2027"
+        : "Show on map: Fictional Atlantic Sounds 2027",
+    }),
+  ).toBeVisible();
   await expect(page).toHaveURL(
     /from=2027-06-01.*to=2027-07-31.*genre=electronic/,
   );
+  if (mobile) {
+    await searchInput.press("Escape");
+    await expect(search).toBeHidden();
+    await expect(closeSearch).toBeHidden();
+    const openSearch = page.getByRole("button", { name: "Open search" });
+    await expect(openSearch).toBeFocused();
+    await expect(openSearch).toContainText("atlantic");
+  }
   await expectViews(page, testInfo);
   await page.reload();
   await expectNames(page, ["Fictional Atlantic Sounds"]);
-  await expect(
-    page
-      .getByRole("search")
-      .getByRole("textbox", { name: "Search festival names" }),
-  ).toHaveValue("atlantic");
+  await expect(searchInput).toHaveValue("atlantic");
 });
 
 test("Cancel discards pending edits; Apply and browser history restore them", async ({
   page,
 }, testInfo) => {
-  await page.goto(year);
-  await expect(count(page)).toHaveText("4 events");
+  await page.goto(yearList);
+  await expectNames(page, allFestivals);
   const music = filterOpener(page, "Music");
   await openFilter(page, "Music");
   const electronic = page.getByRole("checkbox", {
@@ -171,8 +245,8 @@ test("Cancel discards pending edits; Apply and browser history restore them", as
   await electronic.check();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(music).toBeFocused();
-  await expect(count(page)).toHaveText("4 events");
-  await expect(page).toHaveURL(/to=2027-12-31$/);
+  await expectNames(page, allFestivals);
+  await expect(page).toHaveURL(yearList);
 
   await openFilter(page, "Music");
   await expect(electronic).not.toBeChecked();
@@ -182,7 +256,7 @@ test("Cancel discards pending edits; Apply and browser history restore them", as
   await expect(page).toHaveURL(/genre=electronic/);
 
   await page.goBack();
-  await expect(count(page)).toHaveText("4 events");
+  await expectNames(page, allFestivals);
   await expect(page).not.toHaveURL(/genre=electronic/);
   await page.goForward();
   await expectNames(page, ["Fictional Atlantic Sounds"]);
@@ -192,40 +266,40 @@ test("Cancel discards pending edits; Apply and browser history restore them", as
 test("duration and unknown size produce honest empty states and Clear all resets", async ({
   page,
 }, testInfo) => {
-  await page.goto(year);
+  await page.goto(yearList);
   await openMore(page);
   await page.getByRole("button", { name: "2–3 days" }).click();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  await expect(count(page)).toHaveText("4 events");
+  await expectNames(page, allFestivals);
   await expect(page).toHaveURL(/durationMin=2&durationMax=3/);
 
   await openMore(page);
   await page.getByRole("button", { name: "4+ days" }).click();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  await expect(count(page)).toHaveText("0 events");
+  await expectNoResults(page);
   await expect(page).toHaveURL(/durationMin=4/);
-  await expect(page.getByText("No events match these filters.")).toBeVisible();
-  const search = page.getByRole("search");
+  const search = await openNameSearch(page);
   const searchInput = search.getByRole("textbox", {
     name: "Search festival names",
   });
   await searchInput.fill("atlantic");
   await search.getByRole("button", { name: "Search festival names" }).click();
   await expect(page).toHaveURL(/q=atlantic/);
-  await expect(count(page)).toHaveText("0 events");
+  await expectNoResults(page);
   await clearFilters(page);
-  await expect(page).toHaveURL("http://festivals.localhost:3137/");
+  await expect(page).toHaveURL("/?view=list");
 
+  await openNameSearch(page);
   await expect(searchInput).toHaveValue("");
-  await expect(count(page)).toHaveText("4 events");
+  await expectNames(page, allFestivals);
 
-  await page.goto(year);
+  await page.goto(yearList);
   await openMore(page);
   await page.getByLabel("Under 1,000").check();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  await expect(count(page)).toHaveText("0 events");
+  await expectNoResults(page);
   await expect(page).toHaveURL(/size=lt-1000/);
-  await expectViews(page, testInfo);
+  await expectViews(page, testInfo, true);
 });
 
 test("value removal preserves other selections, view, focus and history", async ({
@@ -259,8 +333,9 @@ test("value removal preserves other selections, view, focus and history", async 
 test("pending counts and validation preserve applied state and applied name query", async ({
   page,
 }) => {
-  await page.goto(`${year}&q=atlantic`);
-  await page
+  await page.goto(`${year}&q=atlantic&view=list`);
+  const search = await openNameSearch(page);
+  await search
     .getByRole("textbox", { name: "Search festival names" })
     .fill("field");
   await openFilter(page, "More");
@@ -272,7 +347,7 @@ test("pending counts and validation preserve applied state and applied name quer
     page.getByRole("button", { name: "Apply filters" }),
   ).toBeDisabled();
   await expect(page.locator("#filter-feedback")).toContainText("date range");
-  await expect(count(page)).toHaveText("1 event");
+  await expectNames(page, ["Fictional Atlantic Sounds"]);
   await expect(page).toHaveURL(/q=atlantic/);
   await page.getByLabel("To", { exact: true }).fill("2027-12-31");
   await page.getByLabel("To", { exact: true }).press("Escape");
@@ -293,9 +368,10 @@ test("pending counts and validation preserve applied state and applied name quer
   await page
     .getByRole("button", { name: "Show 0 events", exact: true })
     .click();
-  await expect(count(page)).toHaveText("0 events");
+  await expectNoResults(page);
+  await openNameSearch(page);
   await expect(
-    page.getByRole("textbox", { name: "Search festival names" }),
+    search.getByRole("textbox", { name: "Search festival names" }),
   ).toHaveValue("atlantic");
 });
 
@@ -426,26 +502,27 @@ test("legacy location links retain dates and view, and invalid dates are recover
 }) => {
   await page.goto(`${year}&country=PT&place=Lisbon&view=list`);
   await expect(page).toHaveURL(`${year}&view=list`);
-  await expectNames(page, [
-    "Fictional Atlantic Sounds",
-    "Fictional Field Days",
-    "Fictional Mediterranean Nights",
-    "Fictional Rhône Sessions",
-  ]);
+  await expectNames(page, allFestivals);
   await expect(
     page.getByRole("button", { name: "Where", exact: true }),
   ).toHaveCount(0);
   await page.goto("/?from=2027-01-01");
-  await expect(count(page)).toHaveText("Invalid filters");
+  const invalidDate = page
+    .getByRole("alert", { includeHidden: true })
+    .filter({ hasText: "Enter a valid date range with From on or before To." });
+  await expect(invalidDate).toBeVisible();
+  await expect(page.getByTestId("result-name")).toHaveCount(0);
   await openFilter(page, "Topic");
   await page.getByRole("checkbox", { name: "Arts", exact: true }).check();
   await expect(
     page.getByRole("button", { name: "Show 0 events" }),
   ).toBeEnabled();
-  await expect(count(page)).toHaveText("Invalid filters");
+  await expect(invalidDate).toBeVisible();
   await page.getByRole("button", { name: "Show 0 events" }).click();
-  await expect(count(page)).toHaveText("0 events");
+  await expect(invalidDate).toHaveCount(0);
   await expect(page).toHaveURL("/?topic=arts");
+  await openResultList(page);
+  await expectNoResults(page);
 });
 
 test("the first selection stays visible during load and retry", async ({
@@ -487,11 +564,16 @@ test("the first selection stays visible during load and retry", async ({
     await expect(status).toBeVisible();
   }
   await expect(list(page).getByTestId("result-name").first()).toBeVisible();
-  const search = page.getByRole("textbox", { name: "Search festival names" });
+  const search = (await openNameSearch(page)).getByRole("textbox", {
+    name: "Search festival names",
+  });
   await expect(search).toBeDisabled();
-  await expect(
-    page.getByRole("checkbox", { name: "Follow map" }),
-  ).toBeDisabled();
+  const followMap = page.getByRole("checkbox", { name: "Follow map" });
+  if (info.project.name === "mobile") {
+    await expect(followMap).toHaveCount(0);
+  } else {
+    await expect(followMap).toBeDisabled();
+  }
   first.resolve();
   await expect(page.getByText("Could not load all events.")).toBeVisible();
   await expect(list(page).getByTestId("result-name").first()).toBeVisible();
@@ -539,16 +621,21 @@ test("returning to the catalog restores results beyond the first group", async (
   await expect(more).toBeVisible();
   await expect(list(page).getByTestId("result-name")).toHaveCount(40);
   if (info.project.name === "mobile") {
-    await list(page)
-      .getByRole("button", { name: /^(Select |Show on map: )/ })
-      .first()
-      .click();
-    await expect(more).toBeHidden();
-    await page.getByRole("button", { name: "Close details" }).click();
+    const first = list(page)
+      .getByRole("button", { name: /^Preview: / })
+      .first();
+    await first.click();
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+    await expect(more).toBeVisible();
+    await first.click();
+    await expect(first).toHaveAttribute("aria-expanded", "false");
   }
   await more.click();
-  const event = page.getByRole("link", {
-    name: "Open page for Fictional Rhône Sessions 2027",
+  const event = page.getByRole("button", {
+    name:
+      info.project.name === "mobile"
+        ? "Preview: Fictional Rhône Sessions 2027"
+        : "Show on map: Fictional Rhône Sessions 2027",
   });
   await event.scrollIntoViewIfNeeded();
   const column = page.locator("#edition-results");
@@ -599,12 +686,12 @@ test("readable ranges survive reload and dates restore default matching when rem
   await openFilter(page, "Music");
   await expect(page.getByLabel("Rock", { exact: true })).toBeChecked();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.goto("/?from=2025-07-01&to=2025-07-03");
-  await expect(count(page)).toHaveText("1 event");
+  await page.goto("/?from=2025-07-01&to=2025-07-03&view=list");
+  await expectNames(page, ["Fictional Field Days"]);
   await openFilter(page, "More");
   await page.getByRole("button", { name: "Clear dates", exact: true }).click();
   await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
-  await expect(count(page)).toHaveText("4 events");
+  await expectNames(page, allFestivals);
   await expect(
     list(page).locator('a[href*="/events/fictional-field-days/2025"]'),
   ).toHaveCount(0);
@@ -748,8 +835,9 @@ test("Clear all resets unfinished native fields and remains pending until Apply"
   ).toBeEnabled();
   await expect(page).toHaveURL(/q=atlantic/);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  const search = await openNameSearch(page);
   await expect(
-    page.getByRole("textbox", { name: "Search festival names" }),
+    search.getByRole("textbox", { name: "Search festival names" }),
   ).toHaveValue("atlantic");
   await openFilter(page, "More");
   await page
@@ -758,8 +846,9 @@ test("Clear all resets unfinished native fields and remains pending until Apply"
     .click();
   await page.getByRole("button", { name: "Show 4 events" }).click();
   await expect(page).toHaveURL("http://festivals.localhost:3137/");
+  await openNameSearch(page);
   await expect(
-    page.getByRole("textbox", { name: "Search festival names" }),
+    search.getByRole("textbox", { name: "Search festival names" }),
   ).toHaveValue("");
 });
 

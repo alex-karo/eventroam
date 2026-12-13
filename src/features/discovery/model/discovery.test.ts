@@ -8,7 +8,6 @@ import {
   emptyFilters,
   filterSummaries,
   termPickerTree,
-  matchSummary,
   normalizeFilters,
   parseFilters,
   serializeFilters,
@@ -28,29 +27,58 @@ test("date validation, inclusive overlap, leap boundaries, and duration", () => 
   expect(validDate("2027-02-29")).toBe(false);
   expect(durationDays("2028-02-28", "2028-03-01")).toBe(3);
   expect(
-    matchSummary(
-      summary,
+    filterSummaries(
+      [summary],
       { ...emptyFilters(), from: "2027-07-03", to: "2027-07-03" },
       emptyVocabulary,
       now,
     ),
-  ).toBe(true);
+  ).toEqual([summary]);
   expect(
-    matchSummary(
-      summary,
+    filterSummaries(
+      [summary],
       { ...emptyFilters(), from: "2027-07-04", to: "2027-07-04" },
       emptyVocabulary,
       now,
     ),
-  ).toBe(false);
+  ).toEqual([]);
   expect(
-    matchSummary(
-      summary,
+    filterSummaries(
+      [summary],
       emptyFilters(),
       emptyVocabulary,
       new Date("2028-01-01T00:00:00Z"),
     ),
-  ).toBe(false);
+  ).toEqual([]);
+});
+
+test("the upcoming filter uses each edition's local date at the time of the search", () => {
+  const date = "2027-07-03";
+  const editions = [
+    build.summary({
+      id: "west",
+      startsOn: date,
+      endsOn: date,
+      timeZone: "America/Los_Angeles",
+    }),
+    build.summary({
+      id: "east",
+      startsOn: date,
+      endsOn: date,
+      timeZone: "Asia/Tokyo",
+    }),
+    build.summary({ id: "utc", startsOn: date, endsOn: date, timeZone: null }),
+  ];
+  const upcoming = (at: string) =>
+    filterSummaries(
+      editions,
+      emptyFilters(),
+      emptyVocabulary,
+      new Date(at),
+    ).map(({ id }) => id);
+
+  expect(upcoming("2027-07-04T00:30:00Z")).toEqual(["west"]);
+  expect(upcoming("2027-07-04T08:00:00Z")).toEqual([]);
 });
 
 test("genre picker uses eligible inventory, groups descendants, and retains selected zero-result terms", () => {
@@ -104,21 +132,33 @@ test("genre ancestry, aliases, AND across groups, OR within groups, unknowns", (
     durationMin: 3,
     durationMax: 3,
   };
-  expect(matchSummary(summary, filters, vocabulary, now)).toBe(true);
+  expect(filterSummaries([summary], filters, vocabulary, now)).toEqual([
+    summary,
+  ]);
   expect(
-    matchSummary(summary, { ...filters, genres: ["trance"] }, vocabulary, now),
-  ).toBe(false);
+    filterSummaries(
+      [summary],
+      { ...filters, genres: ["trance"] },
+      vocabulary,
+      now,
+    ),
+  ).toEqual([]);
   expect(
-    matchSummary({ ...summary, sizeEstimate: null }, filters, vocabulary, now),
-  ).toBe(false);
+    filterSummaries(
+      [{ ...summary, sizeEstimate: null }],
+      filters,
+      vocabulary,
+      now,
+    ),
+  ).toEqual([]);
   expect(
-    matchSummary(
-      { ...summary, sizeEstimate: null, genres: [] },
+    filterSummaries(
+      [{ ...summary, sizeEstimate: null, genres: [] }],
       emptyFilters(),
       vocabulary,
       now,
     ),
-  ).toBe(true);
+  ).toHaveLength(1);
   expect(sizeBand(999)).toBe("lt-1000");
   expect(sizeBand(1000)).toBe("1000-4999");
   expect(sizeBand(4999)).toBe("1000-4999");

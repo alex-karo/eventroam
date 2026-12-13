@@ -1,42 +1,90 @@
-.editionList li > a {
-  font-size: 1.2rem;
-  font-weight: 700;
-}
-.editionList p {
-  margin: 0.25rem 0;
-}
 .results .editionList {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.editionBody {
+.editionDisclosure {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 22px;
+  color: var(--muted);
+}
+.editionSelect[aria-expanded="true"] .editionDisclosure {
+  transform: rotate(180deg);
+}
+.results .editionSelect[aria-expanded="true"] {
+  min-height: 44px;
+  justify-content: center;
+}
+.editionSelect[aria-expanded="true"] .editionMeta {
+  align-items: center;
+}
+.editionSelect[aria-expanded="true"] .editionName {
+  flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  font-size: 19px;
 }
 .editionName {
-  color: var(--ink) !important;
-  text-decoration: none;
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.4px;
   line-height: 1.25;
 }
 .editionPlace {
-  margin-top: 4px;
   font-size: 14px;
+  line-height: 18px;
+}
+.categoryBadges {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+.categorySymbol,
+.categoryOverflow {
+  display: grid;
+  place-items: center;
+  height: 22px;
+}
+.categorySymbol {
+  width: 22px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  padding: 3px;
+}
+.categoryOverflow {
+  min-width: 22px;
+  padding-inline: 3px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font: 600 10px/1 var(--font-mono);
 }
 .editionMeta {
-  color: var(--muted);
-  margin-top: 4px;
-  font-size: 12px;
+  display: flex;
+  align-items: flex-start;
+  column-gap: 8px;
+  width: 100%;
+}
+.editionDate {
+  align-self: center;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  color: var(--accent);
+}
+.editionDate time {
+  display: inline-block;
+  max-width: 100%;
 }
 .editionStatuses {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
-  margin-top: 2px;
   color: var(--warning);
   font-size: 11px;
 }
@@ -47,50 +95,65 @@
 .emptyResults {
   margin: 16px;
 }
-.results .editionList li:not(.selectedEdition):hover {
-  background: var(--canvas);
-}
-.results .selectedEdition .editionSelect:hover {
-  background: transparent;
-}
-
-.results .editionList li {
-  position: relative;
+.results .editionList > li {
   padding: 0;
   border-bottom: 1px solid var(--line);
 }
 .results .editionSelect {
   width: 100%;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 0 10px;
-  align-items: start;
-  padding: 10px 52px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
   border: 0;
   border-radius: 0;
-  background: transparent;
   text-align: left;
+}
+.results .editionSelect,
+.results .editionSelect:hover {
+  background: transparent;
 }
 .results .editionSelect:focus-visible {
   outline-offset: -3px;
 }
-.results .editionList .editionOpen {
-  position: absolute;
-  top: 2px;
-  right: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: var(--radius);
-  text-decoration: none;
-}
-.editionOpen:hover {
-  background: var(--soft);
-}
 .results .editionList li.selectedEdition {
   background: var(--tint);
   box-shadow: inset 3px 0 var(--accent);
+}
+@media (hover: hover) {
+  .results .editionList > li:not(.selectedEdition):hover {
+    background: var(--canvas);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .results {
+    --row-duration: 150ms;
+  }
+  .results .editionList > li {
+    box-shadow: inset 3px 0 transparent;
+    transition:
+      background-color var(--row-duration) ease-out,
+      box-shadow var(--row-duration) ease-out;
+  }
+  .editionDisclosure {
+    transition: transform var(--row-duration) ease-out;
+  }
+}
+@media (max-width: 740px) {
+  .results {
+    --row-duration: 180ms;
+  }
+  .results .editionList > li {
+    border-bottom-color: color-mix(in srgb, var(--line) 55%, transparent);
+  }
+  .results .editionList > li.selectedEdition {
+    background: color-mix(in srgb, var(--tint) 34%, var(--surface));
+  }
+  .results .editionSelect {
+    padding-block: 7px;
+  }
+  .editionPlace {
+    font-size: 13px;
+  }
 }

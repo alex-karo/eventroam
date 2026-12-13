@@ -1,6 +1,31 @@
 import { isMastraTimeoutError } from "@mastra/core/loop";
 import { ResearchLimitError } from "./budget";
 
+export function isInvalidModelResponseBody(error: unknown): boolean {
+  let current = error;
+  let httpStatus: number | undefined;
+  for (
+    let depth = 0;
+    depth < 6 && current && typeof current === "object";
+    depth++
+  ) {
+    const item = current as Record<string, unknown>;
+    httpStatus ??= safeHttpStatus(item.statusCode);
+    if (httpStatus !== undefined && (httpStatus < 200 || httpStatus >= 300)) {
+      return false;
+    }
+    if (
+      httpStatus !== undefined &&
+      (item.name === "AI_EmptyResponseBodyError" ||
+        item.name === "AI_JSONParseError")
+    ) {
+      return true;
+    }
+    current = item.cause;
+  }
+  return false;
+}
+
 function serializedResearchLimit(item: Record<string, unknown>) {
   if (
     item.name === "ResearchLimitError" &&

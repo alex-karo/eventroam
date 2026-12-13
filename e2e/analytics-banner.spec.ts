@@ -1,10 +1,15 @@
 import { expect, test } from "./fixtures";
-import { collapseDevBadge, openEdition } from "./discovery-controls";
+import {
+  collapseDevBadge,
+  openEdition,
+  openResultList,
+} from "./discovery-controls";
 import { preferenceKey } from "../src/site/analytics";
 
 test.use({ showAnalyticsBanner: true });
 
-test("the analytics banner opens without moving the results panel", async ({
+test("the analytics banner leaves catalog controls reachable", async ({
+  isMobile,
   page,
 }) => {
   const loadScripts = Promise.withResolvers<void>();
@@ -16,26 +21,70 @@ test("the analytics banner opens without moving the results panel", async ({
   const banner = page.getByRole("complementary", { name: "Analytics choice" });
   const panel = page.getByTestId("results-panel");
   const map = page.getByRole("region", { name: "Map results" });
-  await expect(panel).toHaveCSS("overflow", "hidden");
+  await expect(map).toBeInViewport({ ratio: 1 });
+  const viewportHeight = await page.evaluate(() => innerHeight);
+  await expect
+    .poll(async () => {
+      const box = await map.boundingBox();
+      return box ? Math.abs(box.y + box.height - viewportHeight) : Infinity;
+    })
+    .toBeLessThanOrEqual(1);
   await expect(banner).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const firstPaintTop = (await panel.boundingBox())!.y;
+  const firstPaintPanel = (await panel.boundingBox())!;
   const firstPaintMapHeight = (await map.boundingBox())!.height;
 
   loadScripts.resolve();
   await expect(banner).toBeVisible();
   await expect(page.getByText("Loading all events…")).toHaveCount(0);
-  expect((await panel.boundingBox())!.y).toBeCloseTo(firstPaintTop, 0);
-  expect((await map.boundingBox())!.height).toBeCloseTo(firstPaintMapHeight, 0);
-
   await expect(page.locator("html")).toHaveCSS(
     "scroll-padding-bottom",
     /^[1-9]\d*px$/,
   );
-  const footerLink = page.getByRole("link", { name: "Privacy policy" });
-  await footerLink.evaluate((link) => link.scrollIntoView({ block: "end" }));
-  const { y, height } = (await footerLink.boundingBox())!;
+  const panelBox = (await panel.boundingBox())!;
+  const mapHeight = (await map.boundingBox())!.height;
+  const followMap = page.getByRole("checkbox", { name: "Follow map" });
+  expect(panelBox.y).toBeCloseTo(firstPaintPanel.y, 0);
+  if (isMobile) {
+    const bannerBox = (await banner.boundingBox())!;
+    expect(
+      Math.abs(firstPaintMapHeight - mapHeight - bannerBox.height),
+    ).toBeLessThanOrEqual(1);
+    const toggle = page.getByRole("button", {
+      name: "Expand list",
+      exact: true,
+    });
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    const toggleBox = (await toggle.boundingBox())!;
+    expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(bannerBox.y + 1);
+    await expect(followMap).toHaveCount(0);
+    await openResultList(page);
+    await expect(map).toBeHidden();
+    await page.getByRole("button", { name: "Show map", exact: true }).click();
+    await expect(map).toBeVisible();
+  } else {
+    expect(mapHeight).toBeCloseTo(firstPaintMapHeight, 0);
+    await expect(followMap).toBeInViewport({ ratio: 1 });
+  }
+  await expect(
+    page.getByRole("link", { name: "Eventroam festivals" }),
+  ).toHaveText("Eventroam.Fest");
+  const menu = page.getByRole("button", { name: "Site menu" });
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await menu.press("Enter");
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  const siteLinks = page.getByRole("navigation", { name: "Site links" });
+  const sitePrivacy = siteLinks.getByRole("link", { name: "Privacy policy" });
+  await expect(sitePrivacy).toBeFocused();
+  await expect(sitePrivacy).toHaveAttribute("href", "/privacy");
+  await expect(
+    siteLinks.getByRole("link", { name: "About project" }),
+  ).toHaveAttribute("href", "http://localhost:3137");
+  const { y, height } = (await siteLinks.boundingBox())!;
   expect(y + height).toBeLessThanOrEqual((await banner.boundingBox())!.y);
+  await page.keyboard.press("Escape");
+  await expect(siteLinks).toBeHidden();
+  await expect(menu).toBeFocused();
 
   const documentRequests: string[] = [];
   page.on("request", (request) => {
@@ -97,8 +146,9 @@ for (const [label, value] of [
   });
 }
 
-test("catalog retry stays usable with the banner and a selected map card", async ({
+test("catalog retry stays usable with the banner and a selected result", async ({
   page,
+  isMobile,
 }) => {
   let unavailable = true;
   await page.route("**/api/discovery", async (route) => {
@@ -113,29 +163,28 @@ test("catalog retry stays usable with the banner and a selected map card", async
   await expect(banner).toBeVisible();
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
-  await page
-    .getByRole("button", {
-      name: "Show on map: Fictional Atlantic Sounds 2027",
-    })
-    .click();
+  await openResultList(page);
   const selected = page.getByRole("button", {
-    name: "Show on map: Fictional Atlantic Sounds 2027",
-    includeHidden: true,
+    name: isMobile
+      ? "Preview: Fictional Atlantic Sounds 2027"
+      : "Show on map: Fictional Atlantic Sounds 2027",
   });
-  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  const selectedState = isMobile ? "aria-expanded" : "aria-pressed";
+  await selected.click();
+  await expect(selected).toHaveAttribute(selectedState, "true");
   unavailable = false;
   await retry.click();
   await expect(retry).toHaveCount(0);
-  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect(selected).toHaveAttribute(selectedState, "true");
   await collapseDevBadge(page);
   await banner.getByRole("button", { name: "Disable analytics" }).click();
   await expect(banner).toHaveCount(0);
-  const details = await openEdition(page, "Fictional Atlantic Sounds 2027");
+  const details = await openEdition(page);
   await expect(details.getByRole("heading", { level: 1 })).toHaveText(
     "Fictional Atlantic Sounds 2027",
   );
   await details.close();
-  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect(selected).toHaveAttribute(selectedState, "true");
 });
 
 test("the IT privacy control keeps the analytics choice on its own origin", async ({

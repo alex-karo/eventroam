@@ -15,6 +15,19 @@ export function localToday(timeZone: string | null, now: Date): string {
     }).format(now);
   }
 }
+
+export function localTodayByZone(now: Date) {
+  const dates = new Map<string | null, string>();
+  return (timeZone: string | null) => {
+    let today = dates.get(timeZone);
+    if (today === undefined) {
+      today = localToday(timeZone, now);
+      dates.set(timeZone, today);
+    }
+    return today;
+  };
+}
+
 export function durationDays(start: string, end: string): number {
   return (
     Math.round(

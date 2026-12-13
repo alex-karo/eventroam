@@ -197,6 +197,7 @@ function restoreEntryPageview(
 function initializeAnalytics(posthog: PostHog, token: string, apiHost: string) {
   posthog.init(token, {
     api_host: apiHost,
+    ui_host: apiHost.startsWith("/") ? "https://eu.posthog.com" : undefined,
     defaults: "2026-01-30",
     cookieless_mode: "on_reject",
     opt_out_capturing_by_default: true,

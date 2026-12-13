@@ -34,6 +34,7 @@ export function runTickets(
   const isConference = options.homeScope === "it";
   return invokeRole({
     ...roleInvocationOptions(options, "tickets"),
+    referenceCorpus: corpus,
     role: "tickets",
     version: TICKETS_PROMPT_VERSION,
     instructions: isConference

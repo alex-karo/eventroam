@@ -485,14 +485,70 @@ test.each([400, 429, 503])(
   },
 );
 
-test.each(["http", "abort"])(
-  "completed tool work survives later %s failure",
+test.each([
+  { body: " ", allowance: 2, recover: true, requests: 2 },
+  { body: '{"choices":[', allowance: 2, recover: false, requests: 2 },
+  { body: " ", allowance: 1, recover: false, requests: 1 },
+  { body: "<html>", allowance: 2, recover: true, requests: 2 },
+])(
+  "Reader retries an invalid HTTP response body within its allowance ($body, $allowance, $recover)",
+  async ({ body, allowance, recover, requests }) => {
+    const invalid = () =>
+      new Response(body, { headers: { "content-type": "application/json" } });
+    const output = {
+      overview: "Admission",
+      coverage: { found: ["Price"], notPublished: [] },
+      topics: ["tickets"],
+      statedYears: [],
+      limitations: [],
+      evidence: [{ quote: 1, topics: ["tickets"] }],
+    };
+    const fetch = vi.fn(async () => invalid()).mockResolvedValueOnce(invalid());
+    if (recover) {
+      fetch.mockResolvedValueOnce(
+        response({ content: JSON.stringify(output) }),
+      );
+    }
+    vi.stubGlobal("fetch", fetch);
+    const budget = createResearchBudget();
+    const result = await readSource({
+      input: {
+        assignment: {},
+        source: { id: "s1", finalUrl: "https://example.org/" },
+        page: "Full pass €100.",
+      },
+      budget,
+      config,
+      reserveCall: () => allowance-- > 0,
+    });
+    expect(fetch).toHaveBeenCalledTimes(requests);
+    expect(budget.snapshot().modelCalls).toBe(requests);
+    expect(result.status).toBe(recover ? "success" : "failed");
+    if (recover) {
+      expect(result.bound?.evidence).toMatchObject([
+        { quote: "Full pass €100." },
+      ]);
+    } else {
+      expect(result.errors[0]).toMatchObject({ code: "model_failed" });
+    }
+  },
+);
+
+test.each(["http", "abort", "incomplete"])(
+  "completed tool work survives a later %s failure",
   async (failure) => {
     const inspect = inspector();
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(response(toolCall()))
       .mockImplementation(async (_url, init) => {
+        if (failure === "incomplete") {
+          return fetch.mock.calls.length === 2
+            ? new Response('{"choices":', {
+                headers: { "content-type": "application/json" },
+              })
+            : response({ content: JSON.stringify(final) });
+        }
         if (failure === "http") {
           return Response.json(
             { error: { message: "Private failure" } },
@@ -518,12 +574,25 @@ test.each(["http", "abort"])(
     });
     const result = await pending;
     expect(inspect.execute).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(budget.snapshot().modelCalls).toBe(2);
-    expect(result.status).toBe("failed");
-    expect(result.errors[0].code).toBe(
-      failure === "abort" ? "limit_reached" : "model_failed",
-    );
+    const calls = failure === "incomplete" ? 3 : 2;
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    expect(budget.snapshot().modelCalls).toBe(calls);
+    if (failure === "incomplete") {
+      expect(result).toMatchObject({ status: "success", output: final });
+      const request = JSON.parse(String(fetch.mock.calls[2][1]?.body));
+      expect(request.messages).toContainEqual(
+        expect.objectContaining({
+          role: "tool",
+          tool_call_id: "inspect-step",
+          content: expect.stringContaining("Compact page overview"),
+        }),
+      );
+    } else {
+      expect(result.status).toBe("failed");
+      expect(result.errors[0].code).toBe(
+        failure === "abort" ? "limit_reached" : "model_failed",
+      );
+    }
   },
 );
 

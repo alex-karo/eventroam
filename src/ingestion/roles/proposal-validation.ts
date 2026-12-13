@@ -82,24 +82,63 @@ export function replyReferences(value: unknown, key: string): unknown[] {
   });
 }
 
-export function requireKnownReferences(
+function invalidReference(
   owner: GroupOwner,
   raw: unknown,
   key: string,
   ids: readonly string[],
   description: string,
-) {
-  if (
-    replyReferences(raw, key).some(
-      (id) => typeof id !== "string" || !ids.includes(id),
-    )
-  ) {
-    failProposal(
-      `${owner}: unknown ${description} reference`,
-      undefined,
-      owner === "location" ? "location_failed" : "invalid_candidate",
-    );
+): ResearchError | undefined {
+  const invalid = replyReferences(raw, key).filter(
+    (id) => typeof id !== "string" || !ids.includes(id),
+  );
+  if (!invalid.length) {
+    return;
   }
+  const labels = [...new Set(invalid)]
+    .filter(
+      (id) => typeof id === "string" && /^s\d{1,8}(?:-e\d{1,8})?$/.test(id),
+    )
+    .slice(0, 5);
+  const label = labels.length ? ` ${labels.join(", ")}` : "";
+  return {
+    code: owner === "location" ? "location_failed" : "invalid_candidate",
+    stage: owner === "location" ? "location" : "validation",
+    message: `${owner}: unknown ${description} reference${label}`,
+    field: key,
+  };
+}
+
+export function requireKnownReferences(
+  ...args: Parameters<typeof invalidReference>
+) {
+  const error = invalidReference(...args);
+  if (error) {
+    throw new RepairFailure(error);
+  }
+}
+
+export function invalidProposalReferences(
+  owner: GroupOwner,
+  raw: unknown,
+  corpus: FrozenCorpus,
+) {
+  return [
+    invalidReference(
+      owner,
+      raw,
+      "evidenceIds",
+      corpus.evidence.map(({ id }) => id),
+      "evidence",
+    ),
+    invalidReference(
+      owner,
+      raw,
+      "sourceIds",
+      corpus.sources.map(({ id }) => id),
+      "source",
+    ),
+  ].filter((error) => error !== undefined);
 }
 
 function requireAssignedFields(
@@ -188,19 +227,9 @@ export function validateProposalBoundary(
   owner: GroupOwner,
   { reply, ctx }: GroupValidationInput,
 ) {
-  requireKnownReferences(
-    owner,
-    reply.raw,
-    "evidenceIds",
-    ctx.corpus.evidence.map(({ id }) => id),
-    "evidence",
-  );
-  requireKnownReferences(
-    owner,
-    reply.raw,
-    "sourceIds",
-    ctx.corpus.sources.map(({ id }) => id),
-    "source",
-  );
+  const [error] = invalidProposalReferences(owner, reply.raw, ctx.corpus);
+  if (error) {
+    throw new RepairFailure(error);
+  }
   requireAssignedFields(owner, reply.raw, ctx);
 }

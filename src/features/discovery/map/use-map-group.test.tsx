@@ -49,3 +49,37 @@ test("a late response cannot update a group reopened with the same cluster ID", 
   act(() => second[3](null, clusterMembers("third", "second")));
   expect(result.current.group?.members).toEqual(summaries.slice(1));
 });
+
+test("a closing animation cannot remove a reopened group", () => {
+  const { build } = testFixtures();
+  const summaries = ["first", "second"].map((id) => build.summary({ id }));
+  const trigger = document.createElement("button");
+  const group = { id: 1, count: 2, trigger };
+  const source = {
+    getClusterLeaves: vi.fn<GeoJSONSource["getClusterLeaves"]>(),
+  };
+  const { result } = renderHook(() => useMapGroup(summaries, () => {}));
+  const toggle = () => act(() => result.current.toggleGroup(group, source));
+  const load = () => {
+    const request = source.getClusterLeaves.mock.calls.at(-1)!;
+    act(() => request[3](null, clusterMembers("first", "second")));
+  };
+
+  toggle();
+  load();
+  toggle();
+  const closing = result.current.group;
+  assert(closing?.closing);
+  expect(result.current.isGroupOpen()).toBe(false);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+  toggle();
+  load();
+  act(() => result.current.finishClose(closing));
+  expect(result.current.group?.members).toEqual(summaries);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+  toggle();
+  act(() => result.current.dismissGroup());
+  expect(result.current.group).toBeNull();
+});

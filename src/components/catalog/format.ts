@@ -25,15 +25,16 @@ export function formatDate(date: string) {
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
 }
-export function dateRangeParts(start: string, end: string) {
+export function dateRangeParts(start: string, end: string, showYear = true) {
+  const format = showYear ? formatDate : formatDayAndMonth;
   if (start === end || start.slice(0, 4) !== end.slice(0, 4)) {
-    return [formatDate(start), formatDate(end)];
+    return [format(start), format(end)];
   }
   const first =
     start.slice(0, 7) === end.slice(0, 7)
       ? String(Number(start.slice(-2)))
       : formatDayAndMonth(start);
-  return [first, formatDate(end)];
+  return [first, format(end)];
 }
 export function dateRange(start: string, end: string) {
   const [first, last] = dateRangeParts(start, end);
@@ -50,7 +51,7 @@ export function placeName(
   compact = false,
 ) {
   const places = compact
-    ? [edition.locality || edition.administrativeArea || edition.venueName]
+    ? [edition.venueName, edition.locality || edition.administrativeArea]
     : [edition.venueName, edition.locality, edition.administrativeArea];
   return [
     ...new Set([...places, countryName(edition.countryCode)].filter(Boolean)),

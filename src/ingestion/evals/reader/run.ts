@@ -31,6 +31,7 @@ export async function executeReaderCase(
     experimentId,
   );
   try {
+    let remainingCalls = limits.readerCalls;
     const execution = await readSource({
       input: {
         assignment: {
@@ -45,8 +46,7 @@ export async function executeReaderCase(
       tracing,
       outputTokens: limits.readerOutputTokens,
       inputLimits: limits,
-      reserveCall: () => limits.readerCalls > 0,
-      reserveCorrection: () => limits.readerCalls > 1,
+      reserveCall: () => remainingCalls-- > 0,
     });
     if (execution.status === "not_run") {
       throw new ResearchLimitError("context");

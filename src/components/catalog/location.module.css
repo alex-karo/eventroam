@@ -1,0 +1,20 @@
+.note {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+}
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.line > .note {
+  flex: none;
+}

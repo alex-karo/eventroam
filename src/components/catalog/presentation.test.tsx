@@ -72,6 +72,7 @@ test("facts have readable dates, inclusive duration, country names, and decorati
   ).toContain("1 day");
   const place = renderToStaticMarkup(
     <Location
+      preview
       edition={{
         ...edition,
         venueName: null,
@@ -90,7 +91,7 @@ test("facts have readable dates, inclusive duration, country names, and decorati
 });
 
 test.each([
-  ["Test Region", "Test Region, Portugal"],
+  ["Test Region", "Festival grounds, Test Region, Portugal"],
   [null, "Festival grounds, Portugal"],
 ] as const)(
   "compact place without a locality (%s)",
@@ -363,7 +364,9 @@ test("Edition opening shows facts, price and booking links", () => {
       .map((_, el) => $(el).attr("href"))
       .get(),
   ).toEqual(edition.links.slice(1, 3).map((link) => link.url));
-  expect($(".edition-headline").children("h1 + .fact-tags")).toHaveLength(1);
+  expect($(".edition-key-facts ~ [aria-label='Classifications']")).toHaveLength(
+    1,
+  );
   const channels = booking.children(".external-links + .edition-channels");
   expect(channels.find(".edition-channel-row a").first().attr("href")).toBe(
     edition.links[0].url,
@@ -736,13 +739,24 @@ test("date ranges keep the year without repeated month text", () => {
 test("selected preview shows compact facts, short text, and named link icons", () => {
   const edition = {
     ...event().editions[0],
+    status: "announced" as const,
+    dateState: "provisional" as const,
     shortDescription: "Live music outdoors. Camping is available.",
     venueName: "Festival grounds",
     administrativeArea: "Test Region",
+    latitude: 38.7,
+    longitude: -9.1,
+    coordinatePrecision: "locality",
     terms: [
       { facet: "genre", name: "Electronic" },
       { facet: "topic", name: "Music" },
       { facet: "topic", name: "Wine" },
+      { facet: "genre", name: "Soul" },
+      { facet: "genre", name: "Folk" },
+      { facet: "genre", name: "Jazz" },
+      { facet: "genre", name: "Rock" },
+      { facet: "genre", name: "Blues" },
+      { facet: "genre", name: "Classical" },
     ],
     sizeEstimate: 5000,
     priceKind: "free",
@@ -772,18 +786,22 @@ test("selected preview shows compact facts, short text, and named link icons", (
     ),
   );
   const card = $('[aria-label="Selected edition details"]');
-  expect(card.text()).toContain("Electronic");
   expect(card.text()).toContain("≈5,000 people");
   expect(card.text()).toContain("Tickets: Free");
-  expect(card.text()).toContain("Test Valley, Portugal");
-  expect(card.text()).not.toMatch(/Festival grounds|Test Region|Scheduled/);
+  expect(card.text()).toContain("Festival grounds, Test Valley, Portugal");
+  expect(card.text()).not.toMatch(
+    /Test Region|Scheduled|Announced|Tentative dates|Approximate location/,
+  );
+  const tags = card.find('ul[aria-label="Classifications"] li');
   expect(
-    card
-      .find('ul[aria-label="Classifications"] li')
+    tags
+      .slice(0, -1)
       .map((_, tag) => $(tag).text())
       .get(),
-  ).toEqual(["Music", "Wine", "Electronic"]);
-  expect(card.find("#selected-edition-more > p").text()).toBe(
+  ).toEqual(["Music", "Wine", "Electronic", "Soul", "Folk", "Jazz", "Rock"]);
+  expect(tags.last().find('[aria-hidden="true"]').text()).toBe("+2");
+  expect(tags.last().attr("title")).toBe("Blues, Classical");
+  expect(card.find('[aria-label="Edition information"] > p').text()).toBe(
     edition.shortDescription,
   );
   const external = card.find('footer [aria-label="External links"] a');
@@ -796,25 +814,92 @@ test("selected preview shows compact facts, short text, and named link icons", (
   expect(external.eq(2).attr("href")).toBe("https://facebook.com/example");
   expect(external.text()).toBe("");
   expect(card.find('a[href="https://instagram.com/example"]')).toHaveLength(0);
-  expect(card.find("footer > a").text()).toContain("View festival");
+  expect(card.find("footer > a").text().trim()).toBe("Details");
+  expect(card.find('button[aria-label$=" details"]')).toHaveLength(1);
+  expect(card.find('header button[aria-label="Close details"]')).toHaveLength(
+    1,
+  );
+  expect(card.find("header h2").text()).toBe(edition.eventName);
+  expect(card.find("header h2 a")).toHaveLength(0);
+  const info = card.find('[aria-label="Edition information"]');
+  expect(info.find("time").first().attr("datetime")).toBe(edition.startsOn);
   expect(
-    card.find('button[aria-label="Expand details"]').attr("aria-expanded"),
-  ).toBe("false");
-  expect(card.find('button[aria-label="Close details"]')).toHaveLength(1);
-  const pageLinks = card.find("header h2 a, footer > a");
-  expect(pageLinks).toHaveLength(2);
-  pageLinks.each((_, link) => {
-    expect($(link).attr("target")).toBe("_blank");
-    expect($(link).attr("rel")).toBe("noopener noreferrer");
-    expect($(link).attr("href")).not.toContain("discovery=");
-  });
+    info.find('.fact > button[aria-label="Tentative dates"] + .date-facts'),
+  ).toHaveLength(1);
+  expect(
+    info.find(
+      '.fact > button[aria-label="Approximate location"] + span [title="Festival grounds, Test Valley, Portugal"]',
+    ),
+  ).toHaveLength(1);
+  const content = info.text();
+  expect(content.indexOf("Music")).toBeLessThan(content.indexOf("2 days"));
+  expect(content.indexOf("2 days")).toBeLessThan(
+    content.indexOf("Test Valley, Portugal"),
+  );
+  const pageLink = card.find("footer > a");
+  expect(pageLink).toHaveLength(1);
+  expect(pageLink.attr("target")).toBe("_blank");
+  expect(pageLink.attr("rel")).toBe("noopener noreferrer");
+  expect(pageLink.attr("href")).not.toContain("discovery=");
+});
+
+test("the preview shows the eighth classification as a full label", () => {
+  const edition = {
+    ...event().editions[0],
+    shortDescription: null,
+    terms: [
+      { facet: "topic", name: "Arts" },
+      { facet: "topic", name: "Music" },
+      ...["Blues", "Funk", "Jazz", "Reggae", "Rock"].map((name) => ({
+        facet: "genre",
+        name,
+      })),
+      { facet: "format", name: "Open-air" },
+    ],
+  };
+  const $ = load(
+    renderToStaticMarkup(
+      <SelectedPreview
+        detailState={{ status: "ready", id: edition.id, data: edition }}
+        panelRef={createRef<HTMLElement>()}
+        onClose={() => undefined}
+        onRetry={() => undefined}
+        now={new Date("2026-10-01")}
+      />,
+    ),
+  );
+  const tags = $('ul[aria-label="Classifications"] > li');
+  expect(tags).toHaveLength(8);
+  expect(tags.last().text()).toBe("Open-air");
+  expect($('[aria-label="Edition information"] > p')).toHaveLength(0);
 });
 
 test.each([
-  {
-    kinds: ["instagram", "official_site", "ticketing"],
-    expected: ["Official site", "Tickets", "Instagram"],
+  ["announced", "2028-04-01", "Past edition"],
+  ["postponed", "2026-10-01", "Postponed"],
+  ["cancelled", "2026-10-01", "Cancelled"],
+] as const)(
+  "inline preview shows relevant status for %s on %s",
+  (status, today, expected) => {
+    const edition = { ...event().editions[0], status };
+    const $ = load(
+      renderToStaticMarkup(
+        <SelectedPreview
+          inline
+          detailState={{ status: "ready", id: edition.id, data: edition }}
+          panelRef={createRef<HTMLElement>()}
+          onClose={() => undefined}
+          onRetry={() => undefined}
+          now={new Date(today)}
+        />,
+      ),
+    );
+
+    expect($(".edition-state").text()).toBe(expected);
   },
+);
+
+test.each([
   {
     kinds: ["x", "youtube", "instagram", "tiktok", "facebook"],
     expected: ["Facebook", "Instagram", "YouTube"],
@@ -851,24 +936,21 @@ test.each([
   },
 );
 
-test.each([null, "  "])(
-  "selected preview omits missing short text (%s)",
-  (shortDescription) => {
-    const edition = { ...event().editions[0], shortDescription };
-    const $ = load(
-      renderToStaticMarkup(
-        <SelectedPreview
-          detailState={{ status: "ready", id: edition.id, data: edition }}
-          panelRef={createRef<HTMLElement>()}
-          onClose={() => undefined}
-          onRetry={() => undefined}
-          now={new Date("2026-10-01")}
-        />,
-      ),
-    );
-    expect($("#selected-edition-more > p")).toHaveLength(0);
-  },
-);
+test("selected preview omits blank short text", () => {
+  const edition = { ...event().editions[0], shortDescription: "  " };
+  const $ = load(
+    renderToStaticMarkup(
+      <SelectedPreview
+        detailState={{ status: "ready", id: edition.id, data: edition }}
+        panelRef={createRef<HTMLElement>()}
+        onClose={() => undefined}
+        onRetry={() => undefined}
+        now={new Date("2026-10-01")}
+      />,
+    ),
+  );
+  expect($('[aria-label="Edition information"] > p')).toHaveLength(0);
+});
 
 test.each([
   ["Detailed text.", "Short text.", "Detailed text.", "Short text."],
@@ -985,7 +1067,7 @@ test("An edition without links, a price, or ticket categories has no actions are
       />,
     ),
   );
-  expect(page(".edition-booking, .edition-headline .fact-tags")).toHaveLength(
+  expect(page(".edition-booking, [aria-label='Classifications']")).toHaveLength(
     0,
   );
 });

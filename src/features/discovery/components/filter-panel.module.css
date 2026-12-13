@@ -5,12 +5,16 @@
   padding: 0;
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--panel-radius);
   background: white;
   box-shadow: var(--panel-shadow);
 }
 .filterPanel:not([open]) {
   display: none;
+}
+.filterPanel[open],
+.filterPanel[open]::backdrop {
+  animation: var(--catalog-reveal, none);
 }
 .filterPanel::backdrop {
   background: #14132166;
@@ -38,7 +42,7 @@
 }
 .filterPanel .filterClearAll {
   min-height: 44px;
-  padding: 6px;
+  padding: 10px 8px;
   border: 0;
   margin-left: auto;
   color: var(--muted);
@@ -68,7 +72,8 @@
 .filterPanel .filterClose {
   flex: none;
   min-height: 36px;
-  width: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   font-size: 22px;
@@ -120,7 +125,6 @@
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
-  transition: border-color 120ms ease;
 }
 .filterInputPair {
   display: grid;
@@ -326,7 +330,19 @@
   border-color: var(--accent);
 }
 @media (max-width: 740px) {
+  .filterPanel,
+  .filterPanel
+    :is(
+      .filterShortcuts button,
+      .filterActions button,
+      .filterClose,
+      .filterClearAll,
+      .filterRangeClear
+    ) {
+    border-radius: 0;
+  }
   .filterActions {
+    border-radius: 0;
     padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
   .filterInputPair {
@@ -373,9 +389,6 @@
     gap: 0;
   }
 }
-.filterPanel {
-  border-radius: var(--panel-radius);
-}
 .filterPanel
   :where(
     .filterGroups button,
@@ -387,15 +400,6 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-}
-.filterPanel .filterClose {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-}
-.filterPanel .filterClearAll {
-  padding: 10px 8px;
 }
 @media (max-width: 420px) {
   .filterPanel .filterGroups button > :global(.fact-icon) {

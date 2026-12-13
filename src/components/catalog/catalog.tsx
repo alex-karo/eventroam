@@ -1,6 +1,6 @@
-import type { ReactElement } from "react";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import { durationDays, isPastEdition } from "@/catalog/domain/dates";
+import { FactUncertainty } from "./fact-uncertainty";
 import { Icon } from "./icons";
 import {
   basePrice,
@@ -8,17 +8,25 @@ import {
   placeName,
   scheduleStatusLabels,
 } from "./format";
+import locationStyles from "./location.module.css";
 
 export function Dates({
   edition,
+  tentativeIndicator = "text",
 }: Readonly<{
   edition: Pick<PublicEdition, "startsOn" | "endsOn" | "status" | "dateState">;
+  tentativeIndicator?: "text" | "icon";
 }>) {
-  const days = durationDays(edition.startsOn, edition.endsOn);
   const [first, last] = dateRangeParts(edition.startsOn, edition.endsOn);
+  const tentative = edition.dateState === "provisional";
+  const days = durationDays(edition.startsOn, edition.endsOn);
   return (
     <p className="fact">
-      <Icon name="calendar" />
+      {tentative && tentativeIndicator === "icon" ? (
+        <FactUncertainty kind="date" />
+      ) : (
+        <Icon name="calendar" />
+      )}
       <span className="date-facts">
         {edition.status === "postponed" && (
           <>
@@ -33,7 +41,7 @@ export function Dates({
             </>
           )}
         </span>
-        {edition.dateState === "provisional" && (
+        {tentative && tentativeIndicator === "text" && (
           <span className="date-badge">Tentative dates</span>
         )}
         <span className="fact-duration">
@@ -45,32 +53,39 @@ export function Dates({
 }
 export function Location({
   edition,
-  showPrecision = false,
-  showUnmapped = true,
-  compact = false,
+  preview = false,
   address,
 }: Readonly<{
   edition: PublicEdition;
-  showPrecision?: boolean;
-  showUnmapped?: boolean;
-  compact?: boolean;
+  preview?: boolean;
   address?: string;
 }>) {
   const located = edition.latitude !== null && edition.longitude !== null;
+  const approximate = located && edition.coordinatePrecision !== "exact";
+  const place = placeName(edition, preview);
   return (
     <p className="fact">
-      <Icon name="place" />
-      <span>
-        {placeName(edition, compact)}
+      {preview && approximate ? (
+        <FactUncertainty kind="location" />
+      ) : (
+        <Icon name="place" />
+      )}
+      <span className={preview ? locationStyles.line : undefined}>
+        {preview ? (
+          <span className={locationStyles.name} title={place}>
+            {place}
+          </span>
+        ) : (
+          place
+        )}
         {address && <span className="fact-venue-address">{address}</span>}
-        {showPrecision &&
-          located &&
-          edition.coordinatePrecision !== "exact" &&
-          " · Approximate location"}
-        {showUnmapped && !located && (
+        {preview && !located && (
           <>
             {" "}
-            <span className="location-note" title="Map location unavailable">
+            <span
+              className={locationStyles.note}
+              title="Map location unavailable"
+            >
               · Not mapped
             </span>
           </>
@@ -92,15 +107,41 @@ export function Attendance({
     </p>
   );
 }
+
+const languageNames = new Intl.DisplayNames("en", { type: "language" });
+
+export function TalkLanguages({
+  languages,
+}: Readonly<{ languages: PublicEdition["languages"] }>) {
+  if (!languages?.length) {
+    return null;
+  }
+  return (
+    <p className="fact">
+      <Icon name="languages" />
+      <span>
+        <span className="sr-only">Talk languages: </span>
+        <span>
+          {languages.map((code) => languageNames.of(code)).join(", ")}
+        </span>
+      </span>
+    </p>
+  );
+}
+
 export function Status({
   edition,
-  now = new Date(),
-  showScheduled = true,
-}: Readonly<{ edition: PublicEdition; now?: Date; showScheduled?: boolean }>) {
-  const schedule =
-    showScheduled || edition.status !== "scheduled"
-      ? scheduleStatusLabels[edition.status]
-      : null;
+  now,
+  showAnnounced = true,
+}: Readonly<{
+  edition: PublicEdition;
+  now: Date;
+  showAnnounced?: boolean;
+}>) {
+  const hideSchedule =
+    edition.status === "scheduled" ||
+    (edition.status === "announced" && !showAnnounced);
+  const schedule = hideSchedule ? null : scheduleStatusLabels[edition.status];
   const past = isPastEdition(edition, now) ? "Past edition" : null;
   const label = [schedule, past].filter(Boolean).join(" · ");
 
@@ -112,21 +153,17 @@ export function TicketPrice({
   edition,
   now = new Date(),
   showLabel = true,
-  className,
-  fallback = null,
 }: Readonly<{
   edition: PublicEdition;
   now?: Date;
   showLabel?: boolean;
-  className?: string;
-  fallback?: ReactElement | null;
 }>) {
   const price = basePrice(edition);
   if (!price) {
-    return fallback;
+    return null;
   }
   return (
-    <p className={className ? `fact ${className}` : "fact"}>
+    <p className="fact">
       <Icon name="ticket" />
       <span>
         {showLabel && (
@@ -152,38 +189,47 @@ export function TicketPrice({
 }
 export function Terms({
   terms,
-  firstFacet = "genre",
-  scrollable = false,
+  firstFacet,
+  limit = terms.length,
 }: Readonly<{
   terms: PublicEdition["terms"];
   firstFacet?: "genre" | "topic";
-  scrollable?: boolean;
+  limit?: number;
 }>) {
-  return terms.length > 0 ? (
-    <ul
-      className="fact-tags"
-      aria-label="Classifications"
-      tabIndex={scrollable ? 0 : undefined}
-    >
-      {terms
-        .toSorted(
-          (a, b) =>
-            Number(b.facet === firstFacet) - Number(a.facet === firstFacet),
-        )
-        .map((term) => (
-          <li
-            className={
-              term.facet === "genre" || term.facet === "topic"
-                ? `term-${term.facet}`
-                : "term-general"
-            }
-            key={`${term.facet}:${term.name}`}
-          >
-            {term.name}
-          </li>
-        ))}
+  if (terms.length === 0) {
+    return null;
+  }
+  const sorted = firstFacet
+    ? terms.toSorted(
+        (a, b) =>
+          Number(b.facet === firstFacet) - Number(a.facet === firstFacet),
+      )
+    : terms;
+  const visibleCount = sorted.length === limit + 1 ? sorted.length : limit;
+  const hidden = sorted.slice(visibleCount);
+  const moreTerms = hidden.map(({ name }) => name).join(", ");
+  return (
+    <ul className="fact-tags" aria-label="Classifications">
+      {sorted.slice(0, visibleCount).map((term) => (
+        <li
+          className={
+            term.facet === "genre" || term.facet === "topic"
+              ? `term-${term.facet}`
+              : "term-general"
+          }
+          key={`${term.facet}:${term.name}`}
+        >
+          {term.name}
+        </li>
+      ))}
+      {hidden.length > 0 && (
+        <li title={moreTerms}>
+          <span aria-hidden="true">+{hidden.length}</span>
+          <span className="sr-only">More classifications: {moreTerms}</span>
+        </li>
+      )}
     </ul>
-  ) : null;
+  );
 }
 export function Size({
   edition,
