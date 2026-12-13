@@ -24,7 +24,6 @@ it("treats a rendered 403 as a render failure that permits fallback", async () =
   await expect(
     getLightpandaResponse(target, {
       endpoint,
-      maxBytes: 1024,
       resolver,
     }),
   ).rejects.toMatchObject({
@@ -61,25 +60,13 @@ function mockHtmlPage(evaluate: EvaluateHtml, contentType = "text/html") {
   return readHtml;
 }
 
-it.each(["renderer", "studio"] as const)(
-  "rejects oversized UTF-8 HTML in %s",
-  async (where) => {
-    const outerHTML = "<html>é</html>";
-    const readHtml = mockHtmlPage((read, limit) =>
-      where === "renderer" ? read({ outerHTML }, limit) : outerHTML,
-    );
-    await expect(
-      getLightpandaResponse(target, {
-        endpoint,
-        maxBytes: outerHTML.length,
-        resolver,
-      }),
-    ).rejects.toMatchObject({ message: "oversized_response" });
-    expect(readHtml).toHaveReturnedWith(
-      where === "renderer" ? null : outerHTML,
-    );
-  },
-);
+it("rejects oversized UTF-8 HTML returned by the renderer", async () => {
+  const outerHTML = `<html>${"é".repeat(5 * 512 * 1024)}</html>`;
+  mockHtmlPage(() => outerHTML);
+  await expect(
+    getLightpandaResponse(target, { endpoint, resolver }),
+  ).rejects.toMatchObject({ message: "oversized_response" });
+});
 
 it.each([0, 1])(
   "applies the 5 MiB DOM limit with %i extra bytes",
@@ -87,11 +74,9 @@ it.each([0, 1])(
     vi.stubEnv("LIGHTPANDA_URL", endpoint);
     const start = "<html><p>Festival dates</p><!--";
     const end = "--></html>";
-    const outerHTML =
-      start +
-      "x".repeat(5 * 1024 * 1024 + extra - start.length - end.length) +
-      end;
-    mockHtmlPage((read, limit) => read({ outerHTML }, limit));
+    const padding = "x".repeat(5 * 1024 * 1024 - start.length - end.length - 1);
+    const outerHTML = start + padding + (extra ? "é" : "x") + end;
+    const readHtml = mockHtmlPage((read, limit) => read({ outerHTML }, limit));
     const page = await readPage(target, {
       budget: createResearchBudget(),
       resolver,
@@ -104,6 +89,7 @@ it.each([0, 1])(
       }),
     });
     if (extra) {
+      expect(readHtml).toHaveReturnedWith(null);
       expect(page).toMatchObject({ status: "failed", reasonCode: "http_403" });
     } else {
       expect(page).toMatchObject({

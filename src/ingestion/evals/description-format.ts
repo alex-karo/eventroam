@@ -52,13 +52,14 @@ export async function assessDescriptionFormat(
   }
   result.model = decision.model;
   for (const field of descriptionFields) {
-    if (questions[field]) {
-      const score = decision.scores[field];
-      if (score !== undefined) {
-        result.fields[field] = score;
-      } else {
-        result.error = "OpenRouter returned an invalid or missing answer";
-      }
+    if (!questions[field]) {
+      continue;
+    }
+    const score = decision.scores[field];
+    if (score === undefined) {
+      result.error = "OpenRouter returned an invalid or missing answer";
+    } else {
+      result.fields[field] = score;
     }
   }
   return result;

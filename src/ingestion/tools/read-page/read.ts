@@ -120,7 +120,6 @@ async function tryLightpanda(
       direct.finalUrl,
       {
         endpoint,
-        maxBytes: MAX_LIGHTPANDA_DOM_BYTES,
         signal: options.signal,
         resolver: options.resolver,
       },
@@ -154,7 +153,7 @@ async function extractLightpandaSource(
   );
   if (
     (!extracted.markdown.trim() && !extracted.maps.length) ||
-    (extracted.needsJavascript &&
+    (extracted.renderHtml !== undefined &&
       !(await hasUsablePageContent(
         extracted,
         response.finalUrl,
@@ -270,7 +269,7 @@ async function tryRenderedFallback(
   const needsRender =
     !extracted ||
     (response.status === 200 &&
-      extracted.needsJavascript &&
+      extracted.renderHtml !== undefined &&
       (response.contentType.includes("text/html") ||
         response.contentType.includes("application/xhtml+xml")));
   if (result.method !== "http" || !needsRender) {
@@ -471,7 +470,7 @@ export async function readPage(
   if (extracted) {
     result.markdown = extracted.markdown;
     result.status = "ok";
-    if (extracted.needsJavascript && result.method === "http") {
+    if (extracted.renderHtml !== undefined && result.method === "http") {
       result.reasonCode = "javascript_required";
     }
   } else {

@@ -4,10 +4,15 @@ import { OpenRouterError } from "@openrouter/sdk/models/errors";
 
 export const decisionModel = "perplexity/pplx-decider-v1.3:free";
 export const decisionClassifierId = "openrouter-decisions";
+const requestFailed = "OpenRouter decision request failed";
 
-class DecisionHttpError extends Error {
-  constructor(status: number) {
-    super(`OpenRouter returned HTTP ${status}`);
+class DecisionRequestError extends Error {
+  constructor(status?: number) {
+    super(
+      status === undefined
+        ? requestFailed
+        : `OpenRouter returned HTTP ${status}`,
+    );
   }
 }
 
@@ -18,8 +23,9 @@ export async function scoreDecisions(
 ): Promise<
   { model: string; scores: Partial<Record<string, number>> } | { error: string }
 > {
+  const entries = Object.entries(questions);
   const typedQuestions = Object.fromEntries(
-    Object.entries(questions).map(([name, instructions]) => [
+    entries.map(([name, instructions]) => [
       name,
       { type: "boolean" as const, instructions },
     ]),
@@ -45,7 +51,7 @@ export async function scoreDecisions(
                   model: decisionModel,
                   state,
                   questions: Object.fromEntries(
-                    Object.entries(questions).map(([name, instructions]) => [
+                    entries.map(([name, instructions]) => [
                       name,
                       { type: "noul", instructions },
                     ]),
@@ -55,20 +61,19 @@ export async function scoreDecisions(
               { signal: abortSignal },
             )
             .catch((error: unknown) => {
-              if (error instanceof OpenRouterError && error.statusCode >= 400) {
-                throw new DecisionHttpError(error.statusCode);
-              }
-              throw new Error("OpenRouter decision request failed");
+              // SDK errors can include the original request body.
+              const status =
+                error instanceof OpenRouterError && error.statusCode >= 400
+                  ? error.statusCode
+                  : undefined;
+              throw new DecisionRequestError(status);
             });
           return {
             response: { modelId: model },
             warnings: [],
-            usage: {
-              inputTokens: usage.inputTokens,
-              outputTokens: usage.outputTokens,
-            },
+            usage,
             answers: Object.fromEntries(
-              Object.keys(questions).map((name) => {
+              entries.map(([name]) => {
                 const answer = answers[name];
                 return [
                   name,
@@ -101,9 +106,7 @@ export async function scoreDecisions(
   } catch (error) {
     return {
       error:
-        error instanceof DecisionHttpError
-          ? error.message
-          : "OpenRouter decision request failed",
+        error instanceof DecisionRequestError ? error.message : requestFailed,
     };
   }
 }

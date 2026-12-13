@@ -203,8 +203,6 @@ export function extractSource(
 ): {
   markdown: string;
   maps: MapReference[];
-  needsJavascript: boolean;
-  nonNavigationTextLength: number;
   renderHtml?: string;
 } {
   if (
@@ -220,16 +218,12 @@ export function extractSource(
     return {
       markdown: items.join("\n\n").trim(),
       maps: [],
-      needsJavascript: false,
-      nonNavigationTextLength: 0,
     };
   }
   if (contentType.includes("text/plain")) {
     return {
       markdown: body.replace(/\r\n?/g, "\n").trim(),
       maps: [],
-      needsJavascript: false,
-      nonNavigationTextLength: 0,
     };
   }
 
@@ -302,11 +296,11 @@ export function extractSource(
     )
     .remove()
     .end();
-  const contentText = clean(contentBody.text());
-  const needsJavascript =
-    hasApplicationScripts && contentText.length < MIN_SCRIPTED_TEXT_CHARS;
   let renderHtml: string | undefined;
-  if (needsJavascript) {
+  if (
+    hasApplicationScripts &&
+    clean(contentBody.text()).length < MIN_SCRIPTED_TEXT_CHARS
+  ) {
     // Keep mount and loading markers. The Markdown already has the link URLs.
     const renderAttributes = new Set(["id", "class", "role", "aria-busy"]);
     contentBody.find("*").each((_index, element) => {
@@ -316,9 +310,8 @@ export function extractSource(
         }
       }
     });
-    renderHtml = contentBody
-      .html()
-      ?.replace(/<!--[\s\S]*?-->/g, "")
+    renderHtml = (contentBody.html() ?? "")
+      .replace(/<!--[\s\S]*?-->/g, "")
       .replace(/>\s+</g, "><")
       .trim()
       .slice(0, 3_000);
@@ -360,8 +353,6 @@ export function extractSource(
   return {
     markdown: parts.join("\n\n").trim(),
     maps,
-    needsJavascript,
-    nonNavigationTextLength: contentText.length,
     renderHtml,
   };
 }

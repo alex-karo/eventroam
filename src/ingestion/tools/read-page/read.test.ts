@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 import { createResearchBudget } from "../../runtime/budget";
 import { readPage } from "./read";
-import { extractSource } from "./extract";
 import { createSourceSession } from "../session";
 import {
   assertPublicUrl,
@@ -850,11 +849,6 @@ describe("readPage", () => {
       model: "fixture",
       limits: budget.limits,
     };
-    const extracted = extractSource(html, sourceUrl, "text/html");
-    expect(extracted.nonNavigationTextLength).toBeLessThan(200);
-    if (html.includes("<img")) {
-      expect(extracted.nonNavigationTextLength).toBe(0);
-    }
     const firecrawlRequest = mockResponse(html);
     const sources = createSourceSession(budget, config, [], {
       readPage: (url, options) =>
