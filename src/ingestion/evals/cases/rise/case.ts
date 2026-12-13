@@ -31,7 +31,7 @@ export const riseCase = {
     todayUtc: "2026-11-07",
     provenance: {
       kind: "captured-adapted",
-      note: "The 2026-11-07 preview for run 9be40a73-a241-4dcb-b96f-0b6eadbacbb3 captured the official pages, a search result for the 2025 page, and normalized Geoapify responses. The Markdown files retain the canonical source bodies without the application headers. Failed reads use empty Markdown. The seed uses the saved 2025 and 2026 Editions, their saved dates and points, and suite terms. It omits saved ticket data and shared social links so the case can check their handling from these captures. A 2026-11-09 HTTP capture adds the dated Santa Ski page from the official 2025 gallery. The production HTML converter supplies its Markdown. Fixed historical searches return this photo page first.",
+      note: "The 2026-11-07 preview for run 9be40a73-a241-4dcb-b96f-0b6eadbacbb3 captured the official pages, a search result for the 2025 page, and normalized Geoapify responses. The Markdown files retain the canonical source bodies without the application headers. Failed reads use empty Markdown. The seed uses the saved 2025 and 2026 Editions, their saved dates and points, and suite terms. It omits saved ticket data and shared social links so the case can check their handling from these captures. A 2026-11-09 HTTP capture adds the dated Santa Ski page from the official 2025 gallery. The production HTML converter supplies its Markdown. Fixed historical searches return this photo page first. A 2026-12-10 production HTTP read adds the official /Gallery page with the 2025 aftermovie. The saved pages use the live /Gallery destination for their gallery navigation links. Their other content and the eval date stay fixed. A 2026-12-13 browser capture follows the photo archive entrance to 2025 Highlights. Its Markdown records the rendered text and all visible link targets. This fresh capture replaces the earlier HTTP 503 record for 2025 Highlights.",
     },
     input: refreshInput(eventId, "full"),
     initial: {
@@ -126,6 +126,11 @@ export const riseCase = {
         { status: "failed", reasonCode: "oversized_response" },
       ),
       sourceReplay(
+        `${website}Gallery`,
+        "2026-12-10T23:13:51.494Z",
+        "gallery.md",
+      ),
+      sourceReplay(
         `${website}book-rise-2026-tickets`,
         "2026-11-07T03:29:34.812Z",
         "tickets.md",
@@ -156,10 +161,10 @@ export const riseCase = {
         { method: "firecrawl" },
       ),
       sourceReplay(
-        "https://www.gallery.rise-festival.com/2025/highlights/",
-        "2026-11-07T03:31:16.915Z",
-        "unavailable.md",
-        { status: "failed", reasonCode: "http_503" },
+        "https://www.gallery.rise-festival.com/",
+        "2026-12-13T03:42:45.722Z",
+        "gallery-2025-highlights.md",
+        { finalUrl: "https://www.gallery.rise-festival.com/2025/highlights/" },
       ),
       sourceReplay(
         "https://www.gallery.rise-festival.com/2025/gallery/",

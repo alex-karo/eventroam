@@ -116,7 +116,6 @@ function fixture(returnedPaths?: ReadonlySet<string>) {
       links: {
         event: { socials: {} },
         currentOrNextEdition: {},
-        omitted: [],
         checks: [],
         unresolved: [],
       },
@@ -206,7 +205,6 @@ it.each([true, false])(
       links: {
         event: { socials: {} },
         currentOrNextEdition: {},
-        omitted: [],
         checks: [],
         unresolved: [
           withEditionKey
@@ -338,7 +336,6 @@ it("rejects cross-role fields and removed reference fields", () => {
       event: { socials: {} },
       currentOrNextEdition: {},
       tickets: {},
-      omitted: [],
       checks: [],
       unresolved: [],
     }).success,
@@ -771,7 +768,6 @@ it.each(["description", "shortDescription", "description check"] as const)(
       links: {
         event: { socials: {} },
         currentOrNextEdition: {},
-        omitted: [],
         checks: [],
         unresolved: [],
       },

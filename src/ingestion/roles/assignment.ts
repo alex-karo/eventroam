@@ -129,7 +129,7 @@ export function buildAssignment(
         instruction:
           key === "currentAnnouncement"
             ? currentAnnouncement
-            : `Collect dated history or recap passages and their completion statements. General decides which programme is the latest completed ${eventType}; do not require its result before completing collection. Do not audit every archive year.`,
+            : `Collect evidence that a past ${eventType} took place. General selects the latest completed Edition. Do not audit every archive year.`,
       })),
       ...fields.map((field) => ({
         key: field.key,

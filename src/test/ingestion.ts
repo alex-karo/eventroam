@@ -185,7 +185,6 @@ export function fixtureRoleGenerator(
     return {
       event: { socials: {} },
       currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
-      omitted: [],
       checks,
       unresolved: [],
     };

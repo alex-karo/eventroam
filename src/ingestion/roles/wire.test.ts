@@ -126,7 +126,6 @@ test("validates Classification and Links optional transport fields", async () =>
       },
     },
     currentOrNextEdition: { tickets: null },
-    omitted: [],
     checks: [],
     unresolved: [],
   };

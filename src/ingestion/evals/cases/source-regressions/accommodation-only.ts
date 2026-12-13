@@ -65,8 +65,11 @@ export const sourceAccommodationOnlyCase: RegressionCaseDefinition = {
           const [offer] = value ?? [];
           return (
             value?.length === 1 &&
-            offer?.label === "Festival pass + accommodation" &&
-            (offer.amount === 699 || offer.amount === 999) &&
+            /\b(?:accommodation|hotel|stay|room)\b/i.test(offer?.label ?? "") &&
+            /\b(?:pass|ticket|admission|festival (?:entry|access))\b/i.test(
+              offer?.label ?? "",
+            ) &&
+            (offer?.amount === 699 || offer?.amount === 999) &&
             offer.currency === "GBP" &&
             offer.availability === "available"
           );

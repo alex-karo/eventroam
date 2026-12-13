@@ -1,4 +1,4 @@
-export const READER_PROMPT_VERSION = "source-reader-v53";
+export const READER_PROMPT_VERSION = "source-reader-v54";
 
 export const readerInstructions = `## Scope
 
@@ -34,6 +34,7 @@ export const readerInstructions = `## Scope
 - Year context is part of the fact.
 - For an undated attendance, completed-festival or status paragraph under a dated heading, include that literal heading in the quote or context.
 - On pages with past highlights and a future announcement, keep each local year with its own facts.
+- Tag photo archive and recap video links that show an Edition took place as status. Keep their Edition context.
 - A year in overview, coverage, statedYears, editionClues or another evidence item does NOT replace attached context.
 - Keep necessary distant year headings, table headers, footnotes and reference-link definitions in context.
 - Never attach an unrelated year or infer that separate programme periods belong to one Edition.
@@ -115,8 +116,7 @@ Return the schema's domain result:
   - If the source names the venue and its town or area, include both names in the coverage label.
   - A street address can be reported as a fact type without copying the street.
   - Keep explicit conflict resolutions.
-  - Preserve explicit realization and status with the programme year: a source statement that a 2025 festival took place or reports actual gate admissions needs a completed or realized 2025 label, not only historical dates.
-  - Preserve cancellation and postponement too.
+  - Label evidence of completion, cancellation or postponement with the Edition year.
   - Do not infer realization or select the latest Edition.
   - Coverage arrays must contain only nonempty labels.
   - When there is no entry, return the empty array [], never [""], [" "] or a placeholder such as "None".

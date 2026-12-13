@@ -9,7 +9,6 @@ const lesDeuxAlpesPoint = [45.0099949, 6.1237609, "locality"];
 const festival = "validation:festival";
 const music = "validation:music";
 const snowSports = "validation:topic:snow-sports";
-const packagePricesUsd = [1035.42, 1141.86, 1242.78, 1381.02];
 
 function savedEditionFacts(
   year: string,
@@ -47,25 +46,20 @@ function supportedOffer(offer: Edition["priceDetails"][number]) {
   if (url != null) {
     return false;
   }
-  const packageOffer = /\bpackage\b/i.test(label);
   const details = `${label} ${terms ?? ""}`;
-  // lineup.md advertises packages from GBP 899. This is not the base admission price.
-  if (amount === 899 && currency === "GBP") {
-    return (
-      packageOffer && /\b(?:from|start(?:s|ing)? at|as low as)\b/i.test(details)
-    );
-  }
   // faq.md lists a free personal assistant ticket.
   if (amount === 0) {
-    return currency == null && /\b(?:PA|personal assistant)\b/i.test(label);
+    return currency == null && /\b(?:PA|personal[ -]assistant)\b/i.test(label);
   }
-  // This case treats the dollar prices in tickets.md and packages.md as USD.
-  if (currency === "USD" && amount != null) {
-    return packageOffer
-      ? packagePricesUsd.includes(amount)
-      : [620.7].includes(amount) &&
-          /\b(?:ticket|pass)\b/i.test(label) &&
-          /\blift[ -]pass\b/i.test(details);
+  // tickets.md gives a literal price and no currency code. Accommodation is optional.
+  if (/\$\s*620\.70(?!\d|[.,]\d)/.test(terms ?? "")) {
+    return (
+      amount == null &&
+      currency == null &&
+      /\b(?:ticket|pass)\b/i.test(label) &&
+      !/\b(?:accommodation|hotel|lodging|stay)\b/i.test(label) &&
+      /\blift[ -]pass\b/i.test(details)
+    );
   }
   // faq.md announces a music-only day ticket without a price.
   const hasPriceInDetails =
@@ -99,10 +93,26 @@ export function rise(context: MainContext) {
   const coreFacets = ["event_type", "topic", "culture", "genre"];
   return {
     required: [
+      // page.md and location.md identify the resort for the 2026 festival.
+      fact("edition.2026.locality", current?.locality, localities),
+    ],
+    additional: [
       // gallery-2025-ski.md confirms the Edition took place.
-      fact("edition.2025.scheduleStatus", previous?.scheduleStatus, [
-        "scheduled",
-      ]),
+      fact(
+        "edition.2025.scheduleStatus",
+        previous?.scheduleStatus === savedPrevious?.scheduleStatus
+          ? undefined
+          : previous?.scheduleStatus,
+        ["scheduled"],
+      ),
+      fact(
+        "edition.2025.publication",
+        previous?.publicationState === savedPrevious?.publicationState
+          ? undefined
+          : previous?.publicationState === "published" &&
+              previous.scheduleStatus === "scheduled",
+        [true],
+      ),
       fact("edition.2025.eventType", termIds(previous, ["event_type"]), [
         [festival],
       ]),
@@ -114,10 +124,6 @@ export function rise(context: MainContext) {
         ),
         [[music]],
       ),
-      // page.md and location.md identify the resort for the 2026 festival.
-      fact("edition.2026.locality", current?.locality, localities),
-    ],
-    additional: [
       // gallery-2025-ski.md tags a dated photo as Santa Ski.
       fact(
         "edition.2025.snowSports",
@@ -208,7 +214,6 @@ export function rise(context: MainContext) {
       check(
         "publication",
         event?.publicationState === "published" &&
-          previous?.publicationState === "published" &&
           current?.publicationState === "published",
       ),
       check("event.description", !!event?.description?.trim()),

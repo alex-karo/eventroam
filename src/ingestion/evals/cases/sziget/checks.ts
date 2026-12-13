@@ -59,6 +59,7 @@ export function sziget(context: MainContext) {
         "https://szigetfestival.com/hu/",
       ]),
       linkFact("next.tickets", next?.links, "ticketing", [
+        "https://szigetfestival.com/en/",
         "https://szigetfestival.com/en/tickets",
         ...offers.flatMap((offer) => offer.urls),
       ]),

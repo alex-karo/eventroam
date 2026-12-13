@@ -180,7 +180,6 @@ test("Ingestion maps grouped facts and reasons without renaming the saved Event"
           },
         },
         currentOrNextEdition: {},
-        omitted: [],
         checks: [],
         unresolved: [],
       },
@@ -518,7 +517,6 @@ test("Links clear only the official website and keep other link kinds", async ()
         currentOrNextEdition: {},
         checks: [],
         unresolved: [],
-        omitted: [],
       }),
     },
   });
@@ -555,7 +553,6 @@ test.each([
           currentOrNextEdition: {},
           checks: [],
           unresolved: [],
-          omitted: [],
         }),
       },
     });
@@ -589,7 +586,6 @@ test("writer rejection rolls back links, data, audit entries and receipts togeth
         currentOrNextEdition: {},
         checks: [],
         unresolved: [],
-        omitted: [],
       }),
     },
   });

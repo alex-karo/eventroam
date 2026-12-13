@@ -84,7 +84,7 @@ export function providerRole(body: ObjectValue) {
   if (fields.decisions) {
     return "editor";
   }
-  if (fields.omitted) {
+  if (fields.event) {
     return "links";
   }
   if (fields.previousEdition) {

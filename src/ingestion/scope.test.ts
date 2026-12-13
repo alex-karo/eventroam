@@ -298,7 +298,6 @@ test("ticket-link-only updates a saved Edition without Tickets or Location", asy
       links: async (_role, prompt) => ({
         event: { socials: {} },
         currentOrNextEdition: { tickets: set("https://example.org/tickets") },
-        omitted: [],
         checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
         unresolved: [],
       }),

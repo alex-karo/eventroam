@@ -12,6 +12,21 @@ const website = "https://fete-des-vinsdebandol.fr/";
 const officialPage = "https://www.fete-des-vinsdebandol.fr/";
 const geocodingProvenance =
   "Normalized Geoapify replies captured in the production Location trace on 2026-11-26.";
+const bandolLocality = candidate({
+  latitude: 43.1357717,
+  longitude: 5.7523647,
+  placeId:
+    "51cfa854e46b02174059759c91f760914540f00101f901485c120000000000c0020892030642616e646f6c",
+  label: "Bandol, PAC, France",
+  name: "Bandol",
+  countryCode: "FR",
+  locality: "Bandol",
+  address: "Bandol",
+  objectType: "locality",
+  originalType: "city",
+  category: "administrative",
+  confidence: 1,
+});
 
 function checkEdition(report: RegressionContext["report"], eventRef: string) {
   const editions = report.operations.filter(
@@ -141,27 +156,12 @@ export const bandolAddCase = {
         ],
         geocodingProvenance,
       ),
+      forward("Bandol, France", "FR", [bandolLocality], geocodingProvenance),
       forward(
-        "Bandol, France",
+        "Bandol, Var, France",
         "FR",
-        [
-          candidate({
-            latitude: 43.1357717,
-            longitude: 5.7523647,
-            placeId:
-              "51cfa854e46b02174059759c91f760914540f00101f901485c120000000000c0020892030642616e646f6c",
-            label: "Bandol, PAC, France",
-            name: "Bandol",
-            countryCode: "FR",
-            locality: "Bandol",
-            address: "Bandol",
-            objectType: "locality",
-            originalType: "city",
-            category: "administrative",
-            confidence: 1,
-          }),
-        ],
-        geocodingProvenance,
+        [bandolLocality],
+        "The eval trace used this query for the same town. Replay reuses the captured locality result.",
       ),
     ],
     provenance: {

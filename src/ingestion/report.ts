@@ -422,6 +422,9 @@ function findingExplanation(
   finding: CheckFinding | undefined,
   question: ResearchQuestion | undefined,
 ) {
+  if (field.startsWith("links.") && finding && question) {
+    return [...new Set([question.message, finding.explanation])].join("\n");
+  }
   if (homeScope !== "it" || field !== "classification" || !finding || !corpus) {
     return question?.message ?? finding?.explanation;
   }

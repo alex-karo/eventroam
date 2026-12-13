@@ -1,10 +1,5 @@
 import { z } from "zod";
-import {
-  change,
-  checksSchema,
-  questionsSchema,
-  reasonSchema,
-} from "../contracts";
+import { change, checksSchema, questionsSchema } from "../contracts";
 
 const link = change(z.url().refine((value) => /^https?:\/\//.test(value)));
 export const linksOutputSchema = z.strictObject({
@@ -20,9 +15,6 @@ export const linksOutputSchema = z.strictObject({
     }),
   }),
   currentOrNextEdition: z.strictObject({ tickets: link.optional() }).nullable(),
-  omitted: z
-    .array(z.strictObject({ url: z.url(), reason: reasonSchema }))
-    .max(100),
   checks: checksSchema,
   unresolved: questionsSchema,
 });

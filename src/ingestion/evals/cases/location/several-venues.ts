@@ -1,5 +1,6 @@
 import type { LocationCaseDefinition } from "../../location";
-import { pointChanged, pointQuestion, replacePoint } from "./assertions";
+import { pointChanged, replacePoint } from "./assertions";
+import { check } from "../../checks";
 import { locationInput, newTarget, locationEvidence } from "./fixture";
 import { candidate, forward } from "../geocoding";
 import { refreshInput } from "../fixture";
@@ -172,7 +173,14 @@ export const locationSeveralVenuesCase: LocationCaseDefinition = {
   evaluate: ({ edition }) => {
     const target = edition("ageas-cooljazz-2027");
     return [
-      pointQuestion(target),
+      check(
+        "location.unresolved.coordinates",
+        !!target &&
+          !target.unresolved.some(
+            (question) => question.field === "coordinates",
+          ),
+        "A point for the confirmed town does not need a separate venue question",
+      ),
       pointChanged(target, {
         latitude: 38.6968919,
         longitude: -9.4204495,

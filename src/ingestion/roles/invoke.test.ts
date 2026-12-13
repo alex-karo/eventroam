@@ -96,7 +96,6 @@ it("reads a tool-free Links revision when the wire schema fails", async () => {
     event: { website: null, socials: {} },
     currentOrNextEdition: { tickets: null },
     checks: [],
-    omitted: [],
     unresolved: [],
   };
   const revised = { ...initial, currentOrNextEdition: { tickets: 12 } };

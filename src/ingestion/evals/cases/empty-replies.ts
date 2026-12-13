@@ -9,7 +9,6 @@ export function emptyLinksReply(): LinksOutput {
   return {
     event: { socials: {} },
     currentOrNextEdition: {},
-    omitted: [],
     checks: [],
     unresolved: [],
   };

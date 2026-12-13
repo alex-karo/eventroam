@@ -255,7 +255,6 @@ export class ProposalRepairs {
     const links = (this.raw("links") as LinksOutput | undefined) ?? {
       event: { socials: {} },
       currentOrNextEdition: null,
-      omitted: [],
       checks: [],
       unresolved: [],
     };
