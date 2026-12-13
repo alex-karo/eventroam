@@ -13,7 +13,7 @@ import {
   programmeSettingRule,
 } from "../classification/rules";
 
-export const EDITOR_PROMPT_VERSION = "proposal-review-v110";
+export const EDITOR_PROMPT_VERSION = "proposal-review-v111";
 
 const commonReview = `## Scope
 

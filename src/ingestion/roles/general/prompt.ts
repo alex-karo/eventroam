@@ -6,7 +6,7 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v59";
+export const GENERAL_PROMPT_VERSION = "general-facts-v60";
 
 const selectionChecks = `## Assigned checks
 

@@ -1,4 +1,4 @@
-export const READER_PROMPT_VERSION = "source-reader-v54";
+export const READER_PROMPT_VERSION = "source-reader-v56";
 
 export const readerInstructions = `## Scope
 
@@ -58,6 +58,7 @@ export const readerInstructions = `## Scope
 ## Official links
 
 - Collect official links from factual blocks first.
+- Keep the official ticket overview link even when the page also has links for individual offers.
 - Each destination needs only one retained literal link.
 - Add relevant official website, social and ticket links from navigation or footers only when the destination is not already retained.
 - Select the full Markdown link with its label.
@@ -110,7 +111,7 @@ Return the schema's domain result:
   - Name collected facts and necessary scope, not quotations, prices or URLs.
   - Keep any qualification that changes whether more collection is needed, such as whether admission requires booking.
   - Date coverage must explicitly distinguish a complete programme date range from a month/year-only announcement; do not summarize a complete range only as an announced Edition.
-  - If a programme moves, write both actual date ranges in one found label, such as "2028 main programme moved from 10–12 June to 17–19 June".
+  - Give each date correction its own found label. State the confirmed range and the range it replaces or rejects.
   - In identity and location coverage, include the explicit country when the source states it; a venue name alone must not hide a collected country.
   - Location coverage must distinguish a festival venue, address or map point from a town or country alone or an organizer office.
   - If the source names the venue and its town or area, include both names in the coverage label.

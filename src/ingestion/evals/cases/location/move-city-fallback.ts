@@ -64,6 +64,12 @@ export const locationMoveCityFallbackCase: LocationCaseDefinition = {
         portasCandidates,
         "Locality response captured in the 2026-10-26 PortAmérica v6 ingestion run; reused from cemetery-correction.json. It does not identify the new venue.",
       ),
+      forward(
+        "Portas, Pontevedra, Galicia, Spain",
+        "ES",
+        portasCandidates,
+        "Synthetic query variant for the same locality. Reuses the captured Portas candidates.",
+      ),
     ],
     sources: [],
   },
