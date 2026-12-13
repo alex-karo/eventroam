@@ -253,7 +253,7 @@ Set `OPENROUTER_API_KEY` for the separate description format scorer. Then run `p
 
 To run Classification through OpenCode Go, also set `OPENCODE_GO_KEY` and add `--model opencode-go/gpt-6-luna` to the command.
 
-The case requires the expected category IDs in any order without extra or duplicate IDs. Both replacement texts must omit the festival name. The detailed text must have three to five sentences and the short text one or two. Each must score at least 80% against the current format in PPLX Decider. A missing text or unavailable decision fails this case. The CLI prints the categories and both results. The experiment stores the Classification execution and checks. Research, Reader, Editor, and the catalog writer do not run.
+The case requires the expected category IDs in any order without extra or duplicate IDs. Both replacement texts must omit the festival name. The short text must have one or two sentences. Each text must score at least 80% against the current format in PPLX Decider. A missing text or unavailable decision fails this case. The CLI prints the categories and both results. The experiment stores the Classification execution and checks. Research, Reader, Editor, and the catalog writer do not run.
 
 ## Review failures before changing expectations
 

@@ -42,7 +42,6 @@ function links(website?: unknown, tickets?: unknown) {
   return {
     event: { website, socials: {} },
     currentOrNextEdition: { tickets },
-    omitted: [],
     ...diagnostics,
   };
 }

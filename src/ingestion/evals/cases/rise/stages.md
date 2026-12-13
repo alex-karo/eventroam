@@ -41,7 +41,7 @@ Les 2 Alpes France
 - [LINEUP](https://www.rise-festival.com/line-up)
 - [ADVENTURE](https://www.rise-festival.com/adventure)
 - [STAGES & PARTIES](https://www.rise-festival.com/stages-parties)
-- [GALLERY](https://www.rise-festival.com/gallery)
+- [GALLERY](https://www.rise-festival.com/Gallery)
 
 - [PLAN](https://www.rise-festival.com/stages-parties)
 - [EXTRAS](https://www.rise-festival.com/rf26-extras)
@@ -167,7 +167,7 @@ Do something different with your December. Sign off from reality early this year
   - [Lineup](https://www.rise-festival.com/line-up)
   - [Stages & Parties](https://www.rise-festival.com/stages-parties)
   - [Adventure](https://www.rise-festival.com/adventure)
-  - [Gallery](https://www.rise-festival.com/gallery)
+  - [Gallery](https://www.rise-festival.com/Gallery)
 - Plan & Book
   - [Book Rise](https://www.rise-festival.com/book-rise-festival-2026)
   - [How to Book](https://www.rise-festival.com/how-to-book-2026)

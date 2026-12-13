@@ -244,6 +244,7 @@ test("a ticket link repair leaves the ticket price question open", () => {
   const ticketsPath = "currentOrNextEdition.fields.tickets";
   const linkPath = "currentOrNextEdition.fields.links.tickets";
   const message = "The conflicting offers remain unclear.";
+  const ambiguousLink = "https://example.com/checkout may cover only one day.";
   run.input = {
     mode: "refresh",
     eventId: "fest",
@@ -282,13 +283,23 @@ test("a ticket link repair leaves the ticket price question open", () => {
     data.specialists[owner] = {
       ...data.general,
       output: {
-        checks: fixtureChecks([path]),
+        checks: fixtureChecks([path]).map((finding) =>
+          owner === "links"
+            ? { ...finding, explanation: ambiguousLink }
+            : finding,
+        ),
         unresolved: [{ field: "tickets", editionKey: "2027", message }],
       },
     };
   }
   const priceQuestion = { field: ticketsPath, editionKey: "2027", message };
   data.unresolved = [priceQuestion, { ...priceQuestion, field: linkPath }];
+  expect(buildResearchReport(data, run).scopeResults.fields).toContainEqual(
+    expect.objectContaining({
+      path: linkPath,
+      explanation: `${message}\n${ambiguousLink}`,
+    }),
+  );
   run.repairs = [
     {
       path: linkPath,

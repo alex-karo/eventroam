@@ -380,7 +380,6 @@ it("returns Roskilde tickets with the exact note and preserves the approved link
           "event.fields.links.socials.other",
           "currentOrNextEdition.fields.links.tickets",
         ]),
-        omitted: [],
         unresolved: [],
       },
     },
@@ -500,7 +499,6 @@ function ticketLinkReply(body: ProviderRequest, revision: boolean) {
       "event.fields.links.socials.other",
       "currentOrNextEdition.fields.links.tickets",
     ]),
-    omitted: [],
     unresolved: [],
   });
 }
@@ -656,6 +654,7 @@ it.each(["instagram", "event.fields.links.socials.instagram"])(
   "keeps the Event links check open after repairing the website (%s)",
   async (field) => {
     const url = "https://example.org/festival";
+    const candidateUrl = "https://www.instagram.com/another-example-fest/";
     const f = fixture(`Example Fest 2027. Official website: ${url}`);
     const path = "event.fields.links.website";
     const question = { field, message: "The Instagram account is uncertain." };
@@ -683,8 +682,14 @@ it.each(["instagram", "event.fields.links.socials.instagram"])(
             "event.fields.links.socials.x",
             "event.fields.links.socials.other",
             "currentOrNextEdition.fields.links.tickets",
-          ]),
-          omitted: [],
+          ]).map((check) =>
+            check.check === "event.fields.links.socials.instagram"
+              ? {
+                  ...check,
+                  explanation: `The account ${candidateUrl} may be for another festival.`,
+                }
+              : check,
+          ),
           unresolved: index ? [] : [question],
         }),
       { editor },
@@ -700,7 +705,7 @@ it.each(["instagram", "event.fields.links.socials.instagram"])(
       field: "event.fields.links.socials.instagram",
     });
     expect(result.unresolved).toContainEqual({
-      message: `event.fields.links.socials.instagram: ${question.message}`,
+      message: expect.stringContaining(candidateUrl),
     });
     expect(f.saved().links).toContainEqual(expect.objectContaining({ url }));
   },
@@ -768,7 +773,6 @@ it.each(["approve", "reject"] as const)(
             "event.fields.links.socials.other",
             "currentOrNextEdition.fields.links.tickets",
           ]),
-          omitted: [],
           unresolved: [],
         },
       },
@@ -1280,7 +1284,6 @@ it.each([
               evidenceIds: invalidEvidence && index ? ["missing"] : [],
             }))
             .filter((check) => !index || !socialPaths.includes(check.check)),
-          omitted: [],
           unresolved: [],
         });
       },
@@ -1722,7 +1725,6 @@ function dateReturnFixture(
           "event.fields.links.socials.other",
           "currentOrNextEdition.fields.links.tickets",
         ]),
-        omitted: [],
         unresolved: [],
       },
     },

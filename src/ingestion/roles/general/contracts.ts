@@ -94,7 +94,7 @@ export const generalOutputSchema = z.discriminatedUnion("decision", [
     previousEdition: targetSchema
       .nullable()
       .describe(
-        "Latest actually completed Edition, or null when completion is not established. Never return an unsupported saved candidate with empty evidence. Explain that uncertainty in checks and unresolved.",
+        "Latest actually completed Edition, or null when completion is not established. Never return an unsupported saved candidate with empty evidence. Explain a concrete conflict or unclear candidate in the assigned check.",
       ),
     currentOrNextEdition: targetSchema
       .nullable()

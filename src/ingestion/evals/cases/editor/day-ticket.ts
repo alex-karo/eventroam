@@ -319,7 +319,6 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
               ["s1-e3", "s2-e2", "s2-e3", "s2-e4", "s2-e5", "s2-e6", "s2-e7"],
             ),
           },
-          omitted: [],
           checks: [],
           unresolved: [],
         },

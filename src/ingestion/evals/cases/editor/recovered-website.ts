@@ -193,7 +193,6 @@ export const editorRecoveredWebsiteCase: RegressionCaseDefinition = {
             ),
           },
           currentOrNextEdition: {},
-          omitted: [],
           checks: [],
           unresolved: [],
         },

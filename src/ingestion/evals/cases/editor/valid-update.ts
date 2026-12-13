@@ -375,7 +375,6 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
               ["s1-e3", "s4-e2"],
             ),
           },
-          omitted: [],
           checks: [],
           unresolved: [],
         },

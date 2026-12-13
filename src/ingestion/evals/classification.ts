@@ -7,6 +7,7 @@ import {
 import type { ResearchContext } from "../research/context";
 import type { Targets } from "../roles/general/contracts";
 import type { ClassificationOutput } from "../roles/classification/contracts";
+import type { classificationEvidenceTopics } from "../roles/classification/evidence";
 import type { RoleExecution } from "../roles/invoke";
 import { check, scenarioResult, type Check } from "./checks";
 import {
@@ -184,14 +185,17 @@ async function scoreClassificationDescriptions(
     if (!text) {
       continue;
     }
-    const [min, max] = field === "description" ? [3, 5] : [1, 2];
-    const count = [...sentenceSegmenter.segment(text)].length;
+    if (field === "shortDescription") {
+      const count = [...sentenceSegmenter.segment(text)].length;
+      checks.push(
+        check(
+          "shortDescription.length",
+          count >= 1 && count <= 2,
+          `Expected one or two sentences. Received ${count}.`,
+        ),
+      );
+    }
     checks.push(
-      check(
-        `${field}.length`,
-        count >= min && count <= max,
-        `Expected ${min}–${max} sentences. Received ${count}.`,
-      ),
       check(
         `${field}.festivalName`,
         !text.toLowerCase().includes(festivalName),
@@ -207,6 +211,7 @@ export async function scoreClassification(
   execution: RoleExecution<ClassificationOutput>,
   terms: ResearchContext["terms"],
   evidence: Evidence[],
+  classificationTopics?: ReturnType<typeof classificationEvidenceTopics>,
 ) {
   const { output } = execution;
   const fixture = item.classification;
@@ -235,7 +240,9 @@ export async function scoreClassification(
     const cited = evidence.filter(({ id }) =>
       proposal.evidenceIds.includes(id),
     );
-    const citationChecks = checkEvidence(citationRequirement.evidence, cited);
+    const citationChecks = checkEvidence(citationRequirement.evidence, cited, {
+      classification: classificationTopics,
+    });
     checks.push(
       check(
         `${classification.path}.evidence`,

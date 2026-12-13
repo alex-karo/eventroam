@@ -36,9 +36,7 @@ export const classificationOutputSchema = z.strictObject({
       .trim()
       .min(1)
       .max(2000)
-      .describe(
-        "Current format and atmosphere in three to five sentences. Omit the Event name.",
-      ),
+      .describe("Current format and atmosphere. Omit the Event name."),
   ).optional(),
   shortDescription: change(
     z

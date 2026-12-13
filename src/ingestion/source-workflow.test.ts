@@ -179,7 +179,6 @@ async function fixture(
           socials: {},
         },
         currentOrNextEdition: {},
-        omitted: [],
         checks,
         unresolved: [],
       };

@@ -1,46 +1,31 @@
-import { boundary, returnInstructions } from "../prompts";
+import {
+  boundary,
+  returnInstructions,
+  ticketLinkPriorityRule,
+} from "../prompts";
 
-export const LINKS_PROMPT_VERSION = "public-links-v29";
+export const LINKS_PROMPT_VERSION = "public-links-v32";
 
-export const linksInstructions = `## Scope
+export const linksInstructions = `## Official links
 
-- Select only the assigned public URL slots. Assess links independently of ticket prices.
-- Use permissions.fields and assignedChecks for the exact allowed slots and check keys. Omit unassigned slots. Return event with socials: {} when no Event link slot is assigned. Saved links do not expand the assignment.
-
-## Official links
-
-- Use source context to verify that the destination is official and applies to the correct Event or Edition.
-- Copy the supplied destination URL. Keep its scheme, host and path. Do not add or remove www. A familiar spelling does not establish an alias.
-- Preserve meaningful query parameters. Remove tracking only when there is a clear purpose. Never invent a destination.
-- Use a set action for a verified URL unless it is already saved as official in the correct assigned slot.
-- Set the website slot when its verified URL is saved as unofficial or under a different link kind, even if the URL text is the same.
-- For each supported official social slot, propose its URL or explain the material ambiguity. Do not claim verification for a slot you omit without an explanation.
-- Do not publish articles, maps, source pages, office contacts or unrelated same-brand pages as miscellaneous links.
+- Assign links independently of ticket prices. The event object has an empty socials object when no social link is proposed.
+- Check that the destination is official and applies to the correct Event or Edition. Copy the supplied scheme, host, and path. Keep meaningful query parameters. Remove tracking only when there is a clear purpose.
+- Keep a working official link in the correct slot when evidence shows that it is equivalent. Set the supported URL if the correct slot is absent, unofficial, or wrong. A link saved under another kind does not fill the official slot.
+- If direct evidence shows that the saved destination is wrong for this slot, set a supported replacement. Clear only when none is supported and cite the evidence against the saved URL. The absence of a new link or ticket shop does not justify clear. If the inspected saved page still fits the slot, keep it.
+- Do not use the other social slot for articles, maps, source pages, office contacts, or unrelated same-brand pages.
 
 ## Ticket links
 
-- Apply the assigned admission scope when selecting a ticket link. Use the current official ticket overview when it lists applicable admission options. Copy its inspected finalUrl even if all purchase links lead to product checkouts.
-- When a language variant is archived for another year, prefer the official current-year destination that the page identifies. Use it even if the current checkout does not load.
-- If there is no supported overview, one distinct supported product destination may be the Edition ticket link. Count each destination once, even if several anchors point to it.
-- An official link can support a checkout URL even when you cannot read the checkout. An unread checkout cannot support ticket prices.
-- Preserve historical ticket links. Do not return per-offer URLs.
+${ticketLinkPriorityRule}
+- Follow the assigned admission scope and use the selected Edition. Deduplicate anchors by destination. If several destinations are equally applicable, keep a correct saved link or leave the slot empty.
+- Explicitly free admission without booking needs no ticket link.
+- When this priority selects a checkout, a supported official anchor can establish it even if the checkout cannot be read. An archived page can establish a current link only when it clearly identifies that link for the selected Edition.
 
-## Checks and omissions
+## Checks
 
-- Verify an assigned slot when its evidence has been assessed and no material ambiguity remains, including when no URL is supported. Do not require proof that no such link exists. Source collection limits are recorded separately.
-- In omitted, list only materially ambiguous candidates for an assigned public slot. Give one short reason for each. Return [] if there are none.
-- Do not list routine navigation, articles, archives, maps, contacts, duplicate anchors or clearly unrelated URLs in omitted.
-
-## Example
-
-This example shows only the decision. Complete the required schema.
-
-- Input. Event link edits are allowed. The saved unofficial other link is https://www.cedarsound.example/. Inspected evidence gives https://cedarsound.example/en/ as the finalUrl of the official homepage.
-- Decision. Set event.website to https://cedarsound.example/en/ and cite the supporting evidence. Use the old www spelling or remove /en/ only if evidence supports that URL.
-
-## Shared evidence and finding rules
+- In the assigned check, name each materially ambiguous candidate URL and give a short reason. Use the candidate URL and reason in an owner question if that question is needed for the decision.
+- Omit routine navigation and unrelated links from the checks.
 
 ${boundary}
 
-## Return revisions
 ${returnInstructions}`;

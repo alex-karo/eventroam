@@ -235,7 +235,6 @@ test("restarted add skips a committed duplicate with two linked attempts and lat
           links: {
             event: { website: set("https://example.org/"), socials: {} },
             currentOrNextEdition: {},
-            omitted: [],
             checks: [],
             unresolved: [],
           },

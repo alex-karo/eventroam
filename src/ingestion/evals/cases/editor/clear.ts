@@ -197,7 +197,6 @@ export const editorClearCase: RegressionCaseDefinition = {
               ["s1-e1", "s1-e3", "s1-e4", "s1-e5"],
             ),
           },
-          omitted: [],
           checks: [],
           unresolved: [],
         },

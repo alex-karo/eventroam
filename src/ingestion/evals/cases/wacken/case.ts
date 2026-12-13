@@ -141,6 +141,12 @@ export const wackenCase = {
             `${localityProvenance} This explicit alias was observed in the main run on 2026-10-27; it returns the same locality fallback, not a venue match.`,
           ),
       ),
+      forward(
+        "Wacken, Schleswig-Holstein, Germany",
+        null,
+        [wackenLocality],
+        `${localityProvenance} Replay also accepts the observed query without a country filter.`,
+      ),
     ],
     todayUtc: "2026-10-30",
     provenance: {

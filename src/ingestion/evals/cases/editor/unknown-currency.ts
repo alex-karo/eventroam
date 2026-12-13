@@ -25,7 +25,7 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
     task: "Check editor unknown currency",
     provenance: {
       kind: "captured-research-editor-regression",
-      note: "Exact research handoff from the unknown-currency editor failure; original fictional source fixtures retained. Editor input now uses fixed source-backed Reader passages and explicit proposal citations. Research and Reader do not call a model.",
+      note: "Adapted research handoff from the unknown-currency editor failure. The selected offers isolate currency review. Editor input uses fixed source-backed Reader passages. Research and Reader do not call a model.",
     },
     sources: [
       soundTrailSource,
@@ -43,7 +43,7 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
       ),
     ],
     roleHandoff: fixedHandoff(
-      "Normalized source-known-offers-blocked-checkout research from narrow-current-verify-2026-10-15T11-47-11-170Z.json. The ticket terms retain the amount with unknown currency. The Edition ticket link uses the inspected overview. Fixed Reader passages are copied from source-backed artifacts from the standard-tier 2026-11-02 run. Captures: fc2d9fed-1ac5-4337-87fc-691723a3b0fc:s1. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings. Editor and eligible Location run live. Empty page-coverage lists isolate Editor review from Research navigation.",
+      "Adapted source-known-offers-blocked-checkout research from narrow-current-verify-2026-10-15T11-47-11-170Z.json. The ticket proposal retains the literal price with unknown currency and the sold-out pass. It omits the optional stay. The Edition ticket link uses the inspected overview. Fixed Reader passages come from the standard-tier 2026-11-02 run. Capture: fc2d9fed-1ac5-4337-87fc-691723a3b0fc:s1. Collection reads only the fixed pages. Editor and eligible Location run live. Empty page-coverage lists isolate Editor review from Research navigation.",
       [
         soundTrailReaderPage,
         { url: "https://sound-trail.example/checkout", sourceId: "s2" },
@@ -69,15 +69,7 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
                     currency: "GBP",
                     terms:
                       "Access to three paid concerts of the holder’s choice; does not cover the full programme. Other activities are free.",
-                    availability: "unknown",
-                  },
-                  {
-                    label: "Stay package",
-                    amount: 899,
-                    currency: "GBP",
-                    terms:
-                      "Includes lodging and the Three-concert pass only; does not include full-programme admission.",
-                    availability: "unknown",
+                    availability: "sold_out",
                   },
                   {
                     label: "All-programme pass",
@@ -88,7 +80,7 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
                 ],
                 basePrice: null,
               },
-              "The official page publishes these three offers and prices for the first two. The all-programme pass is a full-programme offer, but its currency is unspecified, so no reliable base price can be reported. The page says availability is not stated; checkout and extras are linked for remaining categories and offers, but could not be inspected.",
+              "The official page lists a sold-out GBP 9.99 three-concert pass and an all-programme pass at $615.35 with unknown currency and availability. The optional stay is excluded. The all-programme pass does not support a base price. The linked checkout and extras could not be inspected.",
               ["s1-e2", "s1-e3", "s1-e4", "s1-e5"],
             ),
           },
@@ -105,7 +97,6 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
               ["s1-e1", "s1-e2", "s1-e3"],
             ),
           },
-          omitted: [],
           checks: [],
           unresolved: [],
         },
@@ -126,25 +117,23 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
               (item) =>
                 item.label === "Three-concert pass" &&
                 Object.is(item.amount, 9.99) &&
-                item.currency === "GBP",
+                item.currency === "GBP" &&
+                item.availability === "sold_out",
             ) === true,
         ),
-        "Include the supported ticket offers for 2027",
+        "Keep the sold-out GBP 9.99 Three-concert pass",
       ),
       check(
-        "catalog.edition.2027.price_details.set.2",
-        changes.edition(
+        "catalog.edition.2027.price_details.exclude.optional_stay",
+        !changes.edition(
           { key: "2027" },
           "price_details",
           (value) =>
             value?.some(
-              (item) =>
-                item.label === "Stay package" &&
-                item.amount === 899 &&
-                item.currency === "GBP",
+              (item) => item.label === "Stay package" || item.amount === 899,
             ) === true,
         ),
-        "Include the supported ticket offers for 2027",
+        "Exclude the optional stay package",
       ),
       check(
         "catalog.edition.2027.price_details.set.3",
@@ -152,9 +141,16 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
           { key: "2027" },
           "price_details",
           (value) =>
-            value?.some((item) => item.label === "All-programme pass") === true,
+            value?.some(
+              (item) =>
+                item.label === "All-programme pass" &&
+                item.amount == null &&
+                item.currency == null &&
+                item.terms?.includes("$615.35") === true &&
+                item.availability === "unknown",
+            ) === true,
         ),
-        "Include the supported ticket offers for 2027",
+        "Keep the literal $615.35 on the All-programme pass with unknown currency and availability",
       ),
       check(
         "catalog.edition.2027.price_min_minor.preserve.1",
@@ -175,38 +171,13 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
         "Preserve 2027 base price currency",
       ),
       check(
-        "catalog.edition.2027.price_details.preserve.3",
-        !changes.edition(
+        "catalog.edition.2027.price_details.count",
+        changes.edition(
           { key: "2027" },
           "price_details",
-          (value) =>
-            value?.some((item) => Object.is(item.amount, 615.35)) === true,
+          (value) => value?.length === 2,
         ),
-        "Exclude unsupported ticket offers for 2027",
-      ),
-      check(
-        "catalog.edition.2027.price_details.preserve.4",
-        !changes.edition(
-          { key: "2027" },
-          "price_details",
-          (value) => value?.some((item) => item.currency === "USD") === true,
-        ),
-        "Exclude unsupported ticket offers for 2027",
-      ),
-      check(
-        "catalog.edition.2027.price_details.preserve.5",
-        !changes.edition(
-          { key: "2027" },
-          "price_details",
-          (value) =>
-            value?.some(
-              (item) =>
-                item.availability === "available" ||
-                item.availability === "sold_out" ||
-                item.availability === "closed",
-            ) === true,
-        ),
-        "Exclude unsupported ticket offers for 2027",
+        "Keep the two supported admission offers",
       ),
       researchStatus(context, "partial"),
       ...editionSlots(context, null, "2027"),

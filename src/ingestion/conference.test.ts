@@ -114,7 +114,6 @@ test("a reclaimed IT add job ignores a festival homonym and keeps its catalog an
         links: async (_role: string, prompt: string) => ({
           event: { website: set("https://example.org/"), socials: {} },
           currentOrNextEdition: {},
-          omitted: [],
           checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
           unresolved: [],
         }),

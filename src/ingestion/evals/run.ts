@@ -8,6 +8,7 @@ import {
   type ClassificationEvalCase,
 } from "./classification";
 import { runClassification } from "../roles/classification/agent";
+import { classificationEvidenceTopics } from "../roles/classification/evidence";
 import { assignedGroups } from "../groups";
 import { refreshScope } from "../roles/assignment";
 import { resolveSavedEditions } from "../roles/options";
@@ -148,6 +149,7 @@ export type EvalCaseOutput = {
 
 async function prepareClassificationEvidence(
   fixture: ClassificationEvalCase["classification"],
+  classificationTopics: ReturnType<typeof classificationEvidenceTopics>,
   currentDate: string,
   runtime: Pick<
     Parameters<typeof readSource>[0],
@@ -193,7 +195,9 @@ async function prepareClassificationEvidence(
           limitations.length === 0 &&
           evidence.length > 0,
       ),
-      ...checkEvidence(fixture.requirements, evidence),
+      ...checkEvidence(fixture.requirements, evidence, {
+        classification: classificationTopics,
+      }),
     ],
   };
 }
@@ -226,13 +230,18 @@ async function executeClassificationCase(
         signal: AbortSignal.timeout(config.limits.durationMs),
         tracing,
       };
+      const groups = assignedGroups(
+        refreshScope(item.input),
+        item.classification.targets,
+      );
+      const classificationTopics = classificationEvidenceTopics(groups);
       const { targets, corpus, readerChecks } =
         await prepareClassificationEvidence(
           item.classification,
+          classificationTopics,
           currentDate,
           runtime,
         );
-      const scope = refreshScope(item.input);
       const savedEvent = context.catalog.at(0);
       const classification = await runClassification(
         { ...runtime, deps: { client } },
@@ -243,7 +252,7 @@ async function executeClassificationCase(
           savedEditions: resolveSavedEditions(savedEvent, targets),
           currentDate,
           terms: context.terms,
-          groups: assignedGroups(scope, targets),
+          groups,
         },
       );
       const { score, descriptionFormat } = await scoreClassification(
@@ -251,6 +260,7 @@ async function executeClassificationCase(
         classification,
         context.terms,
         corpus.evidence,
+        classificationTopics,
       );
       return {
         classification,

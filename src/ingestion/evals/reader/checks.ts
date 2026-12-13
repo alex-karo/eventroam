@@ -22,9 +22,11 @@ export function evidenceRequirement(
 export function checkEvidence(
   requirements: EvidenceRequirement[],
   evidence: Evidence[],
+  topicsByRecipient: Partial<Record<Recipient, readonly Topic[]>> = {},
 ) {
   return requirements.map(({ name, recipient, passages }) => {
-    const selectedTopics: readonly Topic[] = roleEvidenceTopics[recipient];
+    const selectedTopics: readonly Topic[] =
+      topicsByRecipient[recipient] ?? roleEvidenceTopics[recipient];
     return check(
       `evidence.${name}`,
       evidence.some(

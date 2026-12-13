@@ -383,7 +383,6 @@ test("Studio rejects a current-scope Event link proposal", async () => {
     currentOrNextEdition: {},
     checks: [],
     unresolved: [],
-    omitted: [],
   };
   const deps = {
     ...f.deps,

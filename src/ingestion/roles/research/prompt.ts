@@ -1,4 +1,4 @@
-export const RESEARCH_PROMPT_VERSION = "source-navigation-v62";
+export const RESEARCH_PROMPT_VERSION = "source-navigation-v65";
 
 export const researchInstructions = `## Scope
 
@@ -36,7 +36,7 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
 
 ## Description sufficiency
 
-- Description needs enough evidence for three to five sentences: the current format, main programme types, two distinct features, and the participant role if a source indicates one.
+- For a festival description, collect the current format, the main parts of the programme, and the participant role if a source indicates one. Collect distinct features from those parts when available. Stop with less evidence when it already explains the format in full.
 - After each batch, name any missing aspect before reading more for description. Read another page only for that gap, a real conflict, or a specific lead for a change to the core format or setting.
 - Do not read every programme area, values page or translation for more examples. Stop description collection when these aspects are covered and no such lead remains.
 - Keep identity and country guards. Other assigned fields retain their own collection requirements.
@@ -72,7 +72,7 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
   - Leave the Event link blocker null for missing social accounts when no useful lead remains.
 - An inaccessible checkout can block assigned ticket checks.
 - An inspected official page that establishes the ticket URL completes that part of assigned ticket link checks.
-- For requested history, inspect useful known and linked archive, recap and attendance pages. A dated history passage completes collection of that source. No further archive lead means no remaining archive read; General decides whether the collected evidence establishes completion.
+- For requested history, follow useful leads such as news reports, photo archives and recap videos to collect evidence that the Edition took place.
 - Leave the assigned location blocker null if the country is known, only venue, locality, address or point details are missing, and no source acquisition gap remains.
 
 - Return only checks and unresolved entries shaped as {message} for distinct owner decisions.
