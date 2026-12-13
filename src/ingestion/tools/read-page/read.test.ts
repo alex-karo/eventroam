@@ -30,6 +30,7 @@ function decisionResponse(score: number, missingMainContent = 0.1) {
       usable_content: { type: "noul", noul: score },
       missing_main_content: { type: "noul", noul: missingMainContent },
     },
+    usage: { input_tokens: 100, output_tokens: 2 },
   });
 }
 
@@ -70,10 +71,9 @@ describe("readPage", () => {
     expect(lightpandaRequest).not.toHaveBeenCalled();
     expect(firecrawlRequest).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch.mock.calls[0]?.[0]).toBe(
-      "https://openrouter.ai/api/alpha/decisions",
-    );
-    const payload = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
+    const request = new Request(...fetch.mock.calls[0]!);
+    expect(request.url).toBe("https://openrouter.ai/api/alpha/decisions");
+    const payload = await request.json();
     expect(payload).toMatchObject({
       model: "perplexity/pplx-decider-v1.3:free",
       state: {

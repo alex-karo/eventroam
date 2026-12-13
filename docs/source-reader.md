@@ -30,7 +30,7 @@ If a successful HTTP response for a supported text format arrives compressed, th
 
 For uncompressed HTTP 200 HTML, the reader checks short pages with a script other than JSON-LD. The check applies when body text outside navigation has fewer than 200 characters. With `OPENROUTER_API_KEY` set, the reader sends up to 8,000 characters of extracted Markdown and 3,000 characters of body HTML to the OpenRouter Decisions model. The HTML has no scripts, comments, header, navigation, or footer. It keeps attributes that can identify app mounts and loading indicators.
 
-The request asks whether the page has usable event information and whether a substantial section still needs JavaScript. The reader keeps the direct response when the usable content score is at least 0.7 and the missing content score is below 0.8. The reader also uses this check on short Lightpanda results with scripts before it tries Firecrawl. An empty Markdown extraction or an unavailable decision uses the existing fallback.
+The request asks whether the page has usable event information and whether a substantial section still needs JavaScript. The reader keeps the direct response when the usable content score is at least 0.7 and the missing content score is below 0.8. The reader also uses this check on short Lightpanda results with scripts before it tries Firecrawl. An empty Markdown extraction or an unavailable decision uses the existing fallback. The SDK requires both token counts in the response.
 
 A successful Firecrawl HTML response has no minimum text length. The reader keeps its extracted content, including links from images with no ordinary body text. If fallback cannot run or fails, the direct page stays `ok` with `javascript_required`.
 

@@ -1,22 +1,9 @@
 import { Classifier } from "@mastra/core/classifier";
-import { z } from "zod";
+import { OpenRouter } from "@openrouter/sdk";
+import { OpenRouterError } from "@openrouter/sdk/models/errors";
 
 export const decisionModel = "perplexity/pplx-decider-v1.3:free";
 export const decisionClassifierId = "openrouter-decisions";
-
-const tokenCount = z.number().int().nonnegative().optional().catch(undefined);
-const decisionResponse = z.object({
-  model: z.string(),
-  answers: z.record(z.string(), z.unknown()),
-  usage: z
-    .object({ input_tokens: tokenCount, output_tokens: tokenCount })
-    .optional()
-    .catch(undefined),
-});
-const yesNoAnswer = z.object({
-  type: z.literal("noul"),
-  noul: z.number().min(0).max(1),
-});
 
 class DecisionHttpError extends Error {
   constructor(status: number) {
@@ -39,6 +26,10 @@ export async function scoreDecisions(
   );
   const timeout = AbortSignal.timeout(options.timeoutMs ?? 10_000);
   try {
+    const openrouter = new OpenRouter({
+      apiKey: options.apiKey,
+      retryConfig: { strategy: "none" },
+    });
     const classifier = new Classifier({
       id: decisionClassifierId,
       model: {
@@ -46,54 +37,46 @@ export async function scoreDecisions(
         provider: "openrouter",
         modelId: decisionModel,
         supportedQuestionTypes: ["boolean"],
-        async doDecide({ questions, abortSignal }) {
-          const response = await fetch(
-            "https://openrouter.ai/api/alpha/decisions",
-            {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${options.apiKey}`,
-                "Content-Type": "application/json",
+        async doDecide({ abortSignal }) {
+          const { model, answers, usage } = await openrouter.alpha.decisions
+            .create(
+              {
+                decisionsRequest: {
+                  model: decisionModel,
+                  state,
+                  questions: Object.fromEntries(
+                    Object.entries(questions).map(([name, instructions]) => [
+                      name,
+                      { type: "noul", instructions },
+                    ]),
+                  ),
+                },
               },
-              body: JSON.stringify({
-                model: decisionModel,
-                state,
-                questions: Object.fromEntries(
-                  Object.entries(questions).map(([name, { instructions }]) => [
-                    name,
-                    { type: "noul", instructions },
-                  ]),
-                ),
-              }),
-              signal: abortSignal,
-            },
-          );
-          if (!response.ok) {
-            throw new DecisionHttpError(response.status);
-          }
-          const decision = decisionResponse.safeParse(
-            await response.json().catch(() => undefined),
-          );
-          if (!decision.success) {
-            throw new Error("OpenRouter returned an invalid decision response");
-          }
-          const { model, answers, usage } = decision.data;
+              { signal: abortSignal },
+            )
+            .catch((error: unknown) => {
+              if (error instanceof OpenRouterError && error.statusCode >= 400) {
+                throw new DecisionHttpError(error.statusCode);
+              }
+              throw new Error("OpenRouter decision request failed");
+            });
           return {
             response: { modelId: model },
             warnings: [],
             usage: {
-              inputTokens: usage?.input_tokens,
-              outputTokens: usage?.output_tokens,
+              inputTokens: usage.inputTokens,
+              outputTokens: usage.outputTokens,
             },
             answers: Object.fromEntries(
               Object.keys(questions).map((name) => {
-                const probability = yesNoAnswer.safeParse(answers[name]).data
-                  ?.noul;
+                const answer = answers[name];
                 return [
                   name,
-                  probability === undefined
-                    ? { type: "refusal" as const }
-                    : { type: "boolean" as const, probability },
+                  answer?.type === "noul" &&
+                  answer.noul >= 0 &&
+                  answer.noul <= 1
+                    ? { type: "boolean" as const, probability: answer.noul }
+                    : { type: "refusal" as const },
                 ];
               }),
             ),
