@@ -1,5 +1,5 @@
 import { Mastra } from "@mastra/core/mastra";
-import { EntityType, SpanType } from "@mastra/core/observability";
+import { EntityType, SpanType, TokenMetrics } from "@mastra/core/observability";
 import type { DuckDBStore } from "@mastra/duckdb";
 import {
   MastraStorageExporter,
@@ -15,6 +15,7 @@ import {
   createApplicationLogger,
   type ResearchLogLevel,
 } from "../logging";
+import { decisionClassifierId, decisionModel } from "../openrouter-decisions";
 import { traceText } from "../tracing/labels";
 import { createDiagnostics, type Diagnose } from "./diagnostics";
 import { formatDuckDBSpan } from "./span-payload";
@@ -54,6 +55,28 @@ export class ResearchObservabilityExporter extends MastraStorageExporter {
   ) {
     if (!this.metricsEnabled) {
       return;
+    }
+    const { metric } = event;
+    const { costContext } = metric;
+    if (
+      metric.correlationContext?.entityId === decisionClassifierId &&
+      costContext?.model === decisionModel &&
+      costContext.costMetadata?.error === "no_matching_model" &&
+      (metric.name === TokenMetrics.TOTAL_INPUT ||
+        metric.name === TokenMetrics.TOTAL_OUTPUT)
+    ) {
+      return super.onMetricEvent({
+        ...event,
+        metric: {
+          ...metric,
+          costContext: {
+            ...costContext,
+            estimatedCost: 0,
+            costUnit: "USD",
+            costMetadata: { source: "free_model_rate" },
+          },
+        },
+      });
     }
     await super.onMetricEvent(event);
   }
