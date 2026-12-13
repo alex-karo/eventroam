@@ -1,4 +1,8 @@
-import { boundary, returnInstructions, ticketLinkPriorityRule } from "../prompts";
+import {
+  boundary,
+  returnInstructions,
+  ticketLinkPriorityRule,
+} from "../prompts";
 
 export const LINKS_PROMPT_VERSION = "public-links-v32";
 
