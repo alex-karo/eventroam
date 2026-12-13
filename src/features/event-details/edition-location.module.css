@@ -1,0 +1,53 @@
+.card {
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.venue {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px 15px 11px;
+}
+.venue > :global(.fact-icon) {
+  color: var(--accent);
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+}
+.venue p {
+  margin: 0;
+  line-height: 1.4;
+}
+.venueName {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.venue :global(.edition-venue-address) {
+  margin-top: 1px;
+  font-size: 0.9375rem;
+}
+.venue .venueNote {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.mapFooter {
+  padding: 0 15px 6px;
+}
+.mapFooter a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.mapFooter :global(.fact-icon) {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}

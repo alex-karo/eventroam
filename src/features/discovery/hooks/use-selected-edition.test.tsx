@@ -3,6 +3,7 @@ import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import { testFixtures } from "@/test/fixtures";
+import { SelectedPreview } from "../components/selected-preview";
 import { useSelectedEdition } from "./use-selected-edition";
 
 const edition: PublicEdition = {
@@ -167,12 +168,13 @@ function focusHarness() {
       <>
         <button data-origin>Open edition</button>
         <button data-fallback>Results</button>
-        {hook.selectedId && (
-          <section ref={hook.panelRef}>
-            <button style={{ display: "none" }}>Expand</button>
-            <button>Close</button>
-          </section>
-        )}
+        <SelectedPreview
+          detailState={hook.state}
+          panelRef={hook.panelRef}
+          onClose={hook.close}
+          onRetry={hook.select}
+          now={new Date("2026-10-01")}
+        />
       </>
     );
   }
@@ -186,14 +188,18 @@ function focusHarness() {
   return { view, origin, fallback, current: () => hook };
 }
 
-test("opening focuses the panel; changing selection inside it retains the original trigger", async () => {
-  fetchMock.mockResolvedValue(response());
+test("the preview gets focus and keeps the original trigger when the selection changes", async () => {
+  fetchMock
+    .mockResolvedValueOnce(response())
+    .mockResolvedValueOnce(response({ ...edition, id: "edition-2" }));
   const harness = focusHarness();
   harness.origin.focus();
   await act(async () => {
     await harness.current().select(edition.id);
   });
-  expect(document.activeElement).toBe(harness.view.getByText("Close"));
+  expect(document.activeElement).toBe(
+    harness.view.getByRole("button", { name: "Close details" }),
+  );
   await act(async () => {
     await harness.current().select("edition-2");
   });

@@ -2,6 +2,7 @@ import type { PublicEdition } from "@/catalog/read/contracts";
 import { placeName } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import { LocationMap } from "./location-map";
+import styles from "./edition-location.module.css";
 
 export function EditionLocation({
   edition,
@@ -17,14 +18,14 @@ export function EditionLocation({
   return (
     <section id="location" aria-labelledby="edition-location-heading">
       <h2 id="edition-location-heading">Location</h2>
-      <div className="edition-location-card">
-        <div className="edition-venue">
+      <div className={styles.card}>
+        <div className={styles.venue}>
           <Icon name="place" />
           <div>
-            <p className="edition-venue-name">{venue}</p>
+            <p className={styles.venueName}>{venue}</p>
             {address && <p className="edition-venue-address">{address}</p>}
             {approximate && (
-              <p className="edition-venue-note" id="edition-map-precision">
+              <p className={styles.venueNote} id="edition-map-precision">
                 Approximate location
               </p>
             )}
@@ -35,7 +36,7 @@ export function EditionLocation({
           longitude={longitude}
           precision={coordinatePrecision}
         />
-        <div className="edition-map-footer">
+        <div className={styles.mapFooter}>
           <a
             href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
             target="_blank"

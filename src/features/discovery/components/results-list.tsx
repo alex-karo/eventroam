@@ -1,35 +1,47 @@
-import type { HomeScope } from "@/catalog/domain/vocabulary";
-import { catalogLabels, editionPath } from "@/site/site";
-import { DateBlock } from "@/components/catalog/date-block";
 import { Icon } from "@/components/catalog/icons";
-import { durationDays } from "@/catalog/domain/dates";
+import { durationDays, localTodayByZone } from "@/catalog/domain/dates";
 import { placeName, dateRangeParts } from "@/components/catalog/format";
-import type { DiscoverySummary } from "@/catalog/read/contracts";
+import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
+import { useId, type ReactNode, type RefObject } from "react";
 import { hasMapPoint } from "../model/map-area";
+import { ResultCategoryBadges, resultCategories } from "./result-categories";
 
 import layoutStyles from "../discovery.module.css";
 import styles from "./results-list.module.css";
 
 export function ResultsList({
-  scope = "festivals",
   results,
+  now,
+  topics,
+  genres,
   selectedId,
+  selectedRowRef,
   error,
   onSelect,
   onClear,
+  inlinePreview,
   incomplete = false,
   areaEmpty = false,
+  areaEmptyDescription = "Move the map or turn Follow map off to see more events.",
 }: Readonly<{
-  scope?: HomeScope;
   results: DiscoverySummary[];
+  now: Date;
+  topics: readonly DiscoveryTerm[];
+  genres?: readonly DiscoveryTerm[];
   selectedId: string | null;
+  selectedRowRef?: RefObject<HTMLButtonElement | null>;
   error: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, row: HTMLButtonElement) => void;
   onClear: () => void;
+  inlinePreview?: ReactNode;
   areaEmpty?: boolean;
+  areaEmptyDescription?: string;
   incomplete?: boolean;
 }>) {
-  const { item } = catalogLabels[scope];
+  const expandable = inlinePreview !== undefined;
+  const listId = useId();
+  const categoriesFor = resultCategories(topics, genres);
+  const todayInZone = localTodayByZone(now);
   return (
     <section
       className={`${layoutStyles.listRegion} ${styles.results}`}
@@ -42,77 +54,95 @@ export function ResultsList({
               const detailLabel =
                 edition.name ?? `${edition.eventName} ${edition.year}`;
               const place = placeName({ ...edition, venueName: null });
+              const today = todayInZone(edition.timeZone);
+              const showYear =
+                edition.startsOn < today ||
+                durationDays(today, edition.endsOn) - 1 > 365;
               const [first, last] = dateRangeParts(
                 edition.startsOn,
                 edition.endsOn,
+                showYear,
               );
-              const days = durationDays(edition.startsOn, edition.endsOn);
               const notMapped = !hasMapPoint(edition);
+              const selected = selectedId === edition.id;
+              const expanded = expandable && selected;
+              const mapAction = notMapped ? "Select" : "Show on map:";
+              const action = expandable ? "Preview:" : mapAction;
+              const categories = categoriesFor(edition);
+              const categoriesId =
+                !expanded && categories.visible.length
+                  ? `${listId}-categories-${edition.id}`
+                  : undefined;
+              const name = (
+                <span className={styles.editionName} data-testid="result-name">
+                  {edition.eventName}
+                </span>
+              );
               return (
                 <li
                   key={edition.id}
-                  className={
-                    selectedId === edition.id
-                      ? styles.selectedEdition
-                      : undefined
-                  }
+                  className={selected ? styles.selectedEdition : undefined}
                 >
                   <button
+                    ref={selected ? selectedRowRef : undefined}
                     className={styles.editionSelect}
                     type="button"
-                    onClick={() => onSelect(edition.id)}
-                    aria-label={`${notMapped ? "Select" : "Show on map:"} ${detailLabel}`}
-                    aria-pressed={selectedId === edition.id}
+                    onClick={(event) =>
+                      onSelect(edition.id, event.currentTarget)
+                    }
+                    aria-label={`${action} ${detailLabel}`}
+                    aria-describedby={categoriesId}
+                    aria-expanded={expandable ? expanded : undefined}
+                    aria-pressed={!expandable ? selected : undefined}
                   >
-                    <DateBlock date={edition.startsOn} />
-                    <span className={styles.editionBody}>
-                      <span
-                        className={styles.editionName}
-                        data-testid="result-name"
-                      >
-                        {edition.eventName}
-                      </span>
-                      <span className={styles.editionPlace}>
-                        {place || "Location not announced"}
-                      </span>
-                      <span className={styles.editionMeta}>
-                        <time dateTime={edition.startsOn}>{first}</time>
-                        {edition.endsOn !== edition.startsOn && (
-                          <>
-                            –<time dateTime={edition.endsOn}>{last}</time>
-                          </>
-                        )}{" "}
-                        ·{" "}
-                        <span className="fact-duration">
-                          {days} {days === 1 ? "day" : "days"}
-                        </span>
-                        {edition.sizeEstimate !== null &&
-                          ` · Est. ${edition.sizeEstimate.toLocaleString("en")} people`}
-                      </span>
-                      {(edition.dateState === "provisional" || notMapped) && (
-                        <span className={styles.editionStatuses}>
-                          {edition.dateState === "provisional" && (
-                            <span>Tentative dates</span>
-                          )}
-                          {notMapped && (
-                            <span title="Map location unavailable">
-                              Not mapped
-                            </span>
+                    <span className={styles.editionMeta}>
+                      {expanded ? (
+                        name
+                      ) : (
+                        <span className={styles.editionDate}>
+                          <time dateTime={edition.startsOn}>{first}</time>
+                          {edition.endsOn !== edition.startsOn && (
+                            <>
+                              –<wbr />
+                              <time dateTime={edition.endsOn}>{last}</time>
+                            </>
                           )}
                         </span>
                       )}
+                      {categoriesId && (
+                        <ResultCategoryBadges
+                          id={categoriesId}
+                          {...categories}
+                        />
+                      )}
+                      {expandable && (
+                        <span className={styles.editionDisclosure}>
+                          <Icon name="chevron-down" />
+                        </span>
+                      )}
                     </span>
+                    {!expanded && (
+                      <>
+                        {name}
+                        <span className={styles.editionPlace}>
+                          {place || "Location not announced"}
+                        </span>
+                        {(edition.dateState === "provisional" || notMapped) && (
+                          <span className={styles.editionStatuses}>
+                            {edition.dateState === "provisional" && (
+                              <span>Tentative dates</span>
+                            )}
+                            {notMapped && (
+                              <span title="Map location unavailable">
+                                Not mapped
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </>
+                    )}
                   </button>
-                  <a
-                    className={`${styles.editionOpen} ${layoutStyles.editionAction}`}
-                    href={editionPath(edition.eventSlug, edition.key)}
-                    aria-label={`Open page for ${detailLabel}`}
-                    title={`Open ${item} page in a new tab`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Icon name="new-page" />
-                  </a>
+                  {expanded && inlinePreview}
                 </li>
               );
             })}
@@ -123,7 +153,7 @@ export function ResultsList({
               {areaEmpty ? (
                 <>
                   <p>No events in this map area.</p>
-                  <p>Move the map or turn Follow map off to see more events.</p>
+                  <p>{areaEmptyDescription}</p>
                 </>
               ) : (
                 <>

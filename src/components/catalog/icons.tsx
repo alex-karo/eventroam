@@ -1,8 +1,22 @@
 import type { ReactNode } from "react";
 
+const calendarFrame = (
+  <>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M16 3v4M8 3v4M3 11h18" />
+  </>
+);
+const placeOutline = "M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z";
+
 const paths: Record<string, ReactNode> = {
   close: <path d="m6 6 12 12M6 18 18 6" />,
-  "chevron-up": <path d="m6 15 6-6 6 6" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  list: (
+    <>
+      <path d="M10 6h10M10 12h10M10 18h10" />
+      <path d="M5 6h.01M5 12h.01M5 18h.01" strokeWidth="3" />
+    </>
+  ),
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "arrow-right": <path d="M5 12h14m-5-5 5 5-5 5" />,
   "arrow-left": <path d="M19 12H5m7 7-7-7 7-7" />,
@@ -56,10 +70,11 @@ const paths: Record<string, ReactNode> = {
       <path d="M12 11v6M12 7h.01" />
     </>
   ),
-  calendar: (
+  calendar: calendarFrame,
+  "calendar-question": (
     <>
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M16 3v4M8 3v4M3 11h18" />
+      {calendarFrame}
+      <path d="M10 14.1c.3-1 1.1-1.5 2-1.5 1.1 0 1.9.7 1.9 1.6 0 1.1-1.9 1.4-1.9 2.3m0 2.2h.01" />
     </>
   ),
   languages: (
@@ -70,7 +85,13 @@ const paths: Record<string, ReactNode> = {
   ),
   place: (
     <>
-      <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" />
+      <path d={placeOutline} />
+      <circle cx="12" cy="10" r="2.5" />
+    </>
+  ),
+  "place-approximate": (
+    <>
+      <path d={placeOutline} strokeDasharray="2.4 2.6" />
       <circle cx="12" cy="10" r="2.5" />
     </>
   ),

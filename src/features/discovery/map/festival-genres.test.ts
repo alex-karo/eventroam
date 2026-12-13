@@ -8,8 +8,10 @@ const terms = [
   { slug: "blues", name: "Blues" },
   { slug: "country", name: "Country" },
   { slug: "electronic", name: "Electronic" },
+  { slug: "hardstyle", name: "Hardstyle", parentSlug: "electronic" },
   { slug: "house", name: "House", parentSlug: "electronic" },
   { slug: "deep-house", name: "Deep House", parentSlug: "house" },
+  { slug: "techno", name: "Techno", parentSlug: "electronic" },
   { slug: "jazz", name: "Jazz" },
   { slug: "folk", name: "Folk" },
   { slug: "rock", name: "Rock" },
@@ -17,6 +19,7 @@ const terms = [
   { slug: "black-metal", name: "Black Metal", parentSlug: "metal" },
   { slug: "doom-metal", name: "Doom Metal", parentSlug: "metal" },
   { slug: "punk", name: "Punk" },
+  { slug: "reggae", name: "Reggae" },
   { slug: "hip-hop-rap", name: "Hip-hop / rap" },
   { slug: "classical", name: "Classical" },
   { slug: "rare", name: "Rare genre" },
@@ -61,13 +64,15 @@ test("single markers distinguish the scope of assigned genres and show active an
     marker: { slug: "metal" },
     detailLabel: "Metal",
   });
-  expect(editionMarker(["jazz", "folk"])).toMatchObject({
-    marker: { pair: [{ slug: "jazz" }, { slug: "folk" }] },
-    detailLabel: "Jazz · Folk",
-  });
-  expect(editionMarker(["electronic", "house", "deep-house"])).toMatchObject({
-    marker: { slug: "other" },
+  expect(editionMarker(["hardstyle", "house", "techno"])).toMatchObject({
+    marker: { slug: "electronic" },
     detailLabel: "3 genres",
+    detailNames: "Hardstyle · House · Techno",
+  });
+  expect(editionMarker(["deep-house", "techno", "reggae"])).toMatchObject({
+    marker: { pair: [{ slug: "electronic" }, { slug: "reggae" }] },
+    detailLabel: "3 genres",
+    detailNames: "Deep House · Techno · Reggae",
   });
   expect(
     editionMarker(["jazz", "folk", "house", "rock", "rare"]),
@@ -98,7 +103,7 @@ test("single markers distinguish the scope of assigned genres and show active an
 });
 
 test("music topics use genre symbols and other topics use their family symbol", () => {
-  for (const slug of ["metal", "country", "punk", "blues"]) {
+  for (const slug of ["metal", "country", "punk", "blues", "reggae"]) {
     expect(editionMarker([slug]).marker.slug).toBe(slug);
   }
   expect(editionMarker(["hip-hop-rap"])).toMatchObject({

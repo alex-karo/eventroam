@@ -1,0 +1,256 @@
+:global(body):has(> .details) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+:global(body):has(> .edition) {
+  --edition-max-width: 1120px;
+  --edition-gutter: 48px;
+  --font-sans: "Space Grotesk Edition", Arial, sans-serif;
+}
+
+:global(.catalog).details {
+  --detail-line: #e8e7ef;
+  --detail-radius: 12px;
+  --detail-highlight: #f0eefc;
+  max-width: 70rem;
+  padding-top: 1.5rem;
+  overflow-wrap: anywhere;
+}
+:global(.catalog).details h1 {
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+:global(.catalog).details > p {
+  max-width: 62ch;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+:global(.catalog).details section {
+  margin-top: 1.5rem;
+  padding-top: 0.5rem;
+  border-color: var(--detail-line);
+}
+:global(.catalog).details h2 {
+  margin-top: 0.75rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+:where(.details) :global(.similar-festivals) {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+:where(.details) :global(.similar-festivals) > li {
+  border: 1px solid var(--detail-line);
+  border-radius: var(--detail-radius);
+  padding: 0.85rem;
+  background: var(--surface);
+}
+:where(.details) :global(.similar-festivals) h3 {
+  font-weight: 600;
+}
+@media (max-width: 740px) {
+  :global(.catalog).details {
+    padding: 1.25rem 1rem 3rem;
+  }
+  :global(.catalog).details h1 {
+    font-size: clamp(2rem, 9vw, 2.25rem);
+  }
+}
+.details > section > p {
+  max-width: 65ch;
+}
+.event {
+  width: 100%;
+}
+:global(.catalog).edition {
+  width: calc(100% - 2 * var(--edition-gutter));
+  max-width: var(--edition-max-width);
+  padding-inline: 0;
+}
+@media (max-width: 880px) {
+  :global(body):has(> .edition) {
+    --edition-gutter: 32px;
+  }
+}
+@media (max-width: 670px) {
+  :global(body):has(> .edition) {
+    --edition-gutter: 18px;
+  }
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 1.125rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.back:hover {
+  text-decoration: underline;
+}
+.back :global(.fact-icon) {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(186px, 23vw, 228px);
+  column-gap: clamp(24px, 4vw, 48px);
+  align-items: start;
+}
+:where(.edition) :global(.edition-opening) {
+  grid-template-areas:
+    "headline headline"
+    "facts booking";
+  padding-bottom: 1.25rem;
+}
+.headline {
+  grid-area: headline;
+  margin-bottom: 1.125rem;
+}
+:global(.catalog).edition h1 {
+  margin: 0;
+}
+:where(.edition) :global(.edition-facts) {
+  grid-area: facts;
+}
+:where(.edition) :global(.edition-facts) > :global(.edition-state) {
+  margin: 0 0 0.375rem;
+  color: var(--muted);
+  font-size: 13px;
+}
+:where(.edition) :global(.edition-facts) > :global(.state-cancelled),
+:where(.edition) :global(.edition-facts) > :global(.state-postponed) {
+  color: var(--error);
+  font-weight: 600;
+}
+:where(.edition) :global(.edition-facts) :global(.fact-icon) {
+  color: var(--accent);
+}
+:where(.edition) :global(.edition-key-facts) {
+  display: grid;
+  gap: 4px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.extraFacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 20px;
+}
+:where(.edition) :global(.edition-key-facts) :global(.fact),
+.extraFacts :global(.fact) {
+  gap: 8px;
+  margin: 0;
+}
+:where(.edition) :global(.edition-key-facts) :global(.date-range) {
+  font-weight: 700;
+}
+:where(.edition)
+  :global(.edition-key-facts)
+  :is(:global(.date-badge), :global(.fact-duration)) {
+  font-weight: 400;
+}
+:where(.edition) :global(.edition-key-facts) :global(.fact-duration) {
+  font-size: 0.75em;
+}
+.extraFacts:not(:empty) {
+  margin-top: 0.625rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+:where(.edition) :global(.edition-facts) :global(.fact-icon) {
+  width: 18px;
+  height: 18px;
+}
+:where(.edition) :global(.edition-facts) :global(.fact-tags) {
+  gap: 2px 6px;
+  max-width: 62ch;
+  margin: 0.5rem 0 0;
+}
+:where(.edition) :global(.edition-facts) :global(.fact-tags) li {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+:where(.edition) :global(.edition-facts) :global(.fact-tags) li + li::before {
+  content: "·" / "";
+  margin-inline-end: 6px;
+}
+:where(.edition) :global(.edition-facts) :global(.fact-venue-address) {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+:where(.edition) :global(.edition-about) {
+  max-width: 62ch;
+  margin-top: 1.125rem;
+}
+:where(.edition) :global(.edition-about) > p {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+:global(.catalog).edition > :is(:global(#location), :global(#tickets)) {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+}
+:global(.catalog).edition > :global(#location) > h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.4375rem;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+:global(.catalog).edition :global(.past-editions) {
+  max-width: 64ch;
+}
+:where(.edition) :global(.edition-about) > p + :global(.past-editions) {
+  margin-top: 1rem;
+}
+@media (max-width: 740px) {
+  :global(.catalog).edition {
+    padding-block: 12px 32px;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .back {
+    margin-bottom: 7px;
+  }
+  :where(.edition) :global(.edition-opening) {
+    grid-template-areas: "headline" "facts" "booking";
+    row-gap: 0;
+    padding-bottom: 1rem;
+  }
+  .headline {
+    margin-bottom: 0.875rem;
+  }
+  .edition :global(.edition-booking) {
+    max-width: 330px;
+    margin-top: 1rem;
+  }
+  :where(.edition) :global(.edition-key-facts) {
+    font-size: 1rem;
+  }
+}

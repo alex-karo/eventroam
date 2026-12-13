@@ -4,6 +4,7 @@ import { useId, useRef, type FocusEventHandler } from "react";
 import { ExternalLink } from "@/components/catalog/external-links";
 import { Icon } from "@/components/catalog/icons";
 import type { OrganizerLink } from "./edition-links";
+import styles from "./organizer-links.module.css";
 
 function isShown(element: HTMLElement) {
   return element.getClientRects().length > 0;
@@ -50,7 +51,7 @@ export function OrganizerLinks({
 
   return (
     <nav
-      className="edition-channels"
+      className={`edition-channels ${styles.channels}`}
       aria-label="Organizer links"
       onBlur={handleBlur}
     >

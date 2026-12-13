@@ -1,4 +1,4 @@
-import { newVisitToken } from "@/site/discovery-context";
+import { newVisitToken } from "../discovery-context";
 import {
   parseFilters,
   serializeFilters,

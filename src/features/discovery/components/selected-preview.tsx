@@ -1,6 +1,6 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { catalogLabels, editionPath } from "@/site/site";
-import { useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { PublicEdition } from "@/catalog/read/contracts";
 import type { DetailState } from "@/features/discovery/hooks/use-selected-edition";
 import { isPastEdition } from "@/catalog/domain/dates";
@@ -9,12 +9,15 @@ import {
   Dates,
   Location,
   Status,
+  TalkLanguages,
   TicketPrice,
   Terms,
   Size,
 } from "@/components/catalog/catalog";
 import { Icon } from "@/components/catalog/icons";
 import { ExternalLinks } from "@/components/catalog/external-links";
+import layoutStyles from "../discovery.module.css";
+import styles from "./selected-preview.module.css";
 
 function previewLinks(links: PublicEdition["links"]) {
   const selected: PublicEdition["links"] = [];
@@ -41,11 +44,61 @@ function previewLinks(links: PublicEdition["links"]) {
   return selected;
 }
 
-import layoutStyles from "../discovery.module.css";
-import styles from "./selected-preview.module.css";
+function useMapPreviewHeight(
+  panelRef: RefObject<HTMLElement | null>,
+  state: DetailState,
+  inline: boolean,
+) {
+  const lastHeight = useRef(0);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (
+      inline ||
+      !panel?.animate ||
+      !window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+    ) {
+      lastHeight.current = 0;
+      return;
+    }
+
+    const from = lastHeight.current;
+    if (state.status === "loading") {
+      if (!from) {
+        return;
+      }
+      // Keep the frame in place while the next event loads.
+      panel.style.height = `${from}px`;
+      return () => {
+        panel.style.height = "";
+      };
+    }
+
+    const to = panel.getBoundingClientRect().height;
+    lastHeight.current = to;
+    if (!from || from === to) {
+      return;
+    }
+    const resize = panel.animate(
+      { height: [`${from}px`, `${to}px`] },
+      {
+        id: "preview-height",
+        duration: 200,
+        easing: "ease-out",
+      },
+    );
+    return () => {
+      // A response or another selection can interrupt an active transition.
+      if (resize.playState === "running") {
+        lastHeight.current = panel.getBoundingClientRect().height;
+      }
+      resize.cancel();
+    };
+  }, [panelRef, state, inline]);
+}
 
 export function SelectedPreview({
   scope = "festivals",
+  inline = false,
   detailState,
   panelRef,
   onClose,
@@ -53,6 +106,7 @@ export function SelectedPreview({
   now,
 }: Readonly<{
   scope?: HomeScope;
+  inline?: boolean;
   detailState: DetailState;
   panelRef: RefObject<HTMLElement | null>;
   onClose: () => void;
@@ -60,50 +114,42 @@ export function SelectedPreview({
   now: Date;
 }>) {
   const { item } = catalogLabels[scope];
-  const [expanded, setExpanded] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const selectedId = detailState.status === "idle" ? null : detailState.id;
+  useMapPreviewHeight(panelRef, detailState, inline);
+  useEffect(() => {
+    if (selectedId && !inline) {
+      closeRef.current?.focus({ preventScroll: true });
+    }
+  }, [selectedId, inline]);
+
   if (detailState.status === "idle") {
     return null;
   }
-  const selectedId = detailState.id;
   const detail = detailState.status === "ready" ? detailState.data : null;
-  const path = detail ? editionPath(detail.eventSlug, detail.key) : "";
   const description = detail?.shortDescription?.trim();
+  const past = detail && isPastEdition(detail, now);
+  const facets =
+    scope === "it" ? ["topic", "technology"] : ["topic", "genre", "format"];
+  const terms = facets.flatMap(
+    (facet) => detail?.terms.filter((term) => term.facet === facet) ?? [],
+  );
   return (
     <section
       ref={panelRef}
-      className={`${layoutStyles.previewPlacement} ${styles.detailPanel}`}
-      data-expanded={expanded}
+      className={`${styles.detailPanel} ${inline ? styles.inlinePreview : layoutStyles.previewPlacement}`}
+      data-loading={detailState.status === "loading"}
       aria-live="polite"
       aria-label="Selected edition details"
     >
-      <header className={styles.cardHeader}>
-        <h2>
-          {detail ? (
-            <a
-              href={path}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`Open ${item} page in a new tab`}
-            >
-              {detail.eventName}
-            </a>
-          ) : (
-            "Edition details"
-          )}
-        </h2>
-        <div className={styles.cardControls}>
+      {!inline && (
+        <header className={styles.cardHeader}>
+          <h2 key={detailState.status} className={styles.cardTitle}>
+            {detail?.eventName ?? "Edition details"}
+          </h2>
           <button
-            className={styles.cardExpand}
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            aria-expanded={expanded}
-            aria-controls="selected-edition-more"
-            aria-label={expanded ? "Collapse details" : "Expand details"}
-            title={expanded ? "Collapse details" : "Expand details"}
-          >
-            <Icon name={expanded ? "chevron-down" : "chevron-up"} />
-          </button>
-          <button
+            ref={closeRef}
+            className={styles.cardClose}
             type="button"
             onClick={onClose}
             aria-label="Close details"
@@ -111,44 +157,41 @@ export function SelectedPreview({
           >
             <Icon name="close" />
           </button>
-        </div>
-      </header>
-      <div id="selected-edition-more" className={styles.cardScroll}>
+        </header>
+      )}
+      <div
+        key={`${selectedId}-${detailState.status}`}
+        className={styles.cardScroll}
+        role="group"
+        aria-label="Edition information"
+        tabIndex={detail && !inline ? 0 : undefined}
+      >
         {detailState.status === "loading" && <p>Loading edition details…</p>}
         {detailState.status === "error" && (
           <div role="alert">
             <p>Could not load edition details.</p>
-            <button type="button" onClick={() => onRetry(selectedId)}>
+            <button type="button" onClick={() => onRetry(detailState.id)}>
               Retry details
             </button>
           </div>
         )}
         {detail && (
           <>
-            <Terms
-              terms={detail.terms.filter(
-                ({ facet }) =>
-                  facet === "topic" ||
-                  facet === (scope === "it" ? "technology" : "genre"),
-              )}
-              firstFacet="topic"
-            />
             <div className={styles.previewFacts}>
+              <Terms terms={terms} limit={7} />
               <div className={styles.previewDate}>
-                <Dates edition={detail} />
-                {(detail.status !== "scheduled" ||
-                  isPastEdition(detail, now)) && (
-                  <Status edition={detail} now={now} />
-                )}
+                <Dates edition={detail} tentativeIndicator="icon" />
+                <Status edition={detail} now={now} showAnnounced={false} />
               </div>
-              <Location edition={detail} compact />
-              <Attendance mode={detail.attendanceMode} />
-              <Size edition={detail} showLabel={false} />
-              <TicketPrice
-                edition={detail}
-                now={now}
-                className={styles.cardMore}
-              />
+              <Location edition={detail} preview />
+              <TicketPrice edition={detail} now={now} />
+              <div className={styles.extraFacts}>
+                <Attendance mode={detail.attendanceMode} />
+                {scope === "it" && (
+                  <TalkLanguages languages={detail.languages} />
+                )}
+                <Size edition={detail} showLabel={false} />
+              </div>
             </div>
             {description && (
               <p className={styles.previewSummary}>{description}</p>
@@ -160,19 +203,17 @@ export function SelectedPreview({
         <footer className={styles.cardFooter}>
           <a
             className={`${styles.viewEdition} ${layoutStyles.editionAction}`}
-            href={path}
+            href={editionPath(detail.eventSlug, detail.key)}
             target="_blank"
             rel="noopener noreferrer"
             title={`Open ${item} page in a new tab`}
           >
-            View {item} <Icon name="new-page" />
+            Details <Icon name="new-page" />
           </a>
           <ExternalLinks
             links={previewLinks(detail.links)}
             appearance="icon"
-            historicalYear={
-              isPastEdition(detail, now) ? detail.year : undefined
-            }
+            historicalYear={past ? detail.year : undefined}
           />
         </footer>
       )}

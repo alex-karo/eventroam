@@ -11,6 +11,7 @@ import {
   Dates,
   Location,
   Status,
+  TalkLanguages,
   Terms,
   Size,
 } from "@/components/catalog/catalog";
@@ -19,8 +20,7 @@ import { EditionLocation } from "./edition-location";
 import { selectTicketOffer } from "./edition-ticket-offer";
 import { EditionTickets } from "./edition-tickets";
 import { PastEditions } from "./past-editions";
-
-const languageNames = new Intl.DisplayNames("en", { type: "language" });
+import styles from "./detail-pages.module.css";
 
 function pastEditionLinks(
   editions: PublicEdition[],
@@ -73,6 +73,7 @@ export function EditionDetailsPage({
   const current =
     !past && edition.status !== "cancelled" && edition.status !== "postponed";
   const scope = event.homeScope;
+  const { apex } = siteOrigins();
   const offer = selectTicketOffer(edition, { current, scope });
   const description = event.description?.trim();
   const pastEditions = pastEditionLinks(event.editions, edition, now);
@@ -85,48 +86,36 @@ export function EditionDetailsPage({
         type="font/ttf"
         crossOrigin="anonymous"
       />
-      <SiteHeader scope={scope} className="edition-site-header" />
-      <main className="catalog festival-details edition-details">
-        <Link className="edition-back" href="/">
+      <SiteHeader scope={scope} apexHref={apex} />
+      <main className={`catalog ${styles.details} ${styles.edition}`}>
+        <Link className={styles.back} href="/">
           <Icon name="arrow-left" />
           All {scope === "it" ? "IT conferences" : "festivals"}
         </Link>
-        <header className="edition-opening edition-columns">
-          <div className="edition-headline">
+        <header className={`edition-opening ${styles.columns}`}>
+          <div className={styles.headline}>
             <h1>{edition.name ?? `${event.name} ${edition.year}`}</h1>
-            <Terms
-              terms={edition.terms}
-              scrollable
-              firstFacet={scope === "it" ? "topic" : "genre"}
-            />
           </div>
           <div className="edition-facts">
-            <Status edition={edition} now={now} showScheduled={false} />
+            <Status edition={edition} now={now} />
             <div className="edition-key-facts">
               <Dates edition={edition} />
               <Location
                 edition={edition}
-                showUnmapped={false}
                 address={
                   located ? undefined : (edition.venueAddress ?? undefined)
                 }
               />
             </div>
-            <div className="edition-extra-facts">
+            <div className={styles.extraFacts}>
               <Attendance mode={edition.attendanceMode} />
-              {edition.languages && edition.languages.length > 0 && (
-                <p className="fact">
-                  <Icon name="languages" />
-                  <span className="sr-only">Talk languages: </span>
-                  <span>
-                    {edition.languages
-                      .map((code) => languageNames.of(code))
-                      .join(", ")}
-                  </span>
-                </p>
-              )}
+              <TalkLanguages languages={edition.languages} />
               <Size edition={edition} />
             </div>
+            <Terms
+              terms={edition.terms}
+              firstFacet={scope === "it" ? "topic" : "genre"}
+            />
             {(description || pastEditions.length > 0) && (
               <div className="edition-about">
                 {description && <p>{description}</p>}
@@ -156,7 +145,7 @@ export function EditionDetailsPage({
           />
         )}
       </main>
-      <CatalogFooter apexHref={siteOrigins().apex} className="edition-footer" />
+      <CatalogFooter apexHref={apex} layout="edition" />
     </>
   );
 }
