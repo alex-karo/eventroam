@@ -12,7 +12,7 @@ import {
   historyVisitToken,
   saveVisit,
   type Camera,
-} from "@/site/discovery-context";
+} from "../discovery-context";
 import {
   discoveryPageSize,
   serializeFilters,

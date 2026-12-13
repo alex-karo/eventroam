@@ -13,7 +13,7 @@ import { testFixtures } from "@/test/fixtures";
 import { parseFilters } from "./model/discovery";
 import type { DiscoveryMap } from "./map/discovery-map";
 import type { MapArea } from "./model/map-area";
-import { historyVisitToken, readVisit } from "@/site/discovery-context";
+import { historyVisitToken, readVisit } from "./discovery-context";
 import { Discovery } from "./discovery";
 
 const mock = vi.hoisted(() => ({

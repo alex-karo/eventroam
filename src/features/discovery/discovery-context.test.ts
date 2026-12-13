@@ -11,8 +11,8 @@ import {
   normalizeDiscoveryLocation,
   pushDiscoveryFilters,
   pushDiscoveryView,
-} from "@/features/discovery/hooks/discovery-url";
-import { emptyFilters } from "@/features/discovery/model/discovery";
+} from "./hooks/discovery-url";
+import { emptyFilters } from "./model/discovery";
 const snapshot: DiscoveryVisit = {
   rootUrl: "/?topic=music&view=map",
   camera: { latitude: 38, longitude: -9, zoom: 8 },
@@ -97,6 +97,15 @@ test("the list area and its scroll stay in the visit without changing the URL", 
   saveVisit(token, scoped);
   expect(beginVisit().visit).toEqual(scoped);
   expect(window.location.search).toBe("?topic=music&view=list");
+
+  saveVisit(token, {
+    ...scoped,
+    areaList: { ...scoped.areaList, scroll: -1 },
+  });
+  expect(readVisit(token)).toEqual({
+    ...scoped,
+    areaList: { ...scoped.areaList, scroll: 0 },
+  });
 
   saveVisit(token, {
     ...scoped,
