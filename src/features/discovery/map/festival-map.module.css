@@ -71,6 +71,58 @@
   outline: none;
 }
 
+.radialMarkers {
+  position: absolute;
+  inset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .radialMarkers {
+    transition:
+      transform 180ms ease-out,
+      opacity 120ms ease-out;
+  }
+
+  @starting-style {
+    .radialMarkers {
+      transform: scale(0);
+      opacity: 0;
+    }
+  }
+
+  .spokeMarker:not(.moreSpokes) {
+    animation: var(--catalog-reveal);
+  }
+
+  .spokeName {
+    opacity: 0;
+    transition: opacity 130ms ease-out 120ms;
+  }
+
+  .spokeName[data-placed="true"] {
+    opacity: 1;
+  }
+
+  @starting-style {
+    .spokeName[data-placed="true"] {
+      opacity: 0;
+    }
+  }
+
+  .groupExpansion[inert] .radialMarkers {
+    transform: scale(0);
+    opacity: 0;
+    transition:
+      transform 140ms ease-in,
+      opacity 140ms ease-in;
+  }
+
+  .groupExpansion[inert] .spokeName {
+    transition: opacity 70ms ease-in;
+    opacity: 0;
+  }
+}
+
 .groupSpokes {
   position: absolute;
   inset: 0;

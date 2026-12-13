@@ -138,6 +138,8 @@ Keep the content area stable during loading. Use short text that explains what i
 
 Use short transitions of 120–180 ms for color changes and disclosure arrows. On phones, use one background for the selected row and its open preview. Fade in previews, filters, the map legend, the site menu, and mobile search when they open. Keep list rows and map controls in place during transitions. Avoid animated gradients.
 
+Expand group markers and lines together from the map ring in 180 ms. Start to fade in their labels after 120 ms. On close, move the markers back to the ring in 140 ms. Close the group immediately when the user moves or zooms the map. Fade in each new batch of markers and labels in place.
+
 On phones, fade the current view to white for 110 ms. Then fade in the map or list for 110 ms. Keep the button, header, and filters in place. If the browser does not support view transitions, switch views immediately.
 
 Use a steady outline and a repeating pulse around the selected map marker only. Keep the category color and icon unchanged. When visitors prefer reduced motion, keep the outline and disable all motion effects. Keep keyboard focus visible and preserve keyboard access, dialog focus handling, and accessible names.

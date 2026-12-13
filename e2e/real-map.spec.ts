@@ -1088,8 +1088,20 @@ test("an eleven-edition festival group opens labelled map markers", async ({
       "1 festival in map area",
     );
   }
-  await openResultList(page);
-  await page
+  const list = await openResultList(page);
+  if (info.project.name === "mobile") {
+    const row = list.getByRole("button", {
+      name: "Preview: Fictional Atlantic Sounds 2027",
+    });
+    await row.click();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      preview(page).getByRole("link", { name: "Details", exact: true }),
+    ).toBeVisible();
+    await expect(eventMap(page)).toBeHidden();
+    return;
+  }
+  await list
     .getByRole("button", {
       name: "Show on map: Fictional Atlantic Sounds 2027",
     })

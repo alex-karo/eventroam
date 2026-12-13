@@ -562,13 +562,11 @@ function useDiscoveryMap({
   const readEditionData = useEffectEvent(() => data);
   const readModel = useEffectEvent(() => model);
   const groups = useRef<ReturnType<typeof mountFestivalGroups> | null>(null);
-  const { group, toggleGroup, dismissGroup, isGroupOpen } = useMapGroup(
-    summaries,
-    () => {
+  const { group, toggleGroup, dismissGroup, finishClose, isGroupOpen } =
+    useMapGroup(summaries, () => {
       onOpenGroup?.();
       popup.current?.remove();
-    },
-  );
+    });
   const inspectGroup = useEffectEvent((next: FestivalGroup) => {
     toggleGroup(
       next,
@@ -772,11 +770,11 @@ function useDiscoveryMap({
           bindEditionInteractions(
             instance,
             (id) => {
-              dismissGroup();
+              dismissGroup("collapse");
               select(id);
             },
             (id) => showPreview(id),
-            () => dismissGroup(),
+            () => dismissGroup("collapse"),
           );
           groups.current = mountFestivalGroups(
             instance,
@@ -884,7 +882,7 @@ function useDiscoveryMap({
   ]);
   useEffect(() => {
     if (selectedId) {
-      dismissGroup();
+      dismissGroup("collapse");
     }
     const instance = map.current;
     if (instance?.getLayer(festivalLabelLayer)) {
@@ -918,9 +916,10 @@ function useDiscoveryMap({
     error,
     group,
     model,
-    closeGroup: () => dismissGroup(true),
+    finishClose,
+    closeGroup: () => dismissGroup("collapse-and-focus"),
     selectGroupEdition(id: string) {
-      dismissGroup(true);
+      dismissGroup("collapse-and-focus");
       onSelect(id);
     },
     zoomIn() {
@@ -946,6 +945,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
     group,
     model,
     closeGroup,
+    finishClose,
     selectGroupEdition,
   } = useDiscoveryMap(props);
 
@@ -995,6 +995,7 @@ export function DiscoveryMap(props: Readonly<Props>) {
           legend={legendButton}
           viewToggle={props.viewToggle}
           onClose={closeGroup}
+          onClosed={finishClose}
           onSelect={selectGroupEdition}
         />
       )}

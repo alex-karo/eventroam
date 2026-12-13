@@ -5,23 +5,35 @@ import type { FestivalGroup } from "./festival-map-groups";
 
 export type OpenFestivalGroup = FestivalGroup & {
   members: DiscoverySummary[] | null;
+  closing?: boolean;
 };
 
 export function useMapGroup(summaries: DiscoverySummary[], onOpen: () => void) {
   const activeRequest = useRef<OpenFestivalGroup | null>(null);
   const [group, setGroup] = useState<OpenFestivalGroup | null>(null);
 
-  const dismissGroup = useCallback((restoreFocus = false) => {
-    const request = activeRequest.current;
-    if (!request) {
-      return;
-    }
-    activeRequest.current = null;
-    request.trigger.setAttribute("aria-expanded", "false");
-    setGroup(null);
-    if (restoreFocus && request.trigger.isConnected) {
-      request.trigger.focus({ preventScroll: true });
-    }
+  const dismissGroup = useCallback(
+    (mode: "instant" | "collapse" | "collapse-and-focus" = "instant") => {
+      const request = activeRequest.current;
+      if (!request && mode !== "instant") {
+        return;
+      }
+      activeRequest.current = null;
+      request?.trigger.setAttribute("aria-expanded", "false");
+      setGroup((current) =>
+        mode !== "instant" && current?.members?.length
+          ? { ...current, closing: true }
+          : null,
+      );
+      if (mode === "collapse-and-focus" && request?.trigger.isConnected) {
+        request.trigger.focus({ preventScroll: true });
+      }
+    },
+    [],
+  );
+
+  const finishClose = useCallback((closed: OpenFestivalGroup) => {
+    setGroup((current) => (current === closed ? null : current));
   }, []);
 
   function toggleGroup(
@@ -32,7 +44,7 @@ export function useMapGroup(summaries: DiscoverySummary[], onOpen: () => void) {
       return;
     }
     if (activeRequest.current?.id === next.id) {
-      dismissGroup(true);
+      dismissGroup("collapse-and-focus");
       return;
     }
     dismissGroup();
@@ -60,6 +72,7 @@ export function useMapGroup(summaries: DiscoverySummary[], onOpen: () => void) {
     group,
     toggleGroup,
     dismissGroup,
+    finishClose,
     isGroupOpen: () => activeRequest.current !== null,
   };
 }

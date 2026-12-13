@@ -24,7 +24,10 @@ function measureLabel(name: HTMLElement): GroupLabel {
     height: title.offsetHeight + 6,
   };
   return {
-    iconWidth: icon?.getBoundingClientRect().width ?? markerRadius * 2,
+    // Measure the icon at its final size while the group opens.
+    iconWidth: icon
+      ? parseFloat(getComputedStyle(icon).width)
+      : markerRadius * 2,
     title: titleSize,
     full: detail && {
       width: Math.max(titleSize.width, detail.offsetWidth + 12),
@@ -78,7 +81,11 @@ function RadialMarkers({
     })
     .join(" ");
   return (
-    <div ref={layer}>
+    <div
+      ref={layer}
+      className={styles.radialMarkers}
+      style={{ transformOrigin: `${center.x}px ${center.y}px` }}
+    >
       <svg className={styles.groupSpokes} aria-hidden="true">
         <path d={lines} />
         <path d={lines} />
@@ -163,6 +170,7 @@ export function FestivalGroupExpansion({
   legend,
   viewToggle,
   onClose,
+  onClosed,
   onSelect,
 }: Readonly<{
   group: OpenFestivalGroup;
@@ -172,6 +180,7 @@ export function FestivalGroupExpansion({
   legend: RefObject<HTMLButtonElement | null>;
   viewToggle?: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  onClosed: (group: OpenFestivalGroup) => void;
   onSelect: (id: string) => void;
 }>) {
   const overlay = useRef<HTMLElement>(null);
@@ -179,8 +188,25 @@ export function FestivalGroupExpansion({
   const { members, trigger } = group;
   const memberCount = members?.length ?? 0;
   useLayoutEffect(() => {
-    overlay.current?.focus({ preventScroll: true });
-  }, []);
+    if (!group.closing) {
+      overlay.current?.focus({ preventScroll: true });
+    }
+  }, [group.closing]);
+
+  useLayoutEffect(() => {
+    if (!group.closing) {
+      return;
+    }
+    const layer = overlay.current?.querySelector(`.${styles.radialMarkers}`);
+    const animations = layer?.getAnimations() ?? [];
+    if (!animations.length) {
+      onClosed(group);
+      return;
+    }
+    void Promise.allSettled(
+      animations.map((animation) => animation.finished),
+    ).then(() => onClosed(group));
+  }, [group, onClosed]);
 
   useLayoutEffect(() => {
     const shell = overlay.current?.parentElement;
@@ -242,6 +268,7 @@ export function FestivalGroupExpansion({
     <section
       ref={overlay}
       className={styles.groupExpansion}
+      inert={group.closing}
       aria-label={`${group.count} ${model.editionLabel}`}
       aria-busy={members === null}
       tabIndex={-1}
