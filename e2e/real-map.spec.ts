@@ -1291,6 +1291,11 @@ test("IT groups open on the map with topic markers and names", async ({
   );
   const point = selectedPoint(page);
   await expect(point.locator("svg")).toBeVisible();
+  expect(
+    await point.evaluate(
+      (marker) => getComputedStyle(marker, "::after").borderTopColor,
+    ),
+  ).toBe("rgb(81, 68, 181)");
   await expect(point).toHaveText("");
   const price = preview(page).getByText("€240.00", { exact: true });
   await price.scrollIntoViewIfNeeded();

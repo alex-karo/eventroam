@@ -146,7 +146,7 @@ Expand group markers and lines together from the map ring in 180 ms. Start to fa
 
 On phones, fade the current view to white for 110 ms. Then fade in the map or list for 110 ms. Keep the button, header, and filters in place. If the browser does not support view transitions, switch views immediately.
 
-Bring in the white outline and shadow over 180 ms when a visitor selects a map marker. Keep them steady while the marker stays selected. Use a soft pulse around the selected map marker only. Match the festival marker color. Use Violet for split festival markers and white for conference markers. When visitors prefer reduced motion, keep the outline and disable all motion effects. Keep keyboard focus visible and preserve keyboard access, dialog focus handling, and accessible names.
+Bring in the white outline and shadow over 180 ms when a visitor selects a map marker. Keep them steady while the marker stays selected. Use a soft pulse around the selected map marker only. On both catalogs, match the marker color. Use Violet for split markers. When visitors prefer reduced motion, keep the outline and disable all motion effects. Keep keyboard focus visible and preserve keyboard access, dialog focus handling, and accessible names.
 
 Use simple English in interface text. Keep the same action name across controls and feedback. Do not expose internal record identifiers, ingestion terms, or implementation details in the public UI.
 
