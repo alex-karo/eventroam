@@ -196,10 +196,7 @@ function placeSelectedMarker(
   const newSelection = attach || element.dataset.editionId !== summary.id;
   element.dataset.editionId = summary.id;
   const pulseColor = "pair" in symbol ? "var(--accent)" : symbol.color;
-  element.style.setProperty(
-    "--selection-pulse-color",
-    model.isFestival ? pulseColor : "",
-  );
+  element.style.setProperty("--selection-pulse-color", pulseColor);
   element.replaceChildren(icon);
   marker.setLngLat(coords);
   if (attach) {
