@@ -8,7 +8,7 @@ tags: [ingestion, workflow]
 
 # Ingestion workflow refactoring plan
 
-This plan describes the earlier Editor workflow. The [current process](../ingestion-process.md#search-saved-pages-and-repair-proposals) uses role validation and repairs in the same agent run. The [Editor removal](../../openspec/changes/archive/2026-12-14-remove-ingestion-editor/proposal.md) completes the change.
+This plan describes the earlier Editor workflow. The [current process](../ingestion-process.md#search-saved-pages-and-repair-proposals) uses role validation and repairs in the same agent run. The [role validation archive](../../openspec/changes/archive/2026-12-16-replace-ingestion-editor-with-role-validation/proposal.md) records the change.
 
 ## Workflow at the time of the proposal
 
