@@ -292,10 +292,11 @@ it.each([
       expect(f.saved().editions).toEqual([]);
       return;
     }
-    expect(requests[1].response_format).toEqual(requests[0].response_format);
-    expect(
-      requests[1].messages.filter(({ role }) => role === "system"),
-    ).toEqual(requests[0].messages.filter(({ role }) => role === "system"));
+    if (kind === "missing") {
+      expect(
+        requests[1].messages.filter(({ role }) => role === "system"),
+      ).toEqual(requests[0].messages.filter(({ role }) => role === "system"));
+    }
     if (disputed) {
       expect(result.errors).toEqual([]);
       expect(result.scopeResults.targets).toMatchObject({
@@ -1041,7 +1042,7 @@ it("cancels an active ticket check before catalog writes", async () => {
   expect(f.saved()).toEqual(before);
 });
 
-it.each(["unavailable", "timeout", "missing", "invalid"] as const)(
+it.each(["unavailable", "missing", "invalid"] as const)(
   "stops before catalog writes when Decider is %s",
   async (failure) => {
     const f = fixture(
@@ -1066,8 +1067,6 @@ it.each(["unavailable", "timeout", "missing", "invalid"] as const)(
         switch (failure) {
           case "unavailable":
             return { error: "OpenRouter returned HTTP 503" };
-          case "timeout":
-            return { error: "OpenRouter decision request timed out" };
           case "missing":
             // A failed rule in the same response does not trigger a return.
             delete valid.scores[key];

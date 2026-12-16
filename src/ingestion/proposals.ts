@@ -49,10 +49,10 @@ export type ApplicationPlan = {
   event: {
     reason?: string;
     fields: DescriptionFields & { links?: LinkFields };
-  } | null;
+  };
   previousEdition: EditionPlan | null;
   currentOrNextEdition: EditionPlan | null;
-  unresolved: { message: string; editionKey?: string; field?: string }[];
+  unresolved: PlanDiagnostics["unresolved"];
 };
 export type AcceptedProposals = PlanDiagnostics & {
   eventName: string;
@@ -114,13 +114,13 @@ function validateLocationSupport(
       corpus,
       !changedText || returnedPaths?.has(locationGroupPath(slot)),
     );
-    locationOutput.forEach((id) => requireSupport([id], corpus));
+    requireSupport(locationOutput, corpus, true);
   }
 }
 function eventFields(
   classification: ClassificationOutput | null,
   links: LinksOutput,
-): NonNullable<ApplicationPlan["event"]>["fields"] {
+): ApplicationPlan["event"]["fields"] {
   const { description, shortDescription } = classification ?? {};
   return {
     ...(description && { description }),
@@ -131,7 +131,7 @@ function eventFields(
 
 function assertAssignedChecks(
   submitted: SpecialistOutputs,
-  groups: readonly import("./groups").ProposalGroup[],
+  groups: readonly ProposalGroup[],
 ) {
   for (const owner of ["classification", "links", "tickets"] as const) {
     const allowed = new Set(

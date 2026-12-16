@@ -91,10 +91,11 @@ function selectionTimingIssue(
   endsOn: string | null | undefined,
   day: string,
 ) {
-  if (!endsOn || endsOn < day === (slot === "previousEdition")) {
+  const isPrevious = slot === "previousEdition";
+  if (!endsOn || endsOn < day === isPrevious) {
     return;
   }
-  return slot === "previousEdition"
+  return isPrevious
     ? "Previous Edition has not completed"
     : "Current or next Edition has ended";
 }
@@ -149,10 +150,10 @@ function validateTargetAssignment(
   output: Targets,
   scope: CatalogResearchInput["scope"],
 ) {
+  const permissions = assignmentPermissions(scope);
   if (
-    (!assignmentPermissions(scope).previousEdition && output.previousEdition) ||
-    (!assignmentPermissions(scope).currentOrNextEdition &&
-      output.currentOrNextEdition)
+    (!permissions.previousEdition && output.previousEdition) ||
+    (!permissions.currentOrNextEdition && output.currentOrNextEdition)
   ) {
     throw new Error("Edition is outside the assigned selectors");
   }

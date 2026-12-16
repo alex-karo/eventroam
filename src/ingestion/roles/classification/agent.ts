@@ -52,6 +52,7 @@ export async function runClassification(
     terms,
   }: ClassificationInput,
 ): Promise<RoleExecution<ClassificationOutput>> {
+  const assignedChecks = specialistChecks("classification", groups);
   const assigned = groups.filter((g) => g.owner === "classification");
   const has = (path: string) => assigned.some((g) => g.path === path);
   const describeFestival =
@@ -77,7 +78,7 @@ export async function runClassification(
     ),
     input: {
       assignment: fieldAssignments(assigned, options.homeScope),
-      assignedChecks: specialistChecks("classification", groups),
+      assignedChecks,
       ...(classifiesEditions && {
         targets: targetContext(
           targets,
@@ -99,7 +100,7 @@ export async function runClassification(
       corpus: evidencePacket(corpus, classificationEvidenceTopics(assigned)),
     },
     schema: output.extend({
-      checks: assignedChecksSchema(specialistChecks("classification", groups)),
+      checks: assignedChecksSchema(assignedChecks),
       previousEdition: has("previousEdition.fields.classification")
         ? slot
         : z.null(),

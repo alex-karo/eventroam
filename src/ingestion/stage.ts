@@ -35,9 +35,7 @@ export type StageResult<T> =
   | { status: "continue"; value: T }
   | { status: "skip" | "reject"; diagnostics: PlanDiagnostics };
 
-export function stageDiagnostics<T extends PlanDiagnostics>(
-  result: StageResult<T>,
-): PlanDiagnostics {
+export function stageDiagnostics(result: StageResult<PlanDiagnostics>) {
   return result.status === "continue"
     ? diagnosticsOnly(result.value)
     : result.diagnostics;

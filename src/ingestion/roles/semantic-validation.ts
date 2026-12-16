@@ -84,6 +84,44 @@ function questionsForGroup(
   ];
 }
 
+function decisionState(
+  owner: GroupOwner,
+  { ctx, reply }: SemanticInput,
+  repair: unknown,
+) {
+  return {
+    instructions: reply.instructions,
+    input: reply.input,
+    output: JSON.stringify(reply.raw),
+    ...(reply.supplementalEvidence?.length && {
+      supplementalEvidence: JSON.stringify(
+        evidencePacket(
+          { ...ctx.corpus, evidence: [...reply.supplementalEvidence] },
+          topics,
+          { anchors: true },
+        ).evidence,
+      ),
+    }),
+    ...(repair !== undefined && { repair: JSON.stringify(repair) }),
+    ...(owner === "location" && {
+      locationLookups: JSON.stringify(
+        ctx.location?.session.observations.filter(
+          ({ origin, cacheHit }) => origin === "agent" && !cacheHit,
+        ) ?? [],
+      ),
+    }),
+  };
+}
+
+function validScore(value: number | undefined): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 1
+  );
+}
+
 export async function validateRoleSemantics(
   owner: GroupOwner,
   options: SemanticInput,
@@ -123,13 +161,14 @@ export async function validateRoleSemantics(
   }
   const fail = (reason: string, paths = keys, deadline = false): never => {
     const message = `${owner}: Decider ${reason} for ${paths.join(", ")}`;
+    const code = deadline ? "limit_reached" : "model_failed";
     const error = new RepairFailure({
-      code: deadline ? "limit_reached" : "model_failed",
+      code,
       stage: "validation",
       field: checks[0].group.path,
       message,
     });
-    traceFailure(tracing, deadline ? "limit_reached" : "model_failed", {
+    traceFailure(tracing, code, {
       span,
       error,
       metadata: { role: owner, model, checks: paths },
@@ -147,31 +186,7 @@ export async function validateRoleSemantics(
     if (!apiKey && score === scoreDecisions) {
       fail("needs OPENROUTER_API_KEY");
     }
-    const state = {
-      instructions: reply.instructions,
-      input: reply.input,
-      output: JSON.stringify(reply.raw),
-      ...(reply.supplementalEvidence?.length && {
-        supplementalEvidence: JSON.stringify(
-          evidencePacket(
-            {
-              ...options.ctx.corpus,
-              evidence: [...reply.supplementalEvidence],
-            },
-            topics,
-            { anchors: true },
-          ).evidence,
-        ),
-      }),
-      ...(repair !== undefined && { repair: JSON.stringify(repair) }),
-      ...(owner === "location" && {
-        locationLookups: JSON.stringify(
-          options.ctx.location?.session.observations.filter(
-            ({ origin, cacheHit }) => origin === "agent" && !cacheHit,
-          ) ?? [],
-        ),
-      }),
-    };
+    const state = decisionState(owner, options, repair);
     const questions = Object.fromEntries(
       checks.map(({ group, key, rule }) => [
         key,
@@ -204,20 +219,9 @@ export async function validateRoleSemantics(
       return fail(decision.error);
     }
     const answers = decision.scores;
-    const invalid = checks.filter(({ key }) => {
-      const value = answers[key];
-      return (
-        typeof value !== "number" ||
-        !Number.isFinite(value) ||
-        value < 0 ||
-        value > 1
-      );
-    });
+    const invalid = keys.filter((key) => !validScore(answers[key]));
     if (invalid.length) {
-      fail(
-        "gave no valid answer",
-        invalid.map(({ key }) => key),
-      );
+      fail("gave no valid answer", invalid);
     }
     scores = answers;
     return checks.flatMap<GroupIssue>(({ group, rule, key }) => {

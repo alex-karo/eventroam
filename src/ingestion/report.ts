@@ -168,10 +168,9 @@ function assessResearch(
   repairs: readonly RepairRecord[],
   matchedEventId: string | undefined,
 ) {
-  const latestRepairs = new Map(repairs.map((entry) => [entry.path, entry]));
   const { openQuestions, repairFailures } = repairQuestions(
     data.unresolved,
-    latestRepairs,
+    repairs,
   );
   const questions = [...openQuestions, ...repairFailures];
   const collection = assessCollection(data, input);
@@ -306,11 +305,14 @@ function matchedInputDuplicate(
 
 function repairQuestions(
   questions: readonly ResearchQuestion[],
-  latestRepairs: ReadonlyMap<string, RepairRecord>,
+  repairs: readonly RepairRecord[],
 ) {
+  const latestRepairs = Array.from(
+    new Map(repairs.map((entry) => [entry.path, entry])).values(),
+  );
   const openQuestions = questions.filter(({ field, editionKey, message }) => {
     const question = { field, editionKey };
-    const repair = [...latestRepairs.values()].find((entry) => {
+    const repair = latestRepairs.find((entry) => {
       const group = proposalGroup(entry.path);
       return (
         group && questionMatchesGroup(question, group, entry.target.editionKey)
@@ -327,7 +329,7 @@ function repairQuestions(
       message.trim() === reason;
     return !settled;
   });
-  const repairFailures = [...latestRepairs.values()].flatMap(
+  const repairFailures = latestRepairs.flatMap(
     ({ path, target, failure, decision }) =>
       failure && decision?.decision === "reject"
         ? [

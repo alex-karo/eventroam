@@ -104,7 +104,7 @@ Paths below are relative to `src/ingestion/` unless stated otherwise. Read code 
 | Proposal groups and specialist check assignments               | `groups.ts`, `roles/assignment.ts`                    |
 | Decider questions and validation diagnostics                   | `roles/semantic-validation.ts`                       |
 | Owner replies, return counts and repair history                | `repairs.ts`                                          |
-| Workflow stage for proposal assembly and validation repairs       | `proposal-stages.ts`                                  |
+| Specialist results and proposal preparation                    | `proposal-stages.ts`                                  |
 | Proposal assembly and removal of failed groups          | `proposals.ts`                                        |
 | Writer-operation preparation                                   | `catalog-plan.ts`                                     |
 | Place fields, coordinate selection and earlier-point checks    | `roles/location/`, `tools/geocode/`                   |
@@ -117,7 +117,7 @@ Paths below are relative to `src/ingestion/` unless stated otherwise. Read code 
 
 The role folders are `research`, `reader`, `general`, `tickets`, `classification`, `location` and `links`. Shared role invocation and group checks stay at the root of `roles/`. The role validators own the questions for their fields. Specialists can search saved pages for facts in their assignments. Reader and the search tool use the shared evidence binder.
 
-Each preparation function returns `continue`, `skip`, or `reject`. Only `continue` carries input for the next stage: `PreparedProposals` → `AcceptedProposals` → `ReadyCatalogPlan`. Proposal results have no writer operations. Workflow state retains each stage result for inspection. The workflow uses those results to choose its next action and sets an explicit outcome. Reports include that outcome, stage diagnostics, and operation results. Error codes do not control the report outcome.
+Each preparation function returns `continue`, `skip`, or `reject`. Only `continue` carries input to the next stage. The workflow passes `AcceptedProposals` to catalog preparation, which adds writer operations to produce a `ReadyCatalogPlan`. Workflow state retains each stage result for inspection. The workflow uses those results to choose its next action and sets an explicit outcome. Reports include that outcome, stage diagnostics, and operation results. Error codes do not control the report outcome.
 
 `CatalogAttempt` owns failure finalization, active-work settlement, terminal persistence, and resource cleanup. Cancellation and workflow-history errors use this same owner. Terminal persistence and cleanup each run once. Shared Studio resources remain with Studio.
 

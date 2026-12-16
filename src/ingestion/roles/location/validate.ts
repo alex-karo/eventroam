@@ -64,19 +64,25 @@ export class LocationCountryConflictError extends LocationValidationError {
     super("Location country conflicts with saved country");
   }
 }
+function placeValue(
+  plan: LocationSlot,
+  target: LocationTarget,
+  field: (typeof locationTextFields)[number],
+) {
+  const action = plan.fields[field];
+  if (action.action === "set") {
+    return action.value;
+  }
+  return action.action === "keep" ? target.saved?.[field] : null;
+}
+
 function validateText(
   plan: LocationSlot,
   target: LocationTarget,
   input: LocationInput,
 ) {
   const action = plan.fields.countryCode;
-  let country = target.saved?.countryCode ?? null;
-  if (action.action === "set") {
-    country = action.value;
-  }
-  if (action.action === "clear") {
-    country = null;
-  }
+  const country = placeValue(plan, target, "countryCode");
   if (country && !isAssignedCountryCode(country)) {
     throw new LocationValidationError("Invalid Location country");
   }
@@ -132,18 +138,6 @@ function validateSelection(
       `Point ${point.id} is a ${point.objectType} result and cannot use ${precision} precision. Keep supported place text. Select an eligible point, keep if none applies, or clear a disproved saved point.`,
     );
   }
-}
-
-function placeValue(
-  plan: LocationSlot,
-  target: LocationTarget,
-  field: "venueName" | "venueAddress" | "locality",
-) {
-  const action = plan.fields[field];
-  if (action.action === "set") {
-    return action.value;
-  }
-  return action.action === "keep" ? target.saved?.[field] : null;
 }
 
 function matchesForwardLocality(
@@ -302,20 +296,6 @@ function materializePoint(
     value: { latitude: point.latitude, longitude: point.longitude, precision },
   };
 }
-/** Validate ownership and references. The agent owns factual assessment. */
-export function validateLocation(
-  raw: unknown,
-  input: LocationInput,
-  session: PointContext,
-  returnedPaths?: ReadonlySet<string>,
-): MaterializedLocation {
-  const result = validateLocationReply(raw, input, session, returnedPaths);
-  if (result.status === "rejected") {
-    throw new LocationValidationError("Location rejected the item");
-  }
-  return result.materialized;
-}
-
 function boundFestivalCountry(
   input: LocationInput,
   slot: (typeof editionSlotNames)[number],
@@ -377,17 +357,16 @@ function requirePlaceEvidence(
   }
 }
 
-export function validateLocationReply(
+/** Validate ownership and references. The agent owns factual assessment. */
+export function validateLocation(
   raw: unknown,
   input: LocationInput,
   session: PointContext,
   returnedPaths?: ReadonlySet<string>,
-):
-  | { status: "rejected"; reason: string }
-  | { status: "success"; materialized: MaterializedLocation } {
+): MaterializedLocation {
   const { decision } = locationOutputSchema.parse(raw);
   if (decision.status === "rejected") {
-    return { status: "rejected", reason: decision.reason };
+    throw new LocationValidationError("Location rejected the item");
   }
   const result: MaterializedLocation = {
     support: {},
@@ -456,5 +435,5 @@ export function validateLocationReply(
       })),
     );
   }
-  return { status: "success", materialized: result };
+  return result;
 }

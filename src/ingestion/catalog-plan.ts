@@ -305,7 +305,7 @@ function omitOnlineConferenceEditions(
   }
 }
 
-/** Prepare one combined plan after both agents have completed validation. */
+/** Prepare catalog operations from accepted proposals. */
 export function prepareCatalogPlan(
   validated: AcceptedProposals,
   catalog: ResearchCatalog,
@@ -352,7 +352,7 @@ export function prepareCatalogPlan(
 
   const eventRef = event?.id ?? "$event";
   prepareEvent(
-    plan.event!,
+    plan.event,
     event,
     result.eventName,
     result.targets.evidenceIds,
@@ -399,7 +399,7 @@ export function prepareCatalogPlan(
 }
 
 function prepareEvent(
-  plan: NonNullable<ApplicationPlan["event"]>,
+  plan: ApplicationPlan["event"],
   event: Event | undefined,
   canonicalName: string,
   identityEvidence: string[],

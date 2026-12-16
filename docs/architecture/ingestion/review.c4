@@ -7,7 +7,7 @@ model {
     }
 
     repair = stage 'Targeted repair' {
-      summary 'Owners revise only returned groups. Up to three returns per group.'
+      summary 'Owners revise returned groups in up to three rounds.'
       description 'Send one request per owner each round. Validate revisions before accepting the merge, and keep valid peers. Reject a group that still fails validation at the limit.'
       link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/repairs.ts 'Group repairs'
     }

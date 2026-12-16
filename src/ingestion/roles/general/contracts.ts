@@ -72,6 +72,12 @@ export const festivalCountriesSchema = z
   .describe(
     "In refresh, list each sourced country where the target festival takes place, even without selected Edition slots. Cite inspected evidence. Use an empty list when the country is unknown or the source cannot be tied to the target festival.",
   );
+export const announcementOutcomeSchema = z
+  .enum(["eligible", "none", "unclear"])
+  .optional()
+  .describe(
+    "For an assigned current or next Edition, report if the evidence establishes an eligible programme, establishes no eligible programme from the supplied sources, or leaves the selection unclear.",
+  );
 export const generalOutputSchema = z.discriminatedUnion("decision", [
   z.strictObject({
     decision: z
@@ -91,12 +97,7 @@ export const generalOutputSchema = z.discriminatedUnion("decision", [
       ),
     ...identity,
     festivalCountries: festivalCountriesSchema,
-    currentAnnouncementOutcome: z
-      .enum(["eligible", "none", "unclear"])
-      .optional()
-      .describe(
-        "For an assigned current or next Edition, report if the evidence establishes an eligible programme, establishes no eligible programme from the supplied sources, or leaves the selection unclear.",
-      ),
+    currentAnnouncementOutcome: announcementOutcomeSchema,
     previousEdition: targetSchema
       .nullable()
       .describe(

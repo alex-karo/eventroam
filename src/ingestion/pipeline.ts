@@ -5,15 +5,9 @@ import type { CatalogItemResult } from "@/catalog/write/apply-operation";
 
 /** Read the last completed validation for diagnostics, never for flow control. */
 export function preparationDiagnostics(data: IngestionData) {
-  if (data.catalogPreparation) {
-    return stageDiagnostics(data.catalogPreparation);
-  }
-  if (data.prepared) {
-    return stageDiagnostics(data.prepared);
-  }
-  return data.researchValidation
-    ? stageDiagnostics(data.researchValidation)
-    : null;
+  const result =
+    data.catalogPreparation ?? data.prepared ?? data.researchValidation;
+  return result ? stageDiagnostics(result) : null;
 }
 
 export function readyCatalogPlan(data: IngestionData) {

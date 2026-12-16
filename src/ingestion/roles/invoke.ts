@@ -230,27 +230,6 @@ function createLiveValidation(
     replyErrors = result.errors;
   }
 
-  async function startRounds(
-    groupValidation: RoleValidation,
-    raw: unknown,
-    location?: LocationValidationContext,
-  ) {
-    rounds = groupValidation.validate(
-      {
-        raw,
-        schema: options.schema,
-        instructions: options.instructions,
-        input: corrected
-          ? [prompt, JSON.stringify(feedback)].join("\n")
-          : prompt,
-        supplementalEvidence: validation.supplementalEvidence,
-      },
-      signal,
-      { location, ...(corrected && { roundsUsed: 1 }) },
-    );
-    return rounds.next();
-  }
-
   async function firstReply(response: unknown, text?: string) {
     rawReply = response;
     rawText = text ?? null;
@@ -285,9 +264,18 @@ function createLiveValidation(
       );
     }
     if (validation.role) {
-      return updateRound(
-        await startRounds(validation.role, raw, prepared?.location),
+      rounds = validation.role.validate(
+        {
+          raw,
+          schema: options.schema,
+          instructions: options.instructions,
+          input: corrected ? `${prompt}\n${JSON.stringify(feedback)}` : prompt,
+          supplementalEvidence: validation.supplementalEvidence,
+        },
+        signal,
+        { location: prepared?.location, ...(corrected && { roundsUsed: 1 }) },
       );
+      return updateRound(await rounds.next());
     }
     const result =
       validation.checkReply?.(raw) ?? validateSchema(options.schema, raw, role);
@@ -401,29 +389,6 @@ function createLiveValidation(
   };
 }
 
-function configureRoleModel(options: MastraReplyOptions) {
-  const validation = options.liveValidation;
-  const live = validation && createLiveValidation(options, validation);
-  const { model, instructions, providerOptions } = createResearchModelOptions(
-    options.config,
-    options,
-  );
-  // General uses a union. The provider requires a root object.
-  const wireSchema =
-    options.role === "general"
-      ? z.strictObject({ result: options.schema })
-      : options.schema;
-  return {
-    model,
-    instructions,
-    providerOptions,
-    wireSchema,
-    live,
-    validationRetries:
-      Number(!!validation) + (validation?.role ? MAX_GROUP_RETURNS : 0),
-  };
-}
-
 async function generateMastraReply(
   runtime: Mastra,
   tracing: RunObservability | undefined,
@@ -437,14 +402,19 @@ async function generateMastraReply(
   const ordinarySteps = options.steps ?? 1;
   const outputAllowance =
     options.outputTokens ?? budget.limits.modelOutputTokens;
-  const {
-    model,
-    instructions,
-    providerOptions,
-    wireSchema,
-    live,
-    validationRetries,
-  } = configureRoleModel(options);
+  const { model, instructions, providerOptions } = createResearchModelOptions(
+    config,
+    options,
+  );
+  const validation = options.liveValidation;
+  const live = validation && createLiveValidation(options, validation);
+  const validationRetries =
+    Number(!!validation) + (validation?.role ? MAX_GROUP_RETURNS : 0);
+  // General uses a union. The provider requires a root object.
+  const wireSchema =
+    role === "general"
+      ? z.strictObject({ result: options.schema })
+      : options.schema;
   const agent = new Agent({
     id: `festival-${role}`,
     name: `Festival ${role}`,

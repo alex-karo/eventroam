@@ -69,12 +69,12 @@ export class CatalogAttempt {
       ...this.config.limits,
       ...this.input.limits,
     });
-    const attempt = this;
+    const getTracing = () => this.trace?.tracing;
     this.repairs = new ProposalRepairs({
       budget: this.budget,
       score: deps.scoreRoleDecisions,
       get tracing() {
-        return attempt.trace?.tracing;
+        return getTracing();
       },
     });
     this.ingestionRunId = startIngestionRun(

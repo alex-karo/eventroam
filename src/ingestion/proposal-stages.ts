@@ -1,8 +1,7 @@
 import type { CatalogAttempt } from "./attempt";
 import type { IngestionData } from "./contracts";
 import { canonicalQuestions } from "./groups";
-import { assembleProposals, type SpecialistOutputs } from "./proposals";
-import type { SpecialistContext } from "./roles/options";
+import { assembleProposals } from "./proposals";
 import {
   specialistFailures,
   specialistRoles,
@@ -31,6 +30,7 @@ export function prepareSpecialistProposals(
     return null;
   }
   const results = parsed.data;
+  const { tickets, classification, links, location } = results;
   const supplementalEvidence = specialistRoles.flatMap(
     (role) => results[role].supplementalEvidence ?? [],
   );
@@ -39,11 +39,9 @@ export function prepareSpecialistProposals(
     evidence: [...selection.corpus.evidence, ...supplementalEvidence],
   };
   data.corpus = corpus;
-  for (const role of ["tickets", "classification", "links"] as const) {
-    data.specialists[role] = results[role];
-  }
-  if (results.location.status !== "not_run") {
-    data.location = results.location;
+  data.specialists = { tickets, classification, links };
+  if (location.status !== "not_run") {
+    data.location = location;
   }
   const failures = specialistFailures(results, selection.specialists);
   if (failures.length) {
@@ -69,38 +67,22 @@ export function prepareSpecialistProposals(
     return results;
   }
   signal.throwIfAborted();
-  const { tickets, classification, links } = results;
-  return assemblePreparedProposals(
-    owned,
-    data,
-    { ...selection, corpus },
-    {
-      tickets: tickets.status === "success" ? tickets.output : null,
-      classification:
-        classification.status === "success" ? classification.output : null,
-      links:
-        links.status === "success"
-          ? links.output
-          : {
-              event: { socials: {} },
-              currentOrNextEdition: null,
-              checks: [],
-              unresolved: [],
-            },
-    },
-  );
-}
 
-function assemblePreparedProposals(
-  owned: CatalogAttempt,
-  data: IngestionData,
-  selection: SpecialistContext,
-  outputs: SpecialistOutputs,
-) {
   const oldQuestions = selection.targets.unresolved;
   data.prepared = assembleProposals({
-    selection,
-    ...outputs,
+    selection: { ...selection, corpus },
+    tickets: tickets.status === "success" ? tickets.output : null,
+    classification:
+      classification.status === "success" ? classification.output : null,
+    links:
+      links.status === "success"
+        ? links.output
+        : {
+            event: { socials: {} },
+            currentOrNextEdition: null,
+            checks: [],
+            unresolved: [],
+          },
     location: data.location.materialized ?? {
       support: {},
       slots: {},

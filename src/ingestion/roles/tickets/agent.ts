@@ -30,6 +30,7 @@ export function runTickets(
   options: RoleRuntimeOptions,
   { corpus, target, saved, groups, currentDate }: TicketsInput,
 ) {
+  const assignedChecks = specialistChecks("tickets", groups);
   const selected = targetEditionContext(target, saved);
   const isConference = options.homeScope === "it";
   return invokeSpecialist({
@@ -45,7 +46,7 @@ export function runTickets(
         groups.filter((g) => g.owner === "tickets"),
         options.homeScope,
       ),
-      assignedChecks: specialistChecks("tickets", groups),
+      assignedChecks,
       currentDate,
       target: selected
         ? {
@@ -71,7 +72,7 @@ export function runTickets(
       corpus: evidencePacket(corpus, roleEvidenceTopics.tickets),
     },
     schema: ticketsOutputSchema.extend({
-      checks: assignedChecksSchema(specialistChecks("tickets", groups)),
+      checks: assignedChecksSchema(assignedChecks),
     }),
   });
 }

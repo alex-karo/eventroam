@@ -106,13 +106,12 @@ export async function scoreDecisions(
     );
     return { model: decision.response.modelId, scores };
   } catch (error) {
+    if (timeout.aborted && !options.signal?.aborted) {
+      return { error: "OpenRouter decision request timed out" };
+    }
     return {
       error:
-        timeout.aborted && !options.signal?.aborted
-          ? "OpenRouter decision request timed out"
-          : error instanceof DecisionRequestError
-            ? error.message
-            : requestFailed,
+        error instanceof DecisionRequestError ? error.message : requestFailed,
     };
   }
 }

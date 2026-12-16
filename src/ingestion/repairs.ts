@@ -24,6 +24,7 @@ import {
   retainedChange,
 } from "./roles/failed-changes";
 import {
+  announcementOutcomeSchema,
   targetSchema,
   type GeneralOutput,
   type Targets,
@@ -147,6 +148,98 @@ function affectedGroups(
   return affected;
 }
 
+function generalSemanticGroups(
+  groups: ProposalGroup[],
+  issues: GroupIssue[],
+  requests?: ReturnRequest[],
+) {
+  const failedSlots = new Set(
+    issues
+      .filter(({ group }) => group.field === "selection")
+      .map(({ group }) => group.target),
+  );
+  const eligible = groups.filter(({ target }) => !failedSlots.has(target));
+  if (!requests) {
+    return eligible;
+  }
+  const revisedSlots = new Set(
+    requests
+      .filter(({ group }) => group.field === "selection")
+      .map(({ group }) => group.target),
+  );
+  const affected = affectedGroups(
+    "general",
+    groups,
+    new Set(requests.map(({ group }) => group.path)),
+    issues,
+  );
+  return eligible.filter(
+    ({ path, target }) => revisedSlots.has(target) || affected.has(path),
+  );
+}
+
+function slotDiagnostics(
+  correction: Record<string, unknown>,
+  groups: ProposalGroup[],
+  editionKey: string | undefined,
+) {
+  const keys = new Set<unknown>(groups.map(({ check }) => check));
+  const checks = checksSchema.safeParse(
+    Array.isArray(correction.checks)
+      ? correction.checks.filter((item: unknown) =>
+          keys.has(record(item)?.check),
+        )
+      : [],
+  );
+  const matches = (item: unknown, key?: string) => {
+    const question = record(item);
+    return (
+      question &&
+      groups.some(
+        (group) =>
+          question.field === group.check ||
+          questionMatchesGroup(question, group, key),
+      )
+    );
+  };
+  const questions = questionsSchema.safeParse(
+    Array.isArray(correction.unresolved)
+      ? correction.unresolved.filter((item: unknown) =>
+          matches(item, editionKey),
+        )
+      : [],
+  );
+  if (
+    checks.success &&
+    questions.success &&
+    new Set(checks.data.map(({ check }) => check)).size === checks.data.length
+  ) {
+    return { checks: checks.data, questions: questions.data, keys, matches };
+  }
+}
+
+function revisionDiagnostics(
+  owner: GroupOwner,
+  reply: Record<string, unknown> | undefined,
+  group: ProposalGroup,
+  editionKey: string | undefined,
+) {
+  // Location keeps checks and open questions inside its slot value.
+  if (owner === "location") {
+    return { rawFindings: [], rawQuestions: [] };
+  }
+  const rawFindings = Array.isArray(reply?.checks)
+    ? reply.checks.filter((check) => record(check)?.check === group.path)
+    : [];
+  const rawQuestions = Array.isArray(reply?.unresolved)
+    ? reply.unresolved.filter((item) => {
+        const question = record(item);
+        return question && questionMatchesGroup(question, group, editionKey);
+      })
+    : [];
+  return { rawFindings, rawQuestions };
+}
+
 export class ProposalRepairs {
   private failed = new Map<
     string,
@@ -161,7 +254,11 @@ export class ProposalRepairs {
   constructor(private readonly semantics: SemanticRuntime) {}
 
   get returnedPaths() {
-    return new Set(this.returnCounts.keys());
+    return new Set(
+      this.records
+        .filter(({ returned }) => returned !== false)
+        .map(({ path }) => path),
+    );
   }
 
   get rejectedPaths() {
@@ -171,16 +268,6 @@ export class ProposalRepairs {
         .filter((entry) => entry.decision?.decision === "reject")
         .map((entry) => entry.path),
     );
-  }
-
-  get returnCounts() {
-    const counts = new Map<string, number>();
-    for (const { path, returned } of this.records) {
-      if (returned !== false) {
-        counts.set(path, (counts.get(path) ?? 0) + 1);
-      }
-    }
-    return counts;
   }
 
   clear() {
@@ -288,27 +375,11 @@ export class ProposalRepairs {
     }
     const scope = ctx.input.effectiveScope ?? ctx.input.scope;
     const selections = generalSelectionGroups(scope);
-    const slots = new Set(
-      repair?.requests
-        .filter(({ group }) => group.field === "selection")
-        .map(({ group }) => group.target),
-    );
     const localIssues = [...issues, ...pending];
-    const affected = affectedGroups(
-      "general",
-      groups,
-      new Set(repair?.requests.map(({ group }) => group.path)),
+    const selected = generalSemanticGroups(
+      [...selections, ...groups],
       localIssues,
-    );
-    const failedSlots = new Set(
-      localIssues
-        .filter(({ group }) => group.field === "selection")
-        .map(({ group }) => group.target),
-    );
-    const selected = [...selections, ...groups].filter(
-      ({ path, target }) =>
-        !failedSlots.has(target) &&
-        (!repair || slots.has(target) || affected.has(path)),
+      repair?.requests,
     );
     const semanticIssues = await this.checkSemantics(
       "general",
@@ -317,10 +388,7 @@ export class ProposalRepairs {
       targetContext,
       localIssues,
       signal,
-      repair && {
-        only: new Set(selected.map(({ path }) => path)),
-        input: repair.input,
-      },
+      repair?.input,
     );
     const current = selections.find(
       ({ target }) => target === "currentOrNextEdition",
@@ -431,43 +499,17 @@ export class ProposalRepairs {
         rule: "Return only the fields assigned to this Edition slot.",
       };
     }
-    const keys = new Set<unknown>([group, ...fields].map(({ check }) => check));
-    const checks = checksSchema.safeParse(
-      Array.isArray(correction.checks)
-        ? correction.checks.filter((item: unknown) =>
-            keys.has(record(item)?.check),
-          )
-        : [],
-    );
-    const matches = (item: unknown, editionKey?: string) => {
-      const question = record(item);
-      return (
-        question &&
-        [group, ...fields].some(
-          (field) =>
-            question.field === field.check ||
-            questionMatchesGroup(question, field, editionKey),
-        )
-      );
-    };
-    const questions = questionsSchema.safeParse(
-      Array.isArray(correction.unresolved)
-        ? correction.unresolved.filter((item: unknown) => matches(item, key))
-        : [],
-    );
-    if (
-      !checks.success ||
-      !questions.success ||
-      new Set(checks.data.map(({ check }) => check)).size !== checks.data.length
-    ) {
+    const diagnostics = slotDiagnostics(correction, [group, ...fields], key);
+    if (!diagnostics) {
       return {
         group,
         rule: "Return valid checks and open questions for this Edition slot.",
       };
     }
+    const { checks, questions, keys, matches } = diagnostics;
     entry.revision = proposal;
     if (proposal === null) {
-      entry.omissionReason = checks.data.find(
+      entry.omissionReason = checks.find(
         ({ check }) => check === group.check,
       )?.explanation;
       if (!entry.omissionReason) {
@@ -479,20 +521,18 @@ export class ProposalRepairs {
     }
     const [referenceError] = invalidProposalReferences(
       "general",
-      { proposal, checks: checks.data },
+      { proposal, checks },
       ctx.corpus,
     );
     if (referenceError) {
       return { group, rule: referenceError.message };
     }
-    const outcome =
+    const outcome = announcementOutcomeSchema.safeParse(
       slot === "currentOrNextEdition"
-        ? (correction.currentAnnouncementOutcome as Targets["currentAnnouncementOutcome"])
-        : raw.currentAnnouncementOutcome;
-    if (
-      outcome !== undefined &&
-      !["none", "eligible", "unclear"].includes(outcome)
-    ) {
+        ? correction.currentAnnouncementOutcome
+        : raw.currentAnnouncementOutcome,
+    );
+    if (!outcome.success) {
       return {
         group,
         rule: "Return an assigned currentAnnouncementOutcome value.",
@@ -504,14 +544,14 @@ export class ProposalRepairs {
       }
     }
     raw[slot] = parsed.data;
-    raw.currentAnnouncementOutcome = outcome;
+    raw.currentAnnouncementOutcome = outcome.data;
     raw.checks = [
       ...raw.checks.filter(({ check }) => !keys.has(check)),
-      ...checks.data,
+      ...checks,
     ];
     raw.unresolved = [
       ...raw.unresolved.filter((item) => !matches(item, previousKey)),
-      ...questions.data,
+      ...questions,
     ];
   }
 
@@ -619,7 +659,7 @@ export class ProposalRepairs {
     ctx: ProposalValidationContext,
     localIssues: GroupIssue[],
     signal: AbortSignal,
-    revision?: { only: ReadonlySet<string>; input: unknown },
+    repairInput?: unknown,
   ) {
     const facts = (group: ProposalGroup) =>
       proposedFacts(
@@ -629,9 +669,6 @@ export class ProposalRepairs {
       );
     const repeated: GroupIssue[] = [];
     const selected = groups.filter((group) => {
-      if (revision && !revision.only.has(group.path)) {
-        return false;
-      }
       if (localIssues.some((issue) => issue.group.path === group.path)) {
         return false;
       }
@@ -685,7 +722,7 @@ export class ProposalRepairs {
       { reply, groups: selected, ctx, approvedTickets },
       this.semantics,
       signal,
-      revision?.input,
+      repairInput,
     );
     const failed = Map.groupBy(issues, ({ group }) => group.path);
     for (const group of selected) {
@@ -695,34 +732,38 @@ export class ProposalRepairs {
         this.failed.delete(path);
         continue;
       }
-      const previous = this.failed.get(path);
-      const history = previous?.history ?? new Map<string, string>();
-      const ticketPrices = previous?.ticketPrices ?? new Set<string>();
-      history.set(facts(group), failures.map((issue) => issue.rule).join("\n"));
-      if (group.field === "tickets") {
-        const ruleIds = new Set(
-          failures.flatMap(({ ruleId }) => (ruleId ? [ruleId] : [])),
-        );
-        for (const price of failedTicketPrices(
-          atPath(reply.raw, group.rawPath),
-          ruleIds,
-        )) {
-          ticketPrices.add(price);
-        }
-      }
-      this.failed.set(path, {
-        history,
-        retained: retainedChange(
-          group,
-          reply.raw,
-          failures,
-          ctx,
-          previous?.retained,
-        ),
-        ticketPrices,
-      });
+      this.saveRejection(group, reply.raw, ctx, facts(group), failures);
     }
     return [...issues, ...repeated];
+  }
+
+  private saveRejection(
+    group: ProposalGroup,
+    raw: unknown,
+    ctx: ProposalValidationContext,
+    facts: string,
+    failures: GroupIssue[],
+  ) {
+    const previous = this.failed.get(group.path);
+    const history = previous?.history ?? new Map<string, string>();
+    const ticketPrices = previous?.ticketPrices ?? new Set<string>();
+    history.set(facts, failures.map((issue) => issue.rule).join("\n"));
+    if (group.field === "tickets") {
+      const ruleIds = new Set(
+        failures.flatMap(({ ruleId }) => (ruleId ? [ruleId] : [])),
+      );
+      for (const price of failedTicketPrices(
+        atPath(raw, group.rawPath),
+        ruleIds,
+      )) {
+        ticketPrices.add(price);
+      }
+    }
+    this.failed.set(group.path, {
+      history,
+      retained: retainedChange(group, raw, failures, ctx, previous?.retained),
+      ticketPrices,
+    });
   }
 
   private settleFailure(
@@ -1072,11 +1113,11 @@ export class ProposalRepairs {
     const semanticIssues = await this.checkSemantics(
       owner,
       { ...original, raw: candidate },
-      groups,
+      groups.filter(({ path }) => affected.has(path)),
       ctx,
       issues,
       signal,
-      { only: affected, input: repairInput },
+      repairInput,
     );
     for (const { group } of semanticIssues) {
       this.dropGroup(candidate, group);
@@ -1187,20 +1228,12 @@ export class ProposalRepairs {
     for (const [index, { group }] of requests.entries()) {
       const entry = records[index];
       const proposal = atPath(revision, group.rawPath) ?? null;
-      const rawFindings =
-        owner !== "location" && Array.isArray(raw?.checks)
-          ? raw.checks.filter((check) => record(check)?.check === group.path)
-          : [];
-      const rawQuestions =
-        owner !== "location" && Array.isArray(raw?.unresolved)
-          ? raw.unresolved.filter((question) => {
-              const value = record(question);
-              return (
-                value &&
-                questionMatchesGroup(value, group, entry.target.editionKey)
-              );
-            })
-          : [];
+      const { rawFindings, rawQuestions } = revisionDiagnostics(
+        owner,
+        raw,
+        group,
+        entry.target.editionKey,
+      );
       entry.revision = proposal;
       const referenceErrors = invalidProposalReferences(
         owner,

@@ -20,13 +20,14 @@ import {
   type GeocodingSession,
 } from "../../tools/geocode/tool";
 import { locationOutputSchema } from "./contracts";
-import type { LocationInput } from "./input";
+import type { LocationInput, LocationTarget } from "./input";
 import { prepareInitialGeocoding } from "./initial";
 import { LOCATION_PROMPT_VERSION, getLocationInstructions } from "./prompt";
 import {
   LocationCountryConflictError,
   LocationValidationError,
-  validateLocationReply,
+  validateLocation,
+  type MaterializedLocation,
 } from "./validate";
 import {
   emptyLocationExecution,
@@ -35,7 +36,6 @@ import {
 } from "./execution";
 import { locationFailureMessage } from "./failure";
 import { RepairFailure } from "../proposal-validation";
-import type { MaterializedLocation } from "./validate";
 import { atPath } from "../../groups";
 export { emptyLocationExecution, type LocationExecution } from "./execution";
 export type GenerateLocation = (
@@ -184,26 +184,90 @@ function observeGeocoding(
   };
 }
 
-async function recoverLocalityPoint(
-  raw: unknown,
-  input: LocationInput,
+function shouldLookUpTown(
+  observations: GeocodingSession["observations"],
+  town: string,
+  countryCode: string,
+) {
+  let hadForwardLookup = false;
+  let failedDetailedLookup = false;
+  for (const { request, slots, result } of observations) {
+    if (
+      request.direction !== "forward" ||
+      !slots.includes("currentOrNextEdition") ||
+      request.countryCode !== countryCode
+    ) {
+      continue;
+    }
+    const query = request.query.toLowerCase();
+    if (query.split(",")[0].trim() === town) {
+      return false;
+    }
+    hadForwardLookup = true;
+    if (!query.includes(town)) {
+      continue;
+    }
+    // A failed detailed place search can justify trying only the town.
+    failedDetailedLookup ||=
+      result.status === "error"
+        ? result.code === "unavailable"
+        : result.direction === "forward" && !result.candidates.length;
+  }
+  return !hadForwardLookup || failedDetailedLookup;
+}
+
+function canRecoverLocalityPoint(
+  target: LocationTarget | null,
   session: GeocodingSession,
 ) {
-  const parsed = locationOutputSchema.safeParse(raw);
-  if (!parsed.success || parsed.data.decision.status !== "ready") {
+  return (
+    target !== null &&
+    !target.saved &&
+    !target.previousPoint &&
+    !session.targets.currentOrNextEdition?.sourceId &&
+    session.calls < 6
+  );
+}
+
+async function lookUpLocalityPoint(
+  query: string,
+  countryCode: string,
+  session: GeocodingSession,
+) {
+  const town = query.toLowerCase();
+  if (!shouldLookUpTown(session.observations, town, countryCode)) {
+    return;
+  }
+  const { result, pointIds } = await session.forward({ query, countryCode });
+  if (result.status !== "success" || result.direction !== "forward") {
+    return;
+  }
+  const matches = result.candidates.flatMap((candidate, index) =>
+    candidate.objectType === "locality" &&
+    candidate.countryCode === countryCode &&
+    (candidate.name ?? candidate.locality)?.toLowerCase() === town
+      ? [pointIds[index]]
+      : [],
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+async function recoverLocalityPoint(
+  raw: unknown,
+  target: LocationTarget | null,
+  session: GeocodingSession,
+) {
+  if (!canRecoverLocalityPoint(target, session)) {
     return raw;
   }
-  const slot = "currentOrNextEdition";
-  const target = input[slot];
-  const plan = parsed.data.decision[slot];
+  const { data } = locationOutputSchema.safeParse(raw);
+  if (data?.decision.status !== "ready") {
+    return raw;
+  }
+  const plan = data.decision.currentOrNextEdition;
   const locality = plan?.fields.locality;
   const country = plan?.fields.countryCode;
   if (
-    !target ||
-    target.saved ||
-    target.previousPoint ||
-    session.targets[slot]?.sourceId ||
-    session.calls >= 6 ||
     !plan?.evidenceIds.length ||
     plan.coordinates.action !== "keep" ||
     locality?.action !== "set" ||
@@ -211,54 +275,21 @@ async function recoverLocalityPoint(
   ) {
     return raw;
   }
-  const town = locality.value.toLowerCase();
-  const lookups = session.observations.filter(
-    ({ request, slots }) =>
-      request.direction === "forward" &&
-      slots.includes(slot) &&
-      request.countryCode === country.value,
+  const pointId = await lookUpLocalityPoint(
+    locality.value,
+    country.value,
+    session,
   );
-  const failed = lookups.some(
-    ({ request, result }) =>
-      request.direction === "forward" &&
-      request.query.toLowerCase().includes(town) &&
-      ((result.status === "error" && result.code === "unavailable") ||
-        (result.status === "success" &&
-          result.direction === "forward" &&
-          !result.candidates.length)),
-  );
-  const triedTown = lookups.some(
-    ({ request }) =>
-      request.direction === "forward" &&
-      request.query.split(",")[0].trim().toLowerCase() === town,
-  );
-  if ((lookups.length > 0 && !failed) || triedTown) {
-    return raw;
-  }
-  const { result, pointIds } = await session.forward({
-    query: locality.value,
-    countryCode: country.value,
-  });
-  if (result.status !== "success" || result.direction !== "forward") {
-    return raw;
-  }
-  const matches = result.candidates.flatMap((candidate, index) =>
-    candidate.objectType === "locality" &&
-    candidate.countryCode === country.value &&
-    (candidate.name ?? candidate.locality)?.toLowerCase() === town
-      ? [pointIds[index]]
-      : [],
-  );
-  if (matches.length !== 1) {
+  if (!pointId) {
     return raw;
   }
   plan.coordinates = {
     action: "select",
-    pointId: matches[0],
+    pointId,
     precision: "locality",
     reason: "The confirmed town matched the forward locality result.",
   };
-  return parsed.data;
+  return data;
 }
 
 export async function resolveLocation(
@@ -304,12 +335,15 @@ export async function resolveLocation(
       "location",
       session.signal,
     );
+    const recoverPoint = (raw: unknown) =>
+      recoverLocalityPoint(raw, input.currentOrNextEdition, session);
     const prepare = async (raw: unknown) => {
       session.signal.throwIfAborted();
       budget.assertTime();
+      let preparedInput = input;
       if (lookup?.evidence.length && deps.savedCorpus) {
         execution.supplementalEvidence = lookup.evidence;
-        input = {
+        preparedInput = {
           ...input,
           evidence: [
             ...input.evidence,
@@ -320,13 +354,9 @@ export async function resolveLocation(
           ],
         };
       }
-      const proposal = await recoverLocalityPoint(raw, input, session);
+      const proposal = await recoverPoint(raw);
       session.signal.throwIfAborted();
       budget.assertTime();
-      return proposal;
-    };
-    const prepareValidation = async (raw: unknown) => {
-      const proposal = await prepare(raw);
       if (atPath(proposal, "decision.status") === "rejected") {
         const { decision } = locationOutputSchema.parse(proposal);
         if (decision.status === "rejected") {
@@ -337,7 +367,7 @@ export async function resolveLocation(
           });
         }
       }
-      return { raw: proposal, location: { input, session } };
+      return { raw: proposal, location: { input: preparedInput, session } };
     };
     const rules = getLocationInstructions(input.homeScope === "it");
     const instructions = lookup
@@ -365,9 +395,7 @@ export async function resolveLocation(
         ),
       };
       if (validation) {
-        const { raw, location } = await prepareValidation(
-          execution.modelResponse.object,
-        );
+        const { raw, location } = await prepare(execution.modelResponse.object);
         accepted = await validateFixedRoleReply(
           validation,
           {
@@ -402,14 +430,14 @@ export async function resolveLocation(
           liveValidation: {
             role: validation,
             supplementalEvidence: lookup?.evidence,
-            prepare: prepareValidation,
-            prepareRevision: (raw) => recoverLocalityPoint(raw, input, session),
+            prepare,
+            prepareRevision: recoverPoint,
           },
         }),
       });
       execution.modelResponse = output.modelResponse;
-      accepted = output.accepted;
       assertLocationComplete(output);
+      accepted = output.accepted;
     }
     if (accepted) {
       execution.materialized = accepted.output as MaterializedLocation;
@@ -419,18 +447,8 @@ export async function resolveLocation(
       execution.status = "success";
       return execution;
     }
-    const proposal = await prepare(execution.modelResponse.object);
-    const validated = validateLocationReply(proposal, input, session);
-    if (validated.status === "rejected") {
-      execution.status = "rejected";
-      execution.errors.push({
-        code: "location_rejected",
-        stage: "location",
-        message: validated.reason,
-      });
-      return execution;
-    }
-    execution.materialized = validated.materialized;
+    const { raw, location } = await prepare(execution.modelResponse.object);
+    execution.materialized = validateLocation(raw, location.input, session);
     execution.status = "success";
   } catch (error) {
     const diagnostic = locationDiagnostic(error, budget, session.signal);

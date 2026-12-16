@@ -214,7 +214,7 @@ Links works independently from Tickets. It owns one Event website, social slots,
 
 ### Search saved pages and repair proposals
 
-Tickets, Classification, Links, and Location can call `searchSavedSource` during their first model run. Use the tool for a specific missing or conflicting fact in the role's assignment. It reads only the listed saved pages. Each assigned role can make two searches and get up to three literal results per search. Search ranks substantive new passages ahead of navigation. Code checks the saved page hash and binds the exact text, adjacent context, and links. The role cites the evidence ID from the tool. Decider receives the verified passages in the role's validation request. Role repairs can cite them.
+Tickets, Classification, Links, and Location can call `searchSavedSource` before their first proposal. Use the tool for a specific missing or conflicting fact in the role's assignment. It reads only the listed saved pages. Each assigned role can make two searches and get up to three literal results per search. Search ranks substantive new passages ahead of navigation. Code checks the saved page hash and binds the exact text, adjacent context, and links. The role cites the evidence ID from the tool. Decider receives the verified passages in the role's validation request. Role repairs can cite them.
 
 The workflow checks targets, country conflicts, and references before it accepts proposals. An unknown evidence ID in an assigned group or its check fails that group before Decider. The role can repair the group within the shared three rounds. If the group still fails, the workflow drops the disputed changes and keeps independent approved data. Unknown references in the Event identity or country claims stop the run.
 

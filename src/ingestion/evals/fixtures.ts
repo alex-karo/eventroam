@@ -220,7 +220,6 @@ function readCaseFiles({ fixture, moduleUrl }: (typeof evalCases)[number]) {
   const item = caseFileSchema.parse(fixture);
   return {
     ...item,
-    roleHandoff: item.roleHandoff,
     sources: item.sources.map(({ markdownFile, ...metadata }) => ({
       ...metadata,
       markdown: readFileSync(resolve(directory, markdownFile), "utf8"),

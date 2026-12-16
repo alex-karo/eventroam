@@ -34,6 +34,7 @@ export function runLinks(
     currentDate,
   }: LinksInput,
 ) {
+  const assignedChecks = specialistChecks("links", groups);
   const assigned = groups.filter((g) => g.owner === "links");
   const has = (field: string) => assigned.some((g) => g.field === field);
   const event = linksOutputSchema.shape.event;
@@ -53,7 +54,7 @@ export function runLinks(
     instructions: linksInstructions,
     input: {
       assignment: fieldAssignments(assigned, options.homeScope),
-      assignedChecks: specialistChecks("links", groups),
+      assignedChecks,
       targets: targetContext(targets, savedEditions, currentDate, (saved) => ({
         ...editionChronology(saved),
         links: saved.links,
@@ -65,7 +66,7 @@ export function runLinks(
       }),
     },
     schema: linksOutputSchema.extend({
-      checks: assignedChecksSchema(specialistChecks("links", groups)),
+      checks: assignedChecksSchema(assignedChecks),
       event: has("links.website")
         ? event.extend({ socials })
         : event.omit({ website: true }).extend({ socials }),

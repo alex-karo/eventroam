@@ -1042,13 +1042,11 @@ it.each(["repaired", "exhausted", "fixed"] as const)(
     expect(accepted?.currentOrNextEdition.tickets).toEqual(
       kind === "repaired" ? good.currentOrNextEdition.tickets : undefined,
     );
-    const rounds = kind === "fixed" ? 0 : 1;
     const calls = kind === "repaired" ? 2 : 1;
     expect(score).toHaveBeenCalledTimes(calls);
     expect(f.budget.snapshot().modelCalls).toBe(calls);
-    expect(f.repairs.returnCounts.get(ticketsPath) ?? 0).toBe(rounds);
     if (revise) {
-      expect(revise).toHaveBeenCalledTimes(rounds);
+      expect(revise).toHaveBeenCalledOnce();
       expect(revise.mock.calls[0][0]).toMatchObject({
         groups: [
           {

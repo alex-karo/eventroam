@@ -20,7 +20,7 @@ import {
   locationTextFields,
   type LocationSlot,
 } from "./contracts";
-import type { LocationInput } from "./input";
+import type { LocationInput, LocationTarget } from "./input";
 import { LocationCountryConflictError, validateLocation } from "./validate";
 
 const localityRule: SemanticRule = {
@@ -49,6 +49,28 @@ export function locationSemanticRules(
   return [localityRule, venueRule];
 }
 
+function fitsSavedLocalityPoint(
+  fields: LocationSlot["fields"],
+  saved: LocationTarget["saved"],
+) {
+  const placeFields = [
+    "locality",
+    "administrativeArea",
+    "countryCode",
+  ] as const;
+  return (
+    saved?.latitude == null ||
+    placeFields.every((field) => {
+      const action = fields[field];
+      return (
+        action.action === "keep" ||
+        (action.action === "set" &&
+          (!saved[field] || saved[field] === action.value))
+      );
+    })
+  );
+}
+
 export function retainedLocationChange(
   group: ProposalGroup,
   proposal: unknown,
@@ -64,7 +86,6 @@ export function retainedLocationChange(
   }
   const input = ctx.location?.input;
   const target = input?.[group.target];
-  const baseline = input?.countryBaseline;
   if (!target) {
     return;
   }
@@ -78,36 +99,21 @@ export function retainedLocationChange(
     action: "keep" as const,
     reason: "Preserve the saved value after a location validation failure.",
   };
-  const boundCountry =
+  const retainBoundCountry =
+    !target.saved?.countryCode &&
     input?.homeScope !== "it" &&
     countryCode.action === "set" &&
-    countryCode.value === baseline;
-  const saved = target.saved;
-  const placeFields = [
-    "locality",
-    "administrativeArea",
-    "countryCode",
-  ] as const;
+    countryCode.value === input?.countryBaseline;
   const localityApproved =
     !failed.has(localityRule.id) &&
-    (saved?.latitude == null ||
-      placeFields.every((field) => {
-        const action = slot.fields[field];
-        return (
-          action.action === "keep" ||
-          (action.action === "set" &&
-            (!saved[field] || saved[field] === action.value))
-        );
-      }));
+    fitsSavedLocalityPoint(slot.fields, target.saved);
   const fields: LocationSlot["fields"] = {
     venueName: keep,
     venueAddress: keep,
-    locality: localityApproved ? locality : keep,
-    administrativeArea: localityApproved ? administrativeArea : keep,
-    countryCode:
-      (boundCountry && !saved?.countryCode) || localityApproved
-        ? countryCode
-        : keep,
+    locality: keep,
+    administrativeArea: keep,
+    countryCode: retainBoundCountry ? countryCode : keep,
+    ...(localityApproved && { locality, administrativeArea, countryCode }),
   };
   if (locationTextFields.every((field) => fields[field].action === "keep")) {
     return;

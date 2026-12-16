@@ -1,7 +1,6 @@
 import { createWorkflowStorage } from "../ingestion/runtime/workflow-storage";
 import {
   approveRoleDecisions,
-  runFixtureResearch,
   fixtureRoleGenerator,
   fixtureTargets,
   set,
@@ -266,7 +265,7 @@ export async function runTraceFixture(
   };
   const workflowStorage = createWorkflowStorage({ path: ":memory:" });
   try {
-    const result = await (injected ? runFixtureResearch : runCatalogResearch)(
+    const result = await runCatalogResearch(
       {
         mode: scenario === "skipped" ? "add" : "refresh",
         ...(scenario === "skipped"

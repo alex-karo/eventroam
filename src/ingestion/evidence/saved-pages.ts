@@ -50,16 +50,17 @@ export function savedSourceLookup(
   if (!corpus) {
     return undefined;
   }
-  const sourceFiles = corpus.sources
-    .filter(({ markdownPath, contentHash }) => markdownPath && contentHash)
-    .map(({ id, finalUrl, overview }) => ({
-      sourceId: id,
-      url: finalUrl,
-      overview: overview ?? null,
-    }));
-  if (!sourceFiles.length) {
+  const searchableSources = corpus.sources.filter(
+    ({ markdownPath, contentHash }) => markdownPath && contentHash,
+  );
+  if (!searchableSources.length) {
     return undefined;
   }
+  const sourceFiles = searchableSources.map(({ id, finalUrl, overview }) => ({
+    sourceId: id,
+    url: finalUrl,
+    overview: overview ?? null,
+  }));
   const evidence: Evidence[] = [];
   let lookups = 0;
   const search = async ({
@@ -71,8 +72,8 @@ export function savedSourceLookup(
       return { results: [], status: "limit_reached" };
     }
     lookups += 1;
-    const source = corpus.sources.find(({ id }) => id === sourceId);
-    if (!source?.markdownPath || !source.contentHash) {
+    const source = searchableSources.find(({ id }) => id === sourceId);
+    if (!source) {
       return { results: [], status: "source_unavailable" };
     }
     let body: string;

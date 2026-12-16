@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import type { FrozenCorpus } from "../../evidence/contracts";
 import { atPath, record, setPath, type ProposalGroup } from "../../groups";
 import {
@@ -176,6 +177,30 @@ export function repeatsFailedTicketPrice(
     .some((offer) => failed.has(ticketPrice(offer)));
 }
 
+type TicketBlock = z.output<typeof ticketBlockSchema>;
+
+function retainedBasePrice(
+  { basePrice, variants }: TicketBlock,
+  retained: TicketBlock["variants"],
+  needsConferenceOffers: boolean,
+) {
+  if (!needsConferenceOffers || !basePrice || basePrice.kind === "free") {
+    return basePrice;
+  }
+  const { currency, minAmount, maxAmount } = basePrice;
+  const matching = variants.filter(
+    (offer) =>
+      offer.currency === currency &&
+      (offer.amount === minAmount || offer.amount === maxAmount),
+  );
+  // Equal amounts do not prove that two venue offers have the same coverage.
+  const supported =
+    matching.some((offer) => offer.amount === minAmount) &&
+    matching.some((offer) => offer.amount === maxAmount) &&
+    matching.every((offer) => retained.includes(offer));
+  return supported ? basePrice : null;
+}
+
 export function retainedTicketChange(
   group: ProposalGroup,
   proposal: unknown,
@@ -190,7 +215,7 @@ export function retainedTicketChange(
   if (!change) {
     return;
   }
-  const { variants, basePrice } = change.value;
+  const { variants } = change.value;
   const offerIds = variants.flatMap((_, index) => [
     offerRuleId(index),
     salePeriodRuleId(index),
@@ -202,36 +227,18 @@ export function retainedTicketChange(
     (_, index) =>
       !failed.has(offerRuleId(index)) && !failed.has(salePeriodRuleId(index)),
   );
-  let base = failed.has(baseRule.id) ? null : basePrice;
-  const approvedBase =
-    ticketChangeSchema.safeParse(approved).data?.value.basePrice;
-  if (
-    !approvedBase &&
+  const baseRejected = failed.has(baseRule.id);
+  const needsConferenceOffers =
     ctx.input.homeScope === "it" &&
-    base &&
-    base.kind !== "free"
-  ) {
-    const { currency, minAmount, maxAmount } = base;
-    const matching = variants.filter(
-      (offer) =>
-        offer.currency === currency &&
-        (offer.amount === minAmount || offer.amount === maxAmount),
-    );
-    // Equal amounts do not prove that two venue offers have the same coverage.
-    if (
-      !matching.some((offer) => offer.amount === minAmount) ||
-      !matching.some((offer) => offer.amount === maxAmount) ||
-      matching.some((offer) => !retained.includes(offer))
-    ) {
-      base = null;
-    }
-  }
+    !ticketChangeSchema.safeParse(approved).data?.value.basePrice;
+  const base = baseRejected
+    ? null
+    : retainedBasePrice(change.value, retained, needsConferenceOffers);
   if (
     !base &&
     !retained.some(
       ({ amount, terms }) =>
-        amount !== undefined ||
-        (!failed.has(baseRule.id) && literalPrice(terms)),
+        amount !== undefined || (!baseRejected && literalPrice(terms)),
     )
   ) {
     return;

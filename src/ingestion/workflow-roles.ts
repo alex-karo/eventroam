@@ -35,19 +35,6 @@ function workflowRoleRuntime(
   };
 }
 
-export function workflowRoleOptions(
-  owned: CatalogAttempt,
-  data: IngestionData,
-  signal: AbortSignal,
-): RoleOptions {
-  return {
-    ...workflowRoleRuntime(owned, signal),
-    input: owned.input,
-    context: data.context!,
-    corpus: data.corpus!,
-  };
-}
-
 export async function selectGeneralTargets(
   owned: CatalogAttempt,
   data: IngestionData,
@@ -56,7 +43,12 @@ export async function selectGeneralTargets(
   if (data.outcome === "failed") {
     return null;
   }
-  const options = workflowRoleOptions(owned, data, signal);
+  const options: RoleOptions = {
+    ...workflowRoleRuntime(owned, signal),
+    input: owned.input,
+    context: data.context!,
+    corpus: data.corpus!,
+  };
   const { input, context, corpus } = options;
   const validationContext = {
     corpus,
@@ -157,16 +149,7 @@ const specialistRunners = {
       corpus: selection.corpus,
       currentDate: selection.currentDate,
     }),
-  classification: (options, selection) =>
-    runClassification(options, {
-      targets: selection.targets,
-      savedEvent: selection.savedEvent,
-      savedEditions: selection.savedEditions,
-      groups: selection.groups,
-      corpus: selection.corpus,
-      currentDate: selection.currentDate,
-      terms: selection.terms,
-    }),
+  classification: runClassification,
   links: (options, selection) =>
     runLinks(options, {
       targets: selection.targets,
@@ -246,15 +229,7 @@ export async function runLocationBranch(
   try {
     const execution = await owned.track(
       resolveLocation(
-        buildLocationInput({
-          homeScope: owned.input.homeScope,
-          targets: selection.targets,
-          corpus: selection.corpus,
-          currentDate: selection.currentDate,
-          groups: selection.groups,
-          savedEditions: selection.savedEditions,
-          savedEvent: selection.savedEvent,
-        }),
+        buildLocationInput({ ...selection, homeScope: owned.input.homeScope }),
         owned.budget,
         owned.config,
         { ...owned.deps, savedCorpus: selection.corpus },
