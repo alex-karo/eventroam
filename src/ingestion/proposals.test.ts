@@ -11,7 +11,7 @@ import { generalOutputSchema } from "./roles/general/contracts";
 import { ticketsOutputSchema } from "./roles/tickets/contracts";
 import { classificationOutputSchema } from "./roles/classification/contracts";
 import { linksOutputSchema } from "./roles/links/contracts";
-import type { Targets } from "./roles/general/contracts";
+import type { Targets, ValidatedTargets } from "./roles/general/contracts";
 import type { TicketsOutput } from "./roles/tickets/contracts";
 import type { FrozenCorpus } from "./evidence/contracts";
 import { resolveSavedEditions } from "./roles/options";
@@ -55,7 +55,7 @@ function fixture(returnedPaths?: ReadonlySet<string>) {
       },
     ],
   };
-  const targets: Targets = {
+  const targets: ValidatedTargets = {
     decision: "targets",
     eventId: event.id,
     observedEventName: event.canonicalName,
@@ -423,19 +423,11 @@ it("rejects unknown classification reuse and removes reuse after its target is r
   });
   const updated = loadResearchContext(f.client, f.input, f.context.currentDate);
   f.context.catalog = updated.catalog;
-  f.targets.previousEdition = {
+  f.targets.rejectedEditionKeys = ["2025"];
+  const accepted = f.assemble(selected, ["s1-e1"], {
     editionKey: "2025",
-    reason: "Completed festival",
-    evidenceIds: ["s1-e1"],
-    fields: {},
-  };
-  const accepted = f.assemble(
-    selected,
-    ["s1-e1"],
-    { editionKey: "2025", reason: "Source confirms continuity" },
-    null,
-    new Set(["previousEdition.fields.dates"]),
-  );
+    reason: "Source confirms continuity",
+  });
   expect(accepted.status).toBe("continue");
   if (accepted.status !== "continue") {
     throw new Error("Proposal rejected");

@@ -1,5 +1,6 @@
 import {
   Agent,
+  mastraDBMessageToSignal,
   type AgentExecutionOptions,
   type MessageList,
   type ToolsInput,
@@ -205,6 +206,7 @@ function createLiveValidation(
   validation: LiveValidation,
 ) {
   const { role, signal, prompt } = options;
+  const retryReason = "Return the requested corrections.";
   let rounds: ReturnType<RoleValidation["validate"]> | undefined;
   let feedback: unknown;
   let corrected = false;
@@ -217,12 +219,11 @@ function createLiveValidation(
 
   function retryInitialReply(
     result: Exclude<ReplyValidation<unknown>, { status: "accepted" }>,
-    message: string,
   ) {
     if (canCorrect(result, corrected, options.reserveRetry)) {
       corrected = true;
       feedback = { validationFeedback: correctionPrompt(result) };
-      return message;
+      return true;
     }
     if (validation.role) {
       throw new RepairFailure(result.errors[0]);
@@ -234,20 +235,17 @@ function createLiveValidation(
     rawReply = response;
     rawText = text ?? null;
     if (validation.role && response == null) {
-      return retryInitialReply(
-        {
-          status: "retry",
-          instructions: "Return a JSON object in the required response schema.",
-          errors: [
-            {
-              code: "invalid_candidate",
-              stage: "validation",
-              message: `${role}: no usable reply`,
-            },
-          ],
-        },
-        "Correct the response format.",
-      );
+      return retryInitialReply({
+        status: "retry",
+        instructions: "Return a JSON object in the required response schema.",
+        errors: [
+          {
+            code: "invalid_candidate",
+            stage: "validation",
+            message: `${role}: no usable reply`,
+          },
+        ],
+      });
     }
     const prepared = await validation.prepare?.(rawReply);
     const raw = normalizeRoleWire(role, prepared ? prepared.raw : rawReply);
@@ -258,10 +256,11 @@ function createLiveValidation(
         errors.some(({ field }) => field !== "evidenceIds")) &&
       !(role === "general" && corrected && validation.role)
     ) {
-      return retryInitialReply(
-        { status: "retry", instructions: referenceInstructions, errors },
-        "Correct the evidence references.",
-      );
+      return retryInitialReply({
+        status: "retry",
+        instructions: referenceInstructions,
+        errors,
+      });
     }
     if (validation.role) {
       rounds = validation.role.validate(
@@ -283,7 +282,7 @@ function createLiveValidation(
       accepted = { output: result.output };
       return;
     }
-    return retryInitialReply(result, "Correct the listed fields.");
+    return retryInitialReply(result);
   }
 
   function updateRound(next: IteratorResult<unknown, ValidatedRoleReply>) {
@@ -292,7 +291,7 @@ function createLiveValidation(
       return;
     }
     feedback = next.value;
-    return "Return the requested corrections.";
+    return true;
   }
 
   async function checkReply(text?: string) {
@@ -314,7 +313,7 @@ function createLiveValidation(
       if (finishReason !== "stop") {
         return messageList;
       }
-      let retry: string | undefined;
+      let retry: boolean | undefined;
       try {
         retry = await checkReply(text);
       } catch (error) {
@@ -322,7 +321,7 @@ function createLiveValidation(
         abort("Role validation failed.");
       }
       if (retry) {
-        abort(retry, { retry: true });
+        abort(retryReason, { retry: true });
       }
       return messageList;
     },
@@ -333,9 +332,19 @@ function createLiveValidation(
       if (feedback === undefined) {
         return false;
       }
-      if (feedbackMessageId) {
-        messageList.removeByIds([feedbackMessageId]);
-      }
+      // The correction payload already tells the model what to change.
+      const obsolete = messageList.get.all.db().flatMap((message) => {
+        if (message.role !== "signal") {
+          return message.id === feedbackMessageId ? [message.id] : [];
+        }
+        const { type, tagName, contents } = mastraDBMessageToSignal(message);
+        return type === "reactive" &&
+          tagName === "system-reminder" &&
+          contents === retryReason
+          ? [message.id]
+          : [];
+      });
+      messageList.removeByIds(obsolete);
       feedbackMessageId = randomUUID();
       messageList.add(
         {

@@ -1,5 +1,5 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
-import type { Targets } from "./roles/general/contracts";
+import type { ValidatedTargets } from "./roles/general/contracts";
 import type { CollectionOutput } from "./roles/research/contracts";
 import type { PlanDiagnostics } from "./stage";
 import type { RoleExecution } from "./roles/invoke";
@@ -186,7 +186,7 @@ export type IngestionData = {
   corpus: FrozenCorpus | null;
   prepared: StageResult<AcceptedProposals> | null;
   location: LocationExecution;
-  researchValidation: StageResult<Targets & PlanDiagnostics> | null;
+  researchValidation: StageResult<ValidatedTargets & PlanDiagnostics> | null;
   catalogPreparation: StageResult<ReadyCatalogPlan> | null;
   outcome: CatalogResearchResult["outcome"] | null;
   applied: ReturnType<typeof applyCatalogItem> | null;

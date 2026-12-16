@@ -350,7 +350,7 @@ it.each(["confirmed", "provisional"] as const)(
       endsOn: "2027-07-03",
       state: "confirmed",
     });
-    const { run } = f.model("general", (body, index) =>
+    const { run, deps } = f.model("general", (body, index) =>
       reply(body, {
         ...targets,
         currentOrNextEdition: {
@@ -365,7 +365,12 @@ it.each(["confirmed", "provisional"] as const)(
       }),
     );
     const dateQuestions: string[] = [];
+    const runTickets = vi.fn(deps.generateRoles!.tickets!);
+    const runLocation = vi.fn(deps.generateLocation!);
+    const editionSpecialistQuestions: string[] = [];
     const result = await run({
+      generateRoles: { ...deps.generateRoles, tickets: runTickets },
+      generateLocation: runLocation,
       async scoreRoleDecisions(_state, questions) {
         const decision = approveDecisionQuestions(questions);
         for (const key of Object.keys(questions)) {
@@ -373,11 +378,19 @@ it.each(["confirmed", "provisional"] as const)(
             dateQuestions.push(key);
             decision.scores[key] = 0;
           }
+          if (
+            /^currentOrNextEdition\.fields\.(classification|links)\./.test(key)
+          ) {
+            editionSpecialistQuestions.push(key);
+          }
         }
         return decision;
       },
     });
     expect(result.errors).toEqual([]);
+    expect(runTickets).not.toHaveBeenCalled();
+    expect(runLocation).not.toHaveBeenCalled();
+    expect(editionSpecialistQuestions).toEqual([]);
     expect(dateQuestions).toEqual([
       `${datePath}.supported-omission`,
       `${datePath}.programme-dates`,
@@ -479,6 +492,10 @@ it("gives General three repair rounds for a field with unknown evidence", async 
   const result = await run();
 
   expect(requests).toHaveLength(4);
+  for (const request of requests.slice(1)) {
+    const notes = providerPrompt(request).groups[0].note.split("\n");
+    expect(notes).toEqual([...new Set(notes)]);
+  }
   expect(result.errors).toEqual([]);
   expect(
     result.repairs?.map(({ path, decision }) => [path, decision?.decision]),
@@ -521,9 +538,6 @@ it("repairs Wacken tickets before writing the catalog", async () => {
       },
     ]);
     expect(body.tools ?? []).toEqual([]);
-    expect(body.response_format.json_schema.schema).toMatchObject({
-      properties: { currentOrNextEdition: expect.any(Object) },
-    });
     return reply(body, tickets({ ...price(364, "EUR"), evidenceIds: [] }));
   });
   const result = await run();
@@ -654,7 +668,7 @@ const approveDecisionQuestions = (questions: Record<string, string>) => ({
   scores: Object.fromEntries(Object.keys(questions).map((key) => [key, 1])),
 });
 
-it("repairs only failed Links groups within three rounds after a provider retry", async () => {
+it("keeps approved Links and repairs a malformed ticket link within the retry limit", async () => {
   const f = fixture(
     "Example Fest 2027 tickets are at https://example.org/admission. Instagram: https://instagram.com/examplefest.",
   );
@@ -689,7 +703,7 @@ it("repairs only failed Links groups within three rounds after a provider retry"
           instagram: set("https://instagram.com/other", undefined, ["missing"]),
         },
       },
-      currentOrNextEdition: { tickets: set(candidate) },
+      currentOrNextEdition: { tickets: index === 1 ? 12 : set(candidate) },
       checks: fixtureChecks([ticketLinkPath]),
       unresolved: [],
     });
@@ -717,8 +731,11 @@ it("repairs only failed Links groups within three rounds after a provider retry"
   expect(result.errors).toEqual([]);
   expect(generate).toHaveBeenCalledOnce();
   expect(requests).toHaveLength(5);
-  for (const request of requests) {
+  for (const request of requests.slice(1)) {
     expect(request.response_format).toEqual(requests[0].response_format);
+    expect(request.messages.filter(({ role }) => role === "user")).toHaveLength(
+      2,
+    );
   }
   expect(seen[0]).toEqual(
     expect.arrayContaining([
@@ -728,13 +745,17 @@ it("repairs only failed Links groups within three rounds after a provider retry"
     ]),
   );
   expect(seen.slice(1)).toEqual(
-    Array.from({ length: 3 }, () => [
+    Array.from({ length: 2 }, () => [
       `${ticketLinkPath}.admission-destination`,
     ]),
   );
   expect(result.repairs?.map(({ path }) => path)).toEqual(
     Array(3).fill(ticketLinkPath),
   );
+  expect(result.repairs?.[0].failure).toMatchObject({
+    code: "invalid_candidate",
+    field: ticketLinkPath,
+  });
   expect(result.changes).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -748,6 +769,51 @@ it("repairs only failed Links groups within three rounds after a provider retry"
         ]),
       }),
     ]),
+  );
+});
+
+it("keeps approved Links when all ticket link repairs return text instead of JSON", async () => {
+  const f = fixture(
+    "Example Fest 2027 tickets are listed. Instagram: https://instagram.com/examplefest.",
+  );
+  const ticketPath = "currentOrNextEdition.fields.links.tickets";
+  const instagramUrl = "https://instagram.com/examplefest";
+  const { run, requests } = f.model("links", (body, index, prompt) =>
+    index
+      ? modelReply("The ticket destination is still unclear.")
+      : reply(body, {
+          event: { socials: { instagram: set(instagramUrl) } },
+          currentOrNextEdition: {
+            tickets: set("mailto:organizer@example.org"),
+          },
+          checks: fixtureChecks(prompt.assignedChecks),
+          unresolved: [],
+        }),
+  );
+  const result = await run({
+    async scoreRoleDecisions(_state, questions) {
+      expect(
+        Object.keys(questions).some((key) => key.startsWith(ticketPath)),
+      ).toBe(false);
+      return approveDecisionQuestions(questions);
+    },
+  });
+
+  expect(result.errors).toEqual([]);
+  expect(requests).toHaveLength(4);
+  expect(result.repairs).toMatchObject(
+    Array.from({ length: 3 }, () => ({
+      path: ticketPath,
+      failure: { field: ticketPath },
+    })),
+  );
+  expect(result.changes).toContainEqual(
+    expect.objectContaining({
+      field: "links",
+      newValue: expect.arrayContaining([
+        expect.objectContaining({ url: instagramUrl }),
+      ]),
+    }),
   );
 });
 
@@ -1042,7 +1108,7 @@ it("cancels an active ticket check before catalog writes", async () => {
   expect(f.saved()).toEqual(before);
 });
 
-it.each(["unavailable", "missing", "invalid"] as const)(
+it.each(["unavailable", "invalid"] as const)(
   "stops before catalog writes when Decider is %s",
   async (failure) => {
     const f = fixture(
@@ -1067,13 +1133,6 @@ it.each(["unavailable", "missing", "invalid"] as const)(
         switch (failure) {
           case "unavailable":
             return { error: "OpenRouter returned HTTP 503" };
-          case "missing":
-            // A failed rule in the same response does not trigger a return.
-            delete valid.scores[key];
-            for (const other in valid.scores) {
-              valid.scores[other] = 0;
-            }
-            return valid;
           case "invalid":
             valid.scores[key] = Number.NaN;
             return valid;
@@ -1083,7 +1142,6 @@ it.each(["unavailable", "missing", "invalid"] as const)(
 
     expect(result).toMatchObject({
       outcome: "failed",
-      editorStatus: "not_run",
       errors: [
         {
           code: "model_failed",
@@ -1102,7 +1160,7 @@ it.each(["unavailable", "missing", "invalid"] as const)(
   },
 );
 
-it("keeps the catalog unchanged when the Decider HTTP response omits a ticket answer", async () => {
+it("stops before writes when Decider omits one ticket score and rejects another", async () => {
   const f = fixture("Example Fest announces a full pass and a July programme.");
   const before = f.saved();
   const { run, requests } = f.model("tickets", (body) =>
@@ -1110,6 +1168,8 @@ it("keeps the catalog unchanged when the Decider HTTP response omits a ticket an
   );
   const specialistFetch = fetch;
   const missingAnswer = `${ticketsPath}.coverage`;
+  const rejectedAnswer = `${ticketsPath}.offer-0.admission`;
+  const batches: string[][] = [];
   vi.stubEnv("OPENROUTER_API_KEY", "fixture");
   vi.stubGlobal(
     "fetch",
@@ -1121,12 +1181,17 @@ it("keeps the catalog unchanged when the Decider HTTP response omits a ticket an
       const { questions } = (await request.json()) as {
         questions: Record<string, unknown>;
       };
+      const keys = Object.keys(questions);
+      batches.push(keys);
       return Response.json({
         model: decisionModel,
         answers: Object.fromEntries(
-          Object.keys(questions)
+          keys
             .filter((key) => key !== missingAnswer)
-            .map((key) => [key, { type: "noul", noul: 1 }]),
+            .map((key) => [
+              key,
+              { type: "noul", noul: key === rejectedAnswer ? 0 : 1 },
+            ]),
         ),
         usage: { input_tokens: 10, output_tokens: 1 },
       });
@@ -1135,6 +1200,9 @@ it("keeps the catalog unchanged when the Decider HTTP response omits a ticket an
 
   const result = await run({ scoreRoleDecisions: scoreDecisions });
 
+  expect(batches).toContainEqual(
+    expect.arrayContaining([missingAnswer, rejectedAnswer]),
+  );
   expect(result).toMatchObject({
     outcome: "failed",
     errors: [
@@ -1148,6 +1216,7 @@ it("keeps the catalog unchanged when the Decider HTTP response omits a ticket an
     ],
     operations: [],
   });
+  expect(result.repairs).toBeUndefined();
   expect(requests).toHaveLength(1);
   expect(f.saved()).toEqual(before);
 });

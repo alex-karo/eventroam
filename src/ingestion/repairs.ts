@@ -16,7 +16,7 @@ import {
   type ProposalGroup,
   type ReturnRequest,
 } from "./groups";
-import type { ResearchError } from "./research/contracts";
+import { editionSlotNames, type ResearchError } from "./research/contracts";
 import { validateClassificationReply } from "./roles/classification/validate";
 import {
   keepsChanges,
@@ -28,6 +28,7 @@ import {
   targetSchema,
   type GeneralOutput,
   type Targets,
+  type ValidatedTargets,
 } from "./roles/general/contracts";
 import { validateGeneral } from "./roles/general/validate-targets";
 import {
@@ -66,8 +67,8 @@ import {
 import type { SpecialistContext } from "./roles/options";
 import {
   failedTicketPrices,
+  filterRepeatedTicketPrices,
   mergeApprovedTickets,
-  repeatsFailedTicketPrice,
   validateTicketsReply,
 } from "./roles/tickets/validate";
 import type { StageResult, PlanDiagnostics } from "./stage";
@@ -275,7 +276,7 @@ export class ProposalRepairs {
   }
 
   forGeneral(context: RepairContext) {
-    type Selection = StageResult<Targets & PlanDiagnostics> | null;
+    type Selection = StageResult<ValidatedTargets & PlanDiagnostics> | null;
     let targets: Selection = null;
     const validate = this.validateGeneral.bind(this, context);
     return {
@@ -300,7 +301,11 @@ export class ProposalRepairs {
     signal: AbortSignal,
     fixed?: true,
     roundsUsed = 0,
-  ): AsyncGenerator<unknown, StageResult<Targets & PlanDiagnostics>, unknown> {
+  ): AsyncGenerator<
+    unknown,
+    StageResult<ValidatedTargets & PlanDiagnostics>,
+    unknown
+  > {
     const ctx = { ...context, targets: null };
     const raw = reply.raw as GeneralOutput | undefined;
     const scope = ctx.input.effectiveScope ?? ctx.input.scope;
@@ -341,7 +346,46 @@ export class ProposalRepairs {
         roundsUsed,
       );
     }
-    return validateGeneral(checkedGeneralTargets(reply.raw), ctx);
+    const result = validateGeneral(checkedGeneralTargets(reply.raw), ctx);
+    if (result.status !== "continue") {
+      return result;
+    }
+    const value: ValidatedTargets & PlanDiagnostics = result.value;
+    const rejectedPaths = this.rejectedPaths;
+    const assigned = assignedGroups(scope, value);
+    for (const slot of editionSlotNames) {
+      const target = value[slot];
+      const rejected = assigned.filter(
+        (group) =>
+          group.target === slot &&
+          group.temporal &&
+          rejectedPaths.has(group.path),
+      );
+      if (!target || !rejected.length) {
+        continue;
+      }
+      const saved = ctx.savedEvent?.editions.find(
+        ({ editionKey }) => editionKey === target.editionKey,
+      );
+      const { year, dates } = target.fields;
+      const keepYear =
+        rejected.every(({ field }) => field === "dates") &&
+        !dates &&
+        year?.action === "set" &&
+        year.value !== saved?.editionYear &&
+        saved?.dateState === "confirmed" &&
+        saved.endsOn &&
+        saved.startsOn?.startsWith(`${year.value}-`);
+      value.rejectedEditionKeys ??= [];
+      value.rejectedEditionKeys.push(target.editionKey);
+      value[slot] = keepYear
+        ? { ...target, fields: { year }, yearCorrectionOnly: true }
+        : null;
+      if (!keepYear && slot === "currentOrNextEdition") {
+        value.currentAnnouncementOutcome = "unclear";
+      }
+    }
+    return { status: "continue", value };
   }
 
   private async checkGeneral(
@@ -686,22 +730,6 @@ export class ProposalRepairs {
         return false;
       }
       if (
-        group.field === "tickets" &&
-        previous.ticketPrices.size &&
-        repeatsFailedTicketPrice(
-          atPath(reply.raw, group.rawPath),
-          previous.ticketPrices,
-          previous.retained,
-        )
-      ) {
-        repeated.push({
-          group,
-          kind: "repeat",
-          rule: "The revision repeats an offer price that failed the seller's sale-period check.",
-        });
-        return false;
-      }
-      if (
         group.field !== "tickets" &&
         previous.retained &&
         !keepsChanges(group, previous.retained, reply.raw, ctx)
@@ -906,14 +934,16 @@ export class ProposalRepairs {
           return false;
         })
         .map((request) => {
-          const note = requests.find(
+          const firstNote = requests.find(
             ({ group }) => group.path === request.group.path,
           )?.note;
+          if (!firstNote) {
+            return request;
+          }
+          const notes = `${firstNote}\n${request.note}`.split("\n");
           return {
             ...request,
-            note: note
-              ? `${note}\nValidation feedback:\n${request.note}`
-              : request.note,
+            note: [...new Set(notes)].join("\n"),
           };
         });
       if (owner === "general") {
@@ -1002,7 +1032,14 @@ export class ProposalRepairs {
       const revision: unknown = yield repairInput;
       signal.throwIfAborted();
       if (!record(revision)) {
-        failProposal(`${owner}: no usable revision`, records[0].path);
+        return requests.map<GroupIssue>(({ group }, index) => {
+          const issue = {
+            group,
+            rule: "Return a JSON object in the role response format.",
+          };
+          records[index].failure = groupDiagnostic(issue);
+          return issue;
+        });
       }
       return await this.mergeRevision(
         owner,
@@ -1067,13 +1104,8 @@ export class ProposalRepairs {
       ctx.corpus,
     );
     if (owner === "tickets") {
-      for (const { group, entry } of patches) {
-        const change = mergeApprovedTickets(
-          this.failed.get(group.path)?.retained,
-          entry.revision,
-          ctx.corpus,
-        );
-        setPath(merged, group.rawPath, change ?? undefined);
+      for (const patch of patches) {
+        this.applyTicketRevision(merged, patch, ctx.corpus, issues);
       }
     }
     let candidate = this.validateMergedRevision(
@@ -1138,6 +1170,36 @@ export class ProposalRepairs {
       }
     }
     return issues;
+  }
+
+  private applyTicketRevision(
+    merged: unknown,
+    { group, entry }: { group: ProposalGroup; entry: RepairRecord },
+    corpus: FrozenCorpus,
+    issues: GroupIssue[],
+  ) {
+    const previous = this.failed.get(group.path);
+    const change = mergeApprovedTickets(
+      previous?.retained,
+      entry.revision,
+      corpus,
+    );
+    const filtered = filterRepeatedTicketPrices(
+      change,
+      previous?.ticketPrices,
+      previous?.retained,
+      entry.original,
+    );
+    if (filtered === null) {
+      this.dropGroup(merged, group);
+      issues.push({
+        group,
+        kind: "repeat",
+        rule: "The revision repeats an offer price that failed the seller's sale-period check and contains no other correction.",
+      });
+      return;
+    }
+    setPath(merged, group.rawPath, filtered ?? change ?? undefined);
   }
 
   private async mergeGeneralRevision(

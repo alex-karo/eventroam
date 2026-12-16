@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { modelReply, providerPrompt } from "@/test/ingestion-provider";
 import { afterEach, expect, it, vi } from "vitest";
@@ -8,14 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { invokeRole, invokeSpecialist } from "./invoke";
 import { generalOutputSchema } from "./general/contracts";
-import { linksOutputSchema } from "./links/contracts";
 import { createResearchBudget } from "../runtime/budget";
 import { createCorpusStorage } from "../evidence/storage";
 afterEach(() => vi.unstubAllGlobals());
 
 it("keeps a native saved-source result available during a tool-free reference correction", async () => {
   const root = await mkdtemp(join(tmpdir(), "eventroam-specialist-lookup-"));
-  const generate = vi.spyOn(Agent.prototype, "generate");
   try {
     const storage = createCorpusStorage("native-lookup", Date.now(), root);
     const savedResult = "Only guests over 18 are eligible.";
@@ -72,7 +69,6 @@ it("keeps a native saved-source result available during a tool-free reference co
       },
     });
     expect(fetch).toHaveBeenCalledTimes(3);
-    expect(generate).toHaveBeenCalledOnce();
     expect(budget.snapshot().modelCalls).toBe(3);
     expect(result.status).toBe("success");
     expect(result.output).toEqual(corrected);
@@ -80,60 +76,8 @@ it("keeps a native saved-source result available during a tool-free reference co
       { id: evidenceId, quote: savedResult, context: [{ quote: heading }] },
     ]);
   } finally {
-    generate.mockRestore();
     await rm(root, { recursive: true, force: true });
   }
-});
-
-it("reads a tool-free Links revision when the wire schema fails", async () => {
-  const initial = {
-    event: { website: null, socials: {} },
-    currentOrNextEdition: { tickets: null },
-    checks: [],
-    unresolved: [],
-  };
-  const path = "currentOrNextEdition.fields.links.tickets";
-  const revised = { ...initial, currentOrNextEdition: { tickets: 12 } };
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(modelReply(JSON.stringify(initial)))
-    .mockResolvedValueOnce(modelReply(JSON.stringify(revised)));
-  vi.stubGlobal("fetch", fetch);
-  const budget = createResearchBudget();
-  const result = await invokeRole({
-    role: "links",
-    version: "test",
-    instructions: "Check the website.",
-    input: {},
-    schema: linksOutputSchema,
-    budget,
-    config: {
-      apiKey: "fixture",
-      model: "fixture/model",
-      limits: budget.limits,
-    },
-    tools: {
-      lookup: createTool({
-        id: "lookup",
-        description: "Read the saved page.",
-        inputSchema: z.object({}),
-        execute: async () => "Official website",
-      }),
-    },
-    validation: {
-      async *validate() {
-        const correction = yield { groups: [{ path }] };
-        return { output: correction };
-      },
-    },
-  });
-  expect(fetch).toHaveBeenCalledTimes(2);
-  const request = JSON.parse(String(fetch.mock.calls[1][1]?.body));
-  expect(request.tools ?? []).toEqual([]);
-  expect(result).toMatchObject({
-    status: "success",
-    output: revised,
-  });
 });
 
 it("uses a tool-free repair round when the first reply is unreadable", async () => {

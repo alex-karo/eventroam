@@ -409,8 +409,16 @@ it.each([
       await expect(f.general()).rejects.toThrow("General temporal target");
       expect(score).not.toHaveBeenCalled();
     } else {
+      const validated =
+        kind === "unknown citation"
+          ? {
+              ...expected,
+              previousEdition: null,
+              rejectedEditionKeys: [saved.editionKey],
+            }
+          : expected;
       await expect(f.general()).resolves.toMatchObject({
-        targets: { status: "continue", value: expected },
+        targets: { status: "continue", value: validated },
       });
       expect(f.raw("general")).toEqual(expected);
       expect(score).toHaveBeenCalledTimes(kind === "repairable peer" ? 2 : 1);
@@ -872,7 +880,7 @@ it.each(["valid", "past end date"] as const)(
   },
 );
 
-it("keeps the year after three failed rounds for dates and schedule status", async () => {
+it("excludes a new Edition after three failed rounds for dates and schedule status", async () => {
   const f = generalFixture();
   const raw = structuredClone(f.targets);
   raw.currentOrNextEdition!.fields.scheduleStatus = set("scheduled");
@@ -886,12 +894,13 @@ it("keeps the year after three failed rounds for dates and schedule status", asy
   const revise = f.capture("general", raw, invalid);
   const { targets } = await f.general();
   expect(revise).toHaveBeenCalledTimes(3);
-  expect(targets).toMatchObject({ status: "continue" });
-  expect(
-    targets?.status === "continue"
-      ? targets.value.currentOrNextEdition?.fields
-      : undefined,
-  ).toEqual({ year: set(2027) });
+  expect(targets).toMatchObject({
+    status: "continue",
+    value: {
+      currentOrNextEdition: null,
+      rejectedEditionKeys: [raw.currentOrNextEdition!.editionKey],
+    },
+  });
 });
 
 function ticketReply(includeDeposit: boolean) {
@@ -1200,8 +1209,21 @@ it("ends a failed A-B-A cycle before scoring A a second time", async () => {
   expect(revise).toHaveBeenCalledTimes(2);
 });
 
-it("stops a repeated inapplicable conference price after an availability change", async () => {
+it.each([
+  {
+    name: "stops when a rejected price only changes availability",
+    corrected: false,
+  },
+  {
+    name: "accepts a corrected pass and base price alongside a rejected repeat",
+    corrected: true,
+  },
+])("$name", async ({ corrected }) => {
   const score = vi.fn<DecisionScorer>(async (_state, questions) => ({
+    model: decisionModel,
+    scores: Object.fromEntries(Object.keys(questions).map((key) => [key, 1])),
+  }));
+  score.mockImplementationOnce(async (_state, questions) => ({
     model: decisionModel,
     scores: Object.fromEntries(
       Object.keys(questions).map((key) => [
@@ -1228,26 +1250,42 @@ it("stops a repeated inapplicable conference price after an availability change"
     amount: 675,
     currency: "EUR",
   };
-  const revision = structuredClone(original);
-  const offers = revision.currentOrNextEdition.tickets.value.variants;
+  const response = structuredClone(original);
+  const ticketBlock = response.currentOrNextEdition.tickets.value;
+  const offers = ticketBlock.variants;
   offers[1] = {
     ...offers[1],
     availability: "available",
   } as (typeof offers)[number];
-  const revise = f.capture("tickets", original, revision);
+  const correctedPass = {
+    label: "Combined Personal",
+    amount: 450,
+    currency: "EUR",
+  };
+  if (corrected) {
+    offers.push(correctedPass);
+    ticketBlock.basePrice = {
+      ...ticketBlock.basePrice,
+      minAmount: 450,
+      maxAmount: 450,
+    };
+  }
+  const revise = f.capture("tickets", original, response);
 
   const { tickets } = await f.validate();
   expect(tickets?.currentOrNextEdition.tickets?.value).toEqual({
-    basePrice: null,
-    variants: [offers[0]],
+    basePrice: corrected ? ticketBlock.basePrice : null,
+    variants: corrected ? [offers[0], correctedPass] : [offers[0]],
   });
-  expect(score).toHaveBeenCalledOnce();
+  expect(score).toHaveBeenCalledTimes(corrected ? 2 : 1);
   expect(revise).toHaveBeenCalledOnce();
   expect(revise.mock.calls[0][0]).toMatchObject({
     currentDate: date,
     citedPassages: [{ id: "s1-e1" }],
   });
-  expect(f.repairs.records.at(-1)).toMatchObject({ retained: true });
+  if (!corrected) {
+    expect(f.repairs.records.at(-1)).toMatchObject({ retained: true });
+  }
 });
 
 it("keeps the festival and topic when a disputed genre repeats", async () => {

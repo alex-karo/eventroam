@@ -1,6 +1,6 @@
 import { returnInstructions } from "../prompts";
 
-export const LOCATION_PROMPT_VERSION = "catalog-location-v61";
+export const LOCATION_PROMPT_VERSION = "catalog-location-v62";
 
 const festivalNewTargets = `## New targets
 
@@ -111,7 +111,7 @@ ${conference ? "Use the selected Edition’s documented place and country. On a 
 - When a documented move or mapping error makes the saved point inapplicable, select an eligible point for the new venue or reuse an applicable registered previousPoint. If neither applies, select an eligible point for the confirmed town at locality precision.
 - After a documented move or a confirmed error in a saved venue point, add a question with field coordinates if the venue point remains unknown, even when you select a town point.
 - If no replacement is supported, return clear for the disproved saved point. Check the actual action against your reason: a keep action would leave that point on the map.
-- If this target has no saved point and previousPoint is unsuitable, return keep to leave the point absent. Report an actual conflict or unclear candidate.
+- If this target has no saved point, return keep only when neither a registered point nor a forward result supports a selection. A matching locality result for the confirmed town is eligible at locality precision. Report an actual conflict or unclear candidate.
 - Never clear an absent value or clear a previousPoint through the target.
 - A recoverable geocoding failure can still result in keep and unresolved questions so unrelated updates proceed.
 

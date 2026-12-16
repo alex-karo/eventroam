@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import type { FrozenCorpus } from "../../evidence/contracts";
 import { atPath, record, setPath, type ProposalGroup } from "../../groups";
@@ -165,16 +166,39 @@ function ticketPrice({
   return JSON.stringify([label.toLowerCase(), amount, currency]);
 }
 
-export function repeatsFailedTicketPrice(
+export function filterRepeatedTicketPrices(
   proposal: unknown,
-  failed: ReadonlySet<string>,
-  approved?: unknown,
+  failed: ReadonlySet<string> | undefined,
+  approved: unknown,
+  original: unknown,
 ) {
+  if (!failed?.size) {
+    return;
+  }
   const { data: change } = ticketChangeSchema.safeParse(proposal);
+  if (!change) {
+    return;
+  }
   const kept = ticketChangeSchema.safeParse(approved).data?.value;
-  return change?.value.variants
-    .slice(kept?.variants.length ?? 0)
-    .some((offer) => failed.has(ticketPrice(offer)));
+  const keptCount = kept?.variants.length ?? 0;
+  const { basePrice, variants } = change.value;
+  const filtered = variants.filter(
+    (offer, index) => index < keptCount || !failed.has(ticketPrice(offer)),
+  );
+  if (filtered.length === variants.length) {
+    return;
+  }
+  const originalBase =
+    ticketChangeSchema.safeParse(original).data?.value.basePrice;
+  const newBase =
+    basePrice &&
+    !kept?.basePrice &&
+    !isDeepStrictEqual(basePrice, originalBase) &&
+    (filtered.length || basePrice.kind === "free");
+  if (filtered.length === keptCount && !newBase) {
+    return null;
+  }
+  return { ...change, value: { basePrice, variants: filtered } };
 }
 
 type TicketBlock = z.output<typeof ticketBlockSchema>;

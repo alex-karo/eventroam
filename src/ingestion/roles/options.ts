@@ -9,7 +9,11 @@ import type { ResearchBudget } from "../runtime/budget";
 import type { ResearchConfig } from "../runtime/config";
 import type { RunObservability } from "../runtime/observability/runtime";
 import type { Role, RoleValidation } from "./invoke";
-import type { Targets } from "./general/contracts";
+import type {
+  Targets,
+  ValidatedEditionTarget,
+  ValidatedTargets,
+} from "./general/contracts";
 
 export type RoleRuntimeOptions = {
   homeScope?: HomeScope;
@@ -61,7 +65,7 @@ export function resolveSavedEditions(
 }
 
 export type SpecialistContext = {
-  targets: Targets & PlanDiagnostics;
+  targets: ValidatedTargets & PlanDiagnostics;
   savedEvent: SavedEvent | undefined;
   savedEditions: ReturnType<typeof resolveSavedEditions>;
   corpus: FrozenCorpus;
@@ -82,11 +86,11 @@ export function editionChronology(edition: SavedEdition) {
 }
 
 export function targetEditionContext(
-  selected: Targets["previousEdition"],
+  selected: ValidatedEditionTarget | null,
   saved: SavedEdition | undefined,
   projectSaved?: (edition: SavedEdition) => unknown,
 ) {
-  if (!selected) {
+  if (!selected || selected.yearCorrectionOnly) {
     return null;
   }
   return {
@@ -103,7 +107,7 @@ export function targetEditionContext(
 }
 
 export type TargetContextSelection = Pick<
-  Targets,
+  ValidatedTargets,
   "observedEventName" | "reason" | "previousEdition" | "currentOrNextEdition"
 >;
 

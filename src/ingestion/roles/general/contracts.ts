@@ -114,3 +114,11 @@ export const generalOutputSchema = z.discriminatedUnion("decision", [
 ]);
 export type GeneralOutput = z.infer<typeof generalOutputSchema>;
 export type Targets = Extract<GeneralOutput, { decision: "targets" }>;
+export type ValidatedEditionTarget = NonNullable<Targets["previousEdition"]> & {
+  yearCorrectionOnly?: true;
+};
+export type ValidatedTargets = Targets & {
+  previousEdition: ValidatedEditionTarget | null;
+  currentOrNextEdition: ValidatedEditionTarget | null;
+  rejectedEditionKeys?: string[];
+};

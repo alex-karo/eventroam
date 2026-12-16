@@ -125,7 +125,7 @@ export function buildLocationInput({
       ...Object.fromEntries(
         editionSlotNames.map((slot) => [
           slot,
-          targets[slot]
+          targets[slot] && !targets[slot].yearCorrectionOnly
             ? {
                 editionKey: targets[slot].editionKey,
                 reason: targets[slot].reason,

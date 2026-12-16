@@ -6,7 +6,11 @@ import type {
   EditionScopeField,
 } from "./scope";
 import { editionSlotNames, type ResearchQuestion } from "./research/contracts";
-import { generalFieldsSchema, type Targets } from "./roles/general/contracts";
+import {
+  generalFieldsSchema,
+  type Targets,
+  type ValidatedTargets,
+} from "./roles/general/contracts";
 import { linksOutputSchema } from "./roles/links/contracts";
 
 type EditionSlot = (typeof editionSlotNames)[number];
@@ -186,10 +190,13 @@ export function scopeGroups(scope: ScopeRequest | undefined): ProposalGroup[] {
 
 export function assignedGroups(
   scope: ScopeRequest | undefined,
-  targets?: Pick<Targets, EditionSlot>,
+  targets?: Pick<ValidatedTargets, EditionSlot>,
 ): ProposalGroup[] {
   return scopeGroups(scope).filter(
-    ({ target }) => target === "event" || Boolean(targets?.[target]),
+    ({ target, field }) =>
+      target === "event" ||
+      (targets?.[target] &&
+        (!targets[target].yearCorrectionOnly || field === "year")),
   );
 }
 

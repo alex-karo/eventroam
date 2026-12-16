@@ -52,10 +52,10 @@ function termRule(edit: ClassificationEdit, previous: boolean): SemanticRule {
     ? previousEditionEvidence
     : " Apply the role's continuity rules to earlier Edition evidence.";
   const context = `Judge this ${field} change on its own. Use the cited passages and the supplied vocabulary for the selected Edition.${timing}`;
-  const setting =
-    field === "format"
-      ? " Follow the term definition and give direct main programme setting evidence priority over an Event name."
-      : "";
+  const formatEvidence = previous
+    ? " Answer yes only if the cited passages establish the physical setting of this past Edition's main programme. A recap that only identifies the Edition, combined with a general stage description or a programme from another year, is insufficient unless the evidence also connects those settings to the selected Edition."
+    : " Follow the term definition and give direct main programme setting evidence priority over an Event name.";
+  const setting = field === "format" ? formatEvidence : "";
   const eventType =
     field === "eventType"
       ? " Accept an evidenced event type without a detailed programme."

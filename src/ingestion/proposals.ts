@@ -10,12 +10,8 @@ import { requireSupport, type FrozenCorpus } from "./evidence/contracts";
 import { editionSlotNames } from "./research/contracts";
 import type { ClassificationOutput } from "./roles/classification/contracts";
 import { checkedClassification } from "./roles/classification/validate";
-import type { Targets } from "./roles/general/contracts";
-import type {
-  SavedEdition,
-  SavedEvent,
-  SpecialistContext,
-} from "./roles/options";
+import type { Targets, ValidatedTargets } from "./roles/general/contracts";
+import type { SavedEvent, SpecialistContext } from "./roles/options";
 import type { LinksOutput } from "./roles/links/contracts";
 import type { MaterializedLocation } from "./roles/location/validate";
 import type { RegisteredPoint } from "./roles/location/contracts";
@@ -58,7 +54,7 @@ export type AcceptedProposals = PlanDiagnostics & {
   eventName: string;
   plan: ApplicationPlan;
   location: MaterializedLocation;
-  targets: Targets;
+  targets: ValidatedTargets;
 };
 function inspectProposalSupport(
   value: unknown,
@@ -251,11 +247,11 @@ export function assembleProposals(
     }
     assertPlanScope(plan, options.location, groups);
     const location = structuredClone(options.location);
-    discardRejectedDependencies(
+    discardRejectedReuse(
       plan,
       location,
       savedEvent,
-      groups,
+      targets.rejectedEditionKeys,
       options.rejectedPaths,
     );
     return {
@@ -276,56 +272,19 @@ export function assembleProposals(
   }
 }
 
-function yearCorrectionAfterRejectedDates(
-  target: EditionPlan,
-  edition: SavedEdition | undefined,
-  rejected: readonly ProposalGroup[],
-): EditionPlan | null {
-  const { year, dates } = target.fields;
-  if (
-    rejected.every(({ field }) => field === "dates") &&
-    !dates &&
-    year?.action === "set" &&
-    year.value !== edition?.editionYear &&
-    edition?.dateState === "confirmed" &&
-    edition.endsOn &&
-    edition.startsOn?.startsWith(`${year.value}-`)
-  ) {
-    return { ...target, fields: { year }, yearCorrectionOnly: true };
-  }
-  return null;
-}
-
-function discardRejectedDependencies(
+function discardRejectedReuse(
   plan: ApplicationPlan,
   location: MaterializedLocation,
   savedEvent: SavedEvent | undefined,
-  groups: SpecialistContext["groups"],
+  rejectedEditionKeys: readonly string[] | undefined,
   rejectedPaths?: ReadonlySet<string>,
 ) {
-  const rejectedClassification = new Set<string>();
-  const rejectedTargets = new Set<string>();
+  const rejectedTargets = new Set(rejectedEditionKeys);
+  const rejectedClassification = new Set(rejectedTargets);
   const saved = savedEvent?.editions ?? [];
   for (const slot of editionSlotNames) {
     const target = plan[slot];
-    if (!target) {
-      continue;
-    }
-    const temporalRejected = groups.filter(
-      ({ target, temporal, path }) =>
-        target === slot && temporal && rejectedPaths?.has(path),
-    );
-    if (temporalRejected.length) {
-      rejectedTargets.add(target.editionKey);
-      rejectedClassification.add(target.editionKey);
-      plan[slot] = yearCorrectionAfterRejectedDates(
-        target,
-        saved.find(({ editionKey }) => editionKey === target.editionKey),
-        temporalRejected,
-      );
-      delete location.slots[slot];
-      delete location.reusedFrom?.[slot];
-    } else if (rejectedPaths?.has(`${slot}.fields.classification`)) {
+    if (target && rejectedPaths?.has(`${slot}.fields.classification`)) {
       rejectedClassification.add(target.editionKey);
     }
   }
