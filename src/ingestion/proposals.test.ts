@@ -1,8 +1,4 @@
 import { assignedGroups } from "./groups";
-import { editorReplySchema } from "./roles/editor/validate";
-import { reviewScope } from "./roles/editor/review";
-import { type ReviewDecision } from "./roles/editor/contracts";
-import { fixtureReview } from "@/test/ingestion";
 import { expect, it } from "vitest";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
@@ -10,7 +6,7 @@ import { applyCatalogItem } from "@/catalog/write/apply-operation";
 import { readResearchCatalog } from "@/catalog/read/research";
 import { loadResearchContext } from "./research/context";
 import { validateGeneral } from "./roles/general/validate-targets";
-import { assembleProposals, applyReview } from "./proposals";
+import { assembleProposals } from "./proposals";
 import { generalOutputSchema } from "./roles/general/contracts";
 import { ticketsOutputSchema } from "./roles/tickets/contracts";
 import { classificationOutputSchema } from "./roles/classification/contracts";
@@ -21,7 +17,6 @@ import type { FrozenCorpus } from "./evidence/contracts";
 import { resolveSavedEditions } from "./roles/options";
 import { buildAssignment, specialistChecks } from "./roles/assignment";
 import { prepareCatalogPlan } from "./catalog-plan";
-import { modelOutputSchema } from "./runtime/model-output";
 
 function fixture(returnedPaths?: ReadonlySet<string>) {
   const db = testDatabase();
@@ -106,12 +101,20 @@ function fixture(returnedPaths?: ReadonlySet<string>) {
     evidenceIds: string[] = [],
     reuseFrom?: { editionKey: string; reason: string },
     tickets: TicketsOutput | null = null,
+    rejectedPaths?: ReadonlySet<string>,
+    location: Parameters<typeof assembleProposals>[0]["location"] = {
+      slots: {},
+      support: {},
+      previousPoints: [],
+      unresolved: [],
+    },
   ) =>
     assembleProposals({
       selection: selection(),
       returnedPaths,
+      rejectedPaths,
       points: [],
-      location: { slots: {}, support: {}, previousPoints: [], unresolved: [] },
+      location,
       tickets,
       links: {
         event: { socials: {} },
@@ -148,7 +151,7 @@ function fixture(returnedPaths?: ReadonlySet<string>) {
     client: db.client,
   };
 }
-it("keeps the proposed order and explains the removal of an indirect ancestor to Editor", () => {
+it("keeps the proposed order and explains the removal of an indirect ancestor", () => {
   const f = fixture();
   const parent = f.f.term();
   const child = f.f.term({ parentId: parent.id });
@@ -277,10 +280,10 @@ it("checks and retains evidence when assembling Classification changes", () => {
   const [identity] = f.corpus.evidence;
   const cited = { ...identity, id: "s1-e2" };
   f.corpus.evidence.push(cited, { ...identity, id: "s1-e3" });
-  expect(f.assemble(value, [cited.id])).toHaveProperty("value.basis.evidence", [
-    identity,
-    cited,
-  ]);
+  expect(f.assemble(value, [cited.id])).toHaveProperty(
+    "value.plan.currentOrNextEdition.fields.classification.evidenceIds",
+    [cited.id],
+  );
 
   returnedPaths.add("currentOrNextEdition.fields.classification");
   expect(f.assemble(value)).toHaveProperty(
@@ -341,130 +344,6 @@ it("rejects cross-role fields and removed reference fields", () => {
     }).success,
   ).toBe(false);
 });
-it("Editor decisions have exact fixed keys and cannot replace values", () => {
-  const f = fixture();
-  const p = f.assemble();
-  if (p.status !== "continue") {
-    throw new Error("Rejected fixture");
-  }
-  const input = reviewScope(
-    p.value,
-    assignedGroups(undefined, p.value.targets),
-    new Map(),
-    () => true,
-  );
-  const schema = editorReplySchema(input);
-  const raw = fixtureReview(input);
-  const missingPath = "event.fields.links.socials.instagram";
-  const missingRequest = { path: missingPath, note: "Use the cited URL." };
-  expect(schema.safeParse(raw).success).toBe(true);
-  expect(
-    schema.safeParse({ ...raw, missingReturns: [missingRequest] }).success,
-  ).toBe(true);
-  const classificationPath = "currentOrNextEdition.fields.classification";
-  expect(input.reviewPaths).toContainEqual({
-    path: classificationPath,
-    allowed: ["approve", "return"],
-  });
-  expect(input.missingGroups).toContain(missingPath);
-  expect(modelOutputSchema(schema)).toMatchObject({
-    required: ["decisions", "missingReturns"],
-    properties: {
-      decisions: {
-        required: input.reviewPaths.map(({ path }) => path),
-        properties: {
-          item: { properties: { decision: { enum: ["approve", "reject"] } } },
-        },
-      },
-      missingReturns: {
-        items: { properties: { path: { enum: input.missingGroups } } },
-      },
-    },
-  });
-  const lastScope = reviewScope(
-    p.value,
-    assignedGroups(undefined, p.value.targets),
-    new Map([[classificationPath, 3]]),
-    () => true,
-  );
-  expect(lastScope.reviewPaths).toContainEqual({
-    path: classificationPath,
-    allowed: ["approve", "reject"],
-  });
-  const fixedScope = reviewScope(
-    p.value,
-    assignedGroups(undefined, p.value.targets),
-    new Map(),
-    () => false,
-  );
-  expect(fixedScope.reviewPaths.map(({ path }) => path)).toEqual(
-    input.reviewPaths.map(({ path }) => path),
-  );
-  expect(fixedScope.missingGroups).toEqual([]);
-  expect(
-    fixedScope.reviewPaths.every(({ allowed }) => !allowed.includes("return")),
-  ).toBe(true);
-  const fixedSchema = editorReplySchema(fixedScope);
-  expect(fixedSchema.safeParse(fixtureReview(fixedScope)).success).toBe(true);
-  expect(modelOutputSchema(fixedSchema)).toMatchObject({
-    required: ["decisions"],
-  });
-  const { item, ...withoutItem } = raw.decisions;
-  for (const invalid of [
-    { ...raw, unresolved: [] },
-    { ...raw, decisions: withoutItem },
-    { ...raw, decisions: { ...raw.decisions, [missingPath]: item } },
-    {
-      ...raw,
-      decisions: { ...raw.decisions, item: { ...item, value: "replacement" } },
-    },
-    {
-      ...raw,
-      decisions: { ...raw.decisions, item: { ...item, decision: "return" } },
-    },
-    { ...raw, decisions: { ...raw.decisions, item: { ...item, note: "   " } } },
-    {
-      ...raw,
-      decisions: {
-        ...raw.decisions,
-        [classificationPath]: { ...item, decision: "reject" },
-      },
-    },
-    { ...raw, missingReturns: [{ ...missingRequest, path: "unassigned" }] },
-    {
-      ...raw,
-      missingReturns: [{ ...missingRequest, path: classificationPath }],
-    },
-    { ...raw, missingReturns: [{ ...missingRequest, decision: "approve" }] },
-    { ...raw, missingReturns: [missingRequest, missingRequest] },
-  ]) {
-    expect(schema.safeParse(invalid).success).toBe(false);
-  }
-});
-
-function approved(prepared: Parameters<typeof reviewScope>[0]) {
-  const { reviewPaths } = reviewScope(
-    prepared,
-    assignedGroups(undefined, prepared.targets),
-    new Map(),
-    () => true,
-  );
-  return new Map<string, ReviewDecision>(
-    reviewPaths.map(({ path }) => [
-      path,
-      { path, decision: "approve", note: "Explicit fixture review" },
-    ]),
-  );
-}
-
-function rejectPath(
-  review: Map<string, ReviewDecision>,
-  path: string,
-  note: string,
-) {
-  review.set(path, { path, decision: "reject", note });
-}
-
 it("builds concrete assignments with current exclusions", () => {
   const f = fixture();
   const current = buildAssignment({ ...f.input, scope: "current" }, f.context);
@@ -479,31 +358,11 @@ it("builds concrete assignments with current exclusions", () => {
   expect(buildAssignment(f.input, f.context).permissions.eventFields).toBe(
     true,
   );
-  const prepared = f.assemble();
-  if (prepared.status !== "continue") {
-    throw new Error("Rejected fixture");
-  }
-  const groups = assignedGroups("current", f.targets);
-  const scope = reviewScope(prepared.value, groups, new Map(), () => true);
-  const paths = [
-    ...scope.reviewPaths.map(({ path }) => path),
-    ...scope.missingGroups,
-  ];
+  const paths = assignedGroups("current", f.targets).map(({ path }) => path);
   expect(paths.some((path) => path.startsWith("event.fields."))).toBe(false);
-  expect(
-    editorReplySchema(scope).safeParse({
-      ...fixtureReview(scope),
-      missingReturns: [
-        {
-          path: "event.fields.links.website",
-          note: "Check the official site.",
-        },
-      ],
-    }).success,
-  ).toBe(false);
 });
 
-it("keeps specialist check order and Editor group order", () => {
+it("keeps specialist check order and proposal group order", () => {
   const f = fixture();
   const input = { ...f.input, scope: "full" as const };
   const targets: Targets = {
@@ -570,19 +429,16 @@ it("rejects unknown classification reuse and removes reuse after its target is r
     evidenceIds: ["s1-e1"],
     fields: {},
   };
-  const prepared = f.assemble(selected, ["s1-e1"], {
-    editionKey: "2025",
-    reason: "Source confirms continuity",
-  });
-  if (prepared.status !== "continue") {
-    throw new Error("Fixture rejected");
-  }
-  const review = approved(prepared.value);
-  rejectPath(review, "previousEdition.target", "Wrong festival year");
-  const accepted = applyReview(prepared.value, review);
+  const accepted = f.assemble(
+    selected,
+    ["s1-e1"],
+    { editionKey: "2025", reason: "Source confirms continuity" },
+    null,
+    new Set(["previousEdition.fields.dates"]),
+  );
   expect(accepted.status).toBe("continue");
   if (accepted.status !== "continue") {
-    throw new Error("Review rejected");
+    throw new Error("Proposal rejected");
   }
   expect(accepted.value.plan.previousEdition).toBeNull();
   expect(accepted.value.plan.currentOrNextEdition?.editionKey).toBe("2027");
@@ -619,7 +475,7 @@ it.each([{ evidenceIds: [] }, { evidenceIds: ["unknown"] }])(
   },
 );
 
-it("writes reviewed free admission without ticket offers", () => {
+it("writes validated free admission without ticket offers", () => {
   const f = fixture();
   const quote =
     "Admission to the full 2027 programme is free. No tickets are needed.";
@@ -630,16 +486,9 @@ it("writes reviewed free admission without ticket offers", () => {
     span: { start: 22, end: 22 + quote.length },
     topics: ["tickets"],
   });
-  const prepared = f.assemble(undefined, [], undefined, freeTickets(["s1-e2"]));
-  if (prepared.status !== "continue") {
-    throw new Error("Free admission proposal rejected");
-  }
-  expect(prepared.value.basis.evidence.map((item) => item.id)).toContain(
-    "s1-e2",
-  );
-  const accepted = applyReview(prepared.value, approved(prepared.value));
+  const accepted = f.assemble(undefined, [], undefined, freeTickets(["s1-e2"]));
   if (accepted.status !== "continue") {
-    throw new Error("Free admission review rejected");
+    throw new Error("Free admission proposal rejected");
   }
   const keep = { action: "keep" as const, reason: "Preserve saved location" };
   const unresolved = { message: "Venue is unknown", editionKey: "2027" };
@@ -693,21 +542,22 @@ it("writes reviewed free admission without ticket offers", () => {
 
 it("keeps approved Location reuse when only donor classification is rejected", () => {
   const f = fixture();
-  const result = f.assemble();
-  if (result.status !== "continue") {
-    throw new Error("Fixture rejected");
-  }
-  const p = result.value;
-  p.plan.previousEdition = {
+  f.f.edition(f.event, {
     editionKey: "2025",
-    fields: {
-      classification: {
-        action: "set",
-        value: f.terms.map((t) => t.id),
-        reason: "Programme",
-        evidenceIds: ["s1-e1"],
-      },
-    },
+    editionYear: 2025,
+    startsOn: "2025-06-01",
+    endsOn: "2025-06-03",
+  });
+  f.context.catalog = loadResearchContext(
+    f.client,
+    f.input,
+    f.context.currentDate,
+  ).catalog;
+  f.targets.previousEdition = {
+    editionKey: "2025",
+    reason: "Completed festival",
+    evidenceIds: ["s1-e1"],
+    fields: {},
   };
   const keep = { action: "keep" as const, reason: "Preserve" };
   const donor = {
@@ -736,19 +586,24 @@ it("keeps approved Location reuse when only donor classification is rejected", (
       reason: "Same venue",
     },
   };
-  p.location = {
-    support: {},
+  const location = {
+    support: { currentOrNextEdition: ["s1-e1"] },
     slots: { currentOrNextEdition: place },
     previousPoints: [donor],
     reusedFrom: { currentOrNextEdition: donor },
     unresolved: [],
   };
-  const review = approved(p);
-  rejectPath(review, "previousEdition.fields.classification", "Wrong genre");
-  const accepted = applyReview(p, review);
+  const accepted = f.assemble(
+    undefined,
+    [],
+    undefined,
+    null,
+    new Set(["previousEdition.fields.classification"]),
+    location,
+  );
   expect(accepted.status).toBe("continue");
   if (accepted.status !== "continue") {
-    throw new Error("Review rejected");
+    throw new Error("Proposal rejected");
   }
   expect(accepted.value.location.slots.currentOrNextEdition).toEqual(place);
   expect(accepted.value.location.reusedFrom?.currentOrNextEdition).toEqual(

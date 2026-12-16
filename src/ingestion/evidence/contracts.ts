@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { pageLinks } from "./links";
 import { segmentSpan } from "./segments";
 import { ResearchLimitError } from "../runtime/budget";
@@ -26,6 +27,20 @@ export type Evidence = Omit<ReaderEvidence, "quote" | "context"> & {
   context: { quote: string; span: Span }[];
   anchors: { url: string; label: string }[];
 };
+const spanSchema = z.strictObject({ start: z.int(), end: z.int() });
+export const supplementalEvidenceSchema = z.array(
+  z.strictObject({
+    id: z.string(),
+    sourceId: z.string(),
+    span: spanSchema,
+    quote: z.string(),
+    context: z.array(z.strictObject({ quote: z.string(), span: spanSchema })),
+    anchors: z.array(z.strictObject({ url: z.string(), label: z.string() })),
+    topics: z.array(z.enum(topics)),
+    editionClues: z.array(z.string()),
+    uncertainty: z.string().nullable(),
+  }),
+);
 export type Source = SourceReadMetadata & {
   id: string;
   contentHash?: string;

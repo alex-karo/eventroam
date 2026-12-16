@@ -13,11 +13,209 @@ import {
   failProposal,
   missingChangeEvidence,
 } from "../proposal-validation";
+import type { SemanticRule } from "../semantic-validation";
 import type {
   ClassificationOutput,
   ClassificationReplyChange,
 } from "./contracts";
-import { resolveClassificationChange } from "./terms";
+import {
+  applyClassificationEdits,
+  classificationEditId,
+  classificationTermEdits,
+  resolveClassificationChange,
+  type ClassificationEdit,
+} from "./terms";
+
+const descriptionRule: SemanticRule = {
+  id: "programme-description",
+  question:
+    "Does this description action follow its assigned scope and the role prompt? Judge this text independently. A replacement must omit the Event name and describe the documented current programme format, setting or audience as applicable. Leave unconfirmed details and remarks about evidence gaps out of public copy. Check material claims and the features that define the format. Check that claims about experience levels, eligibility or access apply only to the audience, activity and period named in the evidence. A statement about past workshops or selected sessions cannot establish an event-wide or current claim. Accept equivalent wording, supported examples and shorter text that covers the format. A clear needs affirmative evidence that the saved text is misleading and no accurate replacement is supported.",
+  correction:
+    "Remove the Event name and audit remarks from the text. Check audience claims against the source. Limit any experience level, eligibility or access claim to the activity and period in the evidence. Remove any claim with no support. Keep the supported programme facts, even if the description becomes shorter. Withdraw a clear if the evidence does not justify it.",
+};
+
+const omittedDescriptionRule: SemanticRule = {
+  id: "programme-description-omission",
+  question:
+    "Is it appropriate to keep this description unchanged or empty? Answer yes if the saved text still fits or the supplied literal passages do not describe a useful programme format or audience. Event identity, dates, admission or place alone do not require a description. Judge this field independently and use evidence for the assigned Event only.",
+  correction:
+    "If the official passages establish enough about the programme or audience, write a supported description. Otherwise explain why this text can stay unchanged or empty.",
+};
+
+const previousEditionEvidence =
+  " For a past Edition, use passages that cover that Edition, even when a passage describes a recurring programme.";
+
+function termRule(edit: ClassificationEdit, previous: boolean): SemanticRule {
+  const { field, add, remove } = edit;
+  const id = classificationEditId(edit);
+  const timing = previous
+    ? previousEditionEvidence
+    : " Apply the role's continuity rules to earlier Edition evidence.";
+  const context = `Judge this ${field} change on its own. Use the cited passages and the supplied vocabulary for the selected Edition.${timing}`;
+  const setting =
+    field === "format"
+      ? " Follow the term definition and give direct main programme setting evidence priority over an Event name."
+      : "";
+  const eventType =
+    field === "eventType"
+      ? " Accept an evidenced event type without a detailed programme."
+      : "";
+  if (add && remove) {
+    return {
+      id,
+      question: `${context} Does the evidence support replacing the saved term "${remove.slug}" with "${add.slug}"?${setting}${eventType}`,
+      correction: `Check the ${field} replacement from "${remove.slug}" to "${add.slug}". If the evidence does not justify it, keep the saved term or provide a supported replacement.`,
+    };
+  }
+  if (add) {
+    return {
+      id,
+      question: `${context} Does the evidence support adding "${add.slug}"?${setting}${eventType}`,
+      correction: `Cite a passage that supports adding "${add.slug}" to ${field}, or omit that addition.`,
+    };
+  }
+  return {
+    id,
+    question: `${context} Does the evidence refute keeping the saved term "${remove.slug}"? A missing mention or a lack of new details is insufficient.`,
+    correction: `Cite a passage that refutes the saved ${field} term "${remove.slug}", or keep it.`,
+  };
+}
+
+const omittedTermsRule: SemanticRule = {
+  id: "edition-terms-omission",
+  question:
+    "Is keeping the saved classification justified for this selected Edition? Answer yes unless official passages clearly support a missing or changed event type or main programme setting under the supplied vocabulary. An official statement can describe the type of several distinct Events when it explicitly applies to each. Neither a different Event's programme nor uncertainty about optional facets requires changing this Edition.",
+  correction:
+    "Reassess the missing or changed event type and main programme setting separately. Use the supplied official passages that apply to this Event and Edition. Propose only supported facet changes and keep the remaining facets unchanged.",
+};
+
+const omittedCurrentTopicsRule: SemanticRule = {
+  id: "edition-topic-omission",
+  question:
+    "Is it appropriate for this current or next Edition to have no topics? Answer no only when an official literal passage clearly identifies a substantial programme activity that matches a supplied topic. A current official recurring programme can establish a topic for an announced Edition of the same Event when the detailed programme is unavailable and there is no evidence of a change. Event type, name, dates, admission or place alone do not require a topic.",
+  correction:
+    "Set the matching topic for a substantial, supported activity in the current or recurring programme. Cite the applicable passage. Keep approved facets. Leave topics empty if the sources only identify the Event, dates, admission or place.",
+};
+
+export function classificationSemanticRules(
+  group: ProposalGroup,
+  proposal: unknown,
+  ctx: GroupValidationInput["ctx"],
+): readonly SemanticRule[] {
+  if (group.target === "event") {
+    return [proposal == null ? omittedDescriptionRule : descriptionRule];
+  }
+  const saved = ctx.savedEditions?.[group.target];
+  const change = proposal as ClassificationReplyChange | undefined;
+  const edits = change ? classificationTermEdits(change, saved, ctx.terms) : [];
+  const rules = edits.map((edit) =>
+    termRule(edit, group.target === "previousEdition"),
+  );
+  if (
+    group.required === false ||
+    !ctx.targets?.[group.target] ||
+    !ctx.corpus.evidence.some(({ topics }) => topics.includes("classification"))
+  ) {
+    return rules;
+  }
+  const hasTopics =
+    change?.value.topics?.length ??
+    saved?.terms.some((term) => term.facet === "topic");
+  if (
+    group.target === "currentOrNextEdition" &&
+    (ctx.input.homeScope ?? ctx.savedEvent?.homeScope) !== "it" &&
+    !hasTopics
+  ) {
+    rules.push(omittedCurrentTopicsRule);
+  }
+  if (edits.length) {
+    return rules;
+  }
+  const omission =
+    group.target === "previousEdition"
+      ? {
+          ...omittedTermsRule,
+          question: omittedTermsRule.question + previousEditionEvidence,
+        }
+      : omittedTermsRule;
+  const identity = ctx.corpus.evidence
+    .filter(
+      ({ topics }) =>
+        topics.includes("classification") && topics.includes("identity"),
+    )
+    .map(({ id }) => id);
+  if (!identity.length) {
+    return [...rules, omission];
+  }
+  return [
+    ...rules,
+    {
+      ...omission,
+      correction: `Check eventType against the exact wording in ${identity.join(", ")}. If the organizer states a shared type for several named Events, set the matching eventType for the selected Event. Cite that statement. Separate dates or tickets can coexist with a shared type. Assess the setting independently.`,
+    },
+  ];
+}
+
+export function retainedClassificationChange(
+  group: ProposalGroup,
+  proposal: unknown,
+  failed: ReadonlySet<string>,
+  ctx: GroupValidationInput["ctx"],
+): ClassificationReplyChange | undefined {
+  if (group.target === "event" || !proposal) {
+    return;
+  }
+  const change = proposal as ClassificationReplyChange;
+  const saved = ctx.savedEditions?.[group.target];
+  const edits = classificationTermEdits(change, saved, ctx.terms);
+  const ids = new Set(edits.map(classificationEditId));
+  if (
+    !ids.size ||
+    [...failed].some((id) => id !== omittedCurrentTopicsRule.id && !ids.has(id))
+  ) {
+    return;
+  }
+  const accepted = edits.filter(
+    (edit) => !failed.has(classificationEditId(edit)),
+  );
+  return accepted.length
+    ? applyClassificationEdits(change, accepted, saved, ctx.terms)
+    : undefined;
+}
+
+export function keepsClassificationChanges(
+  group: ProposalGroup,
+  retained: unknown,
+  revision: unknown,
+  ctx: GroupValidationInput["ctx"],
+): boolean {
+  if (!retained) {
+    return true;
+  }
+  if (group.target === "event" || !revision) {
+    return false;
+  }
+  const saved = ctx.savedEditions?.[group.target];
+  const edits = (change: unknown) =>
+    classificationTermEdits(
+      change as ClassificationReplyChange,
+      saved,
+      ctx.terms,
+    ).map(classificationEditId);
+  const proposed = new Set(edits(revision));
+  return edits(retained).every((id) => proposed.has(id));
+}
+
+function changesTermSelection(
+  value: readonly string[],
+  saved: SavedEdition | undefined,
+) {
+  const retained = new Set(saved?.terms.map((term) => term.id) ?? []);
+  return (
+    value.some((id) => !retained.has(id)) ||
+    [...retained].some((id) => !value.includes(id))
+  );
+}
 
 export function checkedClassification(
   target: Pick<NonNullable<Targets["currentOrNextEdition"]>, "fields">,
@@ -30,7 +228,6 @@ export function checkedClassification(
   corpus: FrozenCorpus,
   allowEmptyEvidence = false,
 ) {
-  const retained = new Set(saved?.terms.map((term) => term.id) ?? []);
   if (classification.reuseFrom) {
     const earlier = event?.editions.find(
       (edition) => edition.editionKey === classification.reuseFrom!.editionKey,
@@ -40,10 +237,7 @@ export function checkedClassification(
       throw new Error("Invalid classification reuse Edition");
     }
     requireSupport(classification.evidenceIds, corpus, allowEmptyEvidence);
-  } else if (
-    classification.value.some((id) => !retained.has(id)) ||
-    [...retained].some((id) => !classification.value.includes(id))
-  ) {
+  } else if (changesTermSelection(classification.value, saved)) {
     requireSupport(classification.evidenceIds, corpus, allowEmptyEvidence);
   }
   const { retained: termIds, removed } = normalizeProposedAssignments(

@@ -84,7 +84,6 @@ test.each([
         })
       : f.old;
     const before = readResearchEvent(f.client, f.event.id);
-    const editor = vi.fn();
     const question = { message: "Confirm the intended festival." };
     const festivalCountries = countryCodes.map((countryCode) => ({
       countryCode,
@@ -117,7 +116,6 @@ test.each([
                   unresolved: [question],
                 },
           classification,
-          editor,
         },
       },
     );
@@ -145,7 +143,6 @@ test.each([
       ]);
     }
     expect(classification).not.toHaveBeenCalled();
-    expect(editor).not.toHaveBeenCalled();
     expect(readResearchEvent(f.client, f.event.id)).toEqual(before);
     noWrites(f);
   },
@@ -173,7 +170,6 @@ test.each([
     });
     expect(result).toMatchObject({
       outcome: "updated",
-      editorStatus: "success",
       locationStatus: "not_run",
       errors: [],
     });
@@ -230,15 +226,13 @@ test.each(["full", "current"] as const)(
   },
 );
 test.each(["AU", "GB", null])(
-  "Location country %s conflicts with the saved country before Editor",
+  "Location country %s conflicts with the saved country",
   async (countryCode) => {
     const f = fixture();
     f.general.currentOrNextEdition = fixtureTargets().currentOrNextEdition;
     const before = readResearchEvent(f.client, f.event.id);
-    const editor = vi.fn();
     const result = await runCatalogResearch(f.input, {
       ...f.deps,
-      generateRoles: { ...f.deps.generateRoles, editor },
       generateLocation: async (raw) => {
         const plan = fixtureLocationPlan(JSON.parse(raw));
         if (plan.decision.status !== "ready") {
@@ -256,7 +250,6 @@ test.each(["AU", "GB", null])(
     expect(result.errors).toContainEqual(
       expect.objectContaining({ code: "country_conflict" }),
     );
-    expect(editor).not.toHaveBeenCalled();
     expect(readResearchEvent(f.client, f.event.id)).toEqual(before);
     noWrites(f);
   },
@@ -494,7 +487,6 @@ test.each([
   "an identity refusal labels a %s question as %s without changing the model reply",
   async (field, expectedField) => {
     const f = fixture();
-    const editor = vi.fn();
     const question = {
       ...(field && { field }),
       editionKey: "source-row",
@@ -509,7 +501,7 @@ test.each([
       { ...f.input, scope: "current" },
       {
         ...f.deps,
-        generateRoles: { general: async () => output, editor },
+        generateRoles: { general: async () => output },
       },
     );
     expect(result.outcome).toBe("failed");
@@ -520,7 +512,6 @@ test.each([
       editionKey: "source-row",
       message: "Confirm the Event",
     });
-    expect(editor).not.toHaveBeenCalled();
     noWrites(f);
   },
 );

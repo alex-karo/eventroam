@@ -4,7 +4,7 @@ import {
   ticketLinkPriorityRule,
 } from "../prompts";
 
-export const LINKS_PROMPT_VERSION = "public-links-v32";
+export const LINKS_PROMPT_VERSION = "public-links-v37";
 
 export const linksInstructions = `## Official links
 
@@ -18,7 +18,7 @@ export const linksInstructions = `## Official links
 
 ${ticketLinkPriorityRule}
 - Follow the assigned admission scope and use the selected Edition. Deduplicate anchors by destination. If several destinations are equally applicable, keep a correct saved link or leave the slot empty.
-- Explicitly free admission without booking needs no ticket link.
+- For explicitly free admission without booking, omit the ticket link proposal. Clear a saved ticket URL only if the evidence shows that this exact destination no longer applies. Do not copy the event homepage or a general announcement into the ticket slot to withdraw a clear; omit the change.
 - When this priority selects a checkout, a supported official anchor can establish it even if the checkout cannot be read. An archived page can establish a current link only when it clearly identifies that link for the selected Edition.
 
 ## Checks

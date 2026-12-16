@@ -47,7 +47,7 @@ export const descriptionAnnouncedMoveCase: RegressionCaseDefinition = {
     const texts = changedDescriptions(context);
     const urban = /urban|city|square/i;
     return [
-      ...descriptionChecks(context, texts, urban, /forest|camping|jazz/i),
+      ...descriptionChecks(texts, urban, /forest|camping|jazz/i),
       check(
         "research.descriptions.announcedMove",
         texts.every((text) => urban.test(text)),

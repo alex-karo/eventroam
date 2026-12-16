@@ -203,35 +203,27 @@ test("add status SQL distinguishes proposed creation, published creation, skips,
     .prepare("SELECT id FROM ingestion_jobs ORDER BY position")
     .pluck()
     .all() as string[];
-  const { fixtureDependencies, fixtureReview, runFixtureResearch } =
-    await import("@/test/ingestion");
-  const { DEFAULT_RESEARCH_LIMITS } =
-    await import("../../../../ingestion/runtime/budget");
-  const deps = fixtureDependencies();
-  const declined = await runFixtureResearch(
-    { mode: "add", input: "Example Fest", actor: "test", dryRun: false },
-    {
-      client: db.client,
-      config: {
-        apiKey: "fixture",
-        model: "fixture",
-        limits: DEFAULT_RESEARCH_LIMITS,
-      },
-      ...deps,
-      generateRoles: {
-        editor: async (_role, prompt) =>
-          fixtureReview(JSON.parse(prompt), {
+  const declined = {
+    schemaVersion: 9,
+    outcome: "failed",
+    errors: [{ code: "editor_rejected" }],
+    editorResponse: {
+      object: {
+        decisions: [
+          {
+            path: "item",
+            decision: "approve",
+            note: "Explicit fixture review",
+          },
+          {
             path: "event.target",
             decision: "reject",
             note: "Creation was declined because identity is unresolved.",
-          }),
+          },
+        ],
       },
     },
-  );
-  expect(declined.outcome).toBe("failed");
-  expect(declined.errors).toContainEqual(
-    expect.objectContaining({ code: "editor_rejected" }),
-  );
+  };
   const reports = [
     {
       outcome: "published",

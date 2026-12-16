@@ -46,7 +46,7 @@ import {
   type EvalSuite,
 } from "./fixtures";
 import { scoreCase } from "./score";
-import { editorFixtureRoles } from "./editor-fixture";
+import { validationFixtureRoles } from "./validation-fixture";
 import { fixedReader } from "./fixed-reader";
 import { check, scenarioResult, type ScenarioResult } from "./checks";
 import { createEvalScorers } from "./scorers";
@@ -357,7 +357,7 @@ async function executeCase(
           geocodingClient: fixedGeocoding(item),
           ...fixedSources(item, item.todayUtc ?? suite.todayUtc, calls),
           readSource: fixedReader(item),
-          generateRoles: editorFixtureRoles(item),
+          generateRoles: validationFixtureRoles(item),
           generateLocation: fixedLocation
             ? async () => structuredClone(fixedLocation)
             : undefined,

@@ -1,7 +1,7 @@
 import { check } from "../../checks";
 import { preserveDates } from "../../changes";
 import type { RegressionCaseDefinition } from "../../regression";
-import { editionSlots, researchDidNotFail } from "../../research";
+import { researchDidNotFail } from "../../research";
 import { searchCount } from "../../tool-use";
 import { refreshInput } from "../fixture";
 
@@ -81,7 +81,12 @@ export const scheduleStatusPostponedCase: RegressionCaseDefinition = {
   },
   evaluate: (context) => [
     ...researchDidNotFail(context.report),
-    ...editionSlots(context, null, null),
+    check(
+      "research.currentOrNextEdition",
+      context.report.scopeResults.targets.currentOrNextEdition.status !==
+        "resolved",
+      "Keep the postponed Edition out of current selection.",
+    ),
     ...preserveDates(context.changes, "2027"),
     check(
       "toolUse.maxSearches",

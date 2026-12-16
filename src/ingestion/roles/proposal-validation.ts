@@ -11,15 +11,16 @@ import {
 import type { ResearchError } from "../research/contracts";
 import type { ResearchContext } from "../research/context";
 import type { Targets } from "./general/contracts";
-import type { RoleConversation } from "./invoke";
+import type { RoleProposal } from "./invoke";
 import type { SavedEvent, SpecialistContext } from "./options";
 import type { LocationValidationContext } from "./location/group-validation";
 
-export type Reply = Pick<RoleConversation, "raw" | "schema">;
+export type Reply = Pick<RoleProposal, "raw" | "schema">;
 export type GroupIssue = {
   group: ProposalGroup;
   rule: string;
-  kind?: "schedule_pair";
+  kind?: "schedule_pair" | "repeat";
+  ruleId?: string;
 };
 export type ProposalValidationContext = {
   corpus: FrozenCorpus;

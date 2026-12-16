@@ -323,7 +323,6 @@ test("Studio serves queued workflow history and correlated traces from its open 
       ).json();
       expect(snapshot.status).toBe("success");
       expect(snapshot.steps).toHaveProperty("general-facts");
-      expect(snapshot.steps).toHaveProperty("review-proposals");
     }
     const traces = await (
       await fetch(

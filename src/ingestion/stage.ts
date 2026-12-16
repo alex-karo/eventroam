@@ -69,8 +69,7 @@ export const initialDiagnostics = (): PlanDiagnostics => ({
 export function rejectProposal(
   diagnostics: PlanDiagnostics,
   message: string,
-  code:
-    "invalid_plan" | "editor_rejected" | "country_conflict" = "invalid_plan",
+  code: "invalid_plan" | "country_conflict" = "invalid_plan",
   url?: string,
 ): StageResult<never> {
   return {
@@ -81,7 +80,7 @@ export function rejectProposal(
         ...diagnostics.errors,
         {
           code,
-          stage: code === "editor_rejected" ? "editor" : "validation",
+          stage: "validation",
           message,
           ...(url ? { url } : {}),
         },

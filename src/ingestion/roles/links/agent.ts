@@ -1,7 +1,7 @@
 import { evidencePacket } from "../../evidence/contracts";
 import { fieldAssignments, specialistChecks } from "../assignment";
 import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
-import { invokeRole } from "../invoke";
+import { invokeSpecialist } from "../invoke";
 import { z } from "zod";
 import {
   editionChronology,
@@ -45,7 +45,7 @@ export function runLinks(
     ) as Record<keyof typeof event.shape.socials.shape, true>,
   );
   const permissions = { fields: assigned.map((g) => g.path) };
-  return invokeRole({
+  return invokeSpecialist({
     ...roleInvocationOptions(options, "links"),
     referenceCorpus: corpus,
     role: "links",

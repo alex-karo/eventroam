@@ -1,6 +1,6 @@
 import { isAssignedCountryCode } from "@/catalog/domain/country-codes";
 import { z } from "zod";
-import { locationGroupPath } from "../../groups";
+import { atPath, locationGroupPath, record } from "../../groups";
 import { pointSchema } from "../../tools/geocode/contracts";
 import { editionSlotNames } from "../../research/contracts";
 import type { GeocodingSession } from "../../tools/geocode/tool";
@@ -54,7 +54,10 @@ export const materializedLocationSchema = z.strictObject({
   ),
 });
 export type MaterializedLocation = z.infer<typeof materializedLocationSchema>;
-type PointContext = Pick<GeocodingSession, "points" | "targets">;
+type PointContext = Pick<
+  GeocodingSession,
+  "points" | "targets" | "observations"
+>;
 export class LocationValidationError extends Error {}
 export class LocationCountryConflictError extends LocationValidationError {
   constructor(readonly editionKey: string) {
@@ -125,16 +128,113 @@ function validateSelection(
     (point.objectType === "unknown" &&
       ["exact", "approximate"].includes(precision))
   ) {
-    throw new LocationValidationError("Precision conflicts with point type");
+    throw new LocationValidationError(
+      `Point ${point.id} is a ${point.objectType} result and cannot use ${precision} precision. Keep supported place text. Select an eligible point, keep if none applies, or clear a disproved saved point.`,
+    );
   }
 }
+
+function placeValue(
+  plan: LocationSlot,
+  target: LocationTarget,
+  field: "venueName" | "venueAddress" | "locality",
+) {
+  const action = plan.fields[field];
+  if (action.action === "set") {
+    return action.value;
+  }
+  return action.action === "keep" ? target.saved?.[field] : null;
+}
+
+function matchesForwardLocality(
+  point: RegisteredPoint,
+  plan: LocationSlot,
+  target: LocationTarget,
+  evidence: LocationInput["evidence"],
+  session: PointContext,
+) {
+  const locality = placeValue(plan, target, "locality");
+  if (!locality) {
+    return false;
+  }
+  const lookup = session.observations.find(({ pointIds }) =>
+    pointIds.includes(point.id),
+  );
+  const result = lookup?.result;
+  const candidate =
+    lookup && result?.status === "success" && result.direction === "forward"
+      ? result.candidates[lookup.pointIds.indexOf(point.id)]
+      : undefined;
+  const names =
+    candidate?.name || candidate?.locality
+      ? [candidate.name, candidate.locality]
+      : [point.label?.split(",")[0]];
+  const normalize = (value: string) =>
+    value.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  const town = normalize(locality);
+  const aliases = names.map((name) => normalize(name ?? "")).filter(Boolean);
+  return (
+    aliases.includes(town) ||
+    evidence.some((item) => {
+      const entry = record(item);
+      if (
+        typeof entry?.id !== "string" ||
+        !plan.evidenceIds.includes(entry.id) ||
+        typeof entry.quote !== "string"
+      ) {
+        return false;
+      }
+      const quote = normalize(entry.quote);
+      return (
+        quote.includes(town) && aliases.some((alias) => quote.includes(alias))
+      );
+    })
+  );
+}
+
+function validateForwardPoint(
+  point: RegisteredPoint,
+  precision: RegisteredPoint["precision"],
+  plan: LocationSlot,
+  target: LocationTarget,
+  evidence: LocationInput["evidence"],
+  session: PointContext,
+  unresolved: MaterializedLocation["unresolved"],
+): CoordinatesAction | undefined {
+  if (point.kind !== "candidate") {
+    return;
+  }
+  if (
+    (precision === "exact" || precision === "approximate") &&
+    !placeValue(plan, target, "venueName") &&
+    !placeValue(plan, target, "venueAddress")
+  ) {
+    throw new LocationValidationError(
+      "A precise forward point needs a venue name or address for this Edition.",
+    );
+  }
+  if (
+    precision === "locality" &&
+    !matchesForwardLocality(point, plan, target, evidence, session)
+  ) {
+    const reason = "The forward result does not match the confirmed locality.";
+    unresolved.push({
+      field: "coordinates",
+      message: reason,
+      editionKey: target.editionKey,
+    });
+    return { action: "keep", reason };
+  }
+}
+
 function materializePoint(
   plan: LocationSlot,
   target: LocationTarget,
   slot: (typeof editionSlotNames)[number],
   country: string | null,
   session: PointContext,
-  previousPoints: RegisteredPoint[],
+  result: Pick<MaterializedLocation, "previousPoints" | "unresolved">,
+  evidence: LocationInput["evidence"],
 ): CoordinatesAction {
   const coords = plan.coordinates;
   const saved = target.saved;
@@ -174,7 +274,7 @@ function materializePoint(
     if (point.kind !== "previousPoint") {
       throw new LocationValidationError("Invalid historical previousPoint");
     }
-    previousPoints.push(point);
+    result.previousPoints.push(point);
   } else {
     precision = coords.precision;
     validateSelection(
@@ -183,6 +283,18 @@ function materializePoint(
       target,
       session.targets[slot]?.targetId,
     );
+    const fallback = validateForwardPoint(
+      point,
+      precision,
+      plan,
+      target,
+      evidence,
+      session,
+      result.unresolved,
+    );
+    if (fallback) {
+      return fallback;
+    }
   }
   return {
     action: "set",
@@ -202,6 +314,67 @@ export function validateLocation(
     throw new LocationValidationError("Location rejected the item");
   }
   return result.materialized;
+}
+
+function boundFestivalCountry(
+  input: LocationInput,
+  slot: (typeof editionSlotNames)[number],
+  target: LocationTarget,
+  plan: LocationSlot,
+) {
+  const country = input.countryBaseline;
+  if (
+    target.saved ||
+    input.homeScope === "it" ||
+    plan.fields.countryCode.action !== "keep" ||
+    !country ||
+    !isAssignedCountryCode(country)
+  ) {
+    return;
+  }
+  const { data: evidenceIds } = z
+    .array(z.string())
+    .min(1)
+    .safeParse(atPath(input.selection, `${slot}.evidenceIds`));
+  if (evidenceIds) {
+    return {
+      countryCode: {
+        action: "set" as const,
+        value: country,
+        reason: "Use the country of the matched Festival.",
+      },
+      evidenceIds,
+    };
+  }
+}
+
+function requirePlaceEvidence(
+  plan: LocationSlot,
+  evidence: LocationInput["evidence"],
+  wasReturned?: boolean,
+) {
+  const ids = new Set(
+    evidence.flatMap((item) =>
+      item &&
+      typeof item === "object" &&
+      !Array.isArray(item) &&
+      typeof item.id === "string"
+        ? [item.id]
+        : [],
+    ),
+  );
+  if (
+    plan.evidenceIds.some((id) => !ids.has(id)) ||
+    (!wasReturned &&
+      locationTextFields.some(
+        (field) => plan.fields[field].action !== "keep",
+      ) &&
+      !plan.evidenceIds.length)
+  ) {
+    throw new LocationValidationError(
+      "Location changes need applicable supplied evidence references",
+    );
+  }
 }
 
 export function validateLocationReply(
@@ -234,37 +407,24 @@ export function validateLocationReply(
       );
     }
     const country = validateText(plan, target, input);
-    const ids = new Set(
-      input.evidence.flatMap((item) =>
-        item &&
-        typeof item === "object" &&
-        !Array.isArray(item) &&
-        typeof item.id === "string"
-          ? [item.id]
-          : [],
-      ),
+    requirePlaceEvidence(
+      plan,
+      input.evidence,
+      returnedPaths?.has(locationGroupPath(slot)),
     );
-    if (
-      plan.evidenceIds.some((id) => !ids.has(id)) ||
-      (!returnedPaths?.has(locationGroupPath(slot)) &&
-        locationTextFields.some(
-          (field) => plan.fields[field].action !== "keep",
-        ) &&
-        !plan.evidenceIds.length)
-    ) {
-      throw new LocationValidationError(
-        "Location changes need applicable supplied evidence references",
-      );
-    }
     const selectedPoint =
       plan.coordinates.action === "select"
         ? session.points.get(plan.coordinates.pointId)
         : undefined;
+    const inherited = boundFestivalCountry(input, slot, target, plan);
+    const placeIds = inherited
+      ? [...new Set([...plan.evidenceIds, ...inherited.evidenceIds])]
+      : plan.evidenceIds;
     const placeEvidence = (result.placeEvidence ??= {});
-    placeEvidence[slot] = plan.evidenceIds;
+    placeEvidence[slot] = placeIds;
     result.support[slot] = [
       ...new Set([
-        ...plan.evidenceIds,
+        ...placeIds,
         ...(selectedPoint?.kind === "source"
           ? (selectedPoint.evidenceIds ?? [])
           : []),
@@ -276,9 +436,14 @@ export function validateLocationReply(
       slot,
       country,
       session,
-      result.previousPoints,
+      result,
+      input.evidence,
     );
-    result.slots[slot] = { ...plan.fields, coordinates };
+    result.slots[slot] = {
+      ...plan.fields,
+      ...(inherited && { countryCode: inherited.countryCode }),
+      coordinates,
+    };
     if (plan.coordinates.action === "reusePrevious") {
       result.reusedFrom ??= {};
       result.reusedFrom[slot] = result.previousPoints.at(-1)!;

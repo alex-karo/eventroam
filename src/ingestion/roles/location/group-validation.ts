@@ -1,4 +1,9 @@
-import { atPath, locationGroupPath, record } from "../../groups";
+import {
+  atPath,
+  locationGroupPath,
+  record,
+  type ProposalGroup,
+} from "../../groups";
 import { editionSlotNames } from "../../research/contracts";
 import type { GeocodingSession } from "../../tools/geocode/tool";
 import {
@@ -9,13 +14,127 @@ import {
   RepairFailure,
   requireKnownReferences,
 } from "../proposal-validation";
+import type { SemanticRule } from "../semantic-validation";
+import {
+  locationSlotSchema,
+  locationTextFields,
+  type LocationSlot,
+} from "./contracts";
 import type { LocationInput } from "./input";
 import { LocationCountryConflictError, validateLocation } from "./validate";
+
+const localityRule: SemanticRule = {
+  id: "edition-locality",
+  question:
+    "Check only locality, administrativeArea and countryCode for the target Edition. An official ticket or travel passage that gives a town as the destination for attending this Edition establishes its locality. A passage for another year does not establish this Edition's locality without evidence of venue continuity. A town found only in the Event name, or a town named only for an airport, transfer stop, hotel or office, is insufficient. If the locality is empty and the evidence establishes it, require set. No venue, address or map point is required. Accept the bound Festival country or the country of the selected matching forward result when a source establishes the place. Keep is appropriate if there is no supported change. Clear requires evidence against the saved value.",
+  correction:
+    "Check ticket and travel passages for a town named as the destination for this Edition. Set and cite the supported town, or keep the saved value if no change is supported. Preserve supported venue text.",
+};
+
+const venueRule: SemanticRule = {
+  id: "edition-venue",
+  question:
+    "Check only venueName and venueAddress. For set, require evidence that the place represents this Edition and is a festival site or hosts the programme. A heading such as Festival Address or a contact, tourist, arrival or registration office is insufficient on its own. An address that also serves those purposes is valid when the source identifies it as the actual festival site. For an Edition spread across several venues, accept keep on empty venue fields unless the source identifies a venue or site that represents the Edition. Apply the role rules for documented venue continuity. Keep is appropriate if there is no supported change. Clear requires evidence against the saved value.",
+  correction:
+    "Preserve the supported locality and country. Keep unsupported venue fields unchanged. Set a venue or address only if the cited source links it to the Edition site or programme.",
+};
+
+export function locationSemanticRules(
+  group: ProposalGroup,
+  proposal: unknown,
+): readonly SemanticRule[] {
+  if (group.field !== "location" || proposal == null) {
+    return [];
+  }
+  return [localityRule, venueRule];
+}
+
+export function retainedLocationChange(
+  group: ProposalGroup,
+  proposal: unknown,
+  failed: ReadonlySet<string>,
+  ctx: GroupValidationInput["ctx"],
+) {
+  if (
+    group.owner !== "location" ||
+    !failed.size ||
+    [...failed].some((id) => id !== localityRule.id && id !== venueRule.id)
+  ) {
+    return;
+  }
+  const input = ctx.location?.input;
+  const target = input?.[group.target];
+  const baseline = input?.countryBaseline;
+  if (!target) {
+    return;
+  }
+  const parsed = locationSlotSchema.safeParse(proposal);
+  if (!parsed.success) {
+    return;
+  }
+  const slot = parsed.data;
+  const { countryCode, locality, administrativeArea } = slot.fields;
+  const keep = {
+    action: "keep" as const,
+    reason: "Preserve the saved value after a location validation failure.",
+  };
+  const boundCountry =
+    input?.homeScope !== "it" &&
+    countryCode.action === "set" &&
+    countryCode.value === baseline;
+  const saved = target.saved;
+  const placeFields = [
+    "locality",
+    "administrativeArea",
+    "countryCode",
+  ] as const;
+  const localityApproved =
+    !failed.has(localityRule.id) &&
+    (saved?.latitude == null ||
+      placeFields.every((field) => {
+        const action = slot.fields[field];
+        return (
+          action.action === "keep" ||
+          (action.action === "set" &&
+            (!saved[field] || saved[field] === action.value))
+        );
+      }));
+  const fields: LocationSlot["fields"] = {
+    venueName: keep,
+    venueAddress: keep,
+    locality: localityApproved ? locality : keep,
+    administrativeArea: localityApproved ? administrativeArea : keep,
+    countryCode:
+      (boundCountry && !saved?.countryCode) || localityApproved
+        ? countryCode
+        : keep,
+  };
+  if (locationTextFields.every((field) => fields[field].action === "keep")) {
+    return;
+  }
+  return {
+    ...slot,
+    fields,
+    coordinates: keep,
+    unresolved: slot.unresolved.filter(({ field }) => field !== "coordinates"),
+  };
+}
+
+export function keepsLocationChanges(retained: unknown, revision: unknown) {
+  return locationTextFields.every((field) => {
+    const kept = record(atPath(retained, `fields.${field}`));
+    const revised = record(atPath(revision, `fields.${field}`));
+    return (
+      kept?.action === "keep" ||
+      (kept?.action === revised?.action && kept?.value === revised?.value)
+    );
+  });
+}
 
 type Slot = (typeof editionSlotNames)[number];
 export type LocationValidationContext = {
   input: LocationInput;
-  session: Pick<GeocodingSession, "points" | "targets">;
+  session: Pick<GeocodingSession, "points" | "targets" | "observations">;
 };
 function countryConflict(error: LocationCountryConflictError): never {
   throw new RepairFailure({

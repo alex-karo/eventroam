@@ -13,8 +13,6 @@ import {
   soundTrailSource,
   soundTrailReaderPage,
   soundTrailGeneral,
-  soundTrailClassification,
-  soundTrailHomePage,
 } from "./sound-trail";
 
 export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
@@ -22,10 +20,10 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
   fixture: {
     id: "editor-unknown-currency",
     ...soundTrailFixture,
-    task: "Check editor unknown currency",
+    task: "Validate offers with unknown currency",
     provenance: {
-      kind: "captured-research-editor-regression",
-      note: "Adapted research handoff from the unknown-currency editor failure. The selected offers isolate currency review. Editor input uses fixed source-backed Reader passages. Research and Reader do not call a model.",
+      kind: "captured-role-validation",
+      note: "Adapted research handoff from the unknown-currency editor failure. The selected offers isolate currency review. The fixture uses fixed source-backed Reader passages. Research and Reader do not call a model.",
     },
     sources: [
       soundTrailSource,
@@ -43,7 +41,7 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
       ),
     ],
     roleHandoff: fixedHandoff(
-      "Adapted source-known-offers-blocked-checkout research from narrow-current-verify-2026-10-15T11-47-11-170Z.json. The ticket proposal retains the literal price with unknown currency and the sold-out pass. It omits the optional stay. The Edition ticket link uses the inspected overview. Fixed Reader passages come from the standard-tier 2026-11-02 run. Capture: fc2d9fed-1ac5-4337-87fc-691723a3b0fc:s1. Collection reads only the fixed pages. Editor and eligible Location run live. Empty page-coverage lists isolate Editor review from Research navigation.",
+      "Adapted source-known-offers-blocked-checkout research from narrow-current-verify-2026-10-15T11-47-11-170Z.json. The ticket proposal retains the literal price with unknown currency and the sold-out pass. It omits the optional stay. Fixed Reader passages come from the standard-tier 2026-11-02 run. Capture: fc2d9fed-1ac5-4337-87fc-691723a3b0fc:s1. Collection reads only the fixed pages.",
       [
         soundTrailReaderPage,
         { url: "https://sound-trail.example/checkout", sourceId: "s2" },
@@ -82,19 +80,6 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
               },
               "The official page lists a sold-out GBP 9.99 three-concert pass and an all-programme pass at $615.35 with unknown currency and availability. The optional stay is excluded. The all-programme pass does not support a base price. The linked checkout and extras could not be inspected.",
               ["s1-e2", "s1-e3", "s1-e4", "s1-e5"],
-            ),
-          },
-          checks: [],
-          unresolved: [],
-        },
-        classification: soundTrailClassification,
-        links: {
-          event: { socials: {} },
-          currentOrNextEdition: {
-            tickets: setField(
-              soundTrailHomePage,
-              "The official overview lists the published offers for the 2027 Edition.",
-              ["s1-e1", "s1-e2", "s1-e3"],
             ),
           },
           checks: [],

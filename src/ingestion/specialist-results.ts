@@ -5,6 +5,7 @@ import { ticketsOutputSchema } from "./roles/tickets/contracts";
 import { classificationOutputSchema } from "./roles/classification/contracts";
 import { linksOutputSchema } from "./roles/links/contracts";
 import { locationExecutionSchema } from "./roles/location/execution";
+import { supplementalEvidenceSchema } from "./evidence/contracts";
 
 export const specialistRoles = [
   "tickets",
@@ -30,6 +31,7 @@ export function roleExecutionSchema<T extends z.ZodType>(output: T) {
     model: z.string(),
     promptVersion: z.string(),
     durationMs: z.number().nonnegative(),
+    supplementalEvidence: supplementalEvidenceSchema.optional(),
   };
   return z.discriminatedUnion("status", [
     z.object({ ...common, status: z.literal("success"), output }),
@@ -51,28 +53,14 @@ export const specialistStateSchema = specialistResultsSchema
   .omit({ location: true })
   .partial();
 
-const fatalErrorCodes = new Set<ResearchError["code"]>([
-  "model_failed",
-  "limit_reached",
-  "country_conflict",
-  "workflow_failed",
-]);
-
 export function specialistFailures(
   results: z.output<typeof specialistResultsSchema>,
   roles: readonly SpecialistRole[],
-  hasRawOutput: (role: SpecialistRole) => boolean,
 ): ResearchError[] {
   const failures: ResearchError[] = [];
   for (const role of roles) {
     const { status, errors } = results[role];
-    if (
-      status === "rejected" ||
-      status === "not_run" ||
-      (status === "failed" &&
-        (!hasRawOutput(role) ||
-          errors.some(({ code }) => fatalErrorCodes.has(code))))
-    ) {
+    if (status !== "success") {
       if (errors.length) {
         failures.push(...errors);
       } else {

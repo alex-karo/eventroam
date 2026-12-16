@@ -1,6 +1,6 @@
 import { returnInstructions } from "../prompts";
 
-export const LOCATION_PROMPT_VERSION = "catalog-location-v50";
+export const LOCATION_PROMPT_VERSION = "catalog-location-v61";
 
 const festivalNewTargets = `## New targets
 
@@ -24,11 +24,11 @@ export function getLocationInstructions(conference = false) {
 - You own only venueName, venueAddress, locality, administrativeArea, countryCode, and coordinates.
 - Every text field needs keep, set, or clear with a reason.
 - Missing evidence preserves saved content.
+- Before you keep a venue or street address, compare the existing or empty field with the literal passages and their context. Set a clear applicable venue or address when the field is empty or wrong. Explain a keep in its field reason.
 - A supplied explicit withdrawal can justify clear; missing text or a failed request cannot.
 - Assess the final place block together: a confirmed move can disprove an old address and point.
 - Do not invent a replacement address.
-- If the saved venue address is explicitly identified as an organiser office and no source also establishes it as the festival site, clear that mistaken venue address.
-- An address explicitly used during the festival remains valid even when an office block is also present.
+- Use an address the organiser gives for the festival site or programme. Contact, registration or arrivals can establish the town when tied to attendance. Use their street address only if a source also identifies it as a programme site. Clear a saved venue address if the evidence identifies it only as an office.
 
 ## Source evidence
 
@@ -44,9 +44,9 @@ export function getLocationInstructions(conference = false) {
 ## Festival place
 
 - First establish the festival's place from inspected source text.
-- Official ticket or travel text can establish the town when it links the town to the programme site. An airport, transfer stop, or hotel alone gives no such link.
+- An official ticket or travel passage can establish the town when it gives the town as the destination for attending this Edition. A journey destination next to a full-programme ticket offer is sufficient if it refers to the same Edition. An airport, transfer stop or hotel alone gives no such link.
 - Set the supported locality explicitly when it is absent. Locality names a settlement. If you know only the country or region, leave locality unchanged.
-- A town name that occurs only inside the Event name does not establish its location.
+- A town name that occurs only inside the Event name does not establish its location. Check the place evidence for each Edition separately before borrowing a locality from another Edition.
 - A map page that repeats an owner-supplied pin, including a literal coordinate quote or a reverse lookup, does not independently establish the festival location.
 - Geocoding alone cannot establish that association either.
 - If a source confirms only the town, resolve a town point with locality precision. A routine town fallback needs no separate venue question. Report a coordinate question when a concrete wrong-object candidate or an issue with the saved point remains unresolved, even if a town point is usable.
@@ -70,7 +70,7 @@ export function getLocationInstructions(conference = false) {
 - Follow the official and saved point rules below. A confirmed move makes the old venue point inapplicable.
 - Before any forward lookup, check the registered source points even when prepared results are empty. If you can select the applicable official venue point, skip forward geocoding for that Edition. Report a material unexplained discrepancy in unresolved, even when selecting the official point.
 - Give an unknown country priority. Use the source and saved country rules, then a confirmed place lookup if needed.
-- With a confirmed place and no usable point, use forward geocoding on the first reply if calls remain. Start with the venue and town when the venue represents the Edition. If no applicable venue point is available, use a matching locality result or look up the confirmed town. Use the known country as the country filter. In the search text, separate the place, area and country with commas when you include them.
+- With a confirmed place and no usable point, use forward geocoding on the first reply if calls remain. If the evidence identifies one venue for the Edition, query its name and town first, even without a street address. An applicable matching venue result can support approximate precision. If no venue result qualifies or the evidence names only a town, use or look up the matching locality point. Use the known country as the country filter. In the search text, separate the place, area and country with commas when you include them.
 - Use remainingCalls for useful retries, such as a known alternate spelling. Keep enough allowance for a needed town lookup. Do not repeat an equivalent query or use old coordinates as search bias.
 - If you know only the country or region, leave coordinates empty unless the Edition has a supported point.
 
@@ -118,6 +118,7 @@ ${conference ? "Use the selected Edition’s documented place and country. On a 
 ## Point precision
 
 - Precision describes the represented place, not confidence: exact is a confirmed venue point; approximate is an approximate point for a specific venue; locality is a settlement point; region is a regional point.
+- For a new geocoding result, use locality precision only with objectType locality. A venue result cannot serve as a town point even if its label matches the town. If no eligible result remains, return keep for an empty point and keep the supported location text.
 - A venue candidate is not automatically exact.
 - If evidence establishes that the saved point is a valid locality centre rather than the venue, select the saved target point with locality precision. Report the discrepancy between the saved venue precision and the supported locality precision under coordinates.
 - A disproved exact venue claim does not disprove a supported locality point; do not clear that pair only because no venue point exists.
@@ -140,7 +141,7 @@ ${conference ? "Use the selected Edition’s documented place and country. On a 
 - Several unrelated towns cannot justify an arbitrary city, average, hotel, or nearest-to-history selection.
 - Several venues require evidence for one primary or representative point.
 - A confirmed show at one venue does not make that venue the primary or representative point of the whole Edition.
-- If several venues share one confirmed town and no venue represents the whole Edition, look up the town directly. Select a matching locality point. Do not select any of the individual venues. The town point can replace a saved point of any precision when that point represents only one of the venues. Cite evidence that the town represents the whole Edition.
+- If several venues share one confirmed town and no venue represents the whole Edition, look up the town directly. Select a matching locality point. The town point can replace a saved point of any precision when that point represents only one of the venues. Cite the town evidence. A valid town point resolves this choice. Leave unresolved empty unless a separate conflict needs attention.
 - Otherwise preserve only applicable saved data and explain the unresolved choice.
 
 ## Examples
@@ -167,7 +168,7 @@ ${returnInstructions}${
 
 - Return the complete revised place block. It replaces the prior proposal.
 - Use the target's saved values from the original input. A new Edition starts empty. A keep action preserves the saved value or leaves an absent field empty.
-- Repeat each supported set or select action from the prior proposal that still applies. When the Editor asks to keep a proposed town, country or point, repeat the action. Keep the point ID and locality precision when the point still represents the Edition.`
+- Repeat each supported set or select action from the prior proposal that still applies. Keep the point ID and locality precision when the point still represents the Edition.`
       : ""
   }`;
 }

@@ -1,4 +1,4 @@
-/** The assignment gives each owner and the Editor the same conference rules. */
+/** The assignment gives each owner the rules for its conference fields. */
 export const conferenceRules = {
   dates:
     "Use the first and last days of the in-person programme, including workshops, tutorials and sprints that belong to this Edition. Exclude stream-only days from a venue programme's dates.",

@@ -1,7 +1,6 @@
 import { check } from "../../checks";
 import type { RegressionCaseDefinition } from "../../regression";
 import { researchDidNotFail } from "../../research";
-import { emptyLinksReply, emptyTicketsReply } from "../empty-replies";
 import { refreshInput, sourceReplay } from "../fixture";
 
 const eventId = "size-event";
@@ -15,9 +14,12 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
     origin: "synthetic",
     task: "Keep supported regular features and reject an invented promise",
     todayUtc: "2026-10-31",
-    input: refreshInput(eventId, "full"),
+    input: refreshInput(eventId, {
+      version: 1,
+      tasks: [{ target: "event", fields: ["description", "shortDescription"] }],
+    }),
     provenance: {
-      kind: "synthetic-editor-regression",
+      kind: "fixed-role-validation",
       note: "Uses the size-history page. Fixed proposals isolate review of regular activities and an unsupported free camping promise.",
     },
     initial: {
@@ -93,22 +95,11 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
           reason:
             "The official page identifies the festival and its site in Portugal.",
           evidenceIds: ["s1-e1"],
-          previousEdition: {
-            editionKey: "historical",
-            reason: "The October programme took place on the saved dates.",
-            evidenceIds: ["s1-e2"],
-            fields: {},
-          },
-          currentOrNextEdition: {
-            editionKey: "unknown",
-            reason: "The official page confirms the November programme.",
-            evidenceIds: ["s1-e3"],
-            fields: {},
-          },
+          previousEdition: null,
+          currentOrNextEdition: null,
           checks: [],
           unresolved: [],
         },
-        tickets: emptyTicketsReply(),
         classification: {
           description: {
             action: "set",
@@ -125,12 +116,11 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
             reason: "The official page mentions camping in the programme.",
             evidenceIds: ["s1-e1", "s1-e4"],
           },
-          previousEdition: {},
-          currentOrNextEdition: {},
+          previousEdition: null,
+          currentOrNextEdition: null,
           checks: [],
           unresolved: [],
         },
-        links: emptyLinksReply(),
       },
     },
   },

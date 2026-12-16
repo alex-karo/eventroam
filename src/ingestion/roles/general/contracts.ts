@@ -91,6 +91,12 @@ export const generalOutputSchema = z.discriminatedUnion("decision", [
       ),
     ...identity,
     festivalCountries: festivalCountriesSchema,
+    currentAnnouncementOutcome: z
+      .enum(["eligible", "none", "unclear"])
+      .optional()
+      .describe(
+        "For an assigned current or next Edition, report if the evidence establishes an eligible programme, establishes no eligible programme from the supplied sources, or leaves the selection unclear.",
+      ),
     previousEdition: targetSchema
       .nullable()
       .describe(

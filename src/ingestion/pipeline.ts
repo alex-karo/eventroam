@@ -8,8 +8,8 @@ export function preparationDiagnostics(data: IngestionData) {
   if (data.catalogPreparation) {
     return stageDiagnostics(data.catalogPreparation);
   }
-  if (data.editorValidation) {
-    return stageDiagnostics(data.editorValidation);
+  if (data.prepared) {
+    return stageDiagnostics(data.prepared);
   }
   return data.researchValidation
     ? stageDiagnostics(data.researchValidation)

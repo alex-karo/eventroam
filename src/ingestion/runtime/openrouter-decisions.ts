@@ -108,7 +108,11 @@ export async function scoreDecisions(
   } catch (error) {
     return {
       error:
-        error instanceof DecisionRequestError ? error.message : requestFailed,
+        timeout.aborted && !options.signal?.aborted
+          ? "OpenRouter decision request timed out"
+          : error instanceof DecisionRequestError
+            ? error.message
+            : requestFailed,
     };
   }
 }

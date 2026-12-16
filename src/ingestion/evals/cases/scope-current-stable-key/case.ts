@@ -1,11 +1,7 @@
+import { preserveDates } from "../../changes";
 import type { RegressionCaseDefinition } from "../../regression";
-import {
-  researchStatus,
-  editionSlots,
-  selectedEditionYear,
-  returned,
-  omittedEventFields,
-} from "../../research";
+import { researchStatus, omittedEventFields } from "../../research";
+import { check } from "../../checks";
 import { scopeEdition, scopeFixture } from "../scope-fixture";
 
 export const scopeCurrentStableKeyCase: RegressionCaseDefinition = {
@@ -20,15 +16,30 @@ export const scopeCurrentStableKeyCase: RegressionCaseDefinition = {
     ],
   ),
   evaluate(context) {
-    const { data } = context;
+    const { changes, data, report } = context;
+    const selected = report.scopeResults.targets.currentOrNextEdition;
     return [
       researchStatus(context, "success"),
-      ...editionSlots(context, null, "imported-weekend"),
-      returned(
-        "research.imported-weekend.year",
-        selectedEditionYear(context, "imported-weekend"),
-        2026,
+      check(
+        "research.previousEdition",
+        report.scopeResults.targets.previousEdition.status === "not_requested",
       ),
+      check(
+        "research.currentOrNextEdition",
+        selected.status === "resolved" &&
+          selected.editionKey === "imported-weekend",
+      ),
+      check(
+        "catalog.imported-weekend.year",
+        changes.edition(
+          { key: "imported-weekend" },
+          "edition_year",
+          (year) => year === 2026,
+        ),
+        "Correct the year on the saved key.",
+      ),
+      ...preserveDates(changes, "imported-weekend"),
+      ...preserveDates(changes, "second-weekend"),
       ...omittedEventFields(data),
     ];
   },

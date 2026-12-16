@@ -6,10 +6,10 @@ import { syncTaxonomy } from "@/catalog/write/sync-taxonomy";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import {
+  approveRoleDecisions,
   fixtureChecks,
   fixtureDependencies,
   fixtureLocationPlan,
-  fixtureReview,
   fixtureTargets,
   runFixtureResearch,
   set,
@@ -237,18 +237,12 @@ const updatedAdmission = [
 
 test.each([
   {
-    name: "conditions without a price rejected by Editor",
+    name: "conditions without a price rejected by Decider",
     variants: [{ label: "Group pass", terms: "Buy at least 3 tickets." }],
     basePrice: null,
     expected: { priceKind: "exact", priceDetails: [savedAdmission] },
     replaces: false,
-    review: [
-      {
-        path: ticketsPath,
-        decision: "reject" as const,
-        note: "The source gives a group condition without a price.",
-      },
-    ],
+    invalid: "admission:",
   },
   {
     name: "a structured amount without a currency",
@@ -299,7 +293,7 @@ test.each([
   },
 ])(
   "conference ticket update with $name",
-  async ({ variants, basePrice, expected, replaces, invalid, review = [] }) => {
+  async ({ variants, basePrice, expected, replaces, invalid }) => {
     const { client } = testDatabase();
     const fx = testFixtures(client);
     const event = fx.event({ homeScope: "it", canonicalName: "Example Conf" });
@@ -314,6 +308,11 @@ test.each([
       priceCoverage: "full_programme",
       priceDetails: [savedAdmission],
     });
+    const tickets = vi.fn<GenerateRole>(async (_role, prompt) => ({
+      currentOrNextEdition: { tickets: set({ variants, basePrice }) },
+      checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
+      unresolved: [],
+    }));
     const report = await runFixtureResearch(
       {
         mode: "refresh",
@@ -326,21 +325,29 @@ test.each([
         client,
         ...dependencies({
           general: generalWith({}),
-          tickets: async (_role: string, prompt: string) => ({
-            currentOrNextEdition: { tickets: set({ variants, basePrice }) },
-            checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
-            unresolved: [],
-          }),
-          editor: async (_role: string, prompt: string) =>
-            fixtureReview(JSON.parse(prompt), ...review),
+          tickets,
         }),
+        scoreRoleDecisions: async (state, questions, opts) => {
+          const result = await approveRoleDecisions(state, questions, opts);
+          const admission = `${ticketsPath}.offer-0.admission`;
+          if (
+            "scores" in result &&
+            invalid === "admission:" &&
+            questions[admission]
+          ) {
+            result.scores[admission] = 0;
+          }
+          return result;
+        },
       },
     );
+    expect(tickets).toHaveBeenCalledOnce();
     if (invalid) {
       expect(report.repairs).toContainEqual(
         expect.objectContaining({
           path: ticketsPath,
           trigger: "validation",
+          returned: false,
           note: expect.stringContaining(invalid),
         }),
       );

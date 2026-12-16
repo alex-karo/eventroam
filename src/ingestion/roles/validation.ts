@@ -24,8 +24,8 @@ export function validateSchema<T>(
   });
   const errors: ResearchError[] = [
     {
-      code: role === "editor" ? "invalid_plan" : "invalid_candidate",
-      stage: role === "editor" ? "editor" : "research",
+      code: "invalid_candidate",
+      stage: "research",
       message: `${role}: ${rules.join(", ")}`,
     },
   ];

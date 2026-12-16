@@ -1,4 +1,4 @@
-import { scopeGroups } from "../groups";
+import { assignedGroups, scopeGroups } from "../groups";
 import { z } from "zod";
 import { bindFixtureEvidence } from "./fixed-reader";
 import { roleEvidenceTopics } from "../roles/contracts";
@@ -12,6 +12,7 @@ import { linksOutputSchema } from "../roles/links/contracts";
 import { locationOutputSchema } from "../roles/location/contracts";
 import { locationEvidenceTopics } from "../roles/location/input";
 import { readerSelectionSchema } from "../roles/reader/contracts";
+import { assignedSpecialists } from "../specialist-results";
 import type { ResearchDependencies } from "../contracts";
 import type { PipelineEvalCase } from "./fixtures";
 import type { FrozenCorpus } from "../evidence/contracts";
@@ -44,16 +45,16 @@ const fixtureEvidenceTopics = {
 };
 
 /** Check fixed citations before the CLI starts any model calls. */
-export function assertEditorFixture(item: PipelineEvalCase) {
+export function assertValidationFixture(item: PipelineEvalCase) {
   const fixture = item.roleHandoff;
   if (!fixture) {
     return;
   }
-  const evidence = editorFixtureSources(item, fixture);
-  assertEditorFixtureCitations(item, fixture, evidence);
+  const evidence = validationFixtureSources(item, fixture);
+  assertValidationFixtureCitations(item, fixture, evidence);
 }
 
-function editorFixtureSources(
+function validationFixtureSources(
   item: PipelineEvalCase,
   fixture: z.infer<typeof roleHandoffSchema>,
 ) {
@@ -100,15 +101,20 @@ function editorFixtureSources(
   return evidence;
 }
 
-function assertEditorFixtureCitations(
+function assertValidationFixtureCitations(
   item: PipelineEvalCase,
   fixture: z.infer<typeof roleHandoffSchema>,
   evidence: FrozenCorpus["evidence"],
 ) {
   const sources = new Set(fixture.pages.map((page) => page.sourceId));
-  if (evidence.length && !fixture.roles.general) {
+  const general = fixture.roles.general;
+  if (evidence.length && !general) {
     throw new Error(`${item.id}: missing fixed General input`);
   }
+  const specialists =
+    general?.decision === "targets"
+      ? assignedSpecialists(assignedGroups(item.input.scope, general))
+      : [];
   for (const finding of fixture.collection.checks) {
     if (finding.sourceIds.some((id) => !sources.has(id))) {
       throw new Error(`${item.id}: unknown fixed collection source`);
@@ -121,7 +127,7 @@ function assertEditorFixtureCitations(
     if (role === "location" && !reply) {
       continue;
     }
-    if (fixture.roles.general?.decision === "targets" && !reply) {
+    if (role !== "general" && specialists.includes(role) && !reply) {
       throw new Error(`${item.id}: missing fixed ${role} input`);
     }
     const topics: readonly string[] =
@@ -143,8 +149,8 @@ function assertEditorFixtureCitations(
   }
 }
 
-/** Replay Research and specialist replies for the Editor handoff. */
-export function editorFixtureRoles(
+/** Replay Research and specialist replies for the role validators. */
+export function validationFixtureRoles(
   item: PipelineEvalCase,
 ): ResearchDependencies["generateRoles"] {
   const fixture = item.roleHandoff;
@@ -155,7 +161,7 @@ export function editorFixtureRoles(
     research: async (_role, _prompt, context) => {
       const tool = context.tools?.inspectPage;
       if (!tool || !("execute" in tool) || !tool.execute) {
-        throw new Error("Fixed Editor input requires inspectPage");
+        throw new Error("Fixed role handoff requires inspectPage");
       }
       for (const page of fixture.pages) {
         const result = await tool.execute(

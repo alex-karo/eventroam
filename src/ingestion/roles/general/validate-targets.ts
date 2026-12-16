@@ -10,7 +10,27 @@ import {
   type StageResult,
 } from "../../stage";
 import { assignmentPermissions } from "../assignment";
-import type { GeneralOutput, Targets } from "./contracts";
+import { dateBlockSchema, type GeneralOutput, type Targets } from "./contracts";
+
+export function absorbsSavedWeekend(
+  key: string,
+  dates: unknown,
+  event: SavedEvent | undefined,
+) {
+  const { data: range } = dateBlockSchema.safeParse(dates);
+  const saved = event?.editions.find(({ editionKey }) => editionKey === key);
+  if (!event || !range || !saved?.endsOn || range.startsOn !== saved.startsOn) {
+    return false;
+  }
+  const savedEnd = saved.endsOn;
+  return event.editions.some(
+    (other) =>
+      other.editionKey !== key &&
+      other.startsOn &&
+      other.startsOn > savedEnd &&
+      other.endsOn === range.endsOn,
+  );
+}
 
 export function checkRefreshCountries(
   output: GeneralOutput,
@@ -61,12 +81,32 @@ export function checkRefreshCountries(
   }
 }
 
+type ReturnTemporalSlot = (
+  slot: (typeof editionSlotNames)[number],
+  rule: string,
+) => void;
+
+function selectionTimingIssue(
+  slot: (typeof editionSlotNames)[number],
+  endsOn: string | null | undefined,
+  day: string,
+) {
+  if (!endsOn || endsOn < day === (slot === "previousEdition")) {
+    return;
+  }
+  return slot === "previousEdition"
+    ? "Previous Edition has not completed"
+    : "Current or next Edition has ended";
+}
+
 function validateTemporalTargets(
   output: Targets,
   event: SavedEvent | undefined,
   currentDate: string,
   corpus: FrozenCorpus,
+  returnSlot?: ReturnTemporalSlot,
 ) {
+  const checked = { ...output };
   for (const slot of editionSlotNames) {
     const target = output[slot];
     if (!target) {
@@ -90,16 +130,19 @@ function validateTemporalTargets(
           day: "2-digit",
         }).format(new Date(currentDate))
       : currentDate.slice(0, 10);
-    if (slot === "previousEdition" && endsOn && endsOn >= day) {
-      throw new Error("Previous Edition has not completed");
-    }
-    if (slot === "currentOrNextEdition" && endsOn && endsOn < day) {
-      throw new Error("Current or next Edition has ended");
-    }
     if (startsOn && endsOn && startsOn > endsOn) {
       throw new Error("Invalid target dates");
     }
+    const rule = selectionTimingIssue(slot, endsOn, day);
+    if (rule) {
+      if (!returnSlot) {
+        throw new Error(rule);
+      }
+      returnSlot(slot, rule);
+      checked[slot] = null;
+    }
   }
+  return checked;
 }
 
 function validateTargetAssignment(
@@ -132,6 +175,7 @@ export function validateGeneral(
     ProposalValidationContext,
     "currentDate" | "input" | "corpus" | "savedEvent"
   >,
+  returnSlot?: ReturnTemporalSlot,
 ): StageResult<Targets & PlanDiagnostics> {
   const diagnostics = initialDiagnostics();
   const proposedEventId = "eventId" in output ? output.eventId : null;
@@ -175,7 +219,13 @@ export function validateGeneral(
   }
   try {
     validateTargetAssignment(output, input.effectiveScope ?? input.scope);
-    validateTemporalTargets(output, event, currentDate, corpus);
+    output = validateTemporalTargets(
+      output,
+      event,
+      currentDate,
+      corpus,
+      returnSlot,
+    );
   } catch (error) {
     return rejectProposal(
       diagnostics,

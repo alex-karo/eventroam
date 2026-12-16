@@ -10,11 +10,6 @@ export function checkScheduledEditions(
   return [
     ...researchDidNotFail(report),
     check(
-      "editor.status",
-      report.editorStatus === "success",
-      "Complete the Editor review",
-    ),
-    check(
       "catalog.editions.keepKeys",
       !report.operations.some(
         (operation) => operation.kind === "createEdition",
@@ -49,7 +44,7 @@ export function checkScheduledEditions(
               "schedule_status",
               (value) => value !== "scheduled",
             ),
-          "Keep current programme dates scheduled after Editor review",
+          "Keep current programme dates scheduled",
         ),
         check(
           `catalog.${key}.dateState`,

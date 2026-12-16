@@ -9,6 +9,7 @@ import {
   evidencePacket,
 } from "./contracts";
 import { segmentPage } from "./segments";
+import { savedSourceLookup } from "./saved-pages";
 import { readerSelectionSchema } from "../roles/reader/contracts";
 import {
   createCorpusStorage,
@@ -424,7 +425,7 @@ describe("saved source evidence", () => {
     expect(item.topics).toEqual(["tickets", "description"]);
     expect(bound.limitations).toHaveLength(3);
   });
-  it("recovers the exact saved body and freezes the corpus", async () => {
+  it("uses verified saved passages as specialist evidence from the frozen corpus", async () => {
     const root = await mkdtemp(join(tmpdir(), "eventroam-evidence-"));
     try {
       const store = createCorpusStorage("run-1", Date.now(), root);
@@ -446,13 +447,97 @@ describe("saved source evidence", () => {
       const corpus = store.freeze();
       expect(corpus.sources[0].evidencePath).toBeTruthy();
       await expect(store.saveEvidence(source, [])).rejects.toThrow("frozen");
+      const signal = AbortSignal.timeout(10_000);
+      const tickets = savedSourceLookup(corpus, "tickets", signal)!;
+      await tickets.search({ sourceId: source.id, query: "full pass" });
+      expect(tickets.evidence).toMatchObject([
+        {
+          id: expect.stringMatching(/^s1-tickets-/),
+          quote: "Full pass €130.",
+          context: [{ quote: "🎪 source" }],
+        },
+      ]);
+      expect(corpus.evidence).toEqual([]);
+      const lookup = savedSourceLookup(corpus, "links", signal)!;
+      await expect(
+        lookup.search({ sourceId: source.id, query: "full pass" }),
+      ).resolves.toMatchObject({
+        results: [{ id: expect.stringMatching(/^s1-links-/) }],
+      });
+      await expect(
+        lookup.search({ sourceId: "../other", query: "full pass" }),
+      ).resolves.toEqual({ results: [], status: "source_unavailable" });
+      await expect(
+        lookup.search({ sourceId: source.id, query: "full pass" }),
+      ).resolves.toEqual({ results: [], status: "limit_reached" });
       await writeFile(source.markdownPath!, body + " Changed");
       await expect(readCanonicalSource(source)).rejects.toThrow(
         "hash mismatch",
       );
+      await expect(
+        savedSourceLookup(corpus, "links", signal)!.search({
+          sourceId: source.id,
+          query: "full pass",
+        }),
+      ).resolves.toEqual({ results: [], status: "source_unavailable" });
       expect(
         sourceArtifactRoot({ CATALOG_SOURCE_DIRECTORY: "data/private" }),
       ).toBe(fileURLToPath(new URL("../../../data/private", import.meta.url)));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+  it("ranks new ticket text ahead of navigation and previously supplied passages", async () => {
+    const root = await mkdtemp(join(tmpdir(), "eventroam-evidence-"));
+    try {
+      const store = createCorpusStorage("run", Date.now(), root);
+      const url = "https://example.org/programme";
+      const body = [
+        "- [Full pass](../news)",
+        "- [Full pass](../shop)",
+        "Full pass programme description.",
+        "Full pass presale ends 27 June.",
+        "Full pass presale price is €450.",
+      ].join("\n");
+      const source = await store.savePage({
+        attemptedUrl: url,
+        finalUrl: url,
+        retrievedAt: "2026-10-31T00:00:00Z",
+        method: "http",
+        status: "ok",
+        markdown: body,
+      });
+      await store.saveEvidence(
+        source,
+        bindEvidence(
+          source.id,
+          body,
+          {
+            evidence: [
+              {
+                quote: "Full pass programme description.",
+                topics: ["tickets"],
+              },
+            ],
+            limitations: [],
+          },
+          url,
+        ).evidence,
+      );
+      const lookup = savedSourceLookup(
+        store.freeze(),
+        "tickets",
+        AbortSignal.timeout(10_000),
+      )!;
+      const { results } = await lookup.search({
+        sourceId: source.id,
+        query: "full pass",
+      });
+      expect(results.map(({ quote }) => quote)).toEqual([
+        "Full pass presale ends 27 June.",
+        "Full pass presale price is €450.",
+        "Full pass programme description.",
+      ]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

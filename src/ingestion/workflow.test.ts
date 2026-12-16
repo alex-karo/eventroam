@@ -1749,7 +1749,6 @@ test("the public runner accumulates research in native state without runtime res
     "location",
     "links",
     "assemble-proposals",
-    "review-proposals",
     "prepare-catalog-plan",
     "apply-catalog-item",
     "build-report",
@@ -1824,21 +1823,21 @@ test("the public runner accumulates research in native state without runtime res
     research: { status: "success" },
     report: { outcome: "published" },
   });
-  const { researchValidation, editorValidation, catalogPreparation } =
+  const { researchValidation, prepared, catalogPreparation } =
     engineResult.state.data;
   expect(researchValidation?.status).toBe("continue");
-  expect(editorValidation?.status).toBe("continue");
+  expect(prepared?.status).toBe("continue");
   expect(catalogPreparation?.status).toBe("continue");
   if (
     researchValidation?.status !== "continue" ||
-    editorValidation?.status !== "continue" ||
+    prepared?.status !== "continue" ||
     catalogPreparation?.status !== "continue"
   ) {
     throw new Error("Expected all preparation stages to pass");
   }
   expect(researchValidation.value).not.toHaveProperty("editorPlan");
   expect(researchValidation.value).not.toHaveProperty("operations");
-  expect(editorValidation.value).not.toHaveProperty("operations");
+  expect(prepared.value).not.toHaveProperty("operations");
   expect(catalogPreparation.value.operations).toEqual(result.operations);
   expect(engineResult.state.data.outcome).toBe(result.outcome);
   expect(engineResult.state.data.reads[0]).not.toHaveProperty("markdown");

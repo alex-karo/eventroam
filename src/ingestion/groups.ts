@@ -16,7 +16,7 @@ export type ProposalGroup = Readonly<
   {
     path: string;
     rawPath: string;
-    field: EventScopeField | EditionScopeField;
+    field: EventScopeField | EditionScopeField | "selection";
     homeScope?: HomeScope;
     temporal?: boolean;
     required?: boolean;

@@ -1,8 +1,7 @@
 import type { RegressionCaseDefinition } from "../../regression";
 import { researchDidNotFail } from "../../research";
 import { check } from "../../checks";
-import { fixedHandoff, readerSelection, passage, setField } from "./fixture";
-import { emptyTicketsReply } from "../empty-replies";
+import { fixedHandoff, readerSelection, passage } from "./fixture";
 import { refreshInput, sourceReplay } from "../fixture";
 
 const eventId = "event:87b1f34093d76b709011";
@@ -16,7 +15,10 @@ export const editorClearCase: RegressionCaseDefinition = {
     suite: "regression",
     origin: "synthetic",
     task: "Replace a saved office address with the festival address",
-    input: refreshInput(eventId, "current"),
+    input: refreshInput(eventId, {
+      version: 1,
+      tasks: [{ target: "currentOrNext", fields: ["location"] }],
+    }),
     initial: {
       event: {
         id: eventId,
@@ -40,6 +42,7 @@ export const editorClearCase: RegressionCaseDefinition = {
             dateState: "confirmed",
             scheduleStatus: "scheduled",
             countryCode: "DK",
+            locality: "Roskilde",
             termIds: [],
             venueAddress: "Rabalderstræde 7, 4.",
           },
@@ -55,11 +58,11 @@ export const editorClearCase: RegressionCaseDefinition = {
       ),
     ],
     provenance: {
-      kind: "captured-source-editor-regression",
+      kind: "captured-role-validation",
       note: "This case uses captured Roskilde pages and a saved office address. A fixed Location reply proposes the festival address and cites the two address passages separately.",
     },
     roleHandoff: fixedHandoff(
-      "Captured editor-clear research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract; Event link finding removed for current scope. Adapted to fixed domain roles. The homepage selections use capture 6573f83d-d4a9-4865-af49-73b3f5c1b160:s1. The full contact page from the Roskilde case supplies the office and festival address passages. The fixed Location reply uses both passages. Only Editor calls a model.",
+      "Captured editor-clear research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract; Event link finding removed for current scope. Adapted to fixed domain roles. The homepage selections use capture 6573f83d-d4a9-4865-af49-73b3f5c1b160:s1. The full contact page from the Roskilde case supplies the office and festival address passages. The fixed Location reply uses both passages. The role validators check the fixed replies.",
       [
         {
           url: homePage,
@@ -131,71 +134,7 @@ export const editorClearCase: RegressionCaseDefinition = {
             editionKey: "source-row",
             reason: "Captured Edition selection",
             evidenceIds: ["s1-e2", "s1-e3", "s2-e1"],
-            fields: {
-              year: setField(
-                2027,
-                "The official homepage labels the upcoming edition RF27 and displays its dates in 2027.",
-                ["s1-e2", "s1-e3", "s2-e1"],
-              ),
-              dates: setField(
-                {
-                  startsOn: "2027-06-26",
-                  endsOn: "2027-07-03",
-                  state: "confirmed",
-                },
-                "The official homepage displays “26/6 – 3/7 2027,” confirming the edition dates.",
-                ["s1-e2", "s1-e3", "s2-e1"],
-              ),
-              scheduleStatus: setField(
-                "scheduled",
-                "The official homepage advertises RF27, says ticket sales are underway, and displays its 2027 dates.",
-                ["s1-e2", "s1-e3", "s2-e1"],
-              ),
-            },
-          },
-          checks: [],
-          unresolved: [
-            {
-              message:
-                "The fixed inputs do not establish the full 2027 ticket block, categories, prices or availability.",
-              editionKey: "source-row",
-              field: "tickets",
-            },
-            {
-              message:
-                "The fixed inputs provide no detailed 2027 programme for a full classification check.",
-              editionKey: "source-row",
-              field: "classification",
-            },
-          ],
-        },
-        tickets: emptyTicketsReply(),
-        classification: {
-          previousEdition: null,
-          currentOrNextEdition: {
-            classification: setField(
-              {
-                eventType: "festival",
-                format: null,
-                topics: ["music"],
-                genres: [],
-                cultures: [],
-              },
-              "The official homepage presents RF27 as a festival and describes its programme as music, with the first artists announced.",
-              ["s1-e3", "s1-e4", "s2-e2"],
-            ),
-          },
-          checks: [],
-          unresolved: [],
-        },
-        links: {
-          event: { socials: {} },
-          currentOrNextEdition: {
-            tickets: setField(
-              "https://www.roskilde-festival.dk/billetter",
-              "Captured official source association",
-              ["s1-e1", "s1-e3", "s1-e4", "s1-e5"],
-            ),
+            fields: {},
           },
           checks: [],
           unresolved: [],
@@ -215,12 +154,11 @@ export const editorClearCase: RegressionCaseDefinition = {
                   action: "set",
                   value: "Darupvej 19",
                   reason:
-                    "The page lists the saved address for the office. It lists Darupvej 19 for the festival.",
+                    "The official contact page lists the saved Rabalderstræde 7, 4. under Sekretariatskontor (secretariat office). It lists Darupvej 19 for the festival grounds (Festivalpladsen), under Adresse under festivalen (address during the festival). The same contact page shows the current festival dates, 26 June to 3 July 2027.",
                 },
                 locality: {
-                  action: "set",
-                  value: "Roskilde",
-                  reason: "The festival address lists 4000 Roskilde.",
+                  action: "keep",
+                  reason: "The festival address confirms the saved locality.",
                 },
                 administrativeArea: {
                   action: "keep",
@@ -232,7 +170,7 @@ export const editorClearCase: RegressionCaseDefinition = {
                   reason: "The saved Edition is in Denmark.",
                 },
               },
-              evidenceIds: ["s2-e4", "s2-e5"],
+              evidenceIds: ["s2-e4", "s2-e5", "s2-e1"],
               coordinates: {
                 action: "keep",
                 reason: "The contact page gives address text.",

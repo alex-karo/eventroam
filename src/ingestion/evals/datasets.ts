@@ -19,7 +19,7 @@ export function evalFileHash() {
     "description-format.ts",
     "fixtures.ts",
     "fixed-reader.ts",
-    "editor-fixture.ts",
+    "validation-fixture.ts",
     "run.ts",
     "geocoding.ts",
     "research.ts",

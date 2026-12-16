@@ -3,7 +3,6 @@ import type { CatalogAttempt } from "./attempt";
 import type { IngestionData } from "./contracts";
 import { refreshScope } from "./roles/assignment";
 import { assignedGroups } from "./groups";
-import { repairDiagnostic } from "./repairs";
 import { editionEligibility } from "./research/guards";
 import { runClassification } from "./roles/classification/agent";
 import { runGeneral } from "./roles/general/agent";
@@ -33,7 +32,6 @@ function workflowRoleRuntime(
     deps: owned.deps,
     signal,
     tracing: owned.trace?.tracing,
-    capture: owned.repairs.capture,
   };
 }
 
@@ -60,36 +58,21 @@ export async function selectGeneralTargets(
   }
   const options = workflowRoleOptions(owned, data, signal);
   const { input, context, corpus } = options;
-  const savedEvent = context.catalog.at(0);
-  data.general = await owned.track(runGeneral(options));
-  try {
-    const result = await owned.track(
-      owned.repairs.general(
-        {
-          corpus,
-          currentDate: context.currentDate,
-          terms: context.terms,
-          input,
-          savedEvent,
-        },
-        signal,
-      ),
-    );
-    if (result?.revisedOutput) {
-      data.general = {
-        ...data.general,
-        ...(data.general.status === "failed" && { responseFailed: true }),
-        status: "success",
-        output: result.revisedOutput,
-        errors: [],
-      };
-    }
-    data.researchValidation = result?.targets ?? null;
-  } catch (error) {
-    data.errors.push(repairDiagnostic(error));
-    data.outcome = "failed";
-    return data.general;
-  }
+  const validationContext = {
+    corpus,
+    currentDate: context.currentDate,
+    terms: context.terms,
+    input,
+    savedEvent: context.catalog.at(0),
+  };
+  const validation = owned.repairs.forGeneral(validationContext);
+  data.general = await owned.track(
+    runGeneral({
+      ...options,
+      validation,
+    }),
+  );
+  data.researchValidation = validation.targets;
   if (!data.researchValidation) {
     data.errors.push(...data.general.errors);
     data.outcome = "failed";
@@ -223,7 +206,16 @@ export async function runSpecialistBranch(
   }
   try {
     const execution = await owned.track<RoleExecution>(
-      specialistRunners[role](workflowRoleRuntime(owned, signal), selection),
+      specialistRunners[role](
+        {
+          ...workflowRoleRuntime(owned, signal),
+          validation: owned.repairs.forSpecialist(role, {
+            ...selection,
+            input: owned.input,
+          }),
+        },
+        selection,
+      ),
     );
     specialistBranchJson.parse(execution);
     return execution;
@@ -265,10 +257,13 @@ export async function runLocationBranch(
         }),
         owned.budget,
         owned.config,
-        owned.deps,
+        { ...owned.deps, savedCorpus: selection.corpus },
         owned.trace?.tracing,
         signal,
-        owned.repairs.captureLocation,
+        owned.repairs.forSpecialist("location", {
+          ...selection,
+          input: owned.input,
+        }),
       ),
     );
     specialistBranchJson.parse(execution);

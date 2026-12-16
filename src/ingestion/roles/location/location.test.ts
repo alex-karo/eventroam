@@ -164,6 +164,29 @@ function output() {
     },
   };
 }
+test("fills the supported Festival country on a new Edition after dropping place changes", () => {
+  const data = input();
+  data.selection = { currentOrNextEdition: { evidenceIds: ["e1"] } };
+  const raw = output();
+  raw.decision.currentOrNextEdition.evidenceIds = [];
+  const session = { points: new Map(), targets: {}, observations: [] };
+
+  const festival = validateLocation(raw, data, session);
+  expect(festival.slots.currentOrNextEdition).toMatchObject({
+    countryCode: { action: "set", value: "PT" },
+    locality: { action: "keep" },
+    coordinates: { action: "keep" },
+  });
+  expect(festival.support.currentOrNextEdition).toEqual(["e1"]);
+  const conference = validateLocation(
+    raw,
+    { ...data, homeScope: "it", countryBaseline: null },
+    session,
+  );
+  expect(conference.slots.currentOrNextEdition?.countryCode.action).toBe(
+    "keep",
+  );
+});
 const forward = {
   status: "success",
   direction: "forward",
@@ -307,9 +330,40 @@ test("short point IDs are local and candidate precision follows its object", asy
     pointId: "p1",
     precision: "exact",
   });
-  expect(() => validateLocation(raw, input(), first)).toThrow("Precision");
+  expect(() => validateLocation(raw, input(), first)).toThrow(
+    "is a locality result and cannot use exact precision",
+  );
   Object.assign(raw.decision.currentOrNextEdition.coordinates, {
     precision: "locality",
+  });
+  Object.assign(raw.decision.currentOrNextEdition.fields.locality, {
+    action: "set",
+    value: "Loures",
+    reason: "Source names Loures.",
+  });
+  expect(validateLocation(raw, input(), first)).toMatchObject({
+    slots: {
+      currentOrNextEdition: {
+        locality: { action: "set", value: "Loures" },
+        coordinates: { action: "keep" },
+      },
+    },
+    unresolved: [{ field: "coordinates" }],
+  });
+  Object.assign(raw.decision.currentOrNextEdition.fields.locality, {
+    value: "Lisboa",
+    reason: "Use the local name from the source.",
+  });
+  expect(
+    validateLocation(
+      raw,
+      { ...input(), evidence: [{ id: "e1", quote: "Lisboa (Lisbon)" }] },
+      first,
+    ).slots.currentOrNextEdition?.coordinates,
+  ).toMatchObject({ action: "set", value: { precision: "locality" } });
+  Object.assign(raw.decision.currentOrNextEdition.fields.locality, {
+    value: "Lisbon",
+    reason: "Source names Lisbon.",
   });
   expect(
     validateLocation(raw, input(), first).slots.currentOrNextEdition
@@ -347,7 +401,13 @@ test("a venue candidate cannot replace a saved point at locality precision", asy
     precision: "locality",
   });
   expect(() => validateLocation(raw, data, session)).toThrow(
-    "Precision conflicts with point type",
+    "is a venue result and cannot use locality precision",
+  );
+  Object.assign(raw.decision.currentOrNextEdition.coordinates, {
+    precision: "exact",
+  });
+  expect(() => validateLocation(raw, input(), session)).toThrow(
+    "needs a venue name or address for this Edition",
   );
 });
 test("saved precision can only decrease for its own target", () => {
@@ -513,6 +573,93 @@ test("changed place text requires supplied evidence IDs and the same slot", () =
   raw.decision.previousEdition = raw.decision.currentOrNextEdition as never;
   expect(() => validateLocation(raw, data, session)).toThrow("target");
 });
+test.each(["unique", "ambiguous", "other country", "no lookup"] as const)(
+  "a new Edition uses a town point only for a unique match (%s)",
+  async (match) => {
+    const raw = output();
+    Object.assign(raw.decision.currentOrNextEdition.fields.locality, {
+      action: "set",
+      value: "Lisbon",
+    });
+    Object.assign(raw.decision.currentOrNextEdition.fields.countryCode, {
+      action: "set",
+      value: "PT",
+    });
+    const data = input();
+    data.previousEdition = {
+      ...data.currentOrNextEdition!,
+      editionKey: "2026",
+      editionYear: 2026,
+    };
+    const decision = {
+      ...raw.decision,
+      previousEdition: structuredClone(raw.decision.currentOrNextEdition),
+    };
+    const candidate = forward.candidates[0];
+    const triedVenue = match !== "no lookup";
+    const geocodingClient = vi.fn<GeocodingClient>();
+    if (triedVenue) {
+      geocodingClient.mockResolvedValueOnce({
+        status: "error",
+        code: "unavailable",
+      });
+    }
+    geocodingClient.mockResolvedValueOnce({
+      ...forward,
+      candidates: {
+        unique: [candidate],
+        ambiguous: [candidate, { ...candidate, latitude: 38.8 }],
+        "other country": [{ ...candidate, countryCode: "ES" }],
+        "no lookup": [candidate],
+      }[match],
+    });
+    const budget = createResearchBudget();
+    const result = await resolveLocation(
+      data,
+      budget,
+      { apiKey: "fixture", model: "fixture", limits: budget.limits },
+      {
+        generateLocation: async (_prompt, context) => {
+          if (triedVenue) {
+            await context.geocode({
+              query: "Central Park, Lisbon",
+              countryCode: "PT",
+            });
+          }
+          return { decision };
+        },
+        geocodingClient,
+      },
+    );
+    expect(result.status).toBe("success");
+    expect(result.observations.map(({ request }) => request)).toEqual([
+      ...(triedVenue
+        ? [
+            {
+              direction: "forward",
+              query: "Central Park, Lisbon",
+              countryCode: "PT",
+            },
+          ]
+        : []),
+      { direction: "forward", query: "Lisbon", countryCode: "PT" },
+    ]);
+    const expected =
+      match === "unique" || match === "no lookup"
+        ? {
+            action: "set",
+            value: { latitude: 38.72, longitude: -9.14, precision: "locality" },
+          }
+        : { action: "keep" };
+    expect(
+      result.materialized?.slots.previousEdition?.coordinates,
+    ).toMatchObject({ action: "keep" });
+    expect(
+      result.materialized?.slots.currentOrNextEdition?.coordinates,
+    ).toMatchObject(expected);
+    expect(budget.snapshot().modelCalls).toBe(1);
+  },
+);
 test("schema failures retain issue paths while technical errors omit raw messages", async () => {
   const config = {
     apiKey: "fixture",

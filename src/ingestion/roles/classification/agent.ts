@@ -1,7 +1,7 @@
 import { evidencePacket } from "../../evidence/contracts";
 import { fieldAssignments, specialistChecks } from "../assignment";
 import { assignedChecksSchema } from "../contracts";
-import { invokeRole, type RoleExecution } from "../invoke";
+import { invokeSpecialist, type RoleExecution } from "../invoke";
 import { z } from "zod";
 import {
   editionChronology,
@@ -65,7 +65,7 @@ export async function runClassification(
       shortDescription: true as const,
     }),
   });
-  const { output: reply, ...execution } = await invokeRole({
+  const { output: reply, ...execution } = await invokeSpecialist({
     ...roleInvocationOptions(options, "classification"),
     referenceCorpus: corpus,
     role: "classification",

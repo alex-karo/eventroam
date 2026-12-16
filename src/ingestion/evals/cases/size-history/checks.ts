@@ -11,7 +11,6 @@ export function changedDescriptions({ item, report }: RegressionContext) {
 }
 
 export function descriptionChecks(
-  { report }: RegressionContext,
   texts: string[],
   expected: RegExp,
   excluded: RegExp,
@@ -29,11 +28,6 @@ export function descriptionChecks(
           !withoutEditionDetails.test(text),
       ) && expected.test(texts.join(" ")),
       "Save two current descriptions without historical attendance or Edition details",
-    ),
-    check(
-      "catalog.descriptions.editor",
-      report.editorStatus === "success" && texts.every(Boolean),
-      "Editor approves both descriptions for the catalog",
     ),
   ];
 }

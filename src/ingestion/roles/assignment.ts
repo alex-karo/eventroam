@@ -24,7 +24,7 @@ const fieldRules: Record<NonLinkField, string> = {
   dates:
     "Assess the full programme date range, year and date certainty, not a news publication date.",
   scheduleStatus:
-    "Assess announcements, cancellations and postponements for this Edition.",
+    "Check the full date range, including saved dates, and any cancellation or postponement. A completed Edition with a confirmed range needs scheduled even when its dates stay unchanged.",
   year: "Assess the programme year for this Edition.",
   displayName: "Assess the official name of this Edition.",
   sizeEstimate:
@@ -32,7 +32,7 @@ const fieldRules: Record<NonLinkField, string> = {
   location:
     "Assess the festival country and place from relevant known and linked pages. Distinguish the festival site from an office, hotel or parking area. Detailed address and precise coordinates are optional.",
   classification:
-    "Assess programme, setting and continuity statements. Missing fresh genre names alone does not require another source.",
+    "Check the Event type first. Use an explicit type shared by several named Events for each of those Events. For example, two named festivals each have the festival type. Check programme, setting and continuity separately. Missing fresh genre names alone does not require another source.",
   tickets:
     "Assess admission prices, mandatory fees, pass duration and conditions from relevant known and linked pages. Exclude payment plans.",
 };
@@ -57,16 +57,24 @@ export function fieldAssignments(
   groups: readonly ProposalGroup[],
   homeScope?: HomeScope,
 ) {
-  return groups.map((group) => ({
-    key: group.path,
-    field: group.field,
-    target: group.target,
-    required: group.required ?? true,
-    rule: fieldRule(group.field, homeScope),
-    ...(group.instruction === undefined
-      ? {}
-      : { instruction: group.instruction }),
-  }));
+  return groups.flatMap((group) => {
+    const { field } = group;
+    if (field === "selection") {
+      return [];
+    }
+    return [
+      {
+        key: group.path,
+        field,
+        target: group.target,
+        required: group.required ?? true,
+        rule: fieldRule(field, homeScope),
+        ...(group.instruction === undefined
+          ? {}
+          : { instruction: group.instruction }),
+      },
+    ];
+  });
 }
 
 export function assignmentIdentity(

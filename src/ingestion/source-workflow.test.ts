@@ -9,12 +9,13 @@ import { createWorkflowStorage } from "./runtime/workflow-storage";
 import type { GenerateRole } from "./roles/invoke";
 import type { CollectionOutput } from "./roles/research/contracts";
 import { locationTextFields } from "./roles/location/contracts";
-import { fixtureReview, wholeNumberedPage } from "@/test/ingestion";
+import { approveRoleDecisions, wholeNumberedPage } from "@/test/ingestion";
 
 afterEach(() => vi.unstubAllEnvs());
 async function fixture(
   options: {
     invalidTickets?: boolean;
+    sourceRequiresJavaScript?: boolean;
     sourceUnavailable?: boolean;
     uncertainIdentity?: boolean;
     unfinishedCheck?: string;
@@ -183,7 +184,7 @@ async function fixture(
         unresolved: [],
       };
     }
-    return fixtureReview(input);
+    throw new Error(`Unexpected role: ${role}`);
   };
   try {
     const result = await runCatalogResearch(
@@ -192,6 +193,7 @@ async function fixture(
         client: db.client,
         workflowStorage: storage,
         todayUtc: "2026-10-31",
+        scoreRoleDecisions: approveRoleDecisions,
         generateRole: generate,
         readPage: async (url) =>
           options.sourceUnavailable
@@ -209,9 +211,12 @@ async function fixture(
                 finalUrl: url,
                 retrievedAt: "2026-10-31T00:00:00Z",
                 status: "ok",
+                ...(options.sourceRequiresJavaScript
+                  ? { reasonCode: "javascript_required" }
+                  : {}),
                 method: "http",
                 markdown:
-                  "# Example Festival 2027\n1–3 July 2027, Lisbon, Portugal. Full pass EUR 100. [Website](https://example.org/)",
+                  "# Example Festival 2027\n1–3 July 2027, Lisbon, Portugal. Full pass EUR 100. [Website](https://example.org/) [Travel](https://example.org/travel)",
               },
         searchWeb: async () => {
           throw new Error("Unexpected discovery");
@@ -256,7 +261,8 @@ it("runs independent specialists in parallel and applies one reviewed complete b
   expect(result.modelResponse?.object).toHaveProperty("decision", "targets");
   expect(result.researchStatus).toBe("success");
   expect(calls.filter((role) => role === "reader")).toHaveLength(1);
-  expect(calls.indexOf("editor")).toBeGreaterThan(calls.indexOf("location"));
+  expect(calls).toContain("location");
+  expect(result.editorStatus).toBe("not_run");
   const prices = result.operations.find(
     (operation) => operation.kind === "replacePriceBlock",
   );
@@ -282,7 +288,6 @@ it("waits for branches and prevents all writes on invalid required output", asyn
   expect(result.outcome).toBe("failed");
   expect(calls).toContain("classification");
   expect(calls).toContain("location");
-  expect(calls).not.toContain("editor");
   expect(result.operations).toEqual([]);
 });
 
@@ -295,7 +300,14 @@ it("keeps a long source blocker partial even when specialists verify their check
     research: (output) => ({
       checks: output.checks.map((check) =>
         check.check === "currentOrNextEdition.fields.location"
-          ? { ...check, blocker: explanation }
+          ? {
+              ...check,
+              blocker: explanation,
+              blockerBasis: {
+                kind: "unread_lead",
+                url: "https://example.org/travel",
+              },
+            }
           : check,
       ),
       unresolved: [question],
@@ -305,6 +317,8 @@ it("keeps a long source blocker partial even when specialists verify their check
   expect(result.researchStatus).toBe("partial");
   expect(result.unresolved).toContainEqual(question);
   expect(result.unresolved).toContainEqual({
+    field: "currentOrNextEdition.fields.location",
+    editionKey: "2027",
     message: `currentOrNextEdition.fields.location: ${explanation}`,
   });
   expect(
@@ -356,30 +370,55 @@ it("rejects repeated collection keys before interpretation", async () => {
   expect(result.operations).toEqual([]);
 });
 
-it("retains an unfinished collection cause without a source or a separate owner question", async () => {
-  const explanation = "All relevant source requests are blocked.";
-  const { result, calls } = await fixture({
+it.each([
+  {
     sourceUnavailable: true,
-    research: (output) => ({
-      checks: output.checks.map((check) =>
-        check.check === "currentOrNextEdition.fields.tickets"
-          ? {
-              check: check.check,
-              sourceIds: [],
-              blocker: explanation,
-            }
-          : check,
-      ),
-      unresolved: [],
-    }),
-  });
-  expect(result.outcome).toBe("failed");
-  expect(result.researchStatus).toBe("failed");
-  expect(calls).not.toContain("general");
-  expect(result.unresolved).toContainEqual({
-    message: `currentOrNextEdition.fields.tickets: ${explanation}`,
-  });
-});
+    sourceRequiresJavaScript: false,
+    outcome: "failed",
+    researchStatus: "failed",
+  },
+  {
+    sourceUnavailable: false,
+    sourceRequiresJavaScript: true,
+    outcome: "created",
+    researchStatus: "partial",
+  },
+])(
+  "keeps a cited collection blocker in a $researchStatus report",
+  async ({
+    sourceUnavailable,
+    sourceRequiresJavaScript,
+    outcome,
+    researchStatus,
+  }) => {
+    const explanation = "The ticket checkout could not be read.";
+    const { result, calls } = await fixture({
+      sourceUnavailable,
+      sourceRequiresJavaScript,
+      research: (output) => ({
+        checks: output.checks.map((check) =>
+          check.check === "currentOrNextEdition.fields.tickets"
+            ? {
+                check: check.check,
+                sourceIds: ["s1"],
+                blocker: explanation,
+                blockerBasis: { kind: "source_limit", sourceId: "s1" },
+              }
+            : check,
+        ),
+        unresolved: [],
+      }),
+    });
+    expect(result.outcome).toBe(outcome);
+    expect(calls.includes("general")).toBe(!sourceUnavailable);
+    expect(result.researchStatus).toBe(researchStatus);
+    expect(result.unresolved).toContainEqual({
+      field: "currentOrNextEdition.fields.tickets",
+      ...(!sourceUnavailable && { editionKey: "2027" }),
+      message: `currentOrNextEdition.fields.tickets: ${explanation}`,
+    });
+  },
+);
 
 it("rejects an unknown collection source before interpretation or writes", async () => {
   const { result, calls } = await fixture({

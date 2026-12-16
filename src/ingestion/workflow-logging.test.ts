@@ -48,7 +48,7 @@ test("a valid creation skip logs at info level with its research context", () =>
   logPreparation(log, result, targets());
   expect(log.warn).not.toHaveBeenCalled();
   expect(log.info).toHaveBeenCalledExactlyOnceWith(
-    "Editorial plan skipped",
+    "Plan skipped",
     expect.objectContaining({
       ...knownContext,
       unresolved: ["Identity is not confirmed"],
@@ -56,7 +56,7 @@ test("a valid creation skip logs at info level with its research context", () =>
   );
 });
 
-test("a rejected editor plan keeps successful research context in its warning", () => {
+test("a rejected plan keeps successful research context in its warning", () => {
   const result = {
     status: "reject" as const,
     diagnostics: {
@@ -80,7 +80,7 @@ test("a rejected editor plan keeps successful research context in its warning", 
   logPreparation(log, result, targets());
   expect(log.info).not.toHaveBeenCalled();
   expect(log.warn).toHaveBeenCalledExactlyOnceWith(
-    "Editorial plan rejected",
+    "Plan rejected",
     expect.objectContaining({
       ...knownContext,
       errors: expect.arrayContaining([

@@ -47,7 +47,7 @@ async function inspect<T>(
   }
 }
 
-test("real research/editor lifecycles retain native usage/cost and persist native correlated metrics", async () => {
+test("real research and classification lifecycles retain native usage/cost and persist native correlated metrics", async () => {
   const file = path();
   const events: { type: string; span: Record<string, unknown> }[] = [];
   const original = ResearchObservabilityExporter.prototype._exportTracingEvent;
@@ -74,7 +74,7 @@ test("real research/editor lifecycles retain native usage/cost and persist nativ
   expect(durableReport).toEqual(result);
   const rows = await readTraceRows(file);
   expect(rows.mastra_logs).toEqual([]);
-  for (const agent of ["festival-research", "festival-editor"]) {
+  for (const agent of ["festival-research", "festival-classification"]) {
     const generations = events.filter(
       ({ span }) => span.type === "model_generation" && span.entityId === agent,
     );
@@ -85,7 +85,9 @@ test("real research/editor lifecycles retain native usage/cost and persist nativ
     expect(ended).toMatchObject({
       entityType: "agent",
       entityName:
-        agent === "festival-research" ? "Festival research" : "Festival editor",
+        agent === "festival-research"
+          ? "Festival research"
+          : "Festival classification",
       attributes: {
         provider: "openrouter",
         model: "fixture/provider-model",
@@ -139,7 +141,7 @@ test("real research/editor lifecycles retain native usage/cost and persist nativ
       groupBy: ["entityId", "model"],
       filters: { experimentId: "eval-experiment" },
     });
-    expect(groups).toHaveLength(8);
+    expect(groups).toHaveLength(7);
     for (const [entityId, tokens, cost] of [
       ["festival-research", 60, 0.024],
       ["festival-reader", 30, 0.012],
@@ -147,7 +149,6 @@ test("real research/editor lifecycles retain native usage/cost and persist nativ
       ["festival-tickets", 30, 0.012],
       ["festival-classification", 30, 0.012],
       ["festival-links", 30, 0.012],
-      ["festival-editor", 30, 0.012],
       ["festival-location", 30, 0.012],
     ] as const) {
       expect(
@@ -165,8 +166,8 @@ test("real research/editor lifecycles retain native usage/cost and persist nativ
       aggregation: "sum",
       filters: { experimentId: "eval-experiment" },
     });
-    expect(aggregate).toMatchObject({ value: 270, costUnit: "USD" });
-    expect(aggregate.estimatedCost).toBeCloseTo(0.108, 9);
+    expect(aggregate).toMatchObject({ value: 240, costUnit: "USD" });
+    expect(aggregate.estimatedCost).toBeCloseTo(0.096, 9);
   });
 });
 

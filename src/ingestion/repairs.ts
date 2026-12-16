@@ -1,39 +1,55 @@
-import type { Evidence } from "./evidence/contracts";
+import {
+  evidencePacket,
+  topics,
+  type Evidence,
+  type FrozenCorpus,
+} from "./evidence/contracts";
 import {
   MAX_GROUP_RETURNS,
+  assignedGroups,
   atPath,
   record,
   questionMatchesGroup,
+  scopeGroups,
   setPath,
   type GroupOwner,
   type ProposalGroup,
   type ReturnRequest,
 } from "./groups";
 import type { ResearchError } from "./research/contracts";
-import type { SpecialistOutputs } from "./proposals";
-import type { ClassificationReply } from "./roles/classification/contracts";
-import { materializeClassificationReply } from "./roles/classification/terms";
 import { validateClassificationReply } from "./roles/classification/validate";
-import type { ReviewDecision } from "./roles/editor/contracts";
-import type { GeneralOutput, Targets } from "./roles/general/contracts";
+import {
+  keepsChanges,
+  proposedFacts,
+  retainedChange,
+} from "./roles/failed-changes";
+import {
+  targetSchema,
+  type GeneralOutput,
+  type Targets,
+} from "./roles/general/contracts";
 import { validateGeneral } from "./roles/general/validate-targets";
 import {
   requireFixedGeneralTargets,
+  generalSelectionGroups,
   validateGeneralGroups,
   validateGeneralReply,
 } from "./roles/general/validate";
-import type { RoleConversation } from "./roles/invoke";
-import type { LinksOutput } from "./roles/links/contracts";
+import type { RoleProposal, RoleValidation } from "./roles/invoke";
+import {
+  checksSchema,
+  questionsSchema,
+  type CheckFinding,
+} from "./roles/contracts";
 import { validateLinksReply } from "./roles/links/validate";
 import {
   materializeLocationReply,
   validateLocationGroups,
-  type LocationValidationContext,
 } from "./roles/location/group-validation";
-import type { LocationInput } from "./roles/location/input";
 import { locationTextFields } from "./roles/location/contracts";
 import {
   groupDiagnostic,
+  invalidProposalReferences,
   failProposal,
   RepairFailure,
   replyReferences,
@@ -41,9 +57,18 @@ import {
   type GroupValidationInput,
   type ProposalValidationContext,
 } from "./roles/proposal-validation";
+import { normalizeRoleWire } from "./roles/wire";
+import {
+  validateRoleSemantics,
+  type SemanticRuntime,
+} from "./roles/semantic-validation";
 import type { SpecialistContext } from "./roles/options";
-import type { TicketsOutput } from "./roles/tickets/contracts";
-import { validateTicketsReply } from "./roles/tickets/validate";
+import {
+  failedTicketPrices,
+  mergeApprovedTickets,
+  repeatsFailedTicketPrice,
+  validateTicketsReply,
+} from "./roles/tickets/validate";
 import type { StageResult, PlanDiagnostics } from "./stage";
 
 const validators = {
@@ -63,11 +88,6 @@ type TargetedRepairContext = RepairContext & {
   groups: readonly ProposalGroup[];
   savedEditions: SpecialistContext["savedEditions"];
 };
-type GeneralRepairResult = {
-  targets: StageResult<Targets & PlanDiagnostics>;
-  revisedOutput?: Targets;
-};
-type OnReturnStarted = (requests: ReturnRequest[]) => void;
 
 export type RepairRecord = {
   path: string;
@@ -75,11 +95,18 @@ export type RepairRecord = {
   target: { eventId: string | null; editionKey?: string };
   trigger: "validation" | "editor";
   note: string;
+  /** The validator checked the proposal without calling its owner. */
+  returned?: false;
   original: unknown;
   revision?: unknown;
+  retained?: true;
   omissionReason?: string;
   evidence?: Evidence[];
-  decision?: ReviewDecision;
+  decision?: {
+    path: string;
+    decision: "approve" | "reject" | "return";
+    note: string;
+  };
   failure?: ResearchError;
 };
 
@@ -96,256 +123,745 @@ function checkedGeneralTargets(raw: unknown): Targets {
   return output;
 }
 
+function affectedGroups(
+  owner: GroupOwner,
+  groups: ProposalGroup[],
+  requested: Set<string>,
+  issues: GroupIssue[],
+) {
+  const only = requested.difference(
+    new Set(issues.map(({ group }) => group.path)),
+  );
+  const affected = new Set(only);
+  if (owner === "general") {
+    for (const group of groups) {
+      const { target, field } = group;
+      if (
+        (field === "dates" && only.has(`${target}.fields.scheduleStatus`)) ||
+        (field === "scheduleStatus" && only.has(`${target}.fields.dates`))
+      ) {
+        affected.add(group.path);
+      }
+    }
+  }
+  return affected;
+}
+
 export class ProposalRepairs {
-  private replies = new Map<GroupOwner, RoleConversation>();
+  private failed = new Map<
+    string,
+    {
+      history: Map<string, string>;
+      retained: unknown;
+      ticketPrices: Set<string>;
+    }
+  >();
   readonly records: RepairRecord[] = [];
-  private location?: LocationValidationContext;
+
+  constructor(private readonly semantics: SemanticRuntime) {}
 
   get returnedPaths() {
-    return new Set(this.records.map(({ path }) => path));
+    return new Set(this.returnCounts.keys());
+  }
+
+  get rejectedPaths() {
+    const latest = new Map(this.records.map((entry) => [entry.path, entry]));
+    return new Set(
+      Array.from(latest.values())
+        .filter((entry) => entry.decision?.decision === "reject")
+        .map((entry) => entry.path),
+    );
   }
 
   get returnCounts() {
     const counts = new Map<string, number>();
-    for (const { path } of this.records) {
-      counts.set(path, (counts.get(path) ?? 0) + 1);
+    for (const { path, returned } of this.records) {
+      if (returned !== false) {
+        counts.set(path, (counts.get(path) ?? 0) + 1);
+      }
     }
     return counts;
   }
 
-  capture = (owner: GroupOwner, reply: RoleConversation) => {
-    this.replies.set(owner, reply);
-  };
-
-  captureLocation = (
-    reply: RoleConversation,
-    input: LocationInput,
-    session: LocationValidationContext["session"],
-  ) => {
-    this.capture("location", reply);
-    this.location = { input, session };
-  };
-
   clear() {
-    this.replies.clear();
-    this.location = undefined;
+    this.failed.clear();
   }
 
-  raw(owner: GroupOwner) {
-    return this.replies.get(owner)?.raw;
+  forGeneral(context: RepairContext) {
+    type Selection = StageResult<Targets & PlanDiagnostics> | null;
+    let targets: Selection = null;
+    const validate = this.validateGeneral.bind(this, context);
+    return {
+      get targets() {
+        return targets;
+      },
+      async *validate(reply, signal, options) {
+        targets = yield* validate(
+          reply,
+          signal,
+          options?.fixed,
+          options?.roundsUsed,
+        );
+        return { output: reply.raw };
+      },
+    } satisfies RoleValidation & { targets: Selection };
   }
 
-  canReturn(owner: GroupOwner) {
-    return this.replies.get(owner)?.revise !== undefined;
-  }
-
-  materializeLocation() {
-    const raw = this.raw("location");
-    if (raw) {
-      return materializeLocationReply(raw, this.location!, this.returnedPaths);
-    }
-  }
-
-  async general(
+  private async *validateGeneral(
     context: RepairContext,
+    reply: RoleProposal,
     signal: AbortSignal,
-  ): Promise<GeneralRepairResult | undefined> {
-    const reply = this.replies.get("general");
-    if (!reply?.raw) {
-      return;
-    }
+    fixed?: true,
+    roundsUsed = 0,
+  ): AsyncGenerator<unknown, StageResult<Targets & PlanDiagnostics>, unknown> {
     const ctx = { ...context, targets: null };
-    const { targets, groups, issues, output } = validateGeneralReply(
+    const raw = reply.raw as GeneralOutput | undefined;
+    const scope = ctx.input.effectiveScope ?? ctx.input.scope;
+    const referenceIssues =
+      raw?.decision === "targets"
+        ? this.dropInvalidGroupReferences(
+            "general",
+            reply,
+            ctx,
+            [
+              ...ownGroups(assignedGroups(scope, raw), "general"),
+              ...generalSelectionGroups(scope),
+            ],
+            roundsUsed > 0,
+          )
+        : [];
+    const { targets, groups, issues } = await this.checkGeneral(
       reply,
       ctx,
+      signal,
+      fixed,
+      { issues: referenceIssues },
     );
     if (targets.status !== "continue" || !issues.length) {
-      if (output) {
-        reply.raw = output;
-      }
-      return { targets };
+      return targets;
     }
-    await this.dispatch(
-      "general",
-      this.validationRequests(issues),
-      groups,
-      { ...ctx, targets: targets.value },
-      "validation",
-      signal,
-    );
-    const revisedOutput = checkedGeneralTargets(reply.raw);
-    return {
-      targets: validateGeneral(revisedOutput, ctx),
-      revisedOutput,
-    };
+    const targetContext = { ...ctx, targets: targets.value };
+    if (fixed) {
+      this.rejectWithoutReturn(reply, issues, targetContext);
+    } else {
+      yield* this.rounds(
+        "general",
+        reply,
+        this.validationRequests(issues),
+        groups,
+        targetContext,
+        signal,
+        roundsUsed,
+      );
+    }
+    return validateGeneral(checkedGeneralTargets(reply.raw), ctx);
   }
 
-  async beforeReview(context: TargetedRepairContext, signal: AbortSignal) {
-    const ctx = { ...context, location: this.location };
-    const { groups } = context;
+  private async checkGeneral(
+    reply: RoleProposal,
+    ctx: ProposalValidationContext,
+    signal: AbortSignal,
+    fixed: true | undefined,
+    {
+      issues: pending,
+      repair,
+    }: {
+      issues: GroupIssue[];
+      repair?: { requests: ReturnRequest[]; input: unknown };
+    },
+  ) {
+    const { targets, groups, issues, output, raw } = validateGeneralReply(
+      reply,
+      ctx,
+      repair ? this.returnedPaths : undefined,
+    );
+    if (output) {
+      reply.raw = issues.length ? raw : output;
+    }
+    if (targets.status !== "continue" || output?.decision !== "targets") {
+      return { targets, groups, issues };
+    }
+    const targetContext = { ...ctx, targets: targets.value };
+    if (fixed && issues.length) {
+      this.rejectWithoutReturn(reply, issues, targetContext);
+      throw new RepairFailure(groupDiagnostic(issues[0]));
+    }
+    const scope = ctx.input.effectiveScope ?? ctx.input.scope;
+    const selections = generalSelectionGroups(scope);
+    const slots = new Set(
+      repair?.requests
+        .filter(({ group }) => group.field === "selection")
+        .map(({ group }) => group.target),
+    );
+    const localIssues = [...issues, ...pending];
+    const affected = affectedGroups(
+      "general",
+      groups,
+      new Set(repair?.requests.map(({ group }) => group.path)),
+      localIssues,
+    );
+    const failedSlots = new Set(
+      localIssues
+        .filter(({ group }) => group.field === "selection")
+        .map(({ group }) => group.target),
+    );
+    const selected = [...selections, ...groups].filter(
+      ({ path, target }) =>
+        !failedSlots.has(target) &&
+        (!repair || slots.has(target) || affected.has(path)),
+    );
+    const semanticIssues = await this.checkSemantics(
+      "general",
+      { ...reply, raw: output },
+      selected,
+      targetContext,
+      localIssues,
+      signal,
+      repair && {
+        only: new Set(selected.map(({ path }) => path)),
+        input: repair.input,
+      },
+    );
+    const current = selections.find(
+      ({ target }) => target === "currentOrNextEdition",
+    );
+    const outcome = output.currentAnnouncementOutcome;
+    if (
+      current &&
+      selected.includes(current) &&
+      !localIssues.some(({ group }) => group.path === current.path) &&
+      outcome &&
+      (outcome === "eligible") !== Boolean(output.currentOrNextEdition)
+    ) {
+      semanticIssues.push({
+        group: current,
+        rule: "Make the currentAnnouncementOutcome agree with currentOrNextEdition. An eligible ongoing or future programme needs a selected Edition.",
+      });
+    }
+    return { targets, groups, issues: [...localIssues, ...semanticIssues] };
+  }
+
+  private dropInvalidGroupReferences(
+    owner: GroupOwner,
+    reply: RoleProposal,
+    ctx: ProposalValidationContext,
+    groups: ProposalGroup[],
+    includeSources = false,
+  ) {
+    const referenceError = (value: unknown) =>
+      invalidProposalReferences(owner, value, ctx.corpus).find(
+        ({ field }) => field === "evidenceIds" || includeSources,
+      );
+    if (!referenceError(reply.raw)) {
+      return [];
+    }
+    const raw = structuredClone(reply.raw);
     const issues: GroupIssue[] = [];
-    const specialists = [
-      "tickets",
-      "classification",
-      "links",
-      "location",
-    ] as const;
-    for (const owner of specialists) {
-      const reply = this.replies.get(owner);
-      if (!reply) {
+    for (const group of groups) {
+      const checkKey = group.check;
+      const currentChecks = record(raw)?.checks;
+      const checks =
+        checkKey && Array.isArray(currentChecks)
+          ? currentChecks.filter((check) => record(check)?.check === checkKey)
+          : [];
+      const proposal = atPath(raw, group.rawPath);
+      const error = referenceError({
+        proposal:
+          group.field === "selection"
+            ? {
+                evidenceIds: record(proposal)?.evidenceIds ?? [],
+                sourceIds: record(proposal)?.sourceIds ?? [],
+              }
+            : proposal,
+        checks,
+      });
+      if (!error) {
         continue;
       }
-      const { parsed, issues: ownerIssues } = validators[owner]({
-        reply,
-        groups: ownGroups(groups, owner),
-        ctx,
-      });
-      issues.push(...ownerIssues);
-      if (!ownerIssues.length) {
-        reply.raw = parsed.data;
+      issues.push({ group, rule: error.message });
+      if (group.field === "selection") {
+        this.dropGeneralSlot(checkedGeneralTargets(raw), group, error.message);
+        continue;
+      }
+      this.dropGroup(raw, group);
+      if (checkKey && checks.length) {
+        this.mergeFinding(raw, checkKey, undefined);
       }
     }
-    await this.returnGroups(
-      this.validationRequests(issues),
-      groups,
-      ctx,
-      "validation",
-      signal,
-    );
-    return this.checkedSpecialistOutputs(ctx);
+    if (issues.length) {
+      reply.raw = raw;
+    }
+    return issues;
   }
 
-  async afterReview(
+  private stageGeneralSlot(
+    raw: Targets,
+    correction: Record<string, unknown> | undefined,
+    group: ProposalGroup,
+    entry: RepairRecord,
+    groups: ProposalGroup[],
+    ctx: ProposalValidationContext,
+  ): GroupIssue | undefined {
+    const slot = group.target;
+    if (
+      slot === "event" ||
+      correction?.decision !== "targets" ||
+      !Object.hasOwn(correction, slot)
+    ) {
+      return { group, rule: "Return the requested Edition slot." };
+    }
+    const proposal = correction[slot];
+    const previousKey = raw[slot]?.editionKey;
+    const parsed = targetSchema.nullable().safeParse(proposal);
+    if (!parsed.success) {
+      return {
+        group,
+        rule: "Return a valid Edition slot with evidence, or null with an explanation.",
+      };
+    }
+    const key = parsed.data?.editionKey;
+    const fields = groups.filter((item) => item.target === slot);
+    if (
+      Object.keys(parsed.data?.fields ?? {}).some(
+        (field) => !fields.some((item) => item.field === field),
+      )
+    ) {
+      return {
+        group,
+        rule: "Return only the fields assigned to this Edition slot.",
+      };
+    }
+    const keys = new Set<unknown>([group, ...fields].map(({ check }) => check));
+    const checks = checksSchema.safeParse(
+      Array.isArray(correction.checks)
+        ? correction.checks.filter((item: unknown) =>
+            keys.has(record(item)?.check),
+          )
+        : [],
+    );
+    const matches = (item: unknown, editionKey?: string) => {
+      const question = record(item);
+      return (
+        question &&
+        [group, ...fields].some(
+          (field) =>
+            question.field === field.check ||
+            questionMatchesGroup(question, field, editionKey),
+        )
+      );
+    };
+    const questions = questionsSchema.safeParse(
+      Array.isArray(correction.unresolved)
+        ? correction.unresolved.filter((item: unknown) => matches(item, key))
+        : [],
+    );
+    if (
+      !checks.success ||
+      !questions.success ||
+      new Set(checks.data.map(({ check }) => check)).size !== checks.data.length
+    ) {
+      return {
+        group,
+        rule: "Return valid checks and open questions for this Edition slot.",
+      };
+    }
+    entry.revision = proposal;
+    if (proposal === null) {
+      entry.omissionReason = checks.data.find(
+        ({ check }) => check === group.check,
+      )?.explanation;
+      if (!entry.omissionReason) {
+        return {
+          group,
+          rule: `Explain the empty slot in the ${group.check} check.`,
+        };
+      }
+    }
+    const [referenceError] = invalidProposalReferences(
+      "general",
+      { proposal, checks: checks.data },
+      ctx.corpus,
+    );
+    if (referenceError) {
+      return { group, rule: referenceError.message };
+    }
+    const outcome =
+      slot === "currentOrNextEdition"
+        ? (correction.currentAnnouncementOutcome as Targets["currentAnnouncementOutcome"])
+        : raw.currentAnnouncementOutcome;
+    if (
+      outcome !== undefined &&
+      !["none", "eligible", "unclear"].includes(outcome)
+    ) {
+      return {
+        group,
+        rule: "Return an assigned currentAnnouncementOutcome value.",
+      };
+    }
+    if (key !== previousKey) {
+      for (const field of fields) {
+        this.failed.delete(field.path);
+      }
+    }
+    raw[slot] = parsed.data;
+    raw.currentAnnouncementOutcome = outcome;
+    raw.checks = [
+      ...raw.checks.filter(({ check }) => !keys.has(check)),
+      ...checks.data,
+    ];
+    raw.unresolved = [
+      ...raw.unresolved.filter((item) => !matches(item, previousKey)),
+      ...questions.data,
+    ];
+  }
+
+  forSpecialist(
+    owner: Exclude<GroupOwner, "general">,
     context: TargetedRepairContext,
-    requests: ReturnRequest[],
-    signal: AbortSignal,
-    onReturnStarted?: OnReturnStarted,
-  ) {
-    const ctx = { ...context, location: this.location };
-    const { groups } = context;
-    const start = this.records.length;
-    await this.returnGroups(
-      requests,
-      groups,
-      ctx,
-      "editor",
-      signal,
-      onReturnStarted,
-    );
-    const end = this.records.length;
-    const records: readonly Readonly<RepairRecord>[] = this.records.slice(
-      start,
-      end,
-    );
+  ): RoleValidation {
+    const groups = ownGroups(context.groups, owner);
     return {
-      outputs: this.checkedSpecialistOutputs(ctx),
-      records,
-      recordEditorFailure: (failure: ResearchError | undefined) => {
-        for (let index = start; index < end; index++) {
-          this.records[index].failure = failure;
-        }
+      validate: this.validateSpecialist.bind(this, owner, context, groups),
+    };
+  }
+
+  private async *validateSpecialist(
+    owner: Exclude<GroupOwner, "general">,
+    context: TargetedRepairContext,
+    groups: ProposalGroup[],
+    reply: RoleProposal,
+    signal: AbortSignal,
+    {
+      location,
+      fixed,
+      roundsUsed,
+    }: Parameters<RoleValidation["validate"]>[2] = {},
+  ) {
+    const ctx = {
+      ...context,
+      location,
+      corpus: {
+        ...context.corpus,
+        evidence: [
+          ...context.corpus.evidence,
+          ...(reply.supplementalEvidence ?? []),
+        ],
       },
     };
-  }
-
-  private checkedSpecialistOutputs(
-    ctx: TargetedRepairContext,
-  ): SpecialistOutputs {
-    // Read each reply after its role schema and group checks pass.
-    const links = (this.raw("links") as LinksOutput | undefined) ?? {
-      event: { socials: {} },
-      currentOrNextEdition: null,
-      checks: [],
-      unresolved: [],
-    };
-    const classification = this.raw("classification") as
-      ClassificationReply | undefined;
+    const references = this.dropInvalidGroupReferences(
+      owner,
+      reply,
+      ctx,
+      groups,
+    );
+    const { parsed, issues } = validators[owner]({ reply, groups, ctx });
+    if (fixed && issues.length) {
+      this.rejectWithoutReturn(reply, issues, ctx);
+      throw new RepairFailure(groupDiagnostic(issues[0]));
+    }
+    const responseFailed =
+      references.length > 0 || issues.length > 0 || !parsed.success;
+    if (!issues.length && parsed.success) {
+      reply.raw = parsed.data;
+    }
+    const semanticIssues = await this.checkSemantics(
+      owner,
+      reply,
+      groups,
+      ctx,
+      [...references, ...issues],
+      signal,
+    );
+    if (fixed) {
+      this.rejectWithoutReturn(reply, [...references, ...semanticIssues], ctx);
+    } else {
+      yield* this.rounds(
+        owner,
+        reply,
+        this.validationRequests([...references, ...issues, ...semanticIssues]),
+        groups,
+        ctx,
+        signal,
+        roundsUsed,
+      );
+    }
     return {
-      tickets: (this.raw("tickets") as TicketsOutput | undefined) ?? null,
-      classification: classification
-        ? materializeClassificationReply(
-            classification,
-            ctx.savedEditions,
-            ctx.terms,
-          )
-        : null,
-      links,
+      output: location
+        ? materializeLocationReply(reply.raw, location, this.returnedPaths)
+        : reply.raw,
+      ...(responseFailed && { responseFailed: true as const }),
     };
   }
 
   private validationRequests(issues: GroupIssue[]): ReturnRequest[] {
-    const grouped = Map.groupBy(issues, ({ group }) => group);
-    return Array.from(grouped, ([group, groupIssues]) => ({
-      group,
-      note: groupIssues.map(({ rule }) => rule).join("\n"),
+    const rejectedSlots = new Set(
+      issues
+        .filter(({ group }) => group.field === "selection")
+        .map(({ group }) => group.target),
+    );
+    const grouped = Map.groupBy(
+      issues.filter(
+        ({ group }) =>
+          group.field === "selection" || !rejectedSlots.has(group.target),
+      ),
+      ({ group }) => group.path,
+    );
+    return Array.from(grouped.values(), (groupIssues) => ({
+      group: groupIssues[0].group,
+      note: [...new Set(groupIssues.map(({ rule }) => rule))].join("\n"),
     }));
   }
 
-  private async returnGroups(
-    requests: ReturnRequest[],
-    groups: readonly ProposalGroup[],
+  private async checkSemantics(
+    owner: GroupOwner,
+    reply: RoleProposal,
+    groups: ProposalGroup[],
     ctx: ProposalValidationContext,
-    trigger: RepairRecord["trigger"],
+    localIssues: GroupIssue[],
     signal: AbortSignal,
-    onReturnStarted?: OnReturnStarted,
+    revision?: { only: ReadonlySet<string>; input: unknown },
   ) {
-    const byOwner = Map.groupBy(requests, ({ group }) => group.owner);
-    for (const [owner, ownerRequests] of byOwner) {
-      await this.dispatch(
-        owner,
-        ownerRequests,
-        ownGroups(groups, owner),
-        ctx,
-        trigger,
-        signal,
-        onReturnStarted,
+    const facts = (group: ProposalGroup) =>
+      proposedFacts(
+        group,
+        reply.raw,
+        this.finding(reply.raw, group.check ?? group.path),
       );
+    const repeated: GroupIssue[] = [];
+    const selected = groups.filter((group) => {
+      if (revision && !revision.only.has(group.path)) {
+        return false;
+      }
+      if (localIssues.some((issue) => issue.group.path === group.path)) {
+        return false;
+      }
+      const previous = this.failed.get(group.path);
+      if (!previous) {
+        return true;
+      }
+      const reason = previous.history.get(facts(group));
+      if (reason) {
+        repeated.push({
+          group,
+          kind: "repeat",
+          rule: "Repeated facts. Earlier validation feedback: " + reason,
+        });
+        return false;
+      }
+      if (
+        group.field === "tickets" &&
+        previous.ticketPrices.size &&
+        repeatsFailedTicketPrice(
+          atPath(reply.raw, group.rawPath),
+          previous.ticketPrices,
+          previous.retained,
+        )
+      ) {
+        repeated.push({
+          group,
+          kind: "repeat",
+          rule: "The revision repeats an offer price that failed the seller's sale-period check.",
+        });
+        return false;
+      }
+      if (
+        group.field !== "tickets" &&
+        previous.retained &&
+        !keepsChanges(group, previous.retained, reply.raw, ctx)
+      ) {
+        repeated.push({
+          group,
+          rule: "The revision changed or dropped approved data. Copy the approved proposal fields exactly and correct only the disputed part.",
+        });
+        return false;
+      }
+      return true;
+    });
+    const ticketGroup = selected.find(({ field }) => field === "tickets");
+    const approvedTickets =
+      ticketGroup && this.failed.get(ticketGroup.path)?.retained;
+    const issues = await validateRoleSemantics(
+      owner,
+      { reply, groups: selected, ctx, approvedTickets },
+      this.semantics,
+      signal,
+      revision?.input,
+    );
+    const failed = Map.groupBy(issues, ({ group }) => group.path);
+    for (const group of selected) {
+      const path = group.path;
+      const failures = failed.get(path);
+      if (!failures) {
+        this.failed.delete(path);
+        continue;
+      }
+      const previous = this.failed.get(path);
+      const history = previous?.history ?? new Map<string, string>();
+      const ticketPrices = previous?.ticketPrices ?? new Set<string>();
+      history.set(facts(group), failures.map((issue) => issue.rule).join("\n"));
+      if (group.field === "tickets") {
+        const ruleIds = new Set(
+          failures.flatMap(({ ruleId }) => (ruleId ? [ruleId] : [])),
+        );
+        for (const price of failedTicketPrices(
+          atPath(reply.raw, group.rawPath),
+          ruleIds,
+        )) {
+          ticketPrices.add(price);
+        }
+      }
+      this.failed.set(path, {
+        history,
+        retained: retainedChange(
+          group,
+          reply.raw,
+          failures,
+          ctx,
+          previous?.retained,
+        ),
+        ticketPrices,
+      });
+    }
+    return [...issues, ...repeated];
+  }
+
+  private settleFailure(
+    raw: unknown,
+    group: ProposalGroup,
+    entry: RepairRecord,
+    rule: string,
+  ) {
+    entry.failure = groupDiagnostic({ group, rule });
+    const retained = this.failed.get(group.path)?.retained;
+    if (group.field === "tickets") {
+      const finding = this.finding(raw, group.path);
+      if (finding) {
+        finding.finding = "unfinished";
+        finding.explanation = retained
+          ? "Kept the supported ticket details. Some proposed prices or terms did not pass validation."
+          : "No proposed ticket block passed validation.";
+      }
+    }
+    if (retained) {
+      setPath(raw, group.rawPath, retained);
+      entry.retained = true;
+      return;
+    }
+    if (group.field === "selection") {
+      this.dropGeneralSlot(checkedGeneralTargets(raw), group, rule);
+    } else {
+      this.dropGroup(raw, group);
+    }
+    entry.decision = { path: group.path, decision: "reject", note: rule };
+  }
+
+  private dropGeneralSlot(raw: Targets, group: ProposalGroup, rule: string) {
+    const slot = group.target;
+    if (slot === "event") {
+      throw new Error("An Edition selection must target an Edition slot");
+    }
+    if (!Array.isArray(raw.checks) || !Array.isArray(raw.unresolved)) {
+      return;
+    }
+    const key = raw[slot]?.editionKey;
+    raw[slot] = null;
+    if (slot === "currentOrNextEdition") {
+      raw.currentAnnouncementOutcome = "unclear";
+    }
+    const prefix = slot + ".";
+    raw.checks = raw.checks.filter(
+      ({ check }) => check !== group.check && !check.startsWith(prefix),
+    );
+    raw.unresolved = raw.unresolved.filter(
+      ({ field, editionKey }) =>
+        (!key || editionKey !== key) &&
+        field !== group.check &&
+        field !== slot &&
+        !field?.startsWith(prefix),
+    );
+    raw.unresolved.push({
+      field: group.check ?? slot,
+      message: rule,
+    });
+  }
+
+  private rejectWithoutReturn(
+    reply: RoleProposal,
+    issues: GroupIssue[],
+    ctx: ProposalValidationContext,
+  ) {
+    for (const request of this.validationRequests(issues)) {
+      const entry = this.repairRecord(request, ctx, reply.raw);
+      entry.returned = false;
+      this.settleFailure(reply.raw, request.group, entry, request.note);
+      this.records.push(entry);
     }
   }
 
-  private async dispatch(
+  private repairRecord(
+    { group, note }: ReturnRequest,
+    ctx: ProposalValidationContext,
+    raw: unknown,
+  ): RepairRecord {
+    const { owner, path, target: slot } = group;
+    const previous = this.records.findLast((entry) => entry.path === path);
+    return {
+      owner,
+      path,
+      target: {
+        eventId: ctx.savedEvent?.id ?? null,
+        ...(slot !== "event" && {
+          editionKey: ctx.targets?.[slot]?.editionKey,
+        }),
+      },
+      trigger: "validation",
+      note,
+      original:
+        atPath(raw, group.rawPath) ??
+        (previous?.failure ? previous.revision : null) ??
+        null,
+    };
+  }
+
+  private async *rounds(
     owner: GroupOwner,
+    reply: RoleProposal,
     requests: ReturnRequest[],
     groups: ProposalGroup[],
     ctx: ProposalValidationContext,
-    trigger: RepairRecord["trigger"],
     signal: AbortSignal,
-    onReturnStarted?: OnReturnStarted,
-  ) {
+    round = 0,
+  ): AsyncGenerator<unknown, void, unknown> {
     let pending = requests;
     while (pending.length) {
-      const issues = await this.reviseGroups(
+      round += 1;
+      const issues = yield* this.reviseGroups(
         owner,
+        reply,
         pending,
         groups,
         ctx,
-        trigger,
         signal,
-        onReturnStarted,
       );
-      // Validation retries are part of the same return.
-      onReturnStarted = undefined;
-      const counts = this.returnCounts;
+      const requested = new Set(pending.map(({ group }) => group.path));
       pending = this.validationRequests(issues)
-        .filter(({ group }) => {
-          if ((counts.get(group.path) ?? 0) < MAX_GROUP_RETURNS) {
+        .filter(({ group, note }) => {
+          const issue = issues.find((item) => item.group.path === group.path)!;
+          if (
+            (issue.kind !== "repeat" || group.field === "selection") &&
+            round < MAX_GROUP_RETURNS
+          ) {
             return true;
           }
-          const entry = this.records.findLast(
-            ({ path }) => path === group.path,
-          )!;
-          if (!entry.failure) {
-            throw new RepairFailure(
-              groupDiagnostic(
-                issues.find((issue) => issue.group.path === group.path)!,
-              ),
-            );
+          let entry = this.records.findLast(({ path }) => path === group.path);
+          if (!entry || (owner === "general" && !requested.has(group.path))) {
+            entry = this.repairRecord({ group, note }, ctx, reply.raw);
+            entry.returned = false;
+            this.records.push(entry);
+          } else if (!entry.failure) {
+            throw new RepairFailure(groupDiagnostic(issue));
           }
-          entry.decision = {
-            path: group.path,
-            decision: "reject",
-            note: entry.failure.message,
-          };
+          this.settleFailure(reply.raw, group, entry, note);
           return false;
         })
         .map((request) => {
@@ -359,89 +875,104 @@ export class ProposalRepairs {
               : request.note,
           };
         });
+      if (owner === "general") {
+        ctx.targets = checkedGeneralTargets(reply.raw);
+        groups = ownGroups(
+          assignedGroups(
+            ctx.input.effectiveScope ?? ctx.input.scope,
+            ctx.targets,
+          ),
+          owner,
+        );
+      }
     }
   }
 
-  private async reviseGroups(
+  private async *reviseGroups(
     owner: GroupOwner,
+    original: RoleProposal,
     requests: ReturnRequest[],
     groups: ProposalGroup[],
     ctx: ProposalValidationContext,
-    trigger: RepairRecord["trigger"],
     signal: AbortSignal,
-    onReturnStarted?: OnReturnStarted,
   ) {
-    const original = this.replies.get(owner);
-    const counts = this.returnCounts;
-    const records = requests.map(({ group, note }): RepairRecord => {
-      if ((counts.get(group.path) ?? 0) >= MAX_GROUP_RETURNS) {
-        failProposal("Group has no returns left", group.path);
-      }
-      const { target: slot } = group;
-      const target = {
-        eventId: ctx.savedEvent?.id ?? null,
-        ...(slot !== "event" && {
-          editionKey: ctx.targets?.[slot]?.editionKey,
-        }),
-      };
-      const previous = this.records.findLast(({ path }) => path === group.path);
-      return {
-        owner,
-        path: group.path,
-        target,
-        trigger,
-        note,
-        original: previous?.failure
-          ? (previous.revision ?? null)
-          : (atPath(original?.raw, group.rawPath) ?? null),
-      };
-    });
+    const records = requests.map((request) =>
+      this.repairRecord(request, ctx, original.raw),
+    );
     this.records.push(...records);
     try {
       signal.throwIfAborted();
-      if (!original?.revise) {
-        failProposal(
-          `${owner}: no live conversation for a group return`,
-          records[0].path,
-          owner === "location" ? "location_failed" : "invalid_candidate",
-        );
-      }
-      onReturnStarted?.(requests);
-      const revision = await original.revise(
-        {
-          instructions:
-            "Revise only the requested groups and their matching checks and open questions. Return the normal role reply. An unchanged value or a supported omission can complete a check. Explain an omitted revision in its matching check. Add unresolved only for a real remaining question.",
-          assignment: requests.map(({ group }) => ({
-            path: group.path,
-            required: group.required ?? true,
-            ...(group.instruction === undefined
-              ? {}
-              : { instruction: group.instruction }),
-          })),
-          groups: records.map(({ path, note, original }) => ({
+      const citedTicketIds =
+        owner === "tickets"
+          ? new Set(
+              records.flatMap(({ original: change }) =>
+                replyReferences(change, "evidenceIds"),
+              ),
+            )
+          : undefined;
+      const repairInput = {
+        instructions: [
+          "Use the normal role response format. Update only the assigned fields and their checks. To withdraw a change, leave its value empty and explain why in its check or in an open question with the exact field path.",
+          ...(owner === "location"
+            ? [
+                "Return the requested Location slot with any applicable keep actions and open questions. Copy the set or clear text actions from approved fields. You can revise keep actions.",
+              ]
+            : []),
+          ...(requests.some(({ group }) => group.field === "selection")
+            ? [
+                "A requested Edition slot includes its assigned General fields and checks. When you select an Edition, include the supported changes for its assigned fields. An Edition key does not set the programme year.",
+              ]
+            : []),
+        ].join(" "),
+        assignment: requests.map(({ group }) => ({
+          path: group.path,
+          field: group.rawPath,
+          required: group.required ?? true,
+          ...(group.instruction === undefined
+            ? {}
+            : { instruction: group.instruction }),
+        })),
+        groups: records.map(({ path, note, original }) => {
+          const approved =
+            (owner === "tickets" || owner === "location") &&
+            this.failed.get(path)?.retained;
+          return {
             path,
             note,
             original,
-          })),
-        },
-        signal,
-      );
+            ...(approved ? { approved } : {}),
+          };
+        }),
+        ...(citedTicketIds && {
+          currentDate: ctx.currentDate,
+          priceInstructions:
+            "Use the price table, buyer eligibility and seller cutoff for this date. Cite both the offer and the applicable sale period when the seller gives a cutoff. Return only new or corrected offers and any previously unapproved base price. Use [] for variants or null for basePrice when that part has no changes. The validator keeps the approved offers and base price.",
+          citedPassages: evidencePacket(
+            {
+              ...ctx.corpus,
+              evidence: ctx.corpus.evidence.filter(({ id }) =>
+                citedTicketIds.has(id),
+              ),
+            },
+            topics,
+          ).evidence,
+        }),
+      };
+      const revision: unknown = yield repairInput;
       signal.throwIfAborted();
-      if (revision.status !== "success" || !record(revision.output)) {
-        const diagnostic = revision.errors[0];
-        if (diagnostic) {
-          throw new RepairFailure(diagnostic);
-        }
+      if (!record(revision)) {
         failProposal(`${owner}: no usable revision`, records[0].path);
       }
-      return this.mergeRevision(
+      return await this.mergeRevision(
         owner,
         original,
-        revision.output,
+        revision,
         requests,
         groups,
         records,
         ctx,
+        signal,
+        repairInput,
       );
     } catch (error) {
       if (error instanceof RepairFailure) {
@@ -461,75 +992,104 @@ export class ProposalRepairs {
     }
   }
 
-  private mergeRevision(
+  private async mergeRevision(
     owner: GroupOwner,
-    original: RoleConversation,
+    original: RoleProposal,
     revision: unknown,
     requests: ReturnRequest[],
     groups: ProposalGroup[],
     records: RepairRecord[],
     ctx: ProposalValidationContext,
+    signal: AbortSignal,
+    repairInput: unknown,
   ) {
-    for (const [index, { group }] of requests.entries()) {
-      records[index].revision = atPath(revision, group.rawPath) ?? null;
+    if (requests.some(({ group }) => group.field === "selection")) {
+      return this.mergeGeneralRevision(
+        original,
+        revision,
+        requests,
+        records,
+        ctx,
+        signal,
+        repairInput,
+      );
     }
-    const validate = validators[owner];
     const validation = { groups, ctx, returnedPaths: this.returnedPaths };
     const only = new Set(requests.map(({ group }) => group.path));
-    const { issues } = validate({
-      ...validation,
-      reply: { schema: original.schema, raw: revision },
-      only,
-    });
-    for (const { group } of requests) {
-      if (owner === "location" || atPath(revision, group.rawPath) != null) {
-        continue;
-      }
-      const reason =
-        this.finding(revision, group.path)?.explanation ??
-        this.questions(
-          revision,
-          group,
-          group.target === "event"
-            ? undefined
-            : ctx.targets?.[group.target]?.editionKey,
-        )[0]?.message;
-      if (typeof reason !== "string" || !reason.trim()) {
-        issues.push({
-          group,
-          rule:
-            "An omitted revision needs a reason for its exact group path: " +
-            group.path,
-        });
-      }
-    }
-    if (owner === "general") {
-      requireFixedGeneralTargets(revision, ctx, issues);
-    }
     const merged = structuredClone(original.raw);
-    for (const [index, { group }] of requests.entries()) {
-      const value = atPath(revision, group.rawPath);
-      const entry = records[index];
-      const support = new Set(replyReferences(value, "evidenceIds"));
-      entry.evidence = ctx.corpus.evidence.filter(({ id }) => support.has(id));
-      if (issues.some((issue) => issue.group.path === group.path)) {
-        continue;
-      }
-      setPath(merged, group.rawPath, value);
-      if (group.owner !== "location") {
-        this.mergeFinding(merged, revision, group.path);
-      }
-      this.mergeQuestions(merged, revision, group, entry, value == null);
-    }
-    for (const { group } of issues) {
-      this.dropGroup(merged, group);
-    }
-    original.raw = this.validateMergedRevision(
+    const { patches, issues } = this.stageRevision(
       owner,
-      { ...validation, reply: { schema: original.schema, raw: merged } },
+      normalizeRoleWire(owner, revision),
+      merged,
+      requests,
+      records,
+      ctx.corpus,
+    );
+    if (owner === "tickets") {
+      for (const { group, entry } of patches) {
+        const change = mergeApprovedTickets(
+          this.failed.get(group.path)?.retained,
+          entry.revision,
+          ctx.corpus,
+        );
+        setPath(merged, group.rawPath, change ?? undefined);
+      }
+    }
+    let candidate = this.validateMergedRevision(
+      owner,
+      {
+        ...validation,
+        reply: {
+          schema: original.schema,
+          raw: normalizeRoleWire(owner, merged),
+        },
+      },
       only,
       issues,
     );
+    if (owner !== "location") {
+      for (const { group, entry, finding, questions } of patches) {
+        if (!issues.some((issue) => issue.group.path === group.path)) {
+          this.mergeFinding(candidate, group.path, finding);
+          this.mergeQuestions(
+            candidate,
+            group,
+            entry.target.editionKey,
+            questions,
+          );
+        }
+      }
+      const withDiagnostics = original.schema.safeParse(candidate);
+      if (!withDiagnostics.success) {
+        failProposal(
+          `${owner}: invalid repair diagnostics`,
+          requests[0].group.path,
+        );
+      }
+      candidate = withDiagnostics.data;
+    }
+    const affected = affectedGroups(owner, groups, only, issues);
+    const semanticIssues = await this.checkSemantics(
+      owner,
+      { ...original, raw: candidate },
+      groups,
+      ctx,
+      issues,
+      signal,
+      { only: affected, input: repairInput },
+    );
+    for (const { group } of semanticIssues) {
+      this.dropGroup(candidate, group);
+    }
+    issues.push(...semanticIssues);
+    original.raw = semanticIssues.length
+      ? this.validateMergedRevision(
+          owner,
+          { ...validation, reply: { schema: original.schema, raw: candidate } },
+          affected,
+          issues,
+        )
+      : candidate;
     for (const entry of records) {
       const issue = issues.find(({ group }) => group.path === entry.path);
       if (issue) {
@@ -537,6 +1097,166 @@ export class ProposalRepairs {
       }
     }
     return issues;
+  }
+
+  private async mergeGeneralRevision(
+    original: RoleProposal,
+    revision: unknown,
+    requests: ReturnRequest[],
+    records: RepairRecord[],
+    ctx: ProposalValidationContext,
+    signal: AbortSignal,
+    input: unknown,
+  ) {
+    const correction = normalizeRoleWire("general", revision);
+    const raw = structuredClone(checkedGeneralTargets(original.raw));
+    const groups = ownGroups(
+      scopeGroups(ctx.input.effectiveScope ?? ctx.input.scope),
+      "general",
+    );
+    const fields: ReturnRequest[] = [];
+    const fieldRecords: RepairRecord[] = [];
+    const issues: GroupIssue[] = [];
+    for (const [index, request] of requests.entries()) {
+      if (request.group.field === "selection") {
+        const issue = this.stageGeneralSlot(
+          raw,
+          record(correction),
+          request.group,
+          records[index],
+          groups,
+          ctx,
+        );
+        if (issue) {
+          issues.push(issue);
+        }
+      } else {
+        fields.push(request);
+        fieldRecords.push(records[index]);
+      }
+    }
+    const staged = this.stageRevision(
+      "general",
+      correction,
+      raw,
+      fields,
+      fieldRecords,
+      ctx.corpus,
+    );
+    issues.push(...staged.issues);
+    for (const { group, entry, finding, questions } of staged.patches) {
+      this.mergeFinding(raw, group.path, finding);
+      this.mergeQuestions(raw, group, entry.target.editionKey, questions);
+    }
+    const merged = { ...original, raw };
+    const checked = await this.checkGeneral(merged, ctx, signal, undefined, {
+      issues,
+      repair: { requests, input },
+    });
+    if (checked.targets.status !== "continue") {
+      throw new RepairFailure(checked.targets.diagnostics.errors[0]);
+    }
+    original.raw = merged.raw;
+    for (const entry of records) {
+      const issue = checked.issues.find(
+        ({ group }) => group.path === entry.path,
+      );
+      if (issue) {
+        entry.failure = groupDiagnostic(issue);
+      }
+    }
+    return checked.issues;
+  }
+
+  private stageRevision(
+    owner: GroupOwner,
+    revision: unknown,
+    merged: unknown,
+    requests: ReturnRequest[],
+    records: RepairRecord[],
+    corpus: FrozenCorpus,
+  ) {
+    const issues: GroupIssue[] = [];
+    const patches: {
+      group: ProposalGroup;
+      entry: RepairRecord;
+      finding: CheckFinding | undefined;
+      questions: string[];
+    }[] = [];
+    const raw = record(revision);
+    for (const [index, { group }] of requests.entries()) {
+      const entry = records[index];
+      const proposal = atPath(revision, group.rawPath) ?? null;
+      const rawFindings =
+        owner !== "location" && Array.isArray(raw?.checks)
+          ? raw.checks.filter((check) => record(check)?.check === group.path)
+          : [];
+      const rawQuestions =
+        owner !== "location" && Array.isArray(raw?.unresolved)
+          ? raw.unresolved.filter((question) => {
+              const value = record(question);
+              return (
+                value &&
+                questionMatchesGroup(value, group, entry.target.editionKey)
+              );
+            })
+          : [];
+      entry.revision = proposal;
+      const referenceErrors = invalidProposalReferences(
+        owner,
+        { proposal, checks: rawFindings },
+        corpus,
+      );
+      const sourceError = referenceErrors.find(
+        ({ field }) => field === "sourceIds",
+      );
+      if (sourceError && owner !== "general") {
+        throw new RepairFailure(sourceError);
+      }
+      const [referenceError] = referenceErrors;
+      const findings = checksSchema.safeParse(rawFindings).data;
+      const questions = questionsSchema.safeParse(rawQuestions).data;
+      if (
+        referenceError ||
+        !findings ||
+        findings.length > 1 ||
+        !questions ||
+        (owner === "location" && proposal === null)
+      ) {
+        issues.push({
+          group,
+          rule:
+            referenceError?.message ?? `Invalid revision for ${group.path}.`,
+        });
+        continue;
+      }
+      const [finding] = findings;
+      if (proposal === null) {
+        const reason = finding?.explanation ?? questions[0]?.message;
+        if (!reason) {
+          issues.push({
+            group,
+            rule: `An omitted revision needs a reason for its exact group path: ${group.path}`,
+          });
+          continue;
+        }
+        entry.omissionReason = reason;
+      }
+      const support = new Set([
+        ...replyReferences(proposal, "evidenceIds"),
+        ...(finding?.evidenceIds ?? []),
+      ]);
+      entry.evidence = corpus.evidence.filter(({ id }) => support.has(id));
+      setPath(merged, group.rawPath, proposal ?? undefined);
+      patches.push({
+        group,
+        entry,
+        finding,
+        questions: questions.map(({ message }) => message),
+      });
+    }
+    issues.forEach(({ group }) => this.dropGroup(merged, group));
+    return { patches, issues };
   }
 
   private validateMergedRevision(
@@ -547,6 +1267,16 @@ export class ProposalRepairs {
   ) {
     const validate = () => validators[owner](validation);
     const checked = validate();
+    if (
+      owner === "general" &&
+      checked.issues.some(({ group }) => group.field === "dates")
+    ) {
+      requireFixedGeneralTargets(
+        validation.reply.raw,
+        validation.ctx,
+        checked.issues,
+      );
+    }
     for (const issue of checked.issues) {
       if (!only.has(issue.group.path) && owner !== "general") {
         throw new RepairFailure(groupDiagnostic(issue));
@@ -591,11 +1321,6 @@ export class ProposalRepairs {
     );
   }
 
-  generalTargets() {
-    const raw = this.raw("general");
-    return raw ? checkedGeneralTargets(raw) : undefined;
-  }
-
   private finding(raw: unknown, path: string) {
     const checks = record(raw)?.checks;
     return Array.isArray(checks)
@@ -603,8 +1328,11 @@ export class ProposalRepairs {
       : undefined;
   }
 
-  private mergeFinding(merged: unknown, raw: unknown, path: string) {
-    const finding = this.finding(raw, path);
+  private mergeFinding(
+    merged: unknown,
+    path: string,
+    finding: CheckFinding | undefined,
+  ) {
     const checks = record(merged)?.checks;
     const previous = Array.isArray(checks) ? checks : [];
     const index = previous.findIndex((c) => record(c)?.check === path);
@@ -615,51 +1343,23 @@ export class ProposalRepairs {
     record(merged)!.checks = latest;
   }
 
-  private questions(raw: unknown, group: ProposalGroup, editionKey?: string) {
-    const answer = (record(raw)?.unresolved as unknown[]) ?? [];
-    return answer.flatMap((item) => {
-      const question = record(item);
-      return question && questionMatchesGroup(question, group, editionKey)
-        ? [question]
-        : [];
-    });
-  }
-
   private mergeQuestions(
     merged: unknown,
-    raw: unknown,
     group: ProposalGroup,
-    entry: RepairRecord,
-    omitted: boolean,
+    editionKey: string | undefined,
+    supplied: string[],
   ) {
-    if (entry.owner === "location") {
-      return;
-    }
     const questions = (record(merged)?.unresolved as unknown[]) ?? [];
-    const supplied = this.questions(raw, group, entry.target.editionKey);
-    if (omitted) {
-      entry.omissionReason = String(
-        this.finding(raw, entry.path)?.explanation ??
-          supplied[0]?.message ??
-          "",
-      ).trim();
-    }
     record(merged)!.unresolved = [
       ...questions.filter((item) => {
         const question = record(item);
-        return (
-          !question ||
-          !questionMatchesGroup(question, group, entry.target.editionKey)
-        );
+        return !question || !questionMatchesGroup(question, group, editionKey);
       }),
-      ...supplied,
+      ...supplied.map((message) => ({
+        field: group.path,
+        ...(editionKey && { editionKey }),
+        message,
+      })),
     ];
   }
-}
-
-export function repairDiagnostic(error: unknown) {
-  if (error instanceof RepairFailure) {
-    return error.diagnostic;
-  }
-  throw error;
 }

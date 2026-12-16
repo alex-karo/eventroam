@@ -15,7 +15,10 @@ export const sourceAccommodationOnlyCase: RegressionCaseDefinition = {
     origin: "synthetic",
     task: "Keep one full-programme package when admission requires accommodation",
     todayUtc: "2026-10-14",
-    input: refreshInput(id, "current"),
+    input: refreshInput(id, {
+      version: 1,
+      tasks: [{ target: "currentOrNext", fields: ["tickets"] }],
+    }),
     initial: {
       event: {
         id,

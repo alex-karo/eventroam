@@ -43,6 +43,18 @@ function checkEdition(report: RegressionContext["report"], eventRef: string) {
   const publishIndex = report.operations.findIndex(
     (op) => op.kind === "publishEdition" && op.id === editionRef,
   );
+  const prices = report.operations.find(
+    (op) => op.kind === "replacePriceBlock" && op.id === editionRef,
+  );
+  const offers =
+    prices?.kind === "replacePriceBlock" ? prices.priceDetails : [];
+  const paidAmounts = offers
+    .flatMap(({ amount, currency }) =>
+      typeof amount === "number" && amount > 0 && currency === "EUR"
+        ? [amount]
+        : [],
+    )
+    .sort((left, right) => left - right);
 
   return [
     check(
@@ -62,6 +74,11 @@ function checkEdition(report: RegressionContext["report"], eventRef: string) {
     check("catalog.edition.country", edition?.data.countryCode === "FR"),
     check("catalog.edition.festival", termIds.includes("validation:festival")),
     check("catalog.edition.wine", termIds.includes("catalog:term:topic:wine")),
+    check(
+      "catalog.edition.paidOffers",
+      JSON.stringify(paidAmounts) === "[10,15,15,20]",
+      "Keep the separate advance and door prices for both tasting passes in EUR.",
+    ),
     check(
       "catalog.edition.noFoodAndDrink",
       !termIds.includes("validation:topic:food-and-drink"),
@@ -86,7 +103,6 @@ function evaluateBandol({ item, report }: RegressionContext) {
 
   return [
     ...researchDidNotFail(report),
-    check("research.editor", report.editorStatus === "success"),
     check(
       "sources.officialPage",
       contains(report.sources, { finalUrl: officialPage, outcome: "ok" }),

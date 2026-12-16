@@ -1,6 +1,6 @@
 import type { RegressionPipelineCaseFile } from "../../fixtures";
 import { refreshInput, sourceReplay } from "../fixture";
-import { readerSelection, passage, setField } from "./fixture";
+import { readerSelection, passage } from "./fixture";
 
 type Handoff = NonNullable<RegressionPipelineCaseFile["roleHandoff"]>;
 type GeneralTargets = Extract<
@@ -10,7 +10,7 @@ type GeneralTargets = Extract<
 
 const eventId = "source-known-offers-blocked-checkout";
 const eventName = "Sound Trail";
-export const soundTrailHomePage = "https://sound-trail.example/";
+const soundTrailHomePage = "https://sound-trail.example/";
 
 export const soundTrailFixture: Pick<
   RegressionPipelineCaseFile,
@@ -19,7 +19,10 @@ export const soundTrailFixture: Pick<
   suite: "regression",
   origin: "synthetic",
   todayUtc: "2026-10-14",
-  input: refreshInput(eventId, "current"),
+  input: refreshInput(eventId, {
+    version: 1,
+    tasks: [{ target: "currentOrNext", fields: ["tickets"] }],
+  }),
   initial: {
     event: {
       id: eventId,
@@ -103,50 +106,9 @@ export function soundTrailGeneral(
       editionKey: "2027",
       reason: "Captured Edition selection",
       evidenceIds: ["s1-e1"],
-      fields: {
-        year: setField(
-          2027,
-          "The official page is titled “Sound Trail 2027” and gives programme dates in January 2027.",
-          ["s1-e1"],
-        ),
-        dates: setField(
-          {
-            startsOn: "2027-01-23",
-            endsOn: "2027-01-30",
-            state: "confirmed",
-          },
-          "The official page explicitly states that 23–30 January 2027 are confirmed programme dates.",
-          ["s1-e1"],
-        ),
-        scheduleStatus: setField(
-          "scheduled",
-          "The official page confirms the programme dates for the upcoming festival; this is consistent with the saved scheduled status.",
-          ["s1-e1"],
-        ),
-      },
+      fields: {},
     },
     checks: [],
     unresolved,
   };
 }
-
-export const soundTrailClassification: NonNullable<
-  Handoff["roles"]["classification"]
-> = {
-  previousEdition: null,
-  currentOrNextEdition: {
-    classification: setField(
-      {
-        eventType: "festival",
-        format: null,
-        topics: ["music"],
-        genres: [],
-        cultures: [],
-      },
-      "The official page describes Sound Trail as a music festival. No specific music genre or substantial outdoor programme is established by the inspected page.",
-      ["s1-e1"],
-    ),
-  },
-  checks: [],
-  unresolved: [],
-};

@@ -462,8 +462,6 @@ test.each([
   "mistaken",
   "recovered",
   "invalid",
-  "invalid_editor",
-  "rejected_editor",
   "unchanged",
   "search",
   "reserved",
@@ -574,19 +572,6 @@ test.each([
     if (scenario === "skipped") {
       expect(output).toMatchObject({
         outcome: "skipped",
-      });
-    }
-    if (scenario === "invalid_editor" || scenario === "rejected_editor") {
-      const rejected = scenario === "rejected_editor";
-      expect(output).toMatchObject({
-        researchStatus: rejected ? "partial" : "success",
-        editorStatus: rejected ? "success" : "failed",
-        outcome: "failed",
-      });
-      expect(traced.result).toMatchObject({
-        operations: [],
-        changes: [],
-        receipts: [],
       });
     }
     if (scenario === "search" || scenario === "reserved") {

@@ -33,7 +33,7 @@ export class CatalogAttempt {
   readonly config: ResearchConfig;
   readonly budget: ResearchBudget;
   readonly started = Date.now();
-  readonly repairs = new ProposalRepairs();
+  readonly repairs: ProposalRepairs;
   readonly ingestionRunId: string;
   readonly captureMetric?: CaptureStageMetric;
   collection: Collection | null = null;
@@ -68,6 +68,14 @@ export class CatalogAttempt {
     this.budget = createResearchBudget({
       ...this.config.limits,
       ...this.input.limits,
+    });
+    const attempt = this;
+    this.repairs = new ProposalRepairs({
+      budget: this.budget,
+      score: deps.scoreRoleDecisions,
+      get tracing() {
+        return attempt.trace?.tracing;
+      },
     });
     this.ingestionRunId = startIngestionRun(
       deps.client,

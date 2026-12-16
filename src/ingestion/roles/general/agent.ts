@@ -61,6 +61,7 @@ export function runGeneral(options: RoleOptions) {
   return invokeRole({
     ...roleInvocationOptions(options, "general"),
     role: "general",
+    referenceCorpus: options.corpus,
     version: GENERAL_PROMPT_VERSION,
     instructions: it ? conferenceGeneralInstructions : generalInstructions,
     input: {

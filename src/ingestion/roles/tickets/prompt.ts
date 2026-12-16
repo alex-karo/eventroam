@@ -6,12 +6,13 @@ import {
   ticketBasePriceRule,
 } from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v57";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v65";
 
 const currencyRules = `## Currency
 
 - Use the seller's currency for each price.
 - A code, name, unambiguous symbol or applicable price-list label can identify it.
+- If an eligible offer gives a price with €, record the amount and EUR in the structured price fields.
 - When notation is missing or shared by several currencies, such as $, use the local currency only if the cited sale market identifies it and the notation fits.
 - The festival country or the $ symbol alone does not identify a seller's currency.
 - Keep published amounts in their own currencies and use ISO codes.
@@ -24,6 +25,8 @@ const offerTermsRules = `## Public offer terms
 - State the facts that affect ticket choice. Aim for 10 words when the material conditions fit. Omit repeated details and routine registration steps.
 - Always state any published restriction on who can buy in a short phrase. If a short summary could change who qualifies, say that eligibility rules apply.
 - Give exact amounts or rates for extra charges when known. For example, write "21% VAT extra. Individual eligibility rules apply."`;
+
+const ticketFinding = `Compare the final ticket block with the applicable passages and their context, including passages you have yet to cite. Check the offers and material conditions required by the assignment. If you omit the ticket change, explain in the tickets check what the evidence establishes about a replacement price or free full-programme admission.`;
 
 export const ticketsInstructions = `## Scope
 
@@ -50,6 +53,8 @@ ${observedTicketOfferRule}
 
 ${ticketAccommodationRule}
 - When admission is sold separately, keep distinct standalone offers, including limited passes, day tickets and concessions even if sold out or not on sale.
+- When the seller lists separate advance and door prices for the same festival pass, give each published price its own variant. State the sale condition for each variant.
+- Match each price and restriction to the offer it describes. Include an independently sold premium admission ticket. Omit any upgrade that requires an existing admission ticket, including its price in another offer's terms.
 - Keep the published price, sale status and material terms of each eligible variant. Include stay and occupancy terms only for the selected mandatory package.
 - Keep supported variants under these selection rules when other offers or checkout details are unknown. Ask an owner question only for a concrete conflict or unclear applicability of an observed offer.
 
@@ -78,16 +83,18 @@ ${ticketBasePriceRule}
 
 ## Revised ticket blocks
 
-- Apply the same offer and base price rules on a return. Keep supported offers.
+- Apply the same offer and base price rules to the new or corrected prices. The validator keeps approved offers and any approved base price.
 
 ## Shared evidence and finding rules
+
+${ticketFinding}
 
 ${boundary}
 
 ## Return revisions
 ${returnInstructions}`;
 
-export const conferenceTicketsInstructions = `Assess only currentOrNextEdition, including an ongoing Edition. Use the organizer's sale terms in effect on currentDate and the assigned admission rule to choose the ordinary full-programme venue price. Include its offer in variants. Other supported venue options are optional. Check notes and table headings for eligibility and the sale cutoff. Give the full conditions for the base offer in basePrice.qualification. Use the short public terms below for each variant. Keep supported offers when you revise a block. Omit deposits, payment plans and remote-only offers.
+export const conferenceTicketsInstructions = `Assess only currentOrNextEdition, including an ongoing Edition. Use the organizer's sale terms in effect on currentDate and the assigned admission rule to choose the ordinary full-programme venue price. Include its offer in variants. Other supported venue options are optional. Cite the applicable price row and any sale cutoff or table heading that determines which price applies. Use saved-source search when the supplied passages lack that cutoff or heading and the seller's saved page is available. Give the full conditions for the base offer in basePrice.qualification. Use the short public terms below for each variant. On a return, the validator keeps approved offers and any approved base price. Omit deposits, payment plans and remote-only offers.
 
 Replace the ticket block only when sources give a published price for at least one venue offer or confirm free full-programme venue admission. A published numeric price with unknown currency qualifies. Use a null basePrice if there is no supported ordinary full-programme price in a known currency. An update with only ticket conditions would remove the saved prices. Omit the ticket change in that case.
 
@@ -96,6 +103,8 @@ ${observedTicketOfferRule}
 ${currencyRules}
 
 ${offerTermsRules}
+
+${ticketFinding}
 
 ${boundary}
 

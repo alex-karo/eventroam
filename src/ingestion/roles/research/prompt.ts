@@ -1,4 +1,4 @@
-export const RESEARCH_PROMPT_VERSION = "source-navigation-v65";
+export const RESEARCH_PROMPT_VERSION = "source-navigation-v68";
 
 export const researchInstructions = `## Scope
 
@@ -49,6 +49,9 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
 - A supplied pin needs independent place evidence even if a map or reverse geocoding repeats it.
 - Location can use a registered city point if only the city is supported.
 - Start with known official links and follow useful leads with inspectPage.
+- For an assigned previous Edition, read a known or linked page for that programme before closing the history check. A current ticket page cannot rule out a previous programme. A dated programme archive, past ticket page or recap can establish the previous Edition.
+- If no earlier programme page is linked directly, follow the official archive, history, highlights or gallery navigation. Read the relevant dated recap or photo page if the index leads to it and completion remains unclear.
+- When location is assigned, a city label alone does not provide the venue or street address. Follow the most useful known or linked venue, travel or contact page for those details before reading general news or translations. Skip these reads if the site and address are already collected.
 - Copy URLs exactly.
 - Do not guess paths.
 - Use earlier leads since each URL and label pair appears once.
@@ -63,6 +66,8 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
 - Return one entry per assigned check with exact sourceIds from inspected pages.
 - Use [] if none apply.
 - Give a blocker only for specific remaining collection work: an unread useful lead, a relevant source with a retrieval or processing limitation, or an unresolved permitted discovery question.
+- With a blocker, give blockerBasis. Use kind unread_lead with the exact URL of a shown lead. Use kind source_limit with the sourceId of a failed or limited page from sourceIds. Use kind discovery with question identity or same_programme_dates for the matching identity or date check. With no blocker use blockerBasis null.
+- A page that gives no distinct Edition name or no other optional value has no collection blocker when no useful lead remains.
 - Use one short sentence to name the lead, source or permitted question and the remaining work. Leave interpretation of collected facts to the field owner.
 - Keep it only on the affected check, even if other evidence supports a proposal.
 - Required means collection must be assessed, not that a value must be found. Use blocker null when sufficient evidence is collected and no relevant acquisition gap remains, or when the relevant known and linked pages have been processed and no permitted discovery question remains. A value missing from those pages with no useful unread lead is not a collection gap and needs no proof of nonpublication.
@@ -72,7 +77,6 @@ Use searchWeb only for one of these two unresolved questions, with discoveryAllo
   - Leave the Event link blocker null for missing social accounts when no useful lead remains.
 - An inaccessible checkout can block assigned ticket checks.
 - An inspected official page that establishes the ticket URL completes that part of assigned ticket link checks.
-- For requested history, follow useful leads such as news reports, photo archives and recap videos to collect evidence that the Edition took place.
 - Leave the assigned location blocker null if the country is known, only venue, locality, address or point details are missing, and no source acquisition gap remains.
 
 - Return only checks and unresolved entries shaped as {message} for distinct owner decisions.

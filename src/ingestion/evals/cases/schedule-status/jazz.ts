@@ -1,5 +1,5 @@
 import type { ReaderSelectionOutput } from "../../../roles/reader/contracts";
-import { check, contains } from "../../checks";
+import { check } from "../../checks";
 import type { RegressionPipelineCaseFile } from "../../fixtures";
 import type {
   RegressionCaseDefinition,
@@ -7,7 +7,6 @@ import type {
 } from "../../regression";
 import { editionSlots } from "../../research";
 import { searchCount } from "../../tool-use";
-import { emptyLinksReply, emptyTicketsReply } from "../empty-replies";
 import { refreshInput, sourceReplay } from "../fixture";
 import { checkScheduledEditions } from "./checks";
 
@@ -18,15 +17,14 @@ const sharedFixture = {
   suite: "regression",
   origin: "captured",
   todayUtc: "2026-11-14",
-  input: refreshInput(eventId, "full"),
 } as const;
 
-function jazzProvenance(...editorNotes: string[]) {
+function jazzProvenance(...validationNotes: string[]) {
   return {
     kind: "captured-schedule-status-regression",
     note: [
       "Source excerpts keep the original text from the production audit of 2026-11-14. Navigation and unrelated text are omitted. Saved catalog state and fixed Reader selections isolate schedule status. No live source fallback.",
-      ...editorNotes,
+      ...validationNotes,
       "Both source URLs are saved links so Research can inspect the excerpts without search. The 2026 excerpt includes its programme heading and closure statement from the same captured page (original lines 232, 234, 272-277, 361 and 427).",
     ].join(" "),
   };
@@ -63,7 +61,7 @@ type JazzEdition = {
   sourceId: string;
   page: ReturnType<typeof sourceReplay>;
   reader: ReaderSelectionOutput;
-  editorOverview?: string;
+  validationOverview?: string;
 };
 
 const jazz2027: JazzEdition = {
@@ -81,7 +79,7 @@ const jazz2027: JazzEdition = {
     statedYears: ["2027"],
     quote: { start: 1, end: 9 },
   }),
-  editorOverview:
+  validationOverview:
     "Jazz in the Park 2027 ticket page with dates and EventRescheduled metadata.",
 };
 const jazz2026: JazzEdition = {
@@ -168,24 +166,24 @@ function scheduledEditionProposal(edition: JazzEdition) {
   };
 }
 
-const editorCoverage = {
+const validationCoverage = {
   found: ["Festival dates and schedule status"],
   notPublished: [],
 };
 
-const jazzEditorHandoff: NonNullable<
+const jazzValidationHandoff: NonNullable<
   RegressionPipelineCaseFile["roleHandoff"]
 > = {
   schemaVersion: 7,
   provenance:
-    "Controlled proposals based on Jazz in the Park sources from run 29609b38-ed57-4bd9-a544-c69ac8e637c1. The first General reply used scheduled for both Editions; Editor then changed both to postponed. These fixed proposals test that failure with original source excerpts. Reader and specialist replies are fixed; Editor still runs.",
-  pages: jazzEditions.map(({ page, sourceId, reader, editorOverview }) => ({
+    "Controlled proposals based on Jazz in the Park sources from run 29609b38-ed57-4bd9-a544-c69ac8e637c1. The first General reply used scheduled for both Editions. These fixed proposals test that status with the original source excerpts.",
+  pages: jazzEditions.map(({ page, sourceId, reader, validationOverview }) => ({
     url: page.attemptedUrl,
     sourceId,
     reader: {
       ...reader,
-      overview: editorOverview ?? reader.overview,
-      coverage: editorCoverage,
+      overview: validationOverview ?? reader.overview,
+      coverage: validationCoverage,
     },
   })),
   collection: { checks: [], unresolved: [] },
@@ -201,14 +199,6 @@ const jazzEditorHandoff: NonNullable<
       checks: [],
       unresolved: [],
     },
-    tickets: emptyTicketsReply(),
-    classification: {
-      previousEdition: {},
-      currentOrNextEdition: {},
-      checks: [],
-      unresolved: [],
-    },
-    links: emptyLinksReply(),
   },
 };
 
@@ -224,6 +214,13 @@ export const jazzPipelineCase: RegressionCaseDefinition = {
     ...sharedFixture,
     id: "schedule-status-jazz",
     task: "Check schedule status for Jazz in the Park",
+    input: refreshInput(eventId, {
+      version: 1,
+      tasks: [
+        { target: "latestCompleted", fields: ["dates", "scheduleStatus"] },
+        { target: "currentOrNext", fields: ["dates", "scheduleStatus"] },
+      ],
+    }),
     provenance: jazzProvenance(),
     initial: initialJazz("postponed"),
     sources: jazzEditions.map(({ page, reader }) => ({
@@ -244,34 +241,25 @@ export const jazzPipelineCase: RegressionCaseDefinition = {
   moduleUrl: import.meta.url,
 };
 
-export const jazzEditorCase: RegressionCaseDefinition = {
+export const jazzValidationCase: RegressionCaseDefinition = {
   fixture: {
     ...sharedFixture,
     id: "schedule-status-jazz-editor",
-    task: "Check Editor review of current dates with EventRescheduled metadata",
+    task: "Validate current dates with EventRescheduled metadata",
+    input: refreshInput(eventId, {
+      version: 1,
+      tasks: [
+        { target: "latestCompleted", fields: ["scheduleStatus"] },
+        { target: "currentOrNext", fields: ["scheduleStatus"] },
+      ],
+    }),
     provenance: jazzProvenance(
-      "Fixed General proposals keep scheduled, as in the first General reply from the audited run. Editor must assess the proposals with the source metadata.",
+      "Fixed General proposals keep scheduled, as in the first General reply from the audited run. Validate the proposals against the source metadata.",
     ),
     initial: initialJazz("scheduled"),
     sources: jazzEditions.map(({ page }) => page),
-    roleHandoff: jazzEditorHandoff,
+    roleHandoff: jazzValidationHandoff,
   },
-  evaluate(context) {
-    return [
-      ...checkJazzSchedule(context),
-      ...["previousEdition", "currentOrNextEdition"].map((slot) =>
-        check(
-          `editor.${slot}.scheduleStatus`,
-          contains(context.report.editorResponse?.object, {
-            decisions: {
-              path: `${slot}.fields.scheduleStatus`,
-              decision: "approve",
-            },
-          }),
-          "Approve scheduled with the supported current dates",
-        ),
-      ),
-    ];
-  },
+  evaluate: checkJazzSchedule,
   moduleUrl: import.meta.url,
 };

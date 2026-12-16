@@ -57,16 +57,16 @@ test("each exception replaces the full context of the previous failure", async (
         retryable: true,
       },
     });
-    const timeout = new Error("The Editor reached the deadline");
+    const timeout = new Error("Tickets reached the deadline");
     traceFailure(tracing, "research_failed", {
       error: timeout,
-      metadata: { role: "editor", model: "fixture/editor", limit: "time" },
+      metadata: { role: "tickets", model: "fixture/tickets", limit: "time" },
     });
     expect(root.errorInfo).toMatchObject({ message: timeout.message });
     expect(root.metadata?.failure).toEqual({
       code: "research_failed",
-      role: "editor",
-      model: "fixture/editor",
+      role: "tickets",
+      model: "fixture/tickets",
       limit: "time",
     });
   } finally {

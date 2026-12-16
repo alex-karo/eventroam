@@ -88,6 +88,8 @@ function stageCoverageFixture({
             check: key,
             sourceIds: index === 1 ? [] : ["s1"],
             blocker: index === 0 ? "PRIVATE_BLOCKER" : null,
+            blockerBasis:
+              index === 0 ? { kind: "discovery", question: "identity" } : null,
           })),
           unresolved: [],
         };
@@ -192,11 +194,6 @@ test.each(["preview", "committed", "failed"] as const)(
         },
       })),
     );
-    expect(named("ingestion_editor_finished")).toMatchObject([
-      {
-        properties: { status: "completed", review_calls: 1 },
-      },
-    ]);
     const changedCount = result.receipts.filter(
       ({ changed }) => changed,
     ).length;
@@ -292,16 +289,19 @@ test("sends queued events and drops events from the start of shutdown", async ()
   const properties = {
     status: "completed" as const,
     duration_ms: 1,
-    review_calls: 1,
+    pages_read: 1,
+    pages_with_evidence: 1,
+    searches_completed: 0,
+    assigned_checks: 1,
   };
-  capture("ingestion_editor_finished", properties);
+  capture("ingestion_research_finished", properties);
 
   const shutdown = shutdownIngestionStageMetrics();
-  capture("ingestion_editor_finished", properties);
+  capture("ingestion_research_finished", properties);
   await shutdown;
-  capture("ingestion_editor_finished", properties);
+  capture("ingestion_research_finished", properties);
   ingestionStageMetrics("late-run", { mode: "add" })?.(
-    "ingestion_editor_finished",
+    "ingestion_research_finished",
     properties,
   );
   await shutdownIngestionStageMetrics();

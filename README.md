@@ -44,13 +44,13 @@ To explore the architecture map, run this command from the repository root after
 pnpm run docs:architecture
 ```
 
-Open the local URL shown in the terminal. The map opens on **Festival ingestion**. Follow one request from source selection through review to the catalog and the private run report. **Research** chooses pages to inspect. **Reader** selects passages from each page. From either role, open **Evidence and editorial review** to follow those passages through General, the specialists, and Editor. From **Workflow run**, open **System architecture** to see how Studio and the public site use the catalog.
+Open the local URL shown in the terminal. The map opens on **Festival ingestion**. Follow one request from source selection through validation to the catalog and the private run report. **Research** chooses pages to inspect. **Reader** selects passages from each page. From either role, open **Evidence and proposal validation** to follow those passages through General, the specialists, and validation. From **Workflow run**, open **System architecture** to see how Studio and the public site use the catalog.
 
 Edit the [model and views](docs/architecture/) to update the map. To share a copy, run `pnpm run docs:architecture:build` and send `dist/architecture/index.html`. The file opens in a browser.
 
 ## Ingestion
 
-The owner starts research from the Studio workflow form or submits jobs through Studio chat or Codex. The workflow reads sources and collects evidence before it proposes catalog changes. Editor reviews those proposals before the catalog writer validates and applies them. The workflow form defaults to preview. An explicit apply request allows catalog writes.
+The owner starts research from the Studio workflow form or submits jobs through Studio chat or Codex. The workflow reads sources and collects evidence before it proposes catalog changes. Specialists can search saved pages for additional evidence. Role validators check proposals. The workflow checks the combined plan before the catalog writer applies the changes. The workflow form defaults to preview. An explicit apply request allows catalog writes.
 
 See the [ingestion process](docs/ingestion-process.md) for the workflow and report checks. See [ingestion tools](docs/ingestion-tools.md) for Studio and job queue instructions.
 

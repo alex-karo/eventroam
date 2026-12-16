@@ -63,7 +63,6 @@ export function buildResearchReport(
     general,
     specialists,
     corpus,
-    editor,
     location,
     applied,
     errors,
@@ -109,10 +108,7 @@ export function buildResearchReport(
     eventId,
     modelResponse: reportResponse(general),
     classificationResponse: reportResponse(specialists.classification),
-    editorResponse: reportResponse({
-      modelResponse: editor.modelResponse,
-      status: editor.responseStatus ?? editor.status,
-    }),
+    editorResponse: null,
     ...(repairs.length > 0 && {
       repairs: repairs.map((entry) => ({
         ...entry,
@@ -122,8 +118,8 @@ export function buildResearchReport(
         },
       })),
     }),
-    editorStatus: editor.status,
-    editorPromptVersion: PROMPT_VERSIONS.editor,
+    editorStatus: "not_run",
+    editorPromptVersion: "",
     operations,
     receipts,
     references,
@@ -180,6 +176,7 @@ function assessResearch(
   const questions = [...openQuestions, ...repairFailures];
   const collection = assessCollection(data, input);
   const interpretation = assessInterpretation(data, input, questions);
+  const unresolved = [...questions, ...collection.unresolved];
   const incomplete =
     repairFailures.length > 0 ||
     collection.incomplete ||
@@ -202,18 +199,41 @@ function assessResearch(
     inputDuplicate,
     scopeResults: interpretation.scopeResults,
     unresolved: [
-      ...questions,
-      ...interpretation.unresolved,
-      ...collection.unresolved,
+      ...unresolved,
+      ...interpretation.unresolved.filter(
+        (gap) =>
+          !unresolved.some((question) => question.message === gap.message),
+      ),
     ],
   };
 }
 
 function assessCollection(
-  { context, research, corpus }: Readonly<IngestionData>,
+  { context, research, corpus, general }: Readonly<IngestionData>,
   input: CatalogResearchInput,
 ) {
   const collectionChecks = research.output?.checks ?? [];
+  const targets =
+    general.output?.decision === "targets" ? general.output : null;
+  const blockers = collectionChecks.flatMap<ResearchQuestion>(
+    ({ check, blocker }) => {
+      if (!blocker) {
+        return [];
+      }
+      const group = proposalGroup(check);
+      const editionKey =
+        group && group.target !== "event"
+          ? targets?.[group.target]?.editionKey
+          : undefined;
+      return [
+        {
+          field: check,
+          ...(editionKey && { editionKey }),
+          message: `${check}: ${blocker}`,
+        },
+      ];
+    },
+  );
   const missingCollectionChecks = context
     ? buildAssignment(input, context).checks.filter(
         ({ key, ...field }) =>
@@ -223,16 +243,19 @@ function assessCollection(
     : [];
   return {
     incomplete:
-      collectionChecks.some((check) => check.blocker !== null) ||
+      blockers.length > 0 ||
       missingCollectionChecks.length > 0 ||
       corpus?.sources.some(
         (source) => source.status === "ok" && source.processing !== "complete",
       ),
-    unresolved: research.output
-      ? missingCollectionChecks.map(({ key }) => ({
-          message: `Collection check ${key} was not returned.`,
-        }))
-      : [],
+    unresolved: [
+      ...blockers,
+      ...(research.output
+        ? missingCollectionChecks.map(({ key }) => ({
+            message: `Collection check ${key} was not returned.`,
+          }))
+        : []),
+    ],
   };
 }
 
@@ -262,9 +285,7 @@ function assessInterpretation(
       data.general.output?.decision === "uncertain" ||
       unfinishedFields.length > 0 ||
       roleGaps.length > 0,
-    unresolved: roleGaps.filter(
-      (gap) => !questions.some((item) => item.message === gap.message),
-    ),
+    unresolved: roleGaps,
   };
 }
 
@@ -299,9 +320,9 @@ function repairQuestions(
     const settled =
       repair &&
       reason &&
-      repair.decision?.decision === "approve" &&
+      repair.decision?.decision !== "reject" &&
       !repair.failure &&
-      repair.revision == null &&
+      repair.revision === null &&
       (editionKey === undefined || editionKey === repair.target.editionKey) &&
       message.trim() === reason;
     return !settled;

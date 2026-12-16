@@ -1,7 +1,10 @@
 import { scopeRequestSchema } from "../scope";
 import { addInputSchema } from "../add-input";
 import { evalCases, evalSuiteInfo } from "./cases/suite";
-import { roleHandoffSchema, assertEditorFixture } from "./editor-fixture";
+import {
+  roleHandoffSchema,
+  assertValidationFixture,
+} from "./validation-fixture";
 import { bindFixtureEvidence } from "./fixed-reader";
 import { locationInputSchema } from "../roles/location/input";
 import { readerSelectionSchema } from "../roles/reader/contracts";
@@ -240,7 +243,7 @@ export function loadEvalSuite(): EvalSuite {
       throw new Error(`Main case cannot have a fixed role handoff: ${item.id}`);
     }
     if (item.suite === "regression" && !item.location) {
-      assertEditorFixture(item);
+      assertValidationFixture(item);
     }
   }
   return suite;

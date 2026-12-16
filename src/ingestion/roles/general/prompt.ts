@@ -6,16 +6,18 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v60";
+export const GENERAL_PROMPT_VERSION = "general-facts-v67";
 
 const selectionChecks = `## Assigned checks
 
-- A null slot can still have a check. When no candidate qualifies, leave the slot null. Report a concrete conflict or unclear candidate in the checks instead of creating a placeholder target.
+- When an assigned Edition slot is null, use its selection check to explain why it is empty. Cite supporting evidence when available. Describe any concrete conflict or unclear candidate there.
 - When permissions.previousEdition is false, keep previousEdition null and do not audit history or add a historical question.
 
 ## Edition selection
 
-- Select the latest actually completed Edition for previousEdition. A sole future announcement with a year and no complete date range can qualify. Keep a slot open for a real tie or unclear order.
+- Select the latest Edition that took place for previousEdition.
+- Use currentOrNextEdition for an eligible ongoing or future programme. An announced future Edition has not started yet and still qualifies. If the year is the only supported date for a single future candidate, it can still qualify.
+- When currentOrNextEdition is assigned, set currentAnnouncementOutcome to eligible when there is a supported selection, none when the supplied evidence supports no eligible candidate, or unclear when a conflict prevents selection. Fill the slot when the outcome is eligible. Keep it empty when the outcome is none or unclear. Cite the applicable evidence in the currentAnnouncement check. Leave the outcome empty when currentOrNextEdition is outside the assignment.
 ${temporalSelectionRule}
 - A realization can fill only one slot. If both slots have targets, check that they have different Edition keys and evidence for each temporal role.`;
 
@@ -30,7 +32,7 @@ const editionKeys = `## Edition keys
 - Different realizations in one year need different keys.
 - Several programme periods explicitly belonging to one realization remain one Edition.
 - Separately announced weekends can be distinct Editions.
-- Apply an import correction to the realization it identifies.`;
+- Apply an import correction to the realization it identifies. When a year correction points to an existing saved weekend, keep that weekend's dates. Preserve the separate entry for another saved weekend unless the organizer explicitly replaces its programme or dates.`;
 
 const generalFacts = `## Supported targets
 
@@ -41,6 +43,8 @@ const generalFacts = `## Supported targets
 ## Edition facts
 
 - Keep unassigned Edition slots null. Selection context grants no permission to change fields.
+- When year is assigned, set the documented programme year if it is absent or wrong. A year written inside editionKey does not set the year field.
+- When dates are assigned, compare the selected Edition's saved dates with the literal passages and their context. Set a clear full programme range when dates are absent or need correction. If you leave dates out, use the dates check to explain what the evidence establishes.
 
 ## Schedule status
 
@@ -67,7 +71,7 @@ ${boundary}
 ## Return revisions
 ${returnInstructions}
 
-- In every return reply, copy decision, eventId, observedEventName and both Edition keys from the first accepted targets. Keep null slots null. Use null for an unsupported returned field, with a check explanation; do not remove its fixed target.`;
+- In a correction, keep the same Event and Editions. Leave an unsupported field empty and explain why in its check or open question.`;
 
 export const generalInstructions = `## Event identity
 

@@ -11,7 +11,6 @@ import {
   descriptionFields,
   type DescriptionFormat,
 } from "@/ingestion/evals/description-format";
-import { reviewOutput } from "@/ingestion/roles/editor/contracts";
 
 type EvalRun = Awaited<ReturnType<typeof runCatalogEvals>>;
 type EvalGroupResult = EvalRun["groups"][number];
@@ -53,9 +52,6 @@ function parseEvalArgs(args: string[]): EvalOptions {
         continue;
       case "--location-only":
         options.locationOnly = true;
-        continue;
-      case "--editor-only":
-        options.editorOnly = true;
         continue;
     }
     if (
@@ -131,21 +127,10 @@ function printDescriptionResults(value: EvalCaseOutput, output: Output) {
   const proposals = descriptionProposals.safeParse(
     report.classificationResponse?.object,
   ).data;
-  const decisions =
-    reviewOutput.safeParse(report.editorResponse?.object).data?.decisions ?? [];
-  const review = new Map(decisions.map((entry) => [entry.path, entry]));
-  for (const repair of report.repairs ?? []) {
-    if (repair.decision) {
-      review.set(repair.path, repair.decision);
-    }
-  }
   const original = before?.find((event) => event.id === report.eventId);
   const saved = after?.find((event) => event.id === report.eventId);
-  const blocked = [review.get("item"), review.get("event.target")].find(
-    (decision) => decision?.decision === "reject",
-  );
   for (const field of descriptionFields) {
-    const repair = report.repairs?.find(
+    const repair = report.repairs?.findLast(
       ({ path }) => path === `event.fields.${field}`,
     );
     const action =
@@ -153,15 +138,14 @@ function printDescriptionResults(value: EvalCaseOutput, output: Output) {
         ? undefined
         : (proposal.safeParse(repair?.revision).data?.action ??
           proposals?.[field]?.action);
-    const result =
-      (action ? blocked : undefined) ?? review.get(`event.fields.${field}`);
     const catalog = catalogDescriptionResult(original?.[field], saved?.[field]);
-    const reason =
-      result?.decision === "reject" ? ` (${JSON.stringify(result.note)})` : "";
+    const reason = repair?.note
+      ? `, validation ${JSON.stringify(repair.note)}`
+      : "";
     const format = formatProbability(value.descriptionFormat?.fields[field]);
     const formatSuffix = format ? ", format " + format : "";
     output(
-      `    ${field}: proposal ${action ?? "none"}, Editor ${result?.decision ?? "no decision"}${reason}, catalog ${catalog}${formatSuffix}\n`,
+      `    ${field}: proposal ${action ?? "none"}, catalog ${catalog}${reason}${formatSuffix}\n`,
     );
   }
 }
@@ -246,6 +230,21 @@ function printGroup(group: EvalGroupResult, output: Output) {
   if (group.group === "main/pipeline") {
     printMainScores(items, output);
   }
+  const repairs = items.flatMap((item) => item.output?.report?.repairs ?? []);
+  const returns = repairs.filter(({ returned }) => returned !== false);
+  if (repairs.length) {
+    const accepted = returns.filter(
+      ({ failure, revision }) => !failure && revision != null,
+    ).length;
+    const omitted = returns.filter(
+      ({ failure, revision }) => !failure && revision === null,
+    ).length;
+    const retained = returns.filter((entry) => entry.retained).length;
+    const failed = returns.length - accepted - omitted - retained;
+    output(
+      `  validation returns: ${returns.length}; accepted revisions ${accepted}; accepted omissions ${omitted}; partial retention ${retained}; failed attempts ${failed}; validator-only findings ${repairs.length - returns.length}\n`,
+    );
+  }
   for (const name of ["completion", "correction", "preservation"]) {
     const selected = items.filter((item) => item.locationGroup === name);
     if (selected.length) {
@@ -263,7 +262,7 @@ async function executeCatalogEvalCommand(args: string[]) {
   const output = (value: string) => process.stdout.write(value);
   if (args.includes("--help") || args.includes("-h")) {
     output(
-      "Usage: pnpm run catalog:eval [--all | --group GROUP | --editor-only | --location-only] [--case ID] [--model MODEL] [--repeat N] [--label LABEL]\nDefault: run each main case once. Groups: " +
+      "Usage: pnpm run catalog:eval [--all | --group GROUP | --location-only] [--case ID] [--model MODEL] [--repeat N] [--label LABEL]\nDefault: run each main case once. Groups: " +
         evalGroups.join(", ") +
         ".\nResults are saved as Mastra experiments. Inspect them in catalog:studio.\n",
     );

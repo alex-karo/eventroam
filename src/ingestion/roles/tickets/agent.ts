@@ -1,7 +1,7 @@
 import { evidencePacket } from "../../evidence/contracts";
 import { fieldAssignments, specialistChecks } from "../assignment";
 import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
-import { invokeRole } from "../invoke";
+import { invokeSpecialist } from "../invoke";
 import type { Targets } from "../general/contracts";
 import {
   editionChronology,
@@ -32,7 +32,7 @@ export function runTickets(
 ) {
   const selected = targetEditionContext(target, saved);
   const isConference = options.homeScope === "it";
-  return invokeRole({
+  return invokeSpecialist({
     ...roleInvocationOptions(options, "tickets"),
     referenceCorpus: corpus,
     role: "tickets",

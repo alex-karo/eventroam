@@ -15,10 +15,7 @@ import {
   collectSourceEvidence,
   readInitialSource,
 } from "./research/collect-stage";
-import {
-  prepareSpecialistProposals,
-  reviewPreparedProposals,
-} from "./proposal-stages";
+import { prepareSpecialistProposals } from "./proposal-stages";
 import { prepareCatalogPlan } from "./catalog-plan";
 import { initialDiagnostics } from "./stage";
 import { locationExecutionSchema } from "./roles/location/execution";
@@ -27,7 +24,6 @@ import {
   runLocationBranch,
   runSpecialistBranch,
   selectGeneralTargets,
-  workflowRoleOptions,
 } from "./workflow-roles";
 import { Mastra } from "@mastra/core/mastra";
 import type { WorkflowsStorage } from "@mastra/core/storage";
@@ -76,10 +72,8 @@ const dataSchema = z.object({
   specialists: specialistStateSchema,
   corpus: z.json().nullable(),
   prepared: z.json().nullable(),
-  editor: z.json(),
   location: locationExecutionSchema,
   researchValidation: z.json().nullable(),
-  editorValidation: z.json().nullable(),
   catalogPreparation: z.json().nullable(),
   outcome: z
     .enum(["created", "updated", "published", "unchanged", "skipped", "failed"])
@@ -378,14 +372,9 @@ export function createCatalogIngestionWorkflow(
       outputSchema: specialistResultsSchema.shape[role],
       retries: 0,
       stateSchema: stepStateSchema,
-      execute: async ({ runId, abortSignal, inputData }) => {
+      execute: async ({ runId, abortSignal }) => {
         const owned = attempt(runId);
-        const targets =
-          inputData && !("status" in inputData) && inputData.targets;
-        const selection =
-          owned.specialistContext && targets && targets.status === "continue"
-            ? { ...owned.specialistContext, targets: targets.value }
-            : null;
+        const selection = owned.specialistContext;
         const result = await (role === "location"
           ? runLocationBranch(owned, selection, abortSignal)
           : runSpecialistBranch(role, owned, selection, abortSignal));
@@ -396,39 +385,20 @@ export function createCatalogIngestionWorkflow(
     });
   const join = phaseWithSchemas(
     "assemble-proposals",
-    "Validate fixed proposals and return field errors to their owners",
+    "Assemble validated proposals and attach their evidence",
     (owned, data, signal, inputData) =>
-      prepareSpecialistProposals(
-        owned,
-        data,
-        signal,
-        owned.specialistContext,
-        inputData,
-      ),
+      prepareSpecialistProposals(owned, data, signal, inputData),
     specialistJoinInputSchema,
     stepSchema,
   );
-  const edit = phase(
-    "review-proposals",
-    "Review proposals and return disputed groups to their owners",
-    (owned, data, signal) =>
-      reviewPreparedProposals(
-        owned,
-        data,
-        workflowRoleOptions(owned, data, signal),
-      ),
-  );
   const prepareOperations = phase(
     "prepare-catalog-plan",
-    "Prepare operations from approved proposals",
+    "Prepare operations from validated proposals",
     (owned, data) => {
-      if (
-        data.editorValidation?.status !== "continue" ||
-        data.outcome === "failed"
-      ) {
+      if (data.prepared?.status !== "continue" || data.outcome === "failed") {
         return null;
       }
-      const accepted = data.editorValidation.value;
+      const accepted = data.prepared.value;
       data.catalogPreparation = prepareCatalogPlan(
         accepted,
         data.context!.catalog,
@@ -583,7 +553,6 @@ export function createCatalogIngestionWorkflow(
     .then(general)
     .parallel(specialistRoles.map(specialist))
     .then(join)
-    .then(edit)
     .then(prepareOperations)
     .then(apply)
     .then(buildReport)

@@ -14,7 +14,7 @@ export const editorWrongYearCase: RegressionCaseDefinition = {
     id: "editor-wrong-year",
     suite: "regression",
     origin: "synthetic",
-    task: "Check editor wrong year",
+    task: "Reject a ticket proposal for the wrong year",
     input: refreshInput(eventId),
     initial: {
       event: {
@@ -63,11 +63,11 @@ export const editorWrongYearCase: RegressionCaseDefinition = {
       ),
     ],
     provenance: {
-      kind: "captured-source-editor-regression",
-      note: "Reuses captured pages with controlled saved catalog state. Unavailable injects retrieval failure; clear truncates captured contact text to its office section. Editor input now uses fixed source-backed Reader passages and explicit proposal citations. Research and Reader do not call a model.",
+      kind: "captured-role-validation",
+      note: "Reuses captured pages with controlled saved catalog state. Unavailable injects retrieval failure; clear truncates captured contact text to its office section. The fixture uses fixed source-backed Reader passages and explicit proposal citations. Research and Reader do not call a model.",
     },
     roleHandoff: fixedHandoff(
-      "Captured editor-wrong-year research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract. Adapted to fixed domain roles. The Edition ticket link uses the inspected overview. The YouTube link uses the cited official URL. Fixed Reader passages are copied from source-backed artifacts from the standard-tier 2026-11-02 run. Captures: 10a5037c-f9d1-46f1-a78c-7ac924784f80:s1, 10a5037c-f9d1-46f1-a78c-7ac924784f80:s2, 10a5037c-f9d1-46f1-a78c-7ac924784f80:s3. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings; they make no new claim of complete research. No model is called for Research, Reader or the captured specialists. Editor and eligible Location still run. Legacy retrieval-gap wording was changed to describe the fixed input coverage; no new retrieval failure is asserted. Page-coverage lists are empty because these fixed inputs test Editor, not Research navigation.",
+      "Captured editor-wrong-year research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract. Adapted to fixed domain roles. The Edition ticket link uses the inspected overview. The YouTube link uses the cited official URL. Fixed Reader passages are copied from source-backed artifacts from the standard-tier 2026-11-02 run. Captures: 10a5037c-f9d1-46f1-a78c-7ac924784f80:s1, 10a5037c-f9d1-46f1-a78c-7ac924784f80:s2, 10a5037c-f9d1-46f1-a78c-7ac924784f80:s3. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings; they make no new claim of complete research. Research, Reader and captured specialist replies are fixed. The role validators and eligible Location still run. Legacy retrieval-gap wording was changed to describe the fixed input coverage; no new retrieval failure is asserted. Page-coverage lists are empty because these fixed inputs test role validation.",
       [
         {
           url: "https://www.wacken.com/",
@@ -291,7 +291,7 @@ export const editorWrongYearCase: RegressionCaseDefinition = {
               "s3-e10",
             ],
           ),
-          previousEdition: {},
+          previousEdition: null,
           currentOrNextEdition: {
             classification: setField(
               {

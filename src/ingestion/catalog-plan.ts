@@ -327,7 +327,9 @@ export function prepareCatalogPlan(
   }
   for (const slot of editionSlotNames) {
     const needsLocation =
-      !!plan[slot] && groups.some((g) => g.path === locationGroupPath(slot));
+      !!plan[slot] &&
+      !plan[slot].yearCorrectionOnly &&
+      groups.some((g) => g.path === locationGroupPath(slot));
     if (needsLocation !== !!location.slots[slot]) {
       return planInvalid(result, slot, "Location target mismatch");
     }
@@ -382,7 +384,9 @@ export function prepareCatalogPlan(
     willPublishEdition ||= outcome === "publish";
   }
   if (
-    (plan.previousEdition || plan.currentOrNextEdition) &&
+    editionSlotNames.some(
+      (slot) => plan[slot] && !plan[slot].yearCorrectionOnly,
+    ) &&
     mayPublish(event, input.republish) &&
     (willPublishEdition ||
       event?.editions.some(
@@ -542,6 +546,7 @@ function prepareEdition(
     ticketing: edition.fields.links?.tickets,
   });
   if (
+    !edition.yearCorrectionOnly &&
     mayPublish(saved, input.republish) &&
     editionRulesFor(input.homeScope ?? event?.homeScope ?? null).isPublishable(
       next,

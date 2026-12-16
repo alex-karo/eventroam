@@ -386,7 +386,7 @@ test("native apply traces retain model content while the shared store serves lat
     );
     expect(aggregate.status).toBe(200);
     expect(await aggregate.json()).toMatchObject({
-      value: 480,
+      value: 420,
       estimatedCost: 0,
       costUnit: "USD",
     });
@@ -411,7 +411,6 @@ test("native apply traces retain model content while the shared store serves lat
         "festival-tickets",
         "festival-classification",
         "festival-links",
-        "festival-editor",
         "festival-location",
       ]),
     );

@@ -3,7 +3,6 @@ import type { ScopeRequest } from "@/ingestion/scope";
 import { Mastra } from "@mastra/core/mastra";
 import { createWorkflowStorage } from "@/ingestion/runtime/workflow-storage";
 import { trackFixtureWorkflowStore } from "./workflow-stores";
-import type { ReviewDecision } from "@/ingestion/roles/editor/contracts";
 import { locationTextFields } from "@/ingestion/roles/location/contracts";
 import type { LocationInput } from "@/ingestion/roles/location/input";
 import type {
@@ -85,36 +84,6 @@ export async function fixtureTool(
   };
   return tool.execute(args, {});
 }
-export function fixtureReview(
-  {
-    reviewPaths,
-    missingGroups = [],
-  }: { reviewPaths: { path: string }[]; missingGroups?: string[] },
-  ...overrides: ReviewDecision[]
-) {
-  const decisions: Record<
-    string,
-    Omit<ReviewDecision, "path">
-  > = Object.fromEntries(
-    reviewPaths.map(({ path }) => [
-      path,
-      { decision: "approve", note: "Explicit fixture review" },
-    ]),
-  );
-  const missingReturns = [];
-  for (const { path, decision, note } of overrides) {
-    if (missingGroups.includes(path)) {
-      missingReturns.push({ path, note });
-    } else {
-      decisions[path] = { decision, note };
-    }
-  }
-  return {
-    decisions,
-    ...(missingGroups.length ? { missingReturns } : {}),
-  };
-}
-
 export function wholeNumberedPage(page: string): SegmentSelection {
   const end = Number([...page.matchAll(/^(\d+)\|/gm)].at(-1)?.[1]);
   if (!end) {
@@ -166,9 +135,6 @@ export function fixtureRoleGenerator(
         data.assignment.identityContext.requestedName ?? "Example Fest";
       result.checks = fixtureChecks(data.assignedChecks);
       return result;
-    }
-    if (role === "editor") {
-      return fixtureReview(data);
     }
     const checks = fixtureChecks(data.assignedChecks ?? []);
     if (role === "tickets") {
@@ -232,10 +198,18 @@ export function fixtureLocationPlan(input: LocationInput): LocationOutput {
     },
   };
 }
+export const approveRoleDecisions: NonNullable<
+  ResearchDependencies["scoreRoleDecisions"]
+> = async (_state, questions) => ({
+  model: "fixture",
+  scores: Object.fromEntries(Object.keys(questions).map((key) => [key, 1])),
+});
+
 export function fixtureDependencies(
   responses: Parameters<typeof fixtureRoleGenerator>[0] = {},
 ) {
   return {
+    scoreRoleDecisions: approveRoleDecisions,
     generateRole: fixtureRoleGenerator(responses),
     generateLocation: generateFixtureLocation,
     readPage: (async (url, { budget }) => {
@@ -260,6 +234,7 @@ export async function runFixtureResearch(
     deps.workflowStorage ?? createWorkflowStorage({ path: ":memory:" });
   try {
     return await runCatalogResearch(input, {
+      scoreRoleDecisions: approveRoleDecisions,
       ...deps,
       workflowStorage: storage,
     });
@@ -271,7 +246,13 @@ export async function runFixtureResearch(
 }
 export const createFixtureIngestionWorkflow: typeof createCatalogIngestionWorkflow =
   (resolve, options) => {
-    const workflow = createCatalogIngestionWorkflow(resolve, options);
+    const workflow = createCatalogIngestionWorkflow(async (...args) => {
+      const resolved = await resolve(...args);
+      return {
+        ...resolved,
+        deps: { scoreRoleDecisions: approveRoleDecisions, ...resolved.deps },
+      };
+    }, options);
     const storage = createWorkflowStorage({
       path: ":memory:",
       onFailure: workflow.historyControl.recoverHistory,

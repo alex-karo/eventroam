@@ -1,17 +1,24 @@
 import { SpanType, type AnySpan } from "@mastra/core/observability";
 import { observeTrace, traceFailure } from "../../runtime/tracing/spans";
-import type { FullOutput } from "@mastra/core/stream";
 import {
   createRoleModelRunner,
-  invokeRole,
-  type RoleConversation,
+  validateFixedRoleReply,
+  type RoleValidation,
 } from "../invoke";
 import { z } from "zod";
 import type { ResearchBudget } from "../../runtime/budget";
 import type { ResearchConfig } from "../../runtime/config";
 import type { RunObservability } from "../../runtime/observability/runtime";
 import type { GeocodingClient } from "../../tools/geocode/contracts";
-import { createGeocodingSession } from "../../tools/geocode/tool";
+import { evidencePacket, type FrozenCorpus } from "../../evidence/contracts";
+import {
+  savedSourceInstructions,
+  savedSourceLookup,
+} from "../../evidence/saved-pages";
+import {
+  createGeocodingSession,
+  type GeocodingSession,
+} from "../../tools/geocode/tool";
 import { locationOutputSchema } from "./contracts";
 import type { LocationInput } from "./input";
 import { prepareInitialGeocoding } from "./initial";
@@ -21,8 +28,15 @@ import {
   LocationValidationError,
   validateLocationReply,
 } from "./validate";
-import { emptyLocationExecution, type LocationExecution } from "./execution";
+import {
+  emptyLocationExecution,
+  locationExecutionSchema,
+  type LocationExecution,
+} from "./execution";
 import { locationFailureMessage } from "./failure";
+import { RepairFailure } from "../proposal-validation";
+import type { MaterializedLocation } from "./validate";
+import { atPath } from "../../groups";
 export { emptyLocationExecution, type LocationExecution } from "./execution";
 export type GenerateLocation = (
   prompt: string,
@@ -33,6 +47,9 @@ export type GenerateLocation = (
       query: string;
       countryCode: string | null;
     }) => Promise<unknown>;
+    searchSavedSource?: NonNullable<
+      ReturnType<typeof savedSourceLookup>
+    >["search"];
   },
 ) => Promise<unknown>;
 function validationMessage(error: unknown): string {
@@ -52,6 +69,9 @@ function locationDiagnostic(
   budget: ResearchBudget,
   signal: AbortSignal,
 ): LocationExecution["errors"][number] {
+  if (error instanceof RepairFailure) {
+    return locationExecutionSchema.shape.errors.element.parse(error.diagnostic);
+  }
   const timedOut =
     budget.remaining().durationMs <= 0 ||
     signal.reason?.name === "TimeoutError";
@@ -82,6 +102,41 @@ function locationModelConfig(config: ResearchConfig) {
         ? ("medium" as const)
         : config.reasoningEffort,
   };
+}
+
+async function generateFixedLocation(
+  generate: GenerateLocation,
+  prompt: string,
+  budget: ResearchBudget,
+  session: GeocodingSession,
+  lookup: ReturnType<typeof savedSourceLookup>,
+) {
+  budget.consumeModelCall();
+  return new Promise<unknown>((resolve, reject) => {
+    const aborted = () => reject(session.signal.reason);
+    session.signal.addEventListener("abort", aborted, { once: true });
+    generate(prompt, {
+      budget,
+      abortSignal: session.signal,
+      geocode: session.forward,
+      ...(lookup && { searchSavedSource: lookup.search }),
+    })
+      .then(resolve, reject)
+      .finally(() => session.signal.removeEventListener("abort", aborted));
+  });
+}
+
+function assertLocationComplete(
+  output: Awaited<
+    ReturnType<ReturnType<typeof createRoleModelRunner>["generate"]>
+  >,
+) {
+  if (output.finishReason === "error" && output.providerError) {
+    throw output.providerError;
+  }
+  if (output.finishReason !== "stop") {
+    throw new Error("Location response did not finish");
+  }
 }
 
 type StartGeocodingObservation = NonNullable<
@@ -129,56 +184,81 @@ function observeGeocoding(
   };
 }
 
-type CaptureLocation = (
-  conversation: RoleConversation,
-  input: LocationInput,
-  session: Pick<
-    ReturnType<typeof createGeocodingSession>,
-    "points" | "targets"
-  >,
-) => void;
-
-function captureLocationReply(
-  capture: CaptureLocation | undefined,
+async function recoverLocalityPoint(
   raw: unknown,
-  injected: boolean,
-  messages: FullOutput["messages"] | undefined,
   input: LocationInput,
-  session: ReturnType<typeof createGeocodingSession>,
-  options: {
-    instructions: string;
-    budget: ResearchBudget;
-    config: ResearchConfig;
-    tracing: RunObservability | undefined;
-  },
+  session: GeocodingSession,
 ) {
-  const { instructions, budget, config, tracing } = options;
-  if (raw != null && (injected || messages)) {
-    const history = messages;
-    capture?.(
-      {
-        raw,
-        schema: locationOutputSchema,
-        ...(history && {
-          revise: (input, signal) =>
-            invokeRole({
-              role: "location",
-              version: LOCATION_PROMPT_VERSION,
-              instructions,
-              input,
-              schema: locationOutputSchema,
-              budget,
-              config: locationModelConfig(config),
-              tracing,
-              signal,
-              messages: history,
-            }),
-        }),
-      },
-      input,
-      { points: session.points, targets: session.targets },
-    );
+  const parsed = locationOutputSchema.safeParse(raw);
+  if (!parsed.success || parsed.data.decision.status !== "ready") {
+    return raw;
   }
+  const slot = "currentOrNextEdition";
+  const target = input[slot];
+  const plan = parsed.data.decision[slot];
+  const locality = plan?.fields.locality;
+  const country = plan?.fields.countryCode;
+  if (
+    !target ||
+    target.saved ||
+    target.previousPoint ||
+    session.targets[slot]?.sourceId ||
+    session.calls >= 6 ||
+    !plan?.evidenceIds.length ||
+    plan.coordinates.action !== "keep" ||
+    locality?.action !== "set" ||
+    country?.action !== "set"
+  ) {
+    return raw;
+  }
+  const town = locality.value.toLowerCase();
+  const lookups = session.observations.filter(
+    ({ request, slots }) =>
+      request.direction === "forward" &&
+      slots.includes(slot) &&
+      request.countryCode === country.value,
+  );
+  const failed = lookups.some(
+    ({ request, result }) =>
+      request.direction === "forward" &&
+      request.query.toLowerCase().includes(town) &&
+      ((result.status === "error" && result.code === "unavailable") ||
+        (result.status === "success" &&
+          result.direction === "forward" &&
+          !result.candidates.length)),
+  );
+  const triedTown = lookups.some(
+    ({ request }) =>
+      request.direction === "forward" &&
+      request.query.split(",")[0].trim().toLowerCase() === town,
+  );
+  if ((lookups.length > 0 && !failed) || triedTown) {
+    return raw;
+  }
+  const { result, pointIds } = await session.forward({
+    query: locality.value,
+    countryCode: country.value,
+  });
+  if (result.status !== "success" || result.direction !== "forward") {
+    return raw;
+  }
+  const matches = result.candidates.flatMap((candidate, index) =>
+    candidate.objectType === "locality" &&
+    candidate.countryCode === country.value &&
+    (candidate.name ?? candidate.locality)?.toLowerCase() === town
+      ? [pointIds[index]]
+      : [],
+  );
+  if (matches.length !== 1) {
+    return raw;
+  }
+  plan.coordinates = {
+    action: "select",
+    pointId: matches[0],
+    precision: "locality",
+    reason: "The confirmed town matched the forward locality result.",
+  };
+  return parsed.data;
 }
 
 export async function resolveLocation(
@@ -188,10 +268,11 @@ export async function resolveLocation(
   deps: {
     generateLocation?: GenerateLocation;
     geocodingClient?: GeocodingClient;
+    savedCorpus?: FrozenCorpus;
   } = {},
   tracing?: RunObservability,
   abortSignal?: AbortSignal,
-  capture?: CaptureLocation,
+  validation?: RoleValidation,
 ): Promise<LocationExecution> {
   const execution = emptyLocationExecution();
   execution.status = "failed";
@@ -213,39 +294,93 @@ export async function resolveLocation(
       observeGeocoding(tracing, span, direction, origin),
   });
   const runner = createRoleModelRunner(tracing);
-  let messages: FullOutput["messages"] | undefined;
 
   try {
     await prepareInitialGeocoding(input, session);
     session.signal.throwIfAborted();
     budget.assertTime();
-    const instructions = getLocationInstructions(input.homeScope === "it");
+    const lookup = savedSourceLookup(
+      deps.savedCorpus,
+      "location",
+      session.signal,
+    );
+    const prepare = async (raw: unknown) => {
+      session.signal.throwIfAborted();
+      budget.assertTime();
+      if (lookup?.evidence.length && deps.savedCorpus) {
+        execution.supplementalEvidence = lookup.evidence;
+        input = {
+          ...input,
+          evidence: [
+            ...input.evidence,
+            ...evidencePacket(
+              { ...deps.savedCorpus, evidence: lookup.evidence },
+              ["location"],
+            ).evidence,
+          ],
+        };
+      }
+      const proposal = await recoverLocalityPoint(raw, input, session);
+      session.signal.throwIfAborted();
+      budget.assertTime();
+      return proposal;
+    };
+    const prepareValidation = async (raw: unknown) => {
+      const proposal = await prepare(raw);
+      if (atPath(proposal, "decision.status") === "rejected") {
+        const { decision } = locationOutputSchema.parse(proposal);
+        if (decision.status === "rejected") {
+          throw new RepairFailure({
+            code: "location_rejected",
+            stage: "location",
+            message: decision.reason,
+          });
+        }
+      }
+      return { raw: proposal, location: { input, session } };
+    };
+    const rules = getLocationInstructions(input.homeScope === "it");
+    const instructions = lookup
+      ? `${rules}\n${savedSourceInstructions("location")}`
+      : rules;
     const prompt = JSON.stringify({
       ...input,
+      ...(lookup && { savedSources: lookup.sourceFiles }),
       prepared: session.observations,
       points: [...session.points.values()],
       targetPoints: session.targets,
       remainingCalls: 6 - session.calls,
       remaining: budget.remaining(),
     });
+    let accepted;
     if (deps.generateLocation) {
-      budget.consumeModelCall();
       execution.modelResponse = {
         text: null,
-        object: await new Promise<unknown>((resolve, reject) => {
-          const aborted = () => reject(session.signal.reason);
-          session.signal.addEventListener("abort", aborted, { once: true });
-          deps.generateLocation!(prompt, {
-            budget,
-            abortSignal: session.signal,
-            geocode: session.forward,
-          })
-            .then(resolve, reject)
-            .finally(() =>
-              session.signal.removeEventListener("abort", aborted),
-            );
-        }),
+        object: await generateFixedLocation(
+          deps.generateLocation,
+          prompt,
+          budget,
+          session,
+          lookup,
+        ),
       };
+      if (validation) {
+        const { raw, location } = await prepareValidation(
+          execution.modelResponse.object,
+        );
+        accepted = await validateFixedRoleReply(
+          validation,
+          {
+            raw,
+            schema: locationOutputSchema,
+            instructions,
+            input: prompt,
+            supplementalEvidence: execution.supplementalEvidence,
+          },
+          session.signal,
+          location,
+        );
+      }
     } else {
       const output = await runner.generate({
         role: "location",
@@ -255,37 +390,37 @@ export async function resolveLocation(
         schema: locationOutputSchema,
         budget,
         config: locationModelConfig(config),
-        steps: 8,
+        steps: 8 + (lookup?.maxLookups ?? 0),
         parentSpan: span,
         log: tracing?.log,
-        tools: { geocode: session.tool },
+        tools: {
+          geocode: session.tool,
+          ...(lookup && { searchSavedSource: lookup.tool }),
+        },
         recoverRaw: true,
+        ...(validation && {
+          liveValidation: {
+            role: validation,
+            supplementalEvidence: lookup?.evidence,
+            prepare: prepareValidation,
+            prepareRevision: (raw) => recoverLocalityPoint(raw, input, session),
+          },
+        }),
       });
       execution.modelResponse = output.modelResponse;
-      if (output.finishReason === "error" && output.providerError) {
-        throw output.providerError;
-      }
-      if (output.finishReason !== "stop") {
-        throw new Error("Location response did not finish");
-      }
-      messages = output.messages;
+      accepted = output.accepted;
+      assertLocationComplete(output);
     }
-    session.signal.throwIfAborted();
-    budget.assertTime();
-    captureLocationReply(
-      capture,
-      execution.modelResponse.object,
-      !!deps.generateLocation,
-      messages,
-      input,
-      session,
-      { instructions, budget, config, tracing },
-    );
-    const validated = validateLocationReply(
-      execution.modelResponse.object,
-      input,
-      session,
-    );
+    if (accepted) {
+      execution.materialized = accepted.output as MaterializedLocation;
+      if (accepted.responseFailed) {
+        execution.responseFailed = true;
+      }
+      execution.status = "success";
+      return execution;
+    }
+    const proposal = await prepare(execution.modelResponse.object);
+    const validated = validateLocationReply(proposal, input, session);
     if (validated.status === "rejected") {
       execution.status = "rejected";
       execution.errors.push({
@@ -298,7 +433,11 @@ export async function resolveLocation(
     execution.materialized = validated.materialized;
     execution.status = "success";
   } catch (error) {
-    execution.errors.push(locationDiagnostic(error, budget, session.signal));
+    const diagnostic = locationDiagnostic(error, budget, session.signal);
+    if (diagnostic.code === "location_rejected") {
+      execution.status = "rejected";
+    }
+    execution.errors.push(diagnostic);
   } finally {
     observeTrace(tracing, span, {
       name: "resolve-location",

@@ -1,4 +1,4 @@
-export const READER_PROMPT_VERSION = "source-reader-v56";
+export const READER_PROMPT_VERSION = "source-reader-v59";
 
 export const readerInstructions = `## Scope
 
@@ -76,6 +76,7 @@ export const readerInstructions = `## Scope
 
 ### Classification
 
+- Use classification for statements that identify the type of an Event, even without programme details. Also use identity when the statement identifies the Event. If a statement gives a type for several distinct Events, keep the text that identifies which Events it applies to.
 - For classification, retain passages that name programme types or genres, describe the music of programme acts, describe substantial programme activities, or establish where the main programme takes place.
 - Tag substantial programme activities for both classification and description.
 - Keep the relevant passage and its Edition context.
@@ -84,6 +85,7 @@ export const readerInstructions = `## Scope
 ### Tickets
 
 - Tickets means admission and mandatory fees, duration, eligibility, concessions, availability and refund conditions.
+- If a ticket passage names a town as the destination for attending this Edition, tag the same evidence item with both tickets and location. Keep the destination and the text that identifies the Edition or pass together. A town found only in the Event name does not count.
 - Preserve admission-and-camping packages.
 - Payment plans and their schedules are outside ticket extraction.
 - Retain an independently stated full admission price, but do not calculate it from payments.
@@ -93,6 +95,7 @@ export const readerInstructions = `## Scope
 ### Location and status
 
 - Location includes festival town, venue, address, travel destinations and coordinates, including inside other factual blocks.
+- Keep a travel destination for the programme with the adjacent Edition text.
 - Distinguish grounds from offices and other years.
 - Keep the latest completed festival and current announcement distinguishable.
 - Keep conflicting metadata and body facts with brief uncertainty; several dated Editions are not inherently a contradiction.

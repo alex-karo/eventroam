@@ -182,19 +182,26 @@ export function researchStatus(
 }
 
 export function editionSlots(
-  { data }: ResearchContext,
+  { data, report }: ResearchContext,
   previous: string | null,
   next: string | null,
 ) {
+  const { previousEdition, currentOrNextEdition } = report.scopeResults.targets;
   return [
     check(
       "research.previousEdition",
-      data !== null && (data.previousEdition?.key ?? null) === previous,
+      data !== null &&
+        (previousEdition.status === "resolved"
+          ? previousEdition.editionKey
+          : null) === previous,
       `previousEdition=${previous}`,
     ),
     check(
       "research.currentOrNextEdition",
-      data !== null && (data.currentOrNextEdition?.key ?? null) === next,
+      data !== null &&
+        (currentOrNextEdition.status === "resolved"
+          ? currentOrNextEdition.editionKey
+          : null) === next,
       `currentOrNextEdition=${next}`,
     ),
   ];
@@ -206,24 +213,42 @@ export function editionByKey(data: ResearchContext["data"], key: string) {
   );
 }
 
-/** Resolve a selected target without requiring a proposal for an unchanged date. */
-export function selectedEditionDates(context: ResearchContext, key: string) {
-  const selected = editionByKey(context.data, key);
-  if (!selected) {
+/** Use the validated target and planned dates. The first reply can be stale. */
+export function selectedEditionDates(
+  { item, report }: ResearchContext,
+  key: string,
+) {
+  if (
+    !Object.values(report.scopeResults.targets).some(
+      (target) => target.status === "resolved" && target.editionKey === key,
+    )
+  ) {
     return undefined;
   }
-  if (selected.dates !== undefined) {
-    return selected.dates;
-  }
-  const saved = context.item.initial.event.editions.find(
+  const saved = item.initial.event.editions.find(
     (edition) => edition.editionKey === key,
   );
-  return saved?.startsOn && saved.endsOn
+  const operation = report.operations.find(
+    (op) =>
+      (op.kind === "createEdition" && op.data.editionKey === key) ||
+      (op.kind === "updateEdition" && op.id === saved?.id),
+  );
+  const planned =
+    operation?.kind === "createEdition" || operation?.kind === "updateEdition"
+      ? operation.data
+      : undefined;
+  const startsOn =
+    planned?.startsOn === undefined ? saved?.startsOn : planned.startsOn;
+  const endsOn = planned?.endsOn === undefined ? saved?.endsOn : planned.endsOn;
+  if (planned?.startsOn === null && planned.endsOn === null) {
+    return { value: null };
+  }
+  return startsOn && endsOn
     ? {
         value: {
-          startsOn: saved.startsOn,
-          endsOn: saved.endsOn,
-          state: saved.dateState ?? "confirmed",
+          startsOn,
+          endsOn,
+          state: planned?.dateState ?? saved?.dateState ?? "confirmed",
         },
       }
     : undefined;
