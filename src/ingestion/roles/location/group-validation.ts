@@ -49,7 +49,12 @@ export function locationSemanticRules(
   return [localityRule, venueRule];
 }
 
-function fitsSavedLocalityPoint(
+const keepAfterRejection = {
+  action: "keep" as const,
+  reason: "Preserve the saved value after a location validation failure.",
+};
+
+function fitsSavedLocality(
   fields: LocationSlot["fields"],
   saved: LocationTarget["saved"],
 ) {
@@ -58,17 +63,44 @@ function fitsSavedLocalityPoint(
     "administrativeArea",
     "countryCode",
   ] as const;
-  return (
-    saved?.latitude == null ||
-    placeFields.every((field) => {
-      const action = fields[field];
-      return (
-        action.action === "keep" ||
-        (action.action === "set" &&
-          (!saved[field] || saved[field] === action.value))
-      );
-    })
-  );
+  return placeFields.every((field) => {
+    const action = fields[field];
+    return (
+      action.action === "keep" ||
+      (action.action === "set" &&
+        (!saved?.[field] || saved[field] === action.value))
+    );
+  });
+}
+
+function retainedLocationFields(
+  proposal: LocationSlot["fields"],
+  failed: ReadonlySet<string>,
+  saved: LocationTarget["saved"],
+  input: LocationInput,
+): LocationSlot["fields"] {
+  const { countryCode, locality, administrativeArea, venueName, venueAddress } =
+    proposal;
+  const retainBoundCountry =
+    !saved?.countryCode &&
+    input.homeScope !== "it" &&
+    countryCode.action === "set" &&
+    countryCode.value === input.countryBaseline;
+  const compatibleLocality = fitsSavedLocality(proposal, saved);
+  const hasSavedPoint = saved?.latitude != null;
+  const localityApproved =
+    !failed.has(localityRule.id) && (!hasSavedPoint || compatibleLocality);
+  const venueApproved =
+    !failed.has(venueRule.id) && !hasSavedPoint && compatibleLocality;
+  return {
+    venueName: keepAfterRejection,
+    venueAddress: keepAfterRejection,
+    locality: keepAfterRejection,
+    administrativeArea: keepAfterRejection,
+    countryCode: retainBoundCountry ? countryCode : keepAfterRejection,
+    ...(venueApproved && { venueName, venueAddress }),
+    ...(localityApproved && { locality, administrativeArea, countryCode }),
+  };
 }
 
 export function retainedLocationChange(
@@ -85,7 +117,10 @@ export function retainedLocationChange(
     return;
   }
   const input = ctx.location?.input;
-  const target = input?.[group.target];
+  if (!input) {
+    return;
+  }
+  const target = input[group.target];
   if (!target) {
     return;
   }
@@ -94,34 +129,19 @@ export function retainedLocationChange(
     return;
   }
   const slot = parsed.data;
-  const { countryCode, locality, administrativeArea } = slot.fields;
-  const keep = {
-    action: "keep" as const,
-    reason: "Preserve the saved value after a location validation failure.",
-  };
-  const retainBoundCountry =
-    !target.saved?.countryCode &&
-    input?.homeScope !== "it" &&
-    countryCode.action === "set" &&
-    countryCode.value === input?.countryBaseline;
-  const localityApproved =
-    !failed.has(localityRule.id) &&
-    fitsSavedLocalityPoint(slot.fields, target.saved);
-  const fields: LocationSlot["fields"] = {
-    venueName: keep,
-    venueAddress: keep,
-    locality: keep,
-    administrativeArea: keep,
-    countryCode: retainBoundCountry ? countryCode : keep,
-    ...(localityApproved && { locality, administrativeArea, countryCode }),
-  };
+  const fields = retainedLocationFields(
+    slot.fields,
+    failed,
+    target.saved,
+    input,
+  );
   if (locationTextFields.every((field) => fields[field].action === "keep")) {
     return;
   }
   return {
     ...slot,
     fields,
-    coordinates: keep,
+    coordinates: keepAfterRejection,
     unresolved: slot.unresolved.filter(({ field }) => field !== "coordinates"),
   };
 }

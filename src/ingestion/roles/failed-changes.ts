@@ -82,7 +82,11 @@ export function retainedChange(
       : retained;
   }
   if (group.field === "classification") {
-    return retainedClassificationChange(group, proposal, failed, ctx);
+    const retained = retainedClassificationChange(group, proposal, failed, ctx);
+    return retained &&
+      keepsClassificationChanges(group, approved, retained, ctx)
+      ? retained
+      : approved;
   }
 }
 

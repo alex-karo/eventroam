@@ -347,24 +347,30 @@ export class ProposalRepairs {
       );
     }
     const result = validateGeneral(checkedGeneralTargets(reply.raw), ctx);
-    if (result.status !== "continue") {
-      return result;
+    if (result.status === "continue") {
+      this.applyRejectedScheduleGroups(result.value, ctx);
     }
-    const value: ValidatedTargets & PlanDiagnostics = result.value;
+    return result;
+  }
+
+  private applyRejectedScheduleGroups(
+    value: ValidatedTargets,
+    { input, savedEvent }: RepairContext,
+  ) {
     const rejectedPaths = this.rejectedPaths;
-    const assigned = assignedGroups(scope, value);
+    const rejectedBySlot = Map.groupBy(
+      assignedGroups(input.effectiveScope ?? input.scope, value).filter(
+        (group) => group.temporal && rejectedPaths.has(group.path),
+      ),
+      ({ target }) => target,
+    );
     for (const slot of editionSlotNames) {
       const target = value[slot];
-      const rejected = assigned.filter(
-        (group) =>
-          group.target === slot &&
-          group.temporal &&
-          rejectedPaths.has(group.path),
-      );
-      if (!target || !rejected.length) {
+      const rejected = rejectedBySlot.get(slot);
+      if (!target || !rejected) {
         continue;
       }
-      const saved = ctx.savedEvent?.editions.find(
+      const saved = savedEvent?.editions.find(
         ({ editionKey }) => editionKey === target.editionKey,
       );
       const { year, dates } = target.fields;
@@ -385,7 +391,6 @@ export class ProposalRepairs {
         value.currentAnnouncementOutcome = "unclear";
       }
     }
-    return { status: "continue", value };
   }
 
   private async checkGeneral(

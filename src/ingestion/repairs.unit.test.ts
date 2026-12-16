@@ -1288,37 +1288,51 @@ it.each([
   }
 });
 
-it("keeps the festival and topic when a disputed genre repeats", async () => {
-  const score = vi.fn<DecisionScorer>(async (_state, questions) => ({
-    model: decisionModel,
-    scores: Object.fromEntries(
-      Object.keys(questions).map((key) => [
-        key,
-        key.includes(".genres.add.") ? 0 : 1,
-      ]),
-    ),
-  }));
-  const f = fixture(undefined, score);
-  const change = set({
-    eventType: "festival",
-    topics: ["music"],
-    genres: ["metal"],
-  });
-  const raw = {
-    ...diagnostics,
-    previousEdition: null,
-    currentOrNextEdition: { classification: change },
-  };
-  const revise = f.capture("classification", raw, raw);
-  const { classification } = await f.validate();
-  expect(classification?.currentOrNextEdition?.classification?.value).toEqual([
-    f.f.existingTerm("event_type", "festival").id,
-    f.f.existingTerm("topic", "music").id,
-  ]);
-  expect(f.repairs.records[0].note).toContain("metal");
-  expect(revise).toHaveBeenCalledOnce();
-  expect(score).toHaveBeenCalledOnce();
-});
+it.each(["repeated genre", "changed score"] as const)(
+  "keeps accepted classification terms after an unsuccessful repair: %s",
+  async (kind) => {
+    const changed = kind === "changed score";
+    const score = vi.fn<DecisionScorer>(async (state, questions) => ({
+      model: decisionModel,
+      scores: Object.fromEntries(
+        Object.keys(questions).map((key) => [
+          key,
+          key.includes(
+            state.output.includes('"rock"')
+              ? ".eventType.add."
+              : ".genres.add.",
+          )
+            ? 0
+            : 1,
+        ]),
+      ),
+    }));
+    const f = fixture(undefined, score);
+    const terms = { eventType: "festival", topics: ["music"] };
+    const answer = (genre: string) => ({
+      ...diagnostics,
+      previousEdition: null,
+      currentOrNextEdition: {
+        classification: set({ ...terms, genres: [genre] }),
+      },
+    });
+    const revise = f.capture(
+      "classification",
+      answer("metal"),
+      answer(changed ? "rock" : "metal"),
+    );
+    const { classification } = await f.validate();
+    expect(classification?.currentOrNextEdition?.classification?.value).toEqual(
+      [
+        f.f.existingTerm("event_type", "festival").id,
+        f.f.existingTerm("topic", "music").id,
+      ],
+    );
+    expect(f.repairs.records[0].note).toContain("metal");
+    expect(revise).toHaveBeenCalledTimes(changed ? 2 : 1);
+    expect(score).toHaveBeenCalledTimes(changed ? 2 : 1);
+  },
+);
 
 it("keeps the full pass and base price when the specialist omits an available day pass", async () => {
   const acceptedChecks = new Set([

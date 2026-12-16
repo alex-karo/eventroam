@@ -971,6 +971,63 @@ it.each(["valid", "fixed in round three", "invalid at the limit"] as const)(
   },
 );
 
+it.each([null, "Loures"])(
+  "keeps a confirmed venue when a rejected town does not conflict with the saved town (%s)",
+  async (savedLocality) => {
+    const f = fixture("Example Fest runs 1–3 July 2027 at Example Hall.");
+    f.f.edition(f.event, {
+      editionKey: "2027",
+      editionYear: 2027,
+      countryCode: "PT",
+      locality: savedLocality,
+    });
+    const { run, requests } = f.model("location", (body) => {
+      const answer = fixtureLocationPlan(
+        providerPrompt(requests[0]) as LocationInput,
+      );
+      if (answer.decision.status !== "ready") {
+        throw new Error("Missing Location");
+      }
+      const slot = answer.decision.currentOrNextEdition!;
+      slot.fields.venueName = {
+        action: "set",
+        value: "Example Hall",
+        reason: "The source identifies the festival venue.",
+      };
+      slot.fields.locality = {
+        action: "set",
+        value: "Lisbon",
+        reason: "The proposal places the venue in Lisbon.",
+      };
+      slot.evidenceIds = ["s1-e1"];
+      return reply(body, answer);
+    });
+    const localityRule = `${locationPath}.edition-locality`;
+    const scoreRoleDecisions = vi.fn<
+      NonNullable<ResearchDependencies["scoreRoleDecisions"]>
+    >(async (_state, questions) => {
+      const result = approveDecisionQuestions(questions);
+      if (localityRule in questions) {
+        result.scores[localityRule] = 0;
+      }
+      return result;
+    });
+
+    const report = await run({ scoreRoleDecisions });
+    expect(report.errors).toEqual([]);
+    expect(
+      scoreRoleDecisions.mock.calls.filter(
+        ([, questions]) => localityRule in questions,
+      ),
+    ).toHaveLength(1);
+    expect(f.saved().editions[0]).toMatchObject({
+      venueName: savedLocality ? null : "Example Hall",
+      locality: savedLocality,
+      latitude: null,
+    });
+  },
+);
+
 it("looks up the town when a Location repair first supplies it", async () => {
   const f = fixture("Example Fest runs 1–3 July 2027 in Loures, Portugal.");
   const { run, requests } = f.model("location", (body, index, prompt) => {
