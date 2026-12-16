@@ -126,6 +126,7 @@ export type EvalOptions = EvalSelection & {
   model?: string;
   label?: string;
   repeat?: number;
+  serial?: boolean;
 };
 
 export type EvalCaseOutput = {
@@ -482,7 +483,7 @@ export async function runCatalogEvals(options: EvalOptions = {}) {
         name,
         metadata: { ...metadata, ...ready.definition.metadata },
         scorers,
-        maxConcurrency: 3,
+        maxConcurrency: options.serial ? 1 : 3,
         beforeAll: (args) => {
           experimentId = args.experimentId;
         },

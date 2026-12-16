@@ -21,6 +21,7 @@ If the eval records logs or traces, check the [DuckDB prerequisites](#usage-and-
 ```sh
 pnpm run catalog:eval
 pnpm run catalog:eval --all
+pnpm run catalog:eval --all --serial
 pnpm run catalog:eval --group regression/pipeline
 pnpm run catalog:eval --case wacken-add
 pnpm run catalog:eval --group regression/validation
@@ -43,7 +44,7 @@ Cases form six separate experiment groups. Use CLI help for the current selectio
 | `regression/reader` | Full-page extraction, literal binding and evidence context |
 | `regression/classification` | Direct Edition classification and both festival descriptions |
 
-Use repeated `--group GROUP` or `--case ID` flags for a selection. A case selection without a mode flag can span groups. Use one of `--all`, `--group`, or `--location-only`; an incompatible case selection fails before provider setup. `--repeat N` accepts 1–20 and applies equally to all selected cases. Location retains separate completion, correction, and preservation summaries. Its positive cases require the declared changes; keep-only output cannot pass them. The provider adapter tests cover raw Geoapify parsing; eval fixtures cover normalized client responses.
+Use repeated `--group GROUP` or `--case ID` flags for a selection. A case selection without a mode flag can span groups. Use one of `--all`, `--group`, or `--location-only`; an incompatible case selection fails before provider setup. `--repeat N` accepts 1–20 and applies equally to all selected cases. `--serial` runs one case at a time. Each case uses the normal workflow. Location retains separate completion, correction, and preservation summaries. Its positive cases require the declared changes; keep-only output cannot pass them. The provider adapter tests cover raw Geoapify parsing; eval fixtures cover normalized client responses.
 
 ### Model settings
 
