@@ -2,9 +2,13 @@ import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import type { FrozenCorpus } from "../../evidence/contracts";
 import { atPath, record, setPath, type ProposalGroup } from "../../groups";
+import type { Repair } from "../../repairs";
+import type { FailedChange } from "../failed-changes";
 import {
   checkGroups,
+  finding,
   validateProposalBoundary,
+  type GroupIssue,
   type GroupValidationInput,
 } from "../proposal-validation";
 import type { SemanticRule } from "../semantic-validation";
@@ -166,7 +170,7 @@ function ticketPrice({
   return JSON.stringify([label.toLowerCase(), amount, currency]);
 }
 
-export function filterRepeatedTicketPrices(
+function filterRepeatedTicketPrices(
   proposal: unknown,
   failed: ReadonlySet<string> | undefined,
   approved: unknown,
@@ -315,6 +319,47 @@ export function mergeApprovedTickets(
       basePrice: kept.value.basePrice ?? value.basePrice,
     },
   };
+}
+
+export function applyTicketRevision(
+  merged: unknown,
+  { group, entry }: Repair,
+  corpus: FrozenCorpus,
+  previous?: FailedChange,
+): GroupIssue | undefined {
+  const change = mergeApprovedTickets(
+    previous?.retained,
+    entry.revision,
+    corpus,
+  );
+  const filtered = filterRepeatedTicketPrices(
+    change,
+    previous?.ticketPrices,
+    previous?.retained,
+    entry.original,
+  );
+  if (filtered === null) {
+    return {
+      group,
+      kind: "repeat",
+      rule: "The revision repeats an offer price that failed the seller's sale-period check and contains no other correction.",
+    };
+  }
+  setPath(merged, group.rawPath, filtered ?? change ?? undefined);
+}
+
+export function markUnfinishedTickets(
+  raw: unknown,
+  path: string,
+  retained: unknown,
+) {
+  const check = finding(raw, path);
+  if (check) {
+    check.finding = "unfinished";
+    check.explanation = retained
+      ? "Kept the supported ticket details. Some proposed prices or terms did not pass validation."
+      : "No proposed ticket block passed validation.";
+  }
 }
 
 export function validateTicketsReply(options: GroupValidationInput) {

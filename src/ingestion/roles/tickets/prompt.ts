@@ -1,4 +1,10 @@
 import {
+  evidencePacket,
+  topics,
+  type FrozenCorpus,
+} from "../../evidence/contracts";
+import { replyReferences } from "../proposal-validation";
+import {
   boundary,
   observedTicketOfferRule,
   returnInstructions,
@@ -7,6 +13,23 @@ import {
 } from "../prompts";
 
 export const TICKETS_PROMPT_VERSION = "current-tickets-v65";
+
+export function ticketRepairContext(
+  currentDate: string,
+  corpus: FrozenCorpus,
+  originals: unknown[],
+) {
+  const ids = new Set(
+    originals.flatMap((original) => replyReferences(original, "evidenceIds")),
+  );
+  const evidence = corpus.evidence.filter(({ id }) => ids.has(id));
+  return {
+    currentDate,
+    priceInstructions:
+      "Use the price table, buyer eligibility and seller cutoff for this date. Cite both the offer and the applicable sale period when the seller gives a cutoff. Return only new or corrected offers and any previously unapproved base price. Use [] for variants or null for basePrice when that part has no changes. The validator keeps the approved offers and base price.",
+    citedPassages: evidencePacket({ ...corpus, evidence }, topics).evidence,
+  };
+}
 
 const currencyRules = `## Currency
 

@@ -8,6 +8,9 @@ import {
 
 export const GENERAL_PROMPT_VERSION = "general-facts-v67";
 
+export const generalSelectionRepairInstruction =
+  "A requested Edition slot includes its assigned General fields and checks. When you select an Edition, include the supported changes for its assigned fields. An Edition key does not set the programme year.";
+
 const selectionChecks = `## Assigned checks
 
 - When an assigned Edition slot is null, use its selection check to explain why it is empty. Cite supporting evidence when available. Describe any concrete conflict or unclear candidate there.

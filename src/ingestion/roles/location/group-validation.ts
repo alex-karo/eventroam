@@ -54,6 +54,18 @@ const keepAfterRejection = {
   reason: "Preserve the saved value after a location validation failure.",
 };
 
+export function rejectedLocationSlot() {
+  const reason = "The returned group did not pass validation";
+  return {
+    fields: Object.fromEntries(
+      locationTextFields.map((field) => [field, { action: "keep", reason }]),
+    ),
+    coordinates: { action: "keep", reason },
+    evidenceIds: [],
+    unresolved: [],
+  };
+}
+
 function fitsSavedLocality(
   fields: LocationSlot["fields"],
   saved: LocationTarget["saved"],

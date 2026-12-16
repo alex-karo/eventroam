@@ -1,3 +1,8 @@
+import type { RepairRound } from "../repairs";
+import type { FailedChange } from "./failed-changes";
+import { generalSelectionRepairInstruction } from "./general/prompt";
+import { locationRepairInstruction } from "./location/prompt";
+import { ticketRepairContext } from "./tickets/prompt";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { conferenceRules } from "./conference-rules";
 import type { CatalogResearchInput } from "../contracts";
@@ -225,4 +230,47 @@ export function specialistChecks(
     );
   }
   return [...new Set(groups.map(({ check }) => check))];
+}
+
+export function repairInput(
+  { owner, repairs, ctx }: RepairRound,
+  failed: ReadonlyMap<string, FailedChange>,
+) {
+  const instructions = [
+    "Use the normal role response format. Update only the assigned fields and their checks. To withdraw a change, leave its value empty and explain why in its check or in an open question with the exact field path.",
+  ];
+  if (owner === "location") {
+    instructions.push(locationRepairInstruction);
+  }
+  if (repairs.some(({ group }) => group.field === "selection")) {
+    instructions.push(generalSelectionRepairInstruction);
+  }
+  const input = {
+    instructions: instructions.join(" "),
+    assignment: repairs.map(
+      ({ group: { path, rawPath, required, instruction } }) => ({
+        path,
+        field: rawPath,
+        required: required ?? true,
+        ...(instruction !== undefined && { instruction }),
+      }),
+    ),
+    groups: repairs.map(({ entry: { path, note, original } }) => {
+      const approved =
+        (owner === "tickets" || owner === "location") &&
+        failed.get(path)?.retained;
+      return { path, note, original, ...(approved ? { approved } : {}) };
+    }),
+  };
+  if (owner !== "tickets") {
+    return input;
+  }
+  return {
+    ...input,
+    ...ticketRepairContext(
+      ctx.currentDate,
+      ctx.corpus,
+      repairs.map(({ entry }) => entry.original),
+    ),
+  };
 }

@@ -2,6 +2,9 @@ import { returnInstructions } from "../prompts";
 
 export const LOCATION_PROMPT_VERSION = "catalog-location-v62";
 
+export const locationRepairInstruction =
+  "Return the requested Location slot with any applicable keep actions and open questions. Copy the set or clear text actions from approved fields. You can revise keep actions.";
+
 const festivalNewTargets = `## New targets
 
 - If target.saved is null, all target fields start absent: set each supported text value explicitly, including countryCode. countryBaseline is the bound saved country of this same Event.

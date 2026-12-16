@@ -12,9 +12,9 @@ import {
   fixtureDependencies,
   fixtureLocationPlan,
   fixtureTargets,
+  fixtureUrl as sourceUrl,
   runFixtureResearch,
   set,
-  wholeNumberedPage,
 } from "@/test/ingestion";
 import {
   modelReply,
@@ -25,13 +25,11 @@ import {
 } from "@/test/ingestion-provider";
 import type { ResearchDependencies } from "./contracts";
 import { topics } from "./evidence/contracts";
-import { segmentPage, type SegmentSelection } from "./evidence/segments";
-import type { LocationInput } from "./roles/location/input";
+import { segmentPage } from "./evidence/segments";
 import type { Role } from "./roles/invoke";
 import { DEFAULT_RESEARCH_LIMITS } from "./runtime/budget";
 import { decisionModel, scoreDecisions } from "./runtime/openrouter-decisions";
 
-const sourceUrl = "https://example.org/";
 const ticketsPath = "currentOrNextEdition.fields.tickets";
 const locationPath = "currentOrNextEdition.fields.location";
 const marker = "PRIVATE_GEOCODE_TOOL_CALL";
@@ -44,15 +42,16 @@ function reply(body: ProviderRequest, value: unknown) {
   );
 }
 
-function tickets(block: unknown, unresolved: unknown[] = []) {
+function tickets(block: unknown) {
   return {
     currentOrNextEdition: { tickets: block },
-    checks: fixtureChecks(["currentOrNextEdition.fields.tickets"]),
-    unresolved,
+    checks: fixtureChecks([ticketsPath]),
+    unresolved: [],
   };
 }
 
-function price(amount: number, currency: "DKK" | "EUR") {
+function price(amount: number) {
+  const currency = "EUR";
   return set({
     variants: [{ label: "Full pass", amount, currency }],
     basePrice: {
@@ -75,8 +74,7 @@ type Handler = (
   body: ProviderRequest,
   index: number,
   prompt: ReturnType<typeof providerPrompt>,
-  signal?: AbortSignal | null,
-) => Response | Promise<Response>;
+) => Response;
 
 beforeEach(async () => {
   const sourceDirectory = await mkdtemp(join(tmpdir(), "eventroam-repair-"));
@@ -89,13 +87,7 @@ beforeEach(async () => {
   };
 });
 
-function fixture(
-  page: string,
-  {
-    name = "Example Fest",
-    selection,
-  }: { name?: string; selection?: SegmentSelection } = {},
-) {
+function fixture(page: string, name = "Example Fest", selection?: number) {
   const { client } = testDatabase();
   const f = testFixtures(client);
   const event = f.event({ canonicalName: name });
@@ -114,40 +106,27 @@ function fixture(
     actor: "test",
     dryRun: false,
   };
-  function model(
-    nativeRole: Role | readonly Role[],
-    handler: Handler,
-    answers: Parameters<typeof fixtureDependencies>[0] = {},
-  ) {
-    const defaults = fixtureDependencies({
-      reader: async (_role: Role, prompt: string) => ({
-        overview: name,
-        coverage: { found: [], notPublished: [] },
-        topics,
-        statedYears: [],
-        limitations: [],
-        evidence: [
-          {
-            quote: selection ?? wholeNumberedPage(JSON.parse(prompt).page),
-            topics,
-          },
-        ],
-      }),
-      ...answers,
-    });
-    const nativeRoles =
-      typeof nativeRole === "string" ? [nativeRole] : nativeRole;
+  function model(nativeRole: Role, handler: Handler) {
+    const defaults = fixtureDependencies(
+      selection !== undefined
+        ? {
+            reader: {
+              overview: name,
+              coverage: { found: [], notPublished: [] },
+              topics,
+              statedYears: [],
+              limitations: [],
+              evidence: [{ quote: selection, topics }],
+            },
+          }
+        : {},
+    );
     const requests: ProviderRequest[] = [];
     vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as ProviderRequest;
-      expect(nativeRoles).toContain(providerRole(body));
+      expect(providerRole(body)).toBe(nativeRole);
       requests.push(body);
-      return handler(
-        body,
-        requests.length - 1,
-        providerPrompt(body),
-        init?.signal,
-      );
+      return handler(body, requests.length - 1, providerPrompt(body));
     });
     const deps: ResearchDependencies = {
       client,
@@ -164,18 +143,17 @@ function fixture(
       }),
       generateRoles: Object.fromEntries(
         roles
-          .filter((role) => !nativeRoles.includes(role))
+          .filter((role) => role !== nativeRole)
           .map((role) => [role, defaults.generateRole]),
       ),
-      generateLocation: nativeRoles.includes("location")
-        ? undefined
-        : defaults.generateLocation,
+      generateLocation:
+        nativeRole === "location" ? undefined : defaults.generateLocation,
     };
     return {
       deps,
       requests,
-      run: (overrides?: Partial<ResearchDependencies>, dryRun = false) =>
-        runFixtureResearch({ ...input, dryRun }, { ...deps, ...overrides }),
+      run: (overrides?: Partial<ResearchDependencies>) =>
+        runFixtureResearch(input, { ...deps, ...overrides }),
     };
   }
   return {
@@ -345,11 +323,6 @@ it.each(["confirmed", "provisional"] as const)(
     const targets = fixtureTargets(f.event.id);
     const target = targets.currentOrNextEdition!;
     const datePath = "currentOrNextEdition.fields.dates";
-    const correctedDates = set({
-      startsOn: "2027-07-01",
-      endsOn: "2027-07-03",
-      state: "confirmed",
-    });
     const { run, deps } = f.model("general", (body, index) =>
       reply(body, {
         ...targets,
@@ -359,29 +332,23 @@ it.each(["confirmed", "provisional"] as const)(
           fields: {
             year: set(2027),
             displayName: set("Example Fest 2027"),
-            dates: index ? correctedDates : null,
+            dates: index ? target.fields.dates : null,
           },
         },
       }),
     );
-    const dateQuestions: string[] = [];
     const runTickets = vi.fn(deps.generateRoles!.tickets!);
     const runLocation = vi.fn(deps.generateLocation!);
-    const editionSpecialistQuestions: string[] = [];
+    const questionsSeen: string[] = [];
     const result = await run({
       generateRoles: { ...deps.generateRoles, tickets: runTickets },
       generateLocation: runLocation,
       async scoreRoleDecisions(_state, questions) {
         const decision = approveDecisionQuestions(questions);
         for (const key of Object.keys(questions)) {
-          if (key.startsWith(`${datePath}.`)) {
-            dateQuestions.push(key);
+          questionsSeen.push(key);
+          if (key.startsWith(datePath + ".")) {
             decision.scores[key] = 0;
-          }
-          if (
-            /^currentOrNextEdition\.fields\.(classification|links)\./.test(key)
-          ) {
-            editionSpecialistQuestions.push(key);
           }
         }
         return decision;
@@ -390,8 +357,14 @@ it.each(["confirmed", "provisional"] as const)(
     expect(result.errors).toEqual([]);
     expect(runTickets).not.toHaveBeenCalled();
     expect(runLocation).not.toHaveBeenCalled();
-    expect(editionSpecialistQuestions).toEqual([]);
-    expect(dateQuestions).toEqual([
+    expect(
+      questionsSeen.filter((key) =>
+        /^currentOrNextEdition\.fields\.(classification|links)\./.test(key),
+      ),
+    ).toEqual([]);
+    expect(
+      questionsSeen.filter((key) => key.startsWith(datePath + ".")),
+    ).toEqual([
       `${datePath}.supported-omission`,
       `${datePath}.programme-dates`,
     ]);
@@ -523,7 +496,7 @@ it("repairs Wacken tickets before writing the catalog", async () => {
     segmentPage(page).spans.findIndex(
       ({ start, end }) => page.slice(start, end) === quote,
     ) + 1;
-  const f = fixture(page, { name: "Wacken Open Air", selection });
+  const f = fixture(page, "Wacken Open Air", selection);
   f.f.edition(f.event, { editionKey: "2027", editionYear: 2027 });
   const invalid = set({ variants: [], basePrice: null }, "Empty offer list");
   const { run, requests } = f.model("tickets", (body, index, prompt) => {
@@ -538,7 +511,7 @@ it("repairs Wacken tickets before writing the catalog", async () => {
       },
     ]);
     expect(body.tools ?? []).toEqual([]);
-    return reply(body, tickets({ ...price(364, "EUR"), evidenceIds: [] }));
+    return reply(body, tickets({ ...price(364), evidenceIds: [] }));
   });
   const result = await run();
   expect(result.errors).toEqual([]);
@@ -576,7 +549,7 @@ it("writes an approved pass and base price with a corrected offer", async () => 
     currency: "EUR",
     terms: "Age 18+.",
   };
-  const basePrice = price(130, "EUR").value.basePrice;
+  const basePrice = price(130).value.basePrice;
   const { run, requests } = f.model("tickets", (body, index, prompt) => {
     if (index) {
       expect(prompt.groups).toMatchObject([
@@ -591,20 +564,14 @@ it("writes an approved pass and base price with a corrected offer", async () => 
       ),
     );
   });
-  const batches: string[][] = [];
   const admission = `${ticketsPath}.offer-1.admission`;
-  const result = await run({
-    async scoreRoleDecisions(_state, questions) {
-      const decision = approveDecisionQuestions(questions);
-      if (admission in questions) {
-        batches.push(Object.keys(questions));
-        if (batches.length === 1) {
-          decision.scores[admission] = 0;
-        }
-      }
-      return decision;
-    },
-  });
+  const scoreRoleDecisions = rejectRule(admission, (output) =>
+    output.includes("Age 16+"),
+  );
+  const result = await run({ scoreRoleDecisions });
+  const batches = scoreRoleDecisions.mock.calls
+    .filter(([, questions]) => admission in questions)
+    .map(([, questions]) => Object.keys(questions));
   expect(result.errors).toEqual([]);
   expect(requests).toHaveLength(2);
   expect(batches).toEqual([
@@ -668,154 +635,175 @@ const approveDecisionQuestions = (questions: Record<string, string>) => ({
   scores: Object.fromEntries(Object.keys(questions).map((key) => [key, 1])),
 });
 
-it("keeps approved Links and repairs a malformed ticket link within the retry limit", async () => {
-  const f = fixture(
-    "Example Fest 2027 tickets are at https://example.org/admission. Instagram: https://instagram.com/examplefest.",
-  );
-  const ticketLinkPath = "currentOrNextEdition.fields.links.tickets";
-  const instagramPath = "event.fields.links.socials.instagram";
-  const ticketUrl = "https://example.org/admission";
-  const instagramUrl = "https://instagram.com/examplefest";
-  const generate = vi.spyOn(Agent.prototype, "generate");
-  const { run, requests } = f.model("links", (body, index, prompt) => {
-    if (!index) {
-      return reply(body, {
-        event: { socials: { instagram: set(instagramUrl) } },
-        currentOrNextEdition: { tickets: set("mailto:organizer@example.org") },
-        checks: fixtureChecks(prompt.assignedChecks),
-        unresolved: [],
-      });
-    }
-    expect(prompt.groups.map(({ path }: { path: string }) => path)).toEqual([
-      ticketLinkPath,
-    ]);
-    expect(body.tools ?? []).toEqual([]);
-    if (index === 2) {
-      return new Response(" ", {
-        headers: { "content-type": "application/json" },
-      });
-    }
-    const candidate =
-      index === 4 ? ticketUrl : `https://example.org/other-${index}`;
-    return reply(body, {
-      event: {
-        socials: {
-          instagram: set("https://instagram.com/other", undefined, ["missing"]),
-        },
-      },
-      currentOrNextEdition: { tickets: index === 1 ? 12 : set(candidate) },
-      checks: fixtureChecks([ticketLinkPath]),
-      unresolved: [],
-    });
-  });
-  const seen: string[][] = [];
-  const result = await run({
-    async scoreRoleDecisions(state, questions) {
-      const keys = Object.keys(questions);
-      if (
-        keys.some(
-          (key) =>
-            key.startsWith(ticketLinkPath) || key.startsWith(instagramPath),
-        )
-      ) {
-        seen.push(keys);
-      }
-      const decision = approveDecisionQuestions(questions);
-      const ticketRule = `${ticketLinkPath}.admission-destination`;
-      if (ticketRule in questions && !state.output.includes(ticketUrl)) {
-        decision.scores[ticketRule] = 0;
-      }
-      return decision;
-    },
-  });
-  expect(result.errors).toEqual([]);
-  expect(generate).toHaveBeenCalledOnce();
-  expect(requests).toHaveLength(5);
-  for (const request of requests.slice(1)) {
-    expect(request.response_format).toEqual(requests[0].response_format);
-    expect(request.messages.filter(({ role }) => role === "user")).toHaveLength(
-      2,
+it.each(["corrected", "text only"])(
+  "keeps approved Links after a malformed ticket link: %s",
+  async (kind) => {
+    const corrected = kind === "corrected";
+    const ticketPath = "currentOrNextEdition.fields.links.tickets";
+    const ticketRule = ticketPath + ".admission-destination";
+    const instagramRule =
+      "event.fields.links.socials.instagram.official-destination";
+    const ticketUrl = "https://example.org/admission";
+    const instagramUrl = "https://instagram.com/examplefest";
+    const f = fixture(
+      `Example Fest 2027 tickets are at ${ticketUrl}. Instagram: ${instagramUrl}.`,
     );
-  }
-  expect(seen[0]).toEqual(
-    expect.arrayContaining([
-      `${instagramPath}.official-destination`,
-      "event.fields.links.website.supported-omission",
-      "event.fields.links.socials.facebook.supported-omission",
-    ]),
-  );
-  expect(seen.slice(1)).toEqual(
-    Array.from({ length: 2 }, () => [
-      `${ticketLinkPath}.admission-destination`,
-    ]),
-  );
-  expect(result.repairs?.map(({ path }) => path)).toEqual(
-    Array(3).fill(ticketLinkPath),
-  );
-  expect(result.repairs?.[0].failure).toMatchObject({
-    code: "invalid_candidate",
-    field: ticketLinkPath,
-  });
-  expect(result.changes).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        field: "links",
-        newValue: [expect.objectContaining({ url: ticketUrl })],
-      }),
-      expect.objectContaining({
-        field: "links",
-        newValue: expect.arrayContaining([
-          expect.objectContaining({ url: instagramUrl }),
-        ]),
-      }),
-    ]),
-  );
-});
-
-it("keeps approved Links when all ticket link repairs return text instead of JSON", async () => {
-  const f = fixture(
-    "Example Fest 2027 tickets are listed. Instagram: https://instagram.com/examplefest.",
-  );
-  const ticketPath = "currentOrNextEdition.fields.links.tickets";
-  const instagramUrl = "https://instagram.com/examplefest";
-  const { run, requests } = f.model("links", (body, index, prompt) =>
-    index
-      ? modelReply("The ticket destination is still unclear.")
-      : reply(body, {
+    const generate = vi.spyOn(Agent.prototype, "generate");
+    const { run, requests } = f.model("links", (body, index, prompt) => {
+      if (!index) {
+        return reply(body, {
           event: { socials: { instagram: set(instagramUrl) } },
           currentOrNextEdition: {
             tickets: set("mailto:organizer@example.org"),
           },
           checks: fixtureChecks(prompt.assignedChecks),
           unresolved: [],
-        }),
-  );
-  const result = await run({
-    async scoreRoleDecisions(_state, questions) {
+        });
+      }
+      expect(prompt.groups).toMatchObject([{ path: ticketPath }]);
+      expect(body.tools ?? []).toEqual([]);
+      if (!corrected) {
+        return modelReply("The ticket destination is still unclear.");
+      }
+      if (index === 2) {
+        return new Response(" ", {
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const candidate = index === 4 ? ticketUrl : "https://example.org/other";
+      return reply(body, {
+        event: {
+          socials: {
+            instagram: set("https://instagram.com/other", undefined, [
+              "missing",
+            ]),
+          },
+        },
+        currentOrNextEdition: { tickets: index === 1 ? 12 : set(candidate) },
+        checks: fixtureChecks([ticketPath]),
+        unresolved: [],
+      });
+    });
+    const seen: string[][] = [];
+    const result = await run({
+      async scoreRoleDecisions(state, questions) {
+        if (instagramRule in questions || ticketRule in questions) {
+          seen.push(Object.keys(questions));
+        }
+        const decision = approveDecisionQuestions(questions);
+        if (ticketRule in questions && !state.output.includes(ticketUrl)) {
+          decision.scores[ticketRule] = 0;
+        }
+        return decision;
+      },
+    });
+    expect(result.errors).toEqual([]);
+    expect(generate).toHaveBeenCalledOnce();
+    expect(requests).toHaveLength(corrected ? 5 : 4);
+    for (const request of requests.slice(1)) {
+      expect(request.response_format).toEqual(requests[0].response_format);
       expect(
-        Object.keys(questions).some((key) => key.startsWith(ticketPath)),
-      ).toBe(false);
-      return approveDecisionQuestions(questions);
-    },
-  });
-
-  expect(result.errors).toEqual([]);
-  expect(requests).toHaveLength(4);
-  expect(result.repairs).toMatchObject(
-    Array.from({ length: 3 }, () => ({
-      path: ticketPath,
-      failure: { field: ticketPath },
-    })),
-  );
-  expect(result.changes).toContainEqual(
-    expect.objectContaining({
-      field: "links",
-      newValue: expect.arrayContaining([
-        expect.objectContaining({ url: instagramUrl }),
+        request.messages.filter(({ role }) => role === "user"),
+      ).toHaveLength(2);
+    }
+    expect(seen[0]).toEqual(
+      expect.arrayContaining([
+        instagramRule,
+        "event.fields.links.website.supported-omission",
+        "event.fields.links.socials.facebook.supported-omission",
       ]),
+    );
+    expect(seen[0]).not.toContain(ticketRule);
+    expect(seen.slice(1)).toEqual(
+      corrected ? [[ticketRule], [ticketRule]] : [],
+    );
+    expect(result.repairs?.map(({ path }) => path)).toEqual(
+      Array(3).fill(ticketPath),
+    );
+    expect(result.repairs?.[0].failure).toMatchObject({
+      code: "invalid_candidate",
+      field: ticketPath,
+    });
+    if (!corrected) {
+      expect(
+        result.repairs?.every((record) => record.failure?.field === ticketPath),
+      ).toBe(true);
+    }
+    const saved = f.saved();
+    expect(saved.links).toContainEqual(
+      expect.objectContaining({ url: instagramUrl }),
+    );
+    expect(saved.editions[0].links.map((link) => link.url)).toEqual(
+      corrected ? [ticketUrl] : [],
+    );
+  },
+);
+
+const localityRule = `${locationPath}.edition-locality`;
+const venueRule = `${locationPath}.edition-venue`;
+const town = {
+  label: "Loures",
+  latitude: 38.83,
+  longitude: -9.17,
+  objectType: "locality",
+} as const;
+const office = {
+  label: "Example Fest organizer office",
+  latitude: 38.72,
+  longitude: -9.14,
+  objectType: "venue",
+} as const;
+
+function geocode(...points: (typeof town | typeof office)[]) {
+  return vi.fn<NonNullable<ResearchDependencies["geocodingClient"]>>(
+    async () => ({
+      status: "success",
+      direction: "forward",
+      candidates: points.map((point) => ({
+        ...point,
+        name: point.label,
+        countryCode: "PT",
+        placeId: null,
+        locality: point.objectType === "locality" ? point.label : null,
+        address: null,
+        originalType: null,
+        category: null,
+        confidence: null,
+      })),
     }),
   );
-});
+}
+
+function place(value: string) {
+  return {
+    action: "set" as const,
+    value,
+    reason: "The source names this place.",
+  };
+}
+
+function locationAnswer(request: ProviderRequest) {
+  const answer = fixtureLocationPlan(providerPrompt(request));
+  if (
+    answer.decision.status !== "ready" ||
+    !answer.decision.currentOrNextEdition
+  ) {
+    throw new Error("Missing Location");
+  }
+  return { answer, slot: answer.decision.currentOrNextEdition };
+}
+
+function rejectRule(rule: string, reject: (output: string) => boolean) {
+  return vi.fn<NonNullable<ResearchDependencies["scoreRoleDecisions"]>>(
+    async (state, questions) => {
+      const decision = approveDecisionQuestions(questions);
+      if (rule in questions && reject(state.output)) {
+        decision.scores[rule] = 0;
+      }
+      return decision;
+    },
+  );
+}
 
 it.each(["valid", "fixed in round three", "invalid at the limit"] as const)(
   "keeps the approved town when a registered organizer office is rejected: %s",
@@ -825,20 +813,6 @@ it.each(["valid", "fixed in round three", "invalid at the limit"] as const)(
     const f = fixture(
       "Example Fest runs 1–3 July 2027 at several venues in Loures, Portugal. The organizer's Lisbon office is not a festival venue.",
     );
-    const office = {
-      label: "Example Fest organizer office",
-      latitude: 38.72,
-      longitude: -9.14,
-      objectType: "venue",
-    } as const;
-    const town = {
-      label: "Loures",
-      latitude: 38.83,
-      longitude: -9.17,
-      objectType: "locality",
-    } as const;
-    const localityRule = `${locationPath}.edition-locality`;
-    const venueRule = `${locationPath}.edition-venue`;
     const { run, requests } = f.model("location", (body, index, prompt) => {
       if (index === 0) {
         return modelReply(null, {
@@ -849,24 +823,10 @@ it.each(["valid", "fixed in round three", "invalid at the limit"] as const)(
       }
       const { pointIds } = JSON.parse(toolResult(body, marker));
       const firstProposal = index === 1;
-      const answer = fixtureLocationPlan(
-        providerPrompt(requests[0]) as LocationInput,
-      );
-      if (answer.decision.status !== "ready") {
-        throw new Error("Missing Location");
-      }
-      const slot = answer.decision.currentOrNextEdition!;
-      slot.fields.locality = {
-        action: "set",
-        value: town.label,
-        reason: "The source places the festival in this town.",
-      };
+      const { answer, slot } = locationAnswer(requests[0]);
+      slot.fields.locality = place(town.label);
       if (firstProposal) {
-        slot.fields.venueAddress = {
-          action: "set",
-          value: office.label,
-          reason: "Use the organizer's address.",
-        };
+        slot.fields.venueAddress = place(office.label);
       }
       if (index === 2) {
         expect(prompt.groups).toMatchObject([
@@ -896,35 +856,13 @@ it.each(["valid", "fixed in round three", "invalid at the limit"] as const)(
       };
       return reply(body, answer);
     });
-    const scoreRoleDecisions = vi.fn<
-      NonNullable<ResearchDependencies["scoreRoleDecisions"]>
-    >(async (state, questions) => {
-      const decision = approveDecisionQuestions(questions);
-      if (venueRule in questions && state.output.includes(office.label)) {
-        decision.scores[venueRule] = 0;
-      }
-      return decision;
-    });
-
+    const scoreRoleDecisions = rejectRule(venueRule, (output) =>
+      output.includes(office.label),
+    );
     const result = await run({
       scoreRoleDecisions,
-      geocodingClient: async () => ({
-        status: "success",
-        direction: "forward",
-        candidates: [office, town].map((point) => ({
-          ...point,
-          name: point.label,
-          countryCode: "PT",
-          placeId: null,
-          locality: null,
-          address: null,
-          originalType: null,
-          category: null,
-          confidence: null,
-        })),
-      }),
+      geocodingClient: geocode(office, town),
     });
-
     const checks = scoreRoleDecisions.mock.calls.filter(
       ([, questions]) => venueRule in questions,
     );
@@ -982,37 +920,13 @@ it.each([null, "Loures"])(
       locality: savedLocality,
     });
     const { run, requests } = f.model("location", (body) => {
-      const answer = fixtureLocationPlan(
-        providerPrompt(requests[0]) as LocationInput,
-      );
-      if (answer.decision.status !== "ready") {
-        throw new Error("Missing Location");
-      }
-      const slot = answer.decision.currentOrNextEdition!;
-      slot.fields.venueName = {
-        action: "set",
-        value: "Example Hall",
-        reason: "The source identifies the festival venue.",
-      };
-      slot.fields.locality = {
-        action: "set",
-        value: "Lisbon",
-        reason: "The proposal places the venue in Lisbon.",
-      };
+      const { answer, slot } = locationAnswer(requests[0]);
+      slot.fields.venueName = place("Example Hall");
+      slot.fields.locality = place("Lisbon");
       slot.evidenceIds = ["s1-e1"];
       return reply(body, answer);
     });
-    const localityRule = `${locationPath}.edition-locality`;
-    const scoreRoleDecisions = vi.fn<
-      NonNullable<ResearchDependencies["scoreRoleDecisions"]>
-    >(async (_state, questions) => {
-      const result = approveDecisionQuestions(questions);
-      if (localityRule in questions) {
-        result.scores[localityRule] = 0;
-      }
-      return result;
-    });
-
+    const scoreRoleDecisions = rejectRule(localityRule, () => true);
     const report = await run({ scoreRoleDecisions });
     expect(report.errors).toEqual([]);
     expect(
@@ -1031,61 +945,20 @@ it.each([null, "Loures"])(
 it("looks up the town when a Location repair first supplies it", async () => {
   const f = fixture("Example Fest runs 1–3 July 2027 in Loures, Portugal.");
   const { run, requests } = f.model("location", (body, index, prompt) => {
-    const answer = fixtureLocationPlan(
-      providerPrompt(requests[0]) as LocationInput,
-    );
-    if (answer.decision.status !== "ready") {
-      throw new Error("Missing Location");
-    }
+    const { answer, slot } = locationAnswer(requests[0]);
     if (index > 0) {
       expect(prompt.groups).toMatchObject([{ path: locationPath }]);
-      const slot = answer.decision.currentOrNextEdition!;
-      slot.fields.locality = {
-        action: "set",
-        value: "Loures",
-        reason: "The source names Loures.",
-      };
-      slot.fields.countryCode = {
-        action: "set",
-        value: "PT",
-        reason: "The source names Portugal.",
-      };
+      slot.fields.locality = place("Loures");
+      slot.fields.countryCode = place("PT");
       slot.evidenceIds = ["s1-e1"];
     }
     return reply(body, answer);
   });
-  const geocodingClient = vi.fn<
-    NonNullable<ResearchDependencies["geocodingClient"]>
-  >(async () => ({
-    status: "success",
-    direction: "forward",
-    candidates: [
-      {
-        latitude: 38.83,
-        longitude: -9.17,
-        placeId: null,
-        label: "Loures",
-        name: "Loures",
-        countryCode: "PT",
-        locality: "Loures",
-        address: null,
-        objectType: "locality",
-        originalType: null,
-        category: null,
-        confidence: null,
-      },
-    ],
-  }));
-  const localityRule = `${locationPath}.edition-locality`;
-  const scoreRoleDecisions = vi.fn<
-    NonNullable<ResearchDependencies["scoreRoleDecisions"]>
-  >(async (state, questions) => {
-    const decision = approveDecisionQuestions(questions);
-    if (localityRule in questions && !state.output.includes("Loures")) {
-      decision.scores[localityRule] = 0;
-    }
-    return decision;
-  });
+  const geocodingClient = geocode(town);
+  const scoreRoleDecisions = rejectRule(
+    localityRule,
+    (output) => !output.includes(town.label),
+  );
   const result = await run({ geocodingClient, scoreRoleDecisions });
   expect(result.errors).toEqual([]);
   expect(requests).toHaveLength(2);
@@ -1106,23 +979,22 @@ it("looks up the town when a Location repair first supplies it", async () => {
   });
 });
 
-it("cancels an active ticket check before catalog writes", async () => {
+const coverage = `${ticketsPath}.coverage`;
+
+function ticketCheck() {
   const f = fixture("Example Fest announces a full pass and a July programme.");
-  const before = f.saved();
-  const { deps, requests } = f.model("tickets", (body) =>
-    reply(body, tickets(price(130, "EUR"))),
-  );
+  const model = f.model("tickets", (body) => reply(body, tickets(price(130))));
+  return { ...model, f, before: f.saved() };
+}
+
+it("cancels an active ticket check before catalog writes", async () => {
+  const { f, before, deps, requests } = ticketCheck();
   const entered = Promise.withResolvers<AbortSignal>();
   const workflow = createFixtureIngestionWorkflow(async () => ({
     deps: {
       ...deps,
       scoreRoleDecisions: async (_state, questions, { signal }) => {
-        if (
-          !signal ||
-          !Object.keys(questions).some((key) =>
-            key.startsWith(`${ticketsPath}.`),
-          )
-        ) {
+        if (!signal || !(coverage in questions)) {
           return approveDecisionQuestions(questions);
         }
         return new Promise((_resolve, reject) => {
@@ -1165,68 +1037,9 @@ it("cancels an active ticket check before catalog writes", async () => {
   expect(f.saved()).toEqual(before);
 });
 
-it.each(["unavailable", "invalid"] as const)(
-  "stops before catalog writes when Decider is %s",
-  async (failure) => {
-    const f = fixture(
-      "Example Fest announces a full pass and a July programme.",
-    );
-    const before = f.saved();
-    const { run, requests } = f.model("tickets", (body) =>
-      reply(body, tickets(price(130, "EUR"))),
-    );
-    let ticketChecks = 0;
-
-    const result = await run({
-      scoreRoleDecisions: async (_state, questions) => {
-        const valid = approveDecisionQuestions(questions);
-        const key = Object.keys(questions).find((key) =>
-          key.startsWith(`${ticketsPath}.`),
-        );
-        if (!key) {
-          return valid;
-        }
-        ticketChecks++;
-        switch (failure) {
-          case "unavailable":
-            return { error: "OpenRouter returned HTTP 503" };
-          case "invalid":
-            valid.scores[key] = Number.NaN;
-            return valid;
-        }
-      },
-    });
-
-    expect(result).toMatchObject({
-      outcome: "failed",
-      errors: [
-        {
-          code: "model_failed",
-          stage: "validation",
-          message: expect.stringContaining(ticketsPath),
-        },
-      ],
-      operations: [],
-      receipts: [],
-      changes: [],
-    });
-    expect(result.repairs).toBeUndefined();
-    expect(ticketChecks).toBe(1);
-    expect(requests).toHaveLength(1);
-    expect(f.saved()).toEqual(before);
-  },
-);
-
-it("stops before writes when Decider omits one ticket score and rejects another", async () => {
-  const f = fixture("Example Fest announces a full pass and a July programme.");
-  const before = f.saved();
-  const { run, requests } = f.model("tickets", (body) =>
-    reply(body, tickets(price(130, "EUR"))),
-  );
+function omitCoverageScore() {
   const specialistFetch = fetch;
-  const missingAnswer = `${ticketsPath}.coverage`;
-  const rejectedAnswer = `${ticketsPath}.offer-0.admission`;
-  const batches: string[][] = [];
+  const admission = `${ticketsPath}.offer-0.admission`;
   vi.stubEnv("OPENROUTER_API_KEY", "fixture");
   vi.stubGlobal(
     "fetch",
@@ -1235,45 +1048,65 @@ it("stops before writes when Decider omits one ticket score and rejects another"
       if (new URL(request.url).pathname !== "/api/alpha/decisions") {
         return specialistFetch(input, init);
       }
-      const { questions } = (await request.json()) as {
-        questions: Record<string, unknown>;
-      };
-      const keys = Object.keys(questions);
-      batches.push(keys);
+      const { questions } = await request.json();
+      expect(Object.keys(questions)).toEqual(
+        expect.arrayContaining([admission, coverage]),
+      );
       return Response.json({
         model: decisionModel,
-        answers: Object.fromEntries(
-          keys
-            .filter((key) => key !== missingAnswer)
-            .map((key) => [
-              key,
-              { type: "noul", noul: key === rejectedAnswer ? 0 : 1 },
-            ]),
-        ),
+        answers: { [admission]: { type: "noul", noul: 0 } },
         usage: { input_tokens: 10, output_tokens: 1 },
       });
     },
   );
+}
 
-  const result = await run({ scoreRoleDecisions: scoreDecisions });
-
-  expect(batches).toContainEqual(
-    expect.arrayContaining([missingAnswer, rejectedAnswer]),
-  );
-  expect(result).toMatchObject({
-    outcome: "failed",
-    errors: [
-      {
-        code: "model_failed",
-        stage: "validation",
-        message: expect.stringContaining(
-          `gave no valid answer for ${missingAnswer}`,
-        ),
+it.each(["unavailable", "invalid", "incomplete"] as const)(
+  "stops before catalog writes when Decider is %s",
+  async (failure) => {
+    const { f, before, run, requests } = ticketCheck();
+    if (failure === "incomplete") {
+      omitCoverageScore();
+    }
+    let ticketChecks = 0;
+    const result = await run({
+      async scoreRoleDecisions(state, questions, options) {
+        const decision = approveDecisionQuestions(questions);
+        if (!(coverage in questions)) {
+          return decision;
+        }
+        ticketChecks++;
+        switch (failure) {
+          case "unavailable":
+            return { error: "OpenRouter returned HTTP 503" };
+          case "invalid":
+            decision.scores[coverage] = Number.NaN;
+            return decision;
+          case "incomplete":
+            return scoreDecisions(state, questions, options);
+        }
       },
-    ],
-    operations: [],
-  });
-  expect(result.repairs).toBeUndefined();
-  expect(requests).toHaveLength(1);
-  expect(f.saved()).toEqual(before);
-});
+    });
+    expect(ticketChecks).toBe(1);
+    expect(result).toMatchObject({
+      outcome: "failed",
+      errors: [
+        {
+          code: "model_failed",
+          stage: "validation",
+          message: expect.stringContaining(
+            failure === "incomplete"
+              ? `gave no valid answer for ${coverage}`
+              : ticketsPath,
+          ),
+        },
+      ],
+      operations: [],
+      receipts: [],
+      changes: [],
+    });
+    expect(result.repairs).toBeUndefined();
+    expect(requests).toHaveLength(1);
+    expect(f.saved()).toEqual(before);
+  },
+);

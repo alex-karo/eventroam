@@ -1,3 +1,4 @@
+import { generalValidation, specialistValidation } from "./roles/validation";
 import { z } from "zod";
 import type { CatalogAttempt } from "./attempt";
 import type { IngestionData } from "./contracts";
@@ -57,7 +58,7 @@ export async function selectGeneralTargets(
     input,
     savedEvent: context.catalog.at(0),
   };
-  const validation = owned.repairs.forGeneral(validationContext);
+  const validation = generalValidation(owned.repairs, validationContext);
   data.general = await owned.track(
     runGeneral({
       ...options,
@@ -192,7 +193,7 @@ export async function runSpecialistBranch(
       specialistRunners[role](
         {
           ...workflowRoleRuntime(owned, signal),
-          validation: owned.repairs.forSpecialist(role, {
+          validation: specialistValidation(owned.repairs, role, {
             ...selection,
             input: owned.input,
           }),
@@ -235,7 +236,7 @@ export async function runLocationBranch(
         { ...owned.deps, savedCorpus: selection.corpus },
         owned.trace?.tracing,
         signal,
-        owned.repairs.forSpecialist("location", {
+        specialistValidation(owned.repairs, "location", {
           ...selection,
           input: owned.input,
         }),
