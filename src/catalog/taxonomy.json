@@ -481,10 +481,26 @@
   },
   {
     "facet": "topic",
+    "slug": "platform-engineering",
+    "name": "Platform Engineering",
+    "homeScope": "it",
+    "parentSlug": "cloud-devops",
+    "description": "Building and operating internal developer platforms with shared services and self-service tools."
+  },
+  {
+    "facet": "topic",
     "slug": "data-databases",
     "name": "Data & Databases",
     "homeScope": "it",
     "description": "Data engineering, storage, databases, and analytics."
+  },
+  {
+    "facet": "topic",
+    "slug": "data-engineering",
+    "name": "Data Engineering",
+    "homeScope": "it",
+    "parentSlug": "data-databases",
+    "description": "Building and operating data pipelines for ingestion, streaming, transformation, and quality checks."
   },
   {
     "facet": "topic",
@@ -669,6 +685,12 @@
     "name": "TypeScript",
     "homeScope": "it",
     "aliases": ["TS"]
+  },
+  {
+    "facet": "technology",
+    "slug": "dotnet",
+    "name": ".NET",
+    "homeScope": "it"
   },
   {
     "facet": "technology",

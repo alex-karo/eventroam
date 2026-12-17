@@ -64,6 +64,8 @@ Use **General Tech** when the organizer presents the conference as a gathering a
 | Software Engineering | Backend Development | `backend-development` | Building server applications, services, and APIs |
 | Software Engineering | Mobile Development | `mobile-development` | Building apps for phones and other mobile devices |
 | Software Engineering | Embedded Software | `embedded-software` | Building firmware or software for embedded devices |
+| Cloud & DevOps | Platform Engineering | `platform-engineering` | Building and operating internal developer platforms with shared services and self-service tools |
+| Data & Databases | Data Engineering | `data-engineering` | Building and operating data pipelines for ingestion, streaming, transformation, and quality checks |
 | AI & Machine Learning | Machine Learning | `machine-learning` | Learning methods, training, tuning, or evaluating models |
 | AI & Machine Learning | Applied AI | `applied-ai` | Integrating models into products or work processes, or evaluating how the resulting application works |
 
@@ -73,15 +75,15 @@ A track on training an embedding model supports Machine Learning. A track on usi
 
 ## Technologies and search
 
-IT uses one searchable list for programming languages, platforms, frameworks and tools. The application reads terms and aliases from the [catalog vocabulary](../src/catalog/taxonomy.json). [Evidence for each starter term](research/2026-12-01-it-taxonomy-coverage.md#five-series-check)
+IT uses one searchable list for programming languages, platforms, frameworks and tools. The application reads terms and aliases from the [catalog vocabulary](../src/catalog/taxonomy.json). [Vocabulary evidence](research/2026-12-01-it-taxonomy-coverage.md#five-series-check)
 
-| Kind | Starter terms |
+| Kind | Terms |
 | --- | --- |
 | Languages | C#, C++, Go, Java, JavaScript, Kotlin, PHP, Python, Ruby, Rust, SQL, TypeScript |
-| Platforms and infrastructure | Android, AWS, Google Cloud, iOS, Kubernetes, Microsoft Azure, VMware Cloud Foundation |
+| Platforms and infrastructure | .NET, Android, AWS, Google Cloud, iOS, Kubernetes, Microsoft Azure, VMware Cloud Foundation |
 | Libraries, frameworks, and databases | Angular, PostgreSQL, React |
 
-Use the same canonical term and aliases in ingestion and search. For example, `JS` maps to JavaScript, `Golang` to Go, `K8s` to Kubernetes, `Postgres` to PostgreSQL, and `VCF` to VMware Cloud Foundation. Use distinct slugs for C# (`csharp`) and C++ (`cpp`). iOS and Swift describe different things. A platform track supports a language tag only if the organizer also identifies that language as a focus.
+Use the same canonical term and aliases in ingestion and search. For example, `JS` maps to JavaScript, `Golang` to Go, `K8s` to Kubernetes, `Postgres` to PostgreSQL, and `VCF` to VMware Cloud Foundation. Use distinct slugs for .NET (`dotnet`), C# (`csharp`), and C++ (`cpp`). A platform track supports a language tag only if the organizer also identifies that language as a focus. This applies to .NET and C#, and to iOS and Swift.
 
 The Tech panel offers an approved term as soon as one public IT Edition in discovery uses it. Shared URLs use the term's canonical slug.
 
