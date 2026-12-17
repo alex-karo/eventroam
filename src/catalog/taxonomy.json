@@ -587,6 +587,13 @@
     "description": "Video game programming, design, production, and development tools."
   },
   {
+    "facet": "topic",
+    "slug": "blockchain-web3",
+    "name": "Blockchain & Web3",
+    "homeScope": "it",
+    "description": "Blockchain networks, cryptocurrencies, smart contracts, and decentralized applications."
+  },
+  {
     "facet": "technology",
     "slug": "csharp",
     "name": "C#",

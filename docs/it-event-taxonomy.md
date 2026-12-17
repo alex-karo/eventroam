@@ -50,6 +50,7 @@ Use the full venue programme for the Edition range, including related in-person 
 | Documentation | `documentation` | Writing and maintaining technical documentation such as API references and developer guides |
 | Agile & Delivery | `agile-delivery` | Agile practices and team processes for planning and delivering software |
 | Game Dev | `game-dev` | Video game programming, design, production, and development tools |
+| Blockchain & Web3 | `blockchain-web3` | Blockchain networks, cryptocurrencies, smart contracts, and decentralized applications |
 
 Assign a topic or technology from the vocabulary when the organizer's evidence applies to this Edition. Last year's track, a sponsor name or one talk in a general programme does not establish a new focus. Keep the Edition's saved terms when fresh evidence gives no reason to change them. For example, the UXDX EMEA 2026 programme supports both Product Management and UX & UI Design. EuroSTAR identifies software testing as its focus. A visitor can find it under Testing & QA even if the Edition has no technology tag. [UXDX agenda](https://uxdx.com/berlin/2026/agenda/) · [EuroSTAR](https://conference.eurostarsoftwaretesting.com/)
 

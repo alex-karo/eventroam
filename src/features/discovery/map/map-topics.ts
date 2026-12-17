@@ -134,6 +134,11 @@ export const topicStyles: readonly MapSymbol[] = [
     color: "#69458a",
     path: "M7 8h10c3 0 4 3 4 6s-1 5-3 4l-3-3H9l-3 3c-2 1-3-1-3-4s1-6 4-6Zm0 2v4m-2-2h4m6-1h.01m3 2h.01",
   },
+  {
+    slug: "blockchain-web3",
+    color: "#315c95",
+    path: "M9 10V4h6v6ZM3 20v-6h6v6Zm12 0v-6h6v6ZM12 10v2m-6 2v-2h12v2",
+  },
 ];
 
 export const neutralTopic: MapSymbol = {

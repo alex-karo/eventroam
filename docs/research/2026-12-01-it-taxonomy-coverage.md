@@ -64,7 +64,7 @@ Chaos Communication Camp 2023 was an outdoor camp in Mildenberg, Germany. The or
 
 ## Five-series check
 
-These are examples for the starter vocabulary. Each entry points to organizer evidence for a main subject or a dedicated track at an in-person or hybrid conference. Each row counts a series once across years and cities. A series can support more than one term. [Vocabulary rule](../it-event-taxonomy.md#vocabulary-updates)
+These examples support terms in the current vocabulary. Each entry points to organizer evidence for a main subject or a dedicated track at an in-person or hybrid conference. Each row counts a series once across years and cities. A series can support more than one term. [Vocabulary rule](../it-event-taxonomy.md#vocabulary-updates)
 
 ### Topics
 
@@ -79,6 +79,7 @@ These are examples for the starter vocabulary. Each entry points to organizer ev
 | Frontend Development | [Webdevcon](https://webdevcon.nl/) · [SmashingConf](https://smashingconf.com/freiburg-2026/) · [Frontend Conference Fukuoka](https://frontend-conf.fukuoka.jp/2026/?hl=en) · [CodeFest](https://13.codefest.ru/program/frontend) · [DUMP](https://dump-ekb.ru/) |
 | Backend Development | [Webdevcon](https://webdevcon.nl/) · [BackendConf at RIT++](https://backendconf.ru/2017) · [Ya Pro Backend](https://events.yandex.ru/events/yaprobackend/) · [CodeFest](https://15.codefest.ru/program/backend) · [DUMP](https://dump-ekb.ru/) |
 | Embedded Software | [Embedded Software Engineering Congress](https://www.microconsult.de/en/embedded-software-engineering-congress/) · [NDC TechTown](https://ndctechtown.com/about) · [Embedded Open Source Summit](https://events.linuxfoundation.org/embedded-open-source-summit/) · [EMSOFT](https://esweek.org/emsoft/) · [IEEE RTAS](https://2026.rtas.org/program/) |
+| Blockchain & Web3 | [Devcon](https://archive.devcon.org/) · [EthCC](https://ethcc.io/) · [Consensus](https://consensus.coindesk.com/agenda-at-a-glance/) · [TOKEN2049](https://token2049.com/singapore/faqs) · [Paris Blockchain Week](https://www.parisblockchainweek.com/) |
 
 The five frontend series also support Software Engineering. The five Android series below focus on Mobile Development. The Kubernetes series support Cloud & DevOps, and the PostgreSQL series support Data & Databases. The [AI programmes](#ai-programmes) give five series for Machine Learning and five for Applied AI. Both groups support AI & Machine Learning.
 
