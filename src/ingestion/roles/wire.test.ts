@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { assert, expect, test } from "vitest";
 import { modelOutputSchema } from "../runtime/model-output";
 import { normalizeRoleWire } from "./wire";
 
@@ -38,6 +38,8 @@ test.each(["free", "exact"])(
         tickets: {
           action: "set",
           reason: "Official price",
+          finding: "verified",
+          sourceIds: null,
           evidenceIds: [],
           value: {
             basePrice:
@@ -63,16 +65,13 @@ test.each(["free", "exact"])(
           },
         },
       },
-      checks: [],
       unresolved: [],
     };
     const parsed = ticketsOutputSchema.parse(normalizeRoleWire("tickets", raw));
-    expect(
-      parsed.currentOrNextEdition.tickets?.value.basePrice,
-    ).not.toHaveProperty("qualification");
-    expect(parsed.currentOrNextEdition.tickets?.value.variants).toEqual([
-      { label: "Full pass" },
-    ]);
+    const change = parsed.currentOrNextEdition.tickets;
+    assert(change?.action === "set");
+    expect(change.value.basePrice).not.toHaveProperty("qualification");
+    expect(change.value.variants).toEqual([{ label: "Full pass" }]);
     expect(
       raw.currentOrNextEdition.tickets.value.basePrice.qualification,
     ).toBeNull();
@@ -94,11 +93,11 @@ test("validates Classification and Links optional transport fields", async () =>
           genres: [],
         },
         reason: "Programme",
+        finding: "verified",
         evidenceIds: [],
         reuseFrom: null,
       },
     },
-    checks: [],
     unresolved: [],
   };
   const parsed = classificationReplySchema.parse(
@@ -107,9 +106,9 @@ test("validates Classification and Links optional transport fields", async () =>
   expect(parsed.currentOrNextEdition?.classification).not.toHaveProperty(
     "reuseFrom",
   );
-  expect(parsed.currentOrNextEdition?.classification?.value).toEqual(
-    classification.currentOrNextEdition.classification.value,
-  );
+  expect(parsed.currentOrNextEdition?.classification).toMatchObject({
+    value: classification.currentOrNextEdition.classification.value,
+  });
   expect(
     JSON.stringify(modelOutputSchema(classificationReplySchema)),
   ).toContain('"format":{"anyOf":');
@@ -126,7 +125,6 @@ test("validates Classification and Links optional transport fields", async () =>
       },
     },
     currentOrNextEdition: { tickets: null },
-    checks: [],
     unresolved: [],
   };
   expect(

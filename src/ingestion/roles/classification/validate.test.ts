@@ -7,7 +7,10 @@ import { loadResearchContext } from "../../research/context";
 import { resolveSavedEditions } from "../options";
 import type { ProposalValidationContext } from "../proposal-validation";
 import { maxClassificationTerms } from "./contracts";
-import { resolveClassificationChange } from "./terms";
+import {
+  materializeClassificationReply,
+  resolveClassificationChange,
+} from "./terms";
 import {
   classificationSemanticRules,
   keepsClassificationChanges,
@@ -179,4 +182,25 @@ it("preserves supported changes when restoring a saved term fills the selection"
       ctx.terms,
     ).value,
   ).toHaveLength(maxClassificationTerms);
+});
+
+it("preserves a keep action without resolving or replacing saved terms", () => {
+  const ctx = fixture().context();
+  const classification = {
+    action: "keep" as const,
+    finding: "verified" as const,
+    reason: "The evidence supports keeping the saved classification.",
+    evidenceIds: [],
+  };
+  const reply = {
+    previousEdition: null,
+    currentOrNextEdition: { classification },
+    unresolved: [],
+  };
+  expect(
+    materializeClassificationReply(reply, ctx.savedEditions!, ctx.terms),
+  ).toEqual(reply);
+  expect(
+    retainedClassificationChange(group, classification, new Set(), ctx),
+  ).toBeUndefined();
 });

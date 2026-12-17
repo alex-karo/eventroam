@@ -12,7 +12,7 @@ import {
   ticketBasePriceRule,
 } from "../prompts";
 
-export const TICKETS_PROMPT_VERSION = "current-tickets-v65";
+export const TICKETS_PROMPT_VERSION = "current-tickets-v66";
 
 export function ticketRepairContext(
   currentDate: string,
@@ -49,7 +49,7 @@ const offerTermsRules = `## Public offer terms
 - Always state any published restriction on who can buy in a short phrase. If a short summary could change who qualifies, say that eligibility rules apply.
 - Give exact amounts or rates for extra charges when known. For example, write "21% VAT extra. Individual eligibility rules apply."`;
 
-const ticketFinding = `Compare the final ticket block with the applicable passages and their context, including passages you have yet to cite. Check the offers and material conditions required by the assignment. If you omit the ticket change, explain in the tickets check what the evidence establishes about a replacement price or free full-programme admission.`;
+const ticketFinding = `Compare the final ticket block with the applicable passages and their context, including passages you have yet to cite. Check the offers and material conditions required by the assignment. For a keep action, explain what the evidence establishes about a replacement price or free full-programme admission.`;
 
 export const ticketsInstructions = `## Scope
 
@@ -61,8 +61,8 @@ export const ticketsInstructions = `## Scope
 - Use the latest applicable official terms in effect on currentDate.
 - Omit payment-plan offers and their schedules, deposits and financing fees from variants, terms and basePrice.
 - Do not calculate admission prices from payments.
-- Excluded payment plans do not need owner questions or make currentTickets unfinished.
-- If sources still disagree about an ordinary admission offer after you check which terms apply, omit only that offer and report the question.
+- Excluded payment plans do not make the ticket finding unfinished.
+- If sources still disagree about an ordinary admission offer after you check which terms apply, omit only that offer and describe the conflict in the reason. Mark the finding unfinished.
 
 ## Replacement
 
@@ -79,7 +79,7 @@ ${ticketAccommodationRule}
 - When the seller lists separate advance and door prices for the same festival pass, give each published price its own variant. State the sale condition for each variant.
 - Match each price and restriction to the offer it describes. Include an independently sold premium admission ticket. Omit any upgrade that requires an existing admission ticket, including its price in another offer's terms.
 - Keep the published price, sale status and material terms of each eligible variant. Include stay and occupancy terms only for the selected mandatory package.
-- Keep supported variants under these selection rules when other offers or checkout details are unknown. Ask an owner question only for a concrete conflict or unclear applicability of an observed offer.
+- Keep supported variants under these selection rules when other offers or checkout details are unknown. Mark the finding unfinished for a concrete conflict or unclear applicability of an observed offer.
 
 - A shared ticket list can establish the year for its offers without repeating that year beside every price.
 - Use its enclosing context and dates; exclude separately dated unrelated products.
@@ -102,7 +102,7 @@ ${ticketBasePriceRule}
 
 ## Eligibility across Editions
 
-- A section heading can supply the year of its offers when the terms agree. If a birth-date cutoff or other material condition puts an offer's Edition in doubt, omit that offer and ask which Edition its full terms apply to. Keep supported offers and all their material conditions.
+- A section heading can supply the year of its offers when the terms agree. If a birth-date cutoff or other material condition puts an offer's Edition in doubt, omit that offer, mark the finding unfinished, and explain which terms make its Edition uncertain. Keep supported offers and all their material conditions.
 
 ## Revised ticket blocks
 
@@ -119,7 +119,7 @@ ${returnInstructions}`;
 
 export const conferenceTicketsInstructions = `Assess only currentOrNextEdition, including an ongoing Edition. Use the organizer's sale terms in effect on currentDate and the assigned admission rule to choose the ordinary full-programme venue price. Include its offer in variants. Other supported venue options are optional. Cite the applicable price row and any sale cutoff or table heading that determines which price applies. Use saved-source search when the supplied passages lack that cutoff or heading and the seller's saved page is available. Give the full conditions for the base offer in basePrice.qualification. Use the short public terms below for each variant. On a return, the validator keeps approved offers and any approved base price. Omit deposits, payment plans and remote-only offers.
 
-Replace the ticket block only when sources give a published price for at least one venue offer or confirm free full-programme venue admission. A published numeric price with unknown currency qualifies. Use a null basePrice if there is no supported ordinary full-programme price in a known currency. An update with only ticket conditions would remove the saved prices. Omit the ticket change in that case.
+Replace the ticket block only when sources give a published price for at least one venue offer or confirm free full-programme venue admission. A published numeric price with unknown currency qualifies. Use a null basePrice if there is no supported ordinary full-programme price in a known currency. An update with only ticket conditions would remove the saved prices. Use keep in that case.
 
 ${observedTicketOfferRule}
 

@@ -151,17 +151,6 @@ export async function validateFixedRoleReply(
   return result.value;
 }
 
-type LiveValidation = {
-  role?: RoleValidation;
-  checkReply?: (value: unknown) => ReplyValidation<unknown>;
-  referenceCorpus?: FrozenCorpus;
-  supplementalEvidence?: readonly Evidence[];
-  prepare?: (
-    raw: unknown,
-  ) => Promise<{ raw: unknown; location: LocationValidationContext }>;
-  prepareRevision?: (raw: unknown) => Promise<unknown>;
-};
-
 function repairableRole(role: Role): role is GroupOwner {
   return role !== "research" && role !== "reader";
 }
@@ -180,9 +169,14 @@ type RoleModelOptions<T> = {
 };
 
 type RoleInvocation<T> = RoleModelOptions<T> & {
-  version: string;
   input: unknown;
   validation?: RoleValidation;
+  prepare?: (raw: unknown) => Promise<{
+    raw: unknown;
+    location: LocationValidationContext;
+  }>;
+  prepareRevision?: (raw: unknown) => Promise<unknown>;
+  parentSpan?: AnySpan;
   validateReply?: (value: unknown) => ReplyValidation<T>;
   referenceCorpus?: FrozenCorpus;
   supplementalEvidence?: Evidence[];
@@ -191,20 +185,15 @@ type RoleInvocation<T> = RoleModelOptions<T> & {
   generate?: GenerateRole;
 };
 
-type MastraReplyOptions = RoleModelOptions<unknown> & {
+type MastraReplyOptions = RoleInvocation<unknown> & {
   prompt: string;
   signal: AbortSignal;
-  parentSpan?: AnySpan;
   log?: ResearchLogger;
   recoverRaw: boolean;
-  liveValidation?: LiveValidation;
   toolCallConcurrency?: AgentExecutionOptions["toolCallConcurrency"];
 };
 
-function createLiveValidation(
-  options: MastraReplyOptions,
-  validation: LiveValidation,
-) {
+function createLiveValidation(options: MastraReplyOptions) {
   const { role, signal, prompt } = options;
   const retryReason = "Return the requested corrections.";
   let rounds: ReturnType<RoleValidation["validate"]> | undefined;
@@ -225,7 +214,7 @@ function createLiveValidation(
       feedback = { validationFeedback: correctionPrompt(result) };
       return true;
     }
-    if (validation.role) {
+    if (options.validation) {
       throw new RepairFailure(result.errors[0]);
     }
     replyErrors = result.errors;
@@ -234,50 +223,17 @@ function createLiveValidation(
   async function firstReply(response: unknown, text?: string) {
     rawReply = response;
     rawText = text ?? null;
-    if (validation.role && response == null) {
-      return retryInitialReply({
-        status: "retry",
-        instructions: "Return a JSON object in the required response schema.",
-        errors: [
-          {
-            code: "invalid_candidate",
-            stage: "validation",
-            message: `${role}: no usable reply`,
-          },
-        ],
-      });
-    }
-    const prepared = await validation.prepare?.(rawReply);
-    const raw = normalizeRoleWire(role, prepared ? prepared.raw : rawReply);
-    const errors = proposalReferenceErrors(role, raw, validation);
-    if (
-      errors.length &&
-      (!validation.role ||
-        errors.some(({ field }) => field !== "evidenceIds")) &&
-      !(role === "general" && corrected && validation.role)
-    ) {
-      return retryInitialReply({
-        status: "retry",
-        instructions: referenceInstructions,
-        errors,
-      });
-    }
-    if (validation.role) {
-      rounds = validation.role.validate(
-        {
-          raw,
-          schema: options.schema,
-          instructions: options.instructions,
-          input: corrected ? `${prompt}\n${JSON.stringify(feedback)}` : prompt,
-          supplementalEvidence: validation.supplementalEvidence,
-        },
-        signal,
-        { location: prepared?.location, ...(corrected && { roundsUsed: 1 }) },
-      );
+    const result = await checkFirstReply(
+      options,
+      response,
+      corrected ? `${prompt}\n${JSON.stringify(feedback)}` : prompt,
+      signal,
+      corrected ? "corrected" : "initial",
+    );
+    if ("next" in result) {
+      rounds = result;
       return updateRound(await rounds.next());
     }
-    const result =
-      validation.checkReply?.(raw) ?? validateSchema(options.schema, raw, role);
     if (result.status === "accepted") {
       accepted = { output: result.output };
       return;
@@ -301,8 +257,8 @@ function createLiveValidation(
     if (!rounds) {
       return firstReply(response, text);
     }
-    const revision = validation.prepareRevision
-      ? await validation.prepareRevision(response)
+    const revision = options.prepareRevision
+      ? await options.prepareRevision(response)
       : response;
     return updateRound(await rounds.next(revision));
   }
@@ -366,7 +322,7 @@ function createLiveValidation(
       }
       if (finishReason !== "stop" || (accepted === undefined && !replyErrors)) {
         if (
-          !validation.role &&
+          !options.validation &&
           finishReason === "tool-calls" &&
           stepLimitReached
         ) {
@@ -415,10 +371,12 @@ async function generateMastraReply(
     config,
     options,
   );
-  const validation = options.liveValidation;
-  const live = validation && createLiveValidation(options, validation);
+  const live =
+    options.validation || options.referenceCorpus || options.validateReply
+      ? createLiveValidation(options)
+      : undefined;
   const validationRetries =
-    Number(!!validation) + (validation?.role ? MAX_GROUP_RETURNS : 0);
+    Number(!!live) + (options.validation ? MAX_GROUP_RETURNS : 0);
   // General uses a union. The provider requires a root object.
   const wireSchema =
     role === "general"
@@ -539,25 +497,8 @@ async function generateMastraReply(
   };
 }
 
-export function createRoleModelRunner(tracing?: RunObservability) {
-  let runtime: Mastra | undefined;
-  return {
-    generate(options: MastraReplyOptions) {
-      runtime ??=
-        tracing?.mastra ??
-        new Mastra({ logger: false, loggerOptions: { export: false } });
-      return generateMastraReply(runtime, tracing, options);
-    },
-    async close() {
-      if (runtime && !tracing) {
-        await runtime.shutdown();
-      }
-    },
-  };
-}
-
 const referenceInstructions =
-  "Fix the listed references. Use IDs from the supplied sources and evidence. Keep supported findings. If a change has no support, omit it and mark its check unfinished.";
+  "Fix the listed references. Use IDs from the supplied sources and evidence. Keep supported findings. Use keep for an unsupported field change and explain why in its reason.";
 
 type Correction = Extract<ReplyValidation<unknown>, { status: "retry" }>;
 
@@ -579,7 +520,7 @@ function proposalReferenceErrors(
   {
     referenceCorpus,
     supplementalEvidence,
-  }: Pick<LiveValidation, "referenceCorpus" | "supplementalEvidence">,
+  }: Pick<RoleInvocation<unknown>, "referenceCorpus" | "supplementalEvidence">,
 ) {
   if (!referenceCorpus || !repairableRole(role)) {
     return [];
@@ -603,67 +544,91 @@ function proposalReferenceErrors(
   return invalidProposalReferences(role, raw, corpus);
 }
 
-async function checkFixedReply<T>(
-  options: RoleInvocation<T>,
-  raw: unknown,
+async function checkFirstReply(
+  options: RoleInvocation<unknown>,
+  response: unknown,
   prompt: string,
   signal: AbortSignal,
-): Promise<ReplyValidation<T> & { responseFailed?: true }> {
-  const { role, supplementalEvidence } = options;
-  const normalized = normalizeRoleWire(role, raw);
-  const errors =
-    role === "general"
-      ? []
-      : proposalReferenceErrors(role, normalized, options);
+  mode: "initial" | "corrected" | "fixed",
+): Promise<
+  | (ReplyValidation<unknown> & { responseFailed?: true })
+  | ReturnType<RoleValidation["validate"]>
+> {
+  const { role, schema, instructions } = options;
+  const fixed = mode === "fixed";
   if (
-    errors.length &&
-    (!options.validation || errors.some(({ field }) => field !== "evidenceIds"))
+    options.validation &&
+    response == null &&
+    !(fixed && role === "location")
   ) {
+    const message = `${role}: no usable reply`;
+    if (fixed) {
+      failProposal(message);
+    }
     return {
       status: "retry",
-      instructions: referenceInstructions,
-      errors,
-    } as const;
-  }
-  if (options.validation) {
-    if (normalized == null) {
-      failProposal(`${role}: no usable reply`);
-    }
-    const accepted = await validateFixedRoleReply(
-      options.validation,
-      {
-        raw: normalized,
-        schema: options.schema,
-        instructions: options.instructions,
-        input: prompt,
-        supplementalEvidence,
-      },
-      signal,
-    ).catch((error: unknown) => {
-      if (error instanceof RepairFailure || signal.aborted) {
-        throw error;
-      }
-      throw new RepairFailure({
-        code: "workflow_failed",
-        stage: "workflow",
-        message: "Ingestion workflow failed",
-      });
-    });
-    return {
-      status: "accepted",
-      output: accepted.output as T,
-      responseFailed: accepted.responseFailed,
+      instructions: "Return a JSON object in the required response schema.",
+      errors: [{ code: "invalid_candidate", stage: "validation", message }],
     };
   }
-  return (
-    options.validateReply?.(normalized) ??
-    validateSchema(options.schema, normalized, role)
-  );
+  const prepared = await options.prepare?.(response);
+  const raw = normalizeRoleWire(role, prepared ? prepared.raw : response);
+  // General validates fixed replies and live corrections at the slot boundary.
+  if (
+    role !== "general" ||
+    (!fixed && (mode === "initial" || !options.validation))
+  ) {
+    const errors = proposalReferenceErrors(role, raw, options);
+    if (
+      errors.length &&
+      (!options.validation ||
+        errors.some(({ field }) => field !== "evidenceIds"))
+    ) {
+      return { status: "retry", instructions: referenceInstructions, errors };
+    }
+  }
+  if (!options.validation) {
+    return options.validateReply?.(raw) ?? validateSchema(schema, raw, role);
+  }
+  const reply = {
+    raw,
+    schema,
+    instructions,
+    input: prompt,
+    supplementalEvidence: options.supplementalEvidence,
+  };
+  if (!fixed) {
+    return options.validation.validate(reply, signal, {
+      location: prepared?.location,
+      ...(mode === "corrected" && { roundsUsed: 1 }),
+    });
+  }
+  const accepted = await validateFixedRoleReply(
+    options.validation,
+    reply,
+    signal,
+    prepared?.location,
+  ).catch((error: unknown) => {
+    if (
+      role === "location" ||
+      error instanceof RepairFailure ||
+      signal.aborted
+    ) {
+      throw error;
+    }
+    throw new RepairFailure({
+      code: "workflow_failed",
+      stage: "workflow",
+      message: "Ingestion workflow failed",
+    });
+  });
+  return { status: "accepted", ...accepted };
 }
 
 export async function invokeSpecialist<T>(
   options: RoleInvocation<T> & {
     role: Exclude<SpecialistRole, "location">;
+    version: string;
     referenceCorpus: FrozenCorpus;
     input: Record<string, unknown>;
     signal: AbortSignal;
@@ -691,13 +656,15 @@ export async function invokeSpecialist<T>(
   return execution;
 }
 
-function rolePrompt(input: unknown) {
+function rolePrompt(input: unknown, role: Role) {
   const prompt = JSON.stringify(input);
-  if (prompt.length > 400000) {
+  if (role !== "location" && prompt.length > 400000) {
     throw new ResearchLimitError("context");
   }
   return prompt;
 }
+
+type RawRoleReply = Pick<RoleExecution, "modelResponse">;
 
 function applyReply<T>(
   execution: RoleExecution<T>,
@@ -714,16 +681,16 @@ function applyReply<T>(
   }
 }
 
-async function applyFixedReply<T>(
+async function readFixedReply<T>(
   generate: GenerateRole,
   options: RoleInvocation<T>,
   signal: AbortSignal,
-  execution: RoleExecution<T>,
+  execution: RawRoleReply,
 ) {
   const { role, budget, tools } = options;
   const read = async (input: unknown, activeTools?: ToolsInput) => {
     signal.throwIfAborted();
-    const prompt = rolePrompt(input);
+    const prompt = rolePrompt(input, role);
     budget.consumeModelCall();
     const raw = await generate(role, prompt, {
       budget,
@@ -731,74 +698,65 @@ async function applyFixedReply<T>(
       tools: activeTools,
     });
     signal.throwIfAborted();
-    execution.modelResponse = { text: null, object: raw ?? null };
-    return checkFixedReply(options, raw, prompt, signal);
+    execution.modelResponse = {
+      text: null,
+      object: role === "location" ? raw : (raw ?? null),
+    };
+    if (role === "location" && !options.validation) {
+      return { status: "accepted", output: raw as T } as const;
+    }
+    const result = await checkFirstReply(options, raw, prompt, signal, "fixed");
+    if ("next" in result) {
+      throw new Error("Fixed reply validation requested a correction");
+    }
+    return result as ReplyValidation<T> & { responseFailed?: true };
   };
   const initial = await read(options.input, tools);
-  const result = canCorrect(initial, false, options.reserveRetry)
-    ? await read({
+  return canCorrect(initial, false, options.reserveRetry)
+    ? read({
         ...(record(options.input) ?? { input: options.input }),
         validationFeedback: correctionPrompt(initial),
       })
     : initial;
-  applyReply(execution, result);
 }
 
-async function applyModelReply<T>(
+async function readModelReply<T>(
   options: RoleInvocation<T>,
-  runner: ReturnType<typeof createRoleModelRunner>,
+  runtime: Mastra,
   signal: AbortSignal,
-  execution: RoleExecution<T>,
+  execution: RawRoleReply,
 ) {
-  const {
-    role,
-    validation,
-    referenceCorpus,
-    supplementalEvidence,
-    validateReply,
-    tracing,
-  } = options;
-  const liveValidation =
-    validation || referenceCorpus || validateReply
-      ? {
-          role: validation,
-          referenceCorpus,
-          supplementalEvidence,
-          checkReply: validateReply,
-        }
-      : undefined;
+  const { role, validateReply, tracing } = options;
   const recoverRaw = repairableRole(role) || !!validateReply;
-  const reply = await runner.generate({
+  const reply = await generateMastraReply(runtime, tracing, {
     ...options,
-    prompt: rolePrompt(options.input),
+    prompt: rolePrompt(options.input, role),
     signal,
-    parentSpan: tracing?.root,
+    parentSpan: options.parentSpan ?? tracing?.root,
     log: tracing?.log,
     recoverRaw,
-    toolCallConcurrency: { limit: 3, strategy: "called" },
-    liveValidation,
+    toolCallConcurrency:
+      role === "location" ? undefined : { limit: 3, strategy: "called" },
   });
   signal.throwIfAborted();
   execution.modelResponse = reply.modelResponse;
   if (reply.accepted) {
-    applyReply(execution, {
-      status: "accepted",
+    return {
+      status: "accepted" as const,
       output: reply.accepted.output as T,
       responseFailed: reply.accepted.responseFailed,
-    });
-    return;
+    };
   }
   if (reply.replyErrors) {
-    execution.errors.push(...reply.replyErrors);
-    return;
+    return { status: "failed" as const, errors: reply.replyErrors };
   }
   validateCompletion(reply, recoverRaw, role);
   const object = reply.modelResponse.object;
+  if (role === "location") {
+    return { status: "accepted" as const, output: object as T };
+  }
   const raw = role === "general" ? record(object)?.result : object;
-  applyReply(
-    execution,
-    validateSchema(options.schema, normalizeRoleWire(role, raw), role),
-  );
+  return validateSchema(options.schema, normalizeRoleWire(role, raw), role);
 }
 
 function validateCompletion(
@@ -807,6 +765,15 @@ function validateCompletion(
   role: Role,
 ) {
   const { finishReason, providerError, stepLimitReached } = reply;
+  if (role === "location") {
+    if (finishReason === "error" && providerError) {
+      throw providerError;
+    }
+    if (finishReason !== "stop") {
+      throw new Error("Location response did not finish");
+    }
+    return;
+  }
   if (!reply.modelResponse.object) {
     if (
       providerError &&
@@ -823,8 +790,29 @@ function validateCompletion(
   }
 }
 
-export async function invokeRole<T>(
+export async function runRole<T>(
   options: RoleInvocation<T>,
+  signal: AbortSignal,
+  reply: RawRoleReply,
+): Promise<ReplyValidation<T> & { responseFailed?: true }> {
+  if (options.generate) {
+    return readFixedReply(options.generate, options, signal, reply);
+  }
+  const { tracing } = options;
+  const runtime =
+    tracing?.mastra ??
+    new Mastra({ logger: false, loggerOptions: { export: false } });
+  try {
+    return await readModelReply(options, runtime, signal, reply);
+  } finally {
+    if (!tracing) {
+      await runtime.shutdown();
+    }
+  }
+}
+
+export async function invokeRole<T>(
+  options: RoleInvocation<T> & { version: string },
 ): Promise<RoleExecution<T>> {
   const { role, budget, config, tracing } = options;
   const started = Date.now();
@@ -836,18 +824,13 @@ export async function invokeRole<T>(
     promptVersion: options.version,
     durationMs: 0,
   };
-  const runner = createRoleModelRunner(tracing);
   try {
     budget.assertTime();
     const signal = AbortSignal.any([
       ...(options.signal ? [options.signal] : []),
       AbortSignal.timeout(Math.max(1, budget.deadline - Date.now())),
     ]);
-    if (options.generate) {
-      await applyFixedReply(options.generate, options, signal, execution);
-    } else {
-      await applyModelReply(options, runner, signal, execution);
-    }
+    applyReply(execution, await runRole(options, signal, execution));
   } catch (error) {
     if (error instanceof RepairFailure) {
       execution.errors.push(error.diagnostic);
@@ -878,7 +861,6 @@ export async function invokeRole<T>(
     });
   } finally {
     execution.durationMs = Date.now() - started;
-    await runner.close();
   }
   return execution;
 }

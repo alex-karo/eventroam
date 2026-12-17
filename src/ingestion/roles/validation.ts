@@ -9,7 +9,11 @@ import {
   type ProposalGroup,
 } from "../groups";
 import type { ProposalRepairs } from "../repairs";
-import type { StageResult, PlanDiagnostics } from "../stage";
+import {
+  initialDiagnostics,
+  type StageResult,
+  type PlanDiagnostics,
+} from "../stage";
 import { validateClassificationReply } from "./classification/validate";
 import { checkSemantics, dropGroup } from "./failed-changes";
 import type {
@@ -29,17 +33,14 @@ import {
   validateGeneralGroups,
 } from "./general/validate";
 import { validateGeneral } from "./general/validate-targets";
-import type { Role, RoleProposal, RoleValidation } from "./invoke";
+import type { Role, RoleValidation } from "./invoke";
 import { validateLinksReply } from "./links/validate";
-import {
-  materializeLocationReply,
-  validateLocationGroups,
-} from "./location/group-validation";
+import { validateLocationGroups } from "./location/group-validation";
+import { validateLocation } from "./location/validate";
 import type { SpecialistContext } from "./options";
 import {
   groupDiagnostic,
-  invalidProposalReferences,
-  mergeFinding,
+  groupReferenceIssue,
   RepairFailure,
   type GroupIssue,
   type GroupValidationInput,
@@ -112,40 +113,56 @@ export function generalValidation(
       const scope = ctx.input.effectiveScope ?? ctx.input.scope;
       const references =
         raw?.decision === "targets"
-          ? dropInvalidGroupReferences(
-              "general",
-              reply,
-              ctx,
-              [
-                ...assignedGroups(scope, raw).filter(
-                  (group) => group.owner === "general",
-                ),
-                ...generalSelectionGroups(scope),
-              ],
-              (options?.roundsUsed ?? 0) > 0,
-            )
+          ? dropInvalidGroupReferences(reply, ctx, [
+              ...assignedGroups(scope, raw).filter(
+                (group) => group.owner === "general",
+              ),
+              ...generalSelectionGroups(scope),
+            ])
           : [];
-      const checked = await checkGeneral(state, reply, ctx, signal, {
-        issues: references,
-        fixed: options?.fixed,
-      });
-      let result = checked.targets;
-      if (result.status === "continue" && checked.issues.length) {
-        yield* state.rounds(
-          "general",
-          reply,
-          checked.issues,
-          checked.groups,
-          { ...ctx, targets: result.value },
-          signal,
-          options,
-        );
-        result = validateGeneral(checkedGeneralTargets(reply.raw), ctx);
-        if (result.status === "continue") {
-          applyRejectedScheduleGroups(result.value, ctx, state.rejectedPaths);
+      try {
+        const checked = await checkGeneral(state, reply, ctx, signal, {
+          issues: references,
+          fixed: options?.fixed,
+        });
+        let result = checked.targets;
+        if (result.status === "continue" && checked.issues.length) {
+          yield* state.rounds(
+            "general",
+            reply,
+            checked.issues,
+            checked.groups,
+            { ...ctx, targets: result.value },
+            signal,
+            options,
+          );
+          result = validateGeneral(checkedGeneralTargets(reply.raw), ctx);
+          if (result.status === "continue") {
+            applyRejectedScheduleGroups(result.value, ctx, state.rejectedPaths);
+          }
         }
+        targets = result;
+      } catch (error) {
+        if (
+          !(error instanceof RepairFailure) ||
+          error.diagnostic.code !== "invalid_plan" ||
+          error.diagnostic.field !== "identity"
+        ) {
+          throw error;
+        }
+        const unresolved = [{ field: "identity", message: error.message }];
+        targets = {
+          status: "reject",
+          diagnostics: {
+            ...initialDiagnostics(),
+            errors: [error.diagnostic],
+            unresolved,
+          },
+        };
+        return {
+          output: { decision: "uncertain", reason: error.message, unresolved },
+        };
       }
-      targets = result;
       return { output: reply.raw };
     },
   } satisfies RoleValidation & { targets: Selection };
@@ -171,8 +188,11 @@ export function specialistValidation(
           ],
         },
       };
-      const references = dropInvalidGroupReferences(owner, reply, ctx, groups);
-      const { parsed, issues } = validators[owner]({ reply, groups, ctx });
+      const { parsed, issues, references } = checkCandidate(owner, {
+        reply,
+        groups,
+        ctx,
+      });
       if (fixed && issues.length) {
         state.rejectWithoutReturn(reply, issues, ctx);
         throw new RepairFailure(groupDiagnostic(issues[0]));
@@ -199,7 +219,12 @@ export function specialistValidation(
       );
       return {
         output: location
-          ? materializeLocationReply(reply.raw, location, state.returnedPaths)
+          ? validateLocation(
+              reply.raw,
+              location.input,
+              location.session,
+              state.returnedPaths,
+            )
           : reply.raw,
         ...((localIssues.length || !parsed.success) && {
           responseFailed: true as const,
@@ -218,52 +243,44 @@ export function discardGroup(raw: unknown, group: ProposalGroup, rule: string) {
 }
 
 function dropInvalidGroupReferences(
-  owner: GroupOwner,
-  reply: RoleProposal,
+  reply: GroupValidationInput["reply"],
   ctx: ProposalValidationContext,
   groups: ProposalGroup[],
-  includeSources = false,
 ) {
-  const referenceError = (value: unknown) =>
-    invalidProposalReferences(owner, value, ctx.corpus).find(
-      ({ field }) => field === "evidenceIds" || includeSources,
-    );
-  if (!referenceError(reply.raw)) {
-    return [];
-  }
-  const raw = structuredClone(reply.raw);
   const issues: GroupIssue[] = [];
   for (const group of groups) {
-    const checkKey = group.check;
-    const currentChecks = record(raw)?.checks;
-    const checks =
-      checkKey && Array.isArray(currentChecks)
-        ? currentChecks.filter((check) => record(check)?.check === checkKey)
-        : [];
-    const proposal = atPath(raw, group.rawPath);
-    const error = referenceError({
-      proposal:
-        group.field === "selection"
-          ? {
-              evidenceIds: record(proposal)?.evidenceIds ?? [],
-              sourceIds: record(proposal)?.sourceIds ?? [],
-            }
-          : proposal,
-      checks,
-    });
-    if (!error) {
-      continue;
-    }
-    issues.push({ group, rule: error.message });
-    discardGroup(raw, group, error.message);
-    if (checkKey && checks.length && group.field !== "selection") {
-      mergeFinding(raw, checkKey, undefined);
+    const proposal = atPath(reply.raw, group.rawPath);
+    const checks = record(reply.raw)?.checks;
+    const issue = groupReferenceIssue(
+      group,
+      group.field === "selection"
+        ? {
+            evidenceIds: record(proposal)?.evidenceIds ?? [],
+            sourceIds: record(proposal)?.sourceIds ?? [],
+            checks: Array.isArray(checks)
+              ? checks.filter((check) => record(check)?.check === group.check)
+              : [],
+          }
+        : proposal,
+      ctx.corpus,
+    );
+    if (issue) {
+      issues.push(issue);
     }
   }
   if (issues.length) {
-    reply.raw = raw;
+    reply.raw = structuredClone(reply.raw);
+    for (const { group, rule } of issues) {
+      discardGroup(reply.raw, group, rule);
+    }
   }
   return issues;
+}
+
+function checkCandidate(owner: GroupOwner, validation: GroupValidationInput) {
+  const { reply, ctx, groups } = validation;
+  const references = dropInvalidGroupReferences(reply, ctx, groups);
+  return { ...validators[owner](validation), references };
 }
 
 export function revisionGroups(
@@ -288,8 +305,8 @@ export function validateMergedRevision(
   only: ReadonlySet<string>,
   issues: GroupIssue[],
 ) {
-  const validate = () => validators[owner](validation);
-  const checked = validate();
+  const checked = checkCandidate(owner, validation);
+  const candidateIssues = [...checked.references, ...checked.issues];
   if (
     owner === "general" &&
     checked.issues.some(({ group }) => group.field === "dates")
@@ -300,7 +317,7 @@ export function validateMergedRevision(
       checked.issues,
     );
   }
-  for (const issue of checked.issues) {
+  for (const issue of candidateIssues) {
     if (!only.has(issue.group.path) && owner !== "general") {
       throw new RepairFailure(groupDiagnostic(issue));
     }
@@ -308,7 +325,7 @@ export function validateMergedRevision(
     dropGroup(validation.reply.raw, issue.group);
   }
   const { parsed, issues: remaining } = checked.issues.length
-    ? validate()
+    ? validators[owner](validation)
     : checked;
   if (
     remaining.some(

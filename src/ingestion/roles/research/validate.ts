@@ -1,6 +1,6 @@
 import type { Source } from "../../evidence/contracts";
 import type { ResearchError } from "../../research/contracts";
-import { selectionCheck } from "../assignment";
+import { selectionCheck } from "../general/contracts";
 import type { CollectionOutput } from "./contracts";
 
 export function groundCollectionBlockers(

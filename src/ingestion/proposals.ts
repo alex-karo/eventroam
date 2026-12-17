@@ -1,7 +1,6 @@
 import { earlierEdition, proposedChronology } from "./research/guards";
 import {
   atPath,
-  canonicalQuestions,
   locationGroupPath,
   proposalGroups,
   type ProposalGroup,
@@ -22,16 +21,27 @@ import {
   type PlanDiagnostics,
   type StageResult,
 } from "./stage";
-type LinkFields = LinksOutput["event"];
-type DescriptionFields = Pick<
-  ClassificationOutput,
-  "description" | "shortDescription"
+type Changes<T> = { [K in keyof T]: Exclude<T[K], { action: "keep" }> };
+
+function changesOnly<T extends object>(fields: T): Changes<T> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, field]) => field?.action !== "keep"),
+  ) as Changes<T>;
+}
+
+type LinkFields = Changes<Omit<LinksOutput["event"], "socials">> & {
+  socials: Changes<LinksOutput["event"]["socials"]>;
+};
+type DescriptionFields = Changes<
+  Pick<ClassificationOutput, "description" | "shortDescription">
 >;
-type EditionFields = NonNullable<Targets["currentOrNextEdition"]>["fields"] &
-  TicketsOutput["currentOrNextEdition"] &
-  NonNullable<ClassificationOutput["currentOrNextEdition"]> & {
-    links?: NonNullable<LinksOutput["currentOrNextEdition"]>;
-  };
+type EditionFields = Changes<
+  NonNullable<Targets["currentOrNextEdition"]>["fields"] &
+    TicketsOutput["currentOrNextEdition"] &
+    NonNullable<ClassificationOutput["currentOrNextEdition"]>
+> & {
+  links?: Changes<NonNullable<LinksOutput["currentOrNextEdition"]>>;
+};
 type EditionPlan = {
   editionKey: string;
   reason?: string;
@@ -118,27 +128,21 @@ function eventFields(
   links: LinksOutput,
 ): ApplicationPlan["event"]["fields"] {
   const { description, shortDescription } = classification ?? {};
+  const { socials, ...eventLinks } = links.event;
   return {
-    ...(description && { description }),
-    ...(shortDescription && { shortDescription }),
-    links: links.event,
+    ...changesOnly({ description, shortDescription }),
+    links: { ...changesOnly(eventLinks), socials: changesOnly(socials) },
   };
 }
 
-function assertAssignedChecks(
-  submitted: SpecialistOutputs,
-  groups: readonly ProposalGroup[],
-) {
-  for (const owner of ["classification", "links", "tickets"] as const) {
-    const allowed = new Set(
-      groups.filter((g) => g.owner === owner).map((g) => g.path),
-    );
-    for (const check of submitted[owner]?.checks ?? []) {
-      if (!allowed.has(check.check)) {
-        throw new Error(`Field is outside the assignment: ${check.check}`);
-      }
-    }
+function editionPlan(
+  target: ValidatedTargets["currentOrNextEdition"],
+): EditionPlan | null {
+  if (!target) {
+    return null;
   }
+  const cloned = structuredClone(target);
+  return { ...cloned, fields: changesOnly(cloned.fields) };
 }
 
 export type SpecialistOutputs = {
@@ -146,6 +150,22 @@ export type SpecialistOutputs = {
   classification: ClassificationOutput | null;
   links: LinksOutput;
 };
+
+function assertSubmittedScope(
+  submitted: SpecialistOutputs & { general: ValidatedTargets },
+  groups: readonly ProposalGroup[],
+) {
+  const allowed = new Set(groups.map(({ path }) => path));
+  for (const { owner, path, rawPath } of proposalGroups) {
+    if (
+      owner !== "location" &&
+      !allowed.has(path) &&
+      atPath(submitted[owner], rawPath) != null
+    ) {
+      throw new Error(`Field is outside the assignment: ${path}`);
+    }
+  }
+}
 
 export function assembleProposals(
   options: SpecialistOutputs & {
@@ -165,19 +185,11 @@ export function assembleProposals(
   const diagnostics: PlanDiagnostics = {
     ...diagnosticsOnly(targets),
     unresolved: [
-      ...canonicalQuestions(targets.unresolved, "general", targets),
-      ...canonicalQuestions(
-        options.tickets?.unresolved ?? [],
-        "tickets",
-        targets,
-      ),
-      ...canonicalQuestions(
-        options.classification?.unresolved ?? [],
-        "classification",
-        targets,
-      ),
-      ...canonicalQuestions(options.links.unresolved, "links", targets),
-      ...canonicalQuestions(options.location.unresolved, "location", targets),
+      ...targets.unresolved,
+      ...(options.tickets?.unresolved ?? []),
+      ...(options.classification?.unresolved ?? []),
+      ...options.links.unresolved,
+      ...options.location.unresolved,
     ],
   };
   const submitted = {
@@ -187,7 +199,7 @@ export function assembleProposals(
     links: options.links,
   };
   try {
-    assertAssignedChecks(submitted, groups);
+    assertSubmittedScope(submitted, groups);
     const returnedChanges = new Set(
       groups.flatMap(({ owner, path, rawPath }) =>
         owner !== "location" && returnedPaths?.has(path)
@@ -214,8 +226,8 @@ export function assembleProposals(
         reason: targets.reason,
         fields: eventFields(options.classification, options.links),
       },
-      previousEdition: structuredClone(targets.previousEdition),
-      currentOrNextEdition: structuredClone(targets.currentOrNextEdition),
+      previousEdition: editionPlan(targets.previousEdition),
+      currentOrNextEdition: editionPlan(targets.currentOrNextEdition),
       unresolved: diagnostics.unresolved,
     };
     for (const slot of editionSlotNames) {
@@ -228,12 +240,15 @@ export function assembleProposals(
         continue;
       }
       if (slot === "currentOrNextEdition") {
-        target.fields.tickets = options.tickets?.currentOrNextEdition.tickets;
-        target.fields.links = options.links.currentOrNextEdition
-          ? { tickets: options.links.currentOrNextEdition.tickets }
-          : undefined;
+        Object.assign(
+          target.fields,
+          changesOnly(options.tickets?.currentOrNextEdition ?? {}),
+        );
+        target.fields.links = changesOnly(
+          options.links.currentOrNextEdition ?? {},
+        );
       }
-      if (classification) {
+      if (classification?.action === "set") {
         target.fields.classification = checkedClassification(
           target,
           classification,

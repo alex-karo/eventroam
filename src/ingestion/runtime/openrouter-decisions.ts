@@ -1,23 +1,39 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { Classifier } from "@mastra/core/classifier";
+import type { ResearchBudget } from "./budget";
 
 export const decisionModel = "perplexity/pplx-decider-v1.3:free";
 export const decisionClassifierId = "openrouter-decisions";
 const requestFailed = "OpenRouter decision request failed";
+const requestTimedOut = "OpenRouter decision request timed out";
 
-class DecisionRequestError extends Error {
-  constructor(status?: number) {
-    super(
-      status === undefined
-        ? requestFailed
-        : `OpenRouter returned HTTP ${status}`,
-    );
+class DecisionRequestError extends Error {}
+
+function retryDelay(headers: Headers, attempt: number): number {
+  const value = headers.get("Retry-After")?.trim() ?? "";
+  if (/^\d+$/.test(value)) {
+    return Number(value) * 1000;
   }
+  const date = /\d{2}:\d{2}:\d{2}/.test(value) ? Date.parse(value) : NaN;
+  return Number.isNaN(date)
+    ? 500 * 2 ** attempt
+    : Math.max(0, date - Date.now());
 }
 
 export async function scoreDecisions(
   state: Record<string, string>,
   questions: Record<string, string>,
-  options: { apiKey: string; timeoutMs?: number; signal?: AbortSignal },
+  {
+    apiKey,
+    timeoutMs = 10_000,
+    signal,
+    budget,
+  }: {
+    apiKey: string;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    budget?: ResearchBudget;
+  },
 ): Promise<
   { model: string; scores: Partial<Record<string, number>> } | { error: string }
 > {
@@ -28,16 +44,77 @@ export async function scoreDecisions(
       { type: "boolean" as const, instructions },
     ]),
   );
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? 10_000);
   try {
-    const [{ OpenRouter }, { OpenRouterError }] = await Promise.all([
-      import("@openrouter/sdk"),
-      import("@openrouter/sdk/models/errors"),
-    ]);
+    const { HTTPClient, OpenRouter } = await import("@openrouter/sdk");
+    let failedResponse: Response | undefined;
     const openrouter = new OpenRouter({
-      apiKey: options.apiKey,
+      apiKey,
       retryConfig: { strategy: "none" },
+      httpClient: new HTTPClient().addHook("response", (response) => {
+        // Keep the HTTP status even when the SDK cannot decode the error body.
+        if (response.status >= 400) {
+          failedResponse = response;
+        }
+      }),
     });
+    const decisionsRequest = {
+      model: decisionModel,
+      state,
+      questions: Object.fromEntries(
+        entries.map(([name, instructions]) => [
+          name,
+          { type: "noul" as const, instructions },
+        ]),
+      ),
+    };
+    async function requestDecision(abortSignal?: AbortSignal) {
+      for (let attempt = 0; ; attempt++) {
+        abortSignal?.throwIfAborted();
+        const remaining = budget?.remaining().durationMs ?? Infinity;
+        const timeout = AbortSignal.timeout(
+          Math.ceil(Math.min(timeoutMs, remaining)),
+        );
+        const requestSignal = abortSignal
+          ? AbortSignal.any([abortSignal, timeout])
+          : timeout;
+        // The caller records the first request.
+        if (attempt > 0) {
+          budget?.consumeModelCall();
+        } else {
+          budget?.assertTime();
+        }
+        try {
+          return await openrouter.alpha.decisions.create(
+            { decisionsRequest },
+            { signal: requestSignal },
+          );
+        } catch {
+          // SDK errors can include the original request body.
+        } finally {
+          requestSignal.throwIfAborted();
+        }
+        const response = failedResponse;
+        failedResponse = undefined;
+        const delay =
+          response?.status === 429
+            ? retryDelay(response.headers, attempt)
+            : undefined;
+        if (
+          delay === undefined ||
+          !budget ||
+          attempt === 3 ||
+          delay >= budget.remaining().durationMs
+        ) {
+          throw new DecisionRequestError(
+            response
+              ? `OpenRouter returned HTTP ${response.status}`
+              : requestFailed,
+          );
+        }
+        await wait(delay, undefined, { signal: abortSignal });
+      }
+    }
+
     const classifier = new Classifier({
       id: decisionClassifierId,
       model: {
@@ -46,30 +123,7 @@ export async function scoreDecisions(
         modelId: decisionModel,
         supportedQuestionTypes: ["boolean"],
         async doDecide({ abortSignal }) {
-          const { model, answers, usage } = await openrouter.alpha.decisions
-            .create(
-              {
-                decisionsRequest: {
-                  model: decisionModel,
-                  state,
-                  questions: Object.fromEntries(
-                    entries.map(([name, instructions]) => [
-                      name,
-                      { type: "noul", instructions },
-                    ]),
-                  ),
-                },
-              },
-              { signal: abortSignal },
-            )
-            .catch((error: unknown) => {
-              // SDK errors can include the original request body.
-              const status =
-                error instanceof OpenRouterError && error.statusCode >= 400
-                  ? error.statusCode
-                  : undefined;
-              throw new DecisionRequestError(status);
-            });
+          const { model, answers, usage } = await requestDecision(abortSignal);
           return {
             response: { modelId: model },
             warnings: [],
@@ -95,9 +149,7 @@ export async function scoreDecisions(
       state,
       questions: typedQuestions,
       maxRetries: 0,
-      abortSignal: options.signal
-        ? AbortSignal.any([options.signal, timeout])
-        : timeout,
+      abortSignal: signal,
     });
     const scores = Object.fromEntries(
       Object.entries(decision.answers).flatMap(([name, answer]) =>
@@ -106,8 +158,12 @@ export async function scoreDecisions(
     );
     return { model: decision.response.modelId, scores };
   } catch (error) {
-    if (timeout.aborted && !options.signal?.aborted) {
-      return { error: "OpenRouter decision request timed out" };
+    if (
+      error instanceof DOMException &&
+      error.name === "TimeoutError" &&
+      !signal?.aborted
+    ) {
+      return { error: requestTimedOut };
     }
     return {
       error:

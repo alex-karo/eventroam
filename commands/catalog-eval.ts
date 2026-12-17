@@ -97,7 +97,9 @@ function printMainScores(items: EvalItem[], output: Output) {
   }
 }
 
-const proposal = z.object({ action: z.enum(["set", "clear"]) }).nullish();
+const proposal = z
+  .object({ action: z.enum(["set", "clear", "keep"]) })
+  .nullish();
 const descriptionProposals = z.object({
   description: proposal,
   shortDescription: proposal,
@@ -154,8 +156,9 @@ function printDescriptionResults(value: EvalCaseOutput, output: Output) {
 }
 
 function printClassificationResults(value: EvalCaseOutput, output: Output) {
-  const terms =
-    value.classification?.output?.currentOrNextEdition?.classification?.value;
+  const proposal =
+    value.classification?.output?.currentOrNextEdition?.classification;
+  const terms = proposal?.action === "set" ? proposal.value : undefined;
   output(`    categories: ${terms?.join(", ") || "none"}\n`);
   for (const field of descriptionFields) {
     const format = formatProbability(value.descriptionFormat?.fields[field]);

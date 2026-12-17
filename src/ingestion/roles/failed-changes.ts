@@ -32,13 +32,16 @@ import {
 export type FailedChange = {
   history: Map<string, string>;
   retained: unknown;
-  ticketPrices: Set<string>;
+  ticketPrices?: Set<string>;
 };
 
 // The role input and Edition stay the same during a repair.
 function proposedFacts(group: ProposalGroup, raw: unknown) {
   const proposal = atPath(raw, group.rawPath);
-  const check = finding(raw, group.check ?? group.path);
+  const check =
+    group.field === "selection"
+      ? finding(raw, group.check ?? group.path)
+      : undefined;
   const schedule = group.field === "dates" || group.field === "scheduleStatus";
   return JSON.stringify(
     {
@@ -58,7 +61,12 @@ function proposedFacts(group: ProposalGroup, raw: unknown) {
       }),
     },
     (key, value) => {
-      if (key === "reason" || key === "unresolved") {
+      if (
+        key === "reason" ||
+        (key === "sourceIds" && Array.isArray(value) && !value.length) ||
+        key === "unresolved" ||
+        (key === "finding" && group.owner !== "location")
+      ) {
         return undefined;
       }
       const unordered =
@@ -130,7 +138,7 @@ function saveRejection(
 ) {
   const previous = failed.get(group.path);
   const history = previous?.history ?? new Map<string, string>();
-  const ticketPrices = previous?.ticketPrices ?? new Set<string>();
+  let ticketPrices = previous?.ticketPrices;
   const proposal = atPath(raw, group.rawPath);
   const ruleIds = new Set(
     failures.flatMap(({ ruleId }) => (ruleId ? [ruleId] : [])),
@@ -141,6 +149,7 @@ function saveRejection(
   );
   if (group.field === "tickets") {
     for (const price of failedTicketPrices(proposal, ruleIds)) {
+      ticketPrices ??= new Set();
       ticketPrices.add(price);
     }
   }
@@ -227,7 +236,7 @@ export function restoreRetainedChange(
   retained: unknown,
 ) {
   if (group.field === "tickets") {
-    markUnfinishedTickets(raw, group.path, retained);
+    retained = markUnfinishedTickets(retained);
   }
   if (!retained) {
     return false;

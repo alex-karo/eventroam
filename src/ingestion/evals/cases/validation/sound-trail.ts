@@ -92,9 +92,7 @@ export const soundTrailReaderPage: Handoff["pages"][number] = {
   }),
 };
 
-export function soundTrailGeneral(
-  unresolved: GeneralTargets["unresolved"] = [],
-): GeneralTargets {
+export function soundTrailGeneral(): GeneralTargets {
   return {
     decision: "targets",
     eventId,
@@ -109,6 +107,6 @@ export function soundTrailGeneral(
       fields: {},
     },
     checks: [],
-    unresolved,
+    unresolved: [],
   };
 }

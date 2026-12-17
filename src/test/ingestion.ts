@@ -1,4 +1,5 @@
 import { generalScopeAssignment } from "@/ingestion/roles/assignment";
+import { atPath, proposalGroup, setPath } from "@/ingestion/groups";
 import type { ScopeRequest } from "@/ingestion/scope";
 import { Mastra } from "@mastra/core/mastra";
 import { createWorkflowStorage } from "@/ingestion/runtime/workflow-storage";
@@ -29,38 +30,89 @@ export function set<T>(
   reason = fixtureReason,
   evidenceIds = fixtureEvidence,
 ) {
-  return { action: "set" as const, value, reason, evidenceIds };
+  return {
+    action: "set" as const,
+    finding: "verified" as const,
+    value,
+    reason,
+    evidenceIds,
+  };
 }
 export function clear(reason = fixtureReason, evidenceIds = fixtureEvidence) {
-  return { action: "clear" as const, reason, evidenceIds };
+  return {
+    action: "clear" as const,
+    finding: "verified" as const,
+    reason,
+    evidenceIds,
+  };
+}
+export function keep(reason = fixtureReason, evidenceIds: string[] = []) {
+  return {
+    action: "keep" as const,
+    finding: "verified" as const,
+    reason,
+    evidenceIds,
+  };
+}
+
+export function withAssignedKeeps<T>(
+  answer: T,
+  assignment: readonly { key: string }[],
+): T {
+  for (const { key } of assignment) {
+    const group = proposalGroup(key);
+    if (!group || (group.target !== "event" && !atPath(answer, group.target))) {
+      continue;
+    }
+    if (!atPath(answer, group.rawPath)) {
+      setPath(answer, group.rawPath, keep());
+    }
+  }
+  return answer;
 }
 export function fixtureTargets(
   eventId: string | null = null,
   scope: ScopeRequest = "full",
+  assignment?: { fields: readonly { key: string }[]; checks: string[] },
 ): Targets {
-  return {
+  if (!assignment) {
+    const { generalGroups, checks } = generalScopeAssignment(scope);
+    assignment = {
+      fields: generalGroups.map(({ path }) => ({ key: path })),
+      checks,
+    };
+  }
+  const assignedFields = new Set(assignment.fields.map(({ key }) => key));
+  const answer: Targets = {
     decision: "targets",
     eventId,
     observedEventName: "Example Fest",
     reason: fixtureReason,
     evidenceIds: fixtureEvidence,
     previousEdition: null,
-    currentOrNextEdition: {
-      editionKey: "2027",
-      reason: fixtureReason,
-      evidenceIds: fixtureEvidence,
-      fields: {
-        year: set(2027),
-        dates: set({
-          startsOn: "2027-07-01",
-          endsOn: "2027-07-03",
-          state: "confirmed" as const,
-        }),
-      },
-    },
-    checks: fixtureChecks(generalScopeAssignment(scope).checks),
+    currentOrNextEdition: assignment.checks.includes("currentAnnouncement")
+      ? {
+          editionKey: "2027",
+          reason: fixtureReason,
+          evidenceIds: fixtureEvidence,
+          fields: {
+            ...(assignedFields.has("currentOrNextEdition.fields.year") && {
+              year: set(2027),
+            }),
+            ...(assignedFields.has("currentOrNextEdition.fields.dates") && {
+              dates: set({
+                startsOn: "2027-07-01",
+                endsOn: "2027-07-03",
+                state: "confirmed" as const,
+              }),
+            }),
+          },
+        }
+      : null,
+    checks: fixtureChecks(assignment.checks),
     unresolved: [],
   };
+  return withAssignedKeeps(answer, assignment.fields);
 }
 export function fixtureChecks(
   keys: string[],
@@ -130,30 +182,43 @@ export function fixtureRoleGenerator(
       };
     }
     if (role === "general") {
-      const result = fixtureTargets(data.assignment.identityContext.eventId);
+      const { identityContext, fields } = data.assignment;
+      const result = fixtureTargets(identityContext.eventId, undefined, {
+        fields,
+        checks: data.assignedChecks,
+      });
       result.observedEventName =
-        data.assignment.identityContext.requestedName ?? "Example Fest";
-      result.checks = fixtureChecks(data.assignedChecks);
+        identityContext.requestedName ?? result.observedEventName;
       return result;
     }
-    const checks = fixtureChecks(data.assignedChecks ?? []);
     if (role === "tickets") {
-      return { currentOrNextEdition: {}, checks, unresolved: [] };
+      return withAssignedKeeps(
+        { currentOrNextEdition: {}, unresolved: [] },
+        data.assignment,
+      );
     }
     if (role === "classification") {
-      return {
-        previousEdition: data.targets?.previousEdition ? {} : null,
-        currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
-        checks,
-        unresolved: [],
-      };
+      const assigned = (slot: string) =>
+        data.assignment.some(
+          ({ target }: { target: string }) => target === slot,
+        );
+      return withAssignedKeeps(
+        {
+          previousEdition: assigned("previousEdition") ? {} : null,
+          currentOrNextEdition: assigned("currentOrNextEdition") ? {} : null,
+          unresolved: [],
+        },
+        data.assignment,
+      );
     }
-    return {
-      event: { socials: {} },
-      currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
-      checks,
-      unresolved: [],
-    };
+    return withAssignedKeeps(
+      {
+        event: { socials: {} },
+        currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
+        unresolved: [],
+      },
+      data.assignment,
+    );
   };
 }
 export function fixtureDescriptionRole(

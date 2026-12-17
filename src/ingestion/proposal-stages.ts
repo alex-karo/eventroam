@@ -1,6 +1,5 @@
 import type { CatalogAttempt } from "./attempt";
 import type { IngestionData } from "./contracts";
-import { canonicalQuestions } from "./groups";
 import { assembleProposals } from "./proposals";
 import {
   specialistFailures,
@@ -47,19 +46,11 @@ export function prepareSpecialistProposals(
   if (failures.length) {
     data.errors.push(...failures);
     data.unresolved.push(
-      ...canonicalQuestions(
-        data.location.materialized?.unresolved ?? [],
-        "location",
-        selection.targets,
-      ),
+      ...(data.location.materialized?.unresolved ?? []),
       ...specialistRoles.flatMap((owner) => {
         const execution = results[owner];
         return execution.status === "success" && "output" in execution
-          ? canonicalQuestions(
-              execution.output.unresolved,
-              owner,
-              selection.targets,
-            )
+          ? execution.output.unresolved
           : [];
       }),
     );
@@ -80,7 +71,6 @@ export function prepareSpecialistProposals(
         : {
             event: { socials: {} },
             currentOrNextEdition: null,
-            checks: [],
             unresolved: [],
           },
     location: data.location.materialized ?? {

@@ -10,6 +10,8 @@ import { readResearchEvent } from "@/catalog/read/research";
 import {
   approveRoleDecisions,
   fixtureChecks,
+  keep,
+  withAssignedKeeps,
   fixtureLocationPlan,
   fixtureDependencies,
   fixtureRoleGenerator,
@@ -179,7 +181,7 @@ function narrowFixture(
           .currentOrNextEdition
           ? { ...answer.currentOrNextEdition!, fields: {} }
           : null;
-        return answer;
+        return withAssignedKeeps(answer, data.assignment.fields);
       },
       ...replies,
     }),
@@ -221,11 +223,10 @@ function narrowFixture(
 
 test("description-only scope reaches Reader, Research, the assigned specialist without Edition or other owners", async () => {
   const f = narrowFixture(descriptionScope, {
-    classification: async (_role, prompt) => ({
+    classification: async () => ({
       description: set("Music and arts in an outdoor setting."),
       previousEdition: null,
       currentOrNextEdition: null,
-      checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
       unresolved: [],
     }),
   });
@@ -299,10 +300,9 @@ test("ticket-link-only updates a saved Edition without Tickets or Location", asy
       tasks: [{ target: "currentOrNext", fields: ["links.tickets"] }],
     },
     {
-      links: async (_role, prompt) => ({
+      links: async () => ({
         event: { socials: {} },
         currentOrNextEdition: { tickets: set("https://example.org/tickets") },
-        checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
         unresolved: [],
       }),
     },
@@ -340,10 +340,10 @@ test.each([
         tasks: [{ target: "event", fields: ["description"], required }],
       },
       {
-        classification: async (_role, prompt) => ({
+        classification: async () => ({
           previousEdition: null,
           currentOrNextEdition: null,
-          checks: fixtureChecks(JSON.parse(prompt).assignedChecks, finding),
+          description: { ...keep(), finding },
           unresolved: [],
         }),
       },
@@ -412,7 +412,7 @@ test("two selected slots call Location only for its assigned slot", async () => 
         evidenceIds: ["s1-e1"],
         fields: {},
       };
-      answer.currentOrNextEdition!.fields = {};
+      answer.currentOrNextEdition!.fields = { dates: keep() };
       answer.checks = fixtureChecks(JSON.parse(prompt).assignedChecks);
       return answer;
     },

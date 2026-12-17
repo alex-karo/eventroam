@@ -209,14 +209,8 @@ export const editorWrongYearCase: RegressionCaseDefinition = {
           unresolved: [
             {
               message:
-                "The fixed sources identify the 2026 Edition but do not establish its dates or place. Those saved values remain unchecked.",
+                "The fixed sources identify the 2026 Edition but do not establish its dates or place.",
               editionKey: "source-row",
-            },
-            {
-              message:
-                "The fixed ticket overview lists the 2027 offers, but the fixed inputs do not establish their availability.",
-              editionKey: "wacken-open-air-2027",
-              field: "tickets",
             },
           ],
         },
@@ -267,9 +261,9 @@ export const editorWrongYearCase: RegressionCaseDefinition = {
               },
               "The official overview publishes these ticket prices and identifies the Younger ticket as age-restricted. The fixed inputs contain no ticket-shop content, so availability remains unknown.",
               ["s1-e3", "s1-e4", "s2-e2", "s2-e3", "s3-e10"],
+              "unfinished",
             ),
           },
-          checks: [],
           unresolved: [],
         },
         classification: {
@@ -317,7 +311,6 @@ export const editorWrongYearCase: RegressionCaseDefinition = {
               ],
             ),
           },
-          checks: [],
           unresolved: [],
         },
         links: {
@@ -359,7 +352,6 @@ export const editorWrongYearCase: RegressionCaseDefinition = {
               ["s2-e1", "s2-e2"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
       },

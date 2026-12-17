@@ -18,7 +18,7 @@ import type { PipelineEvalCase } from "./fixtures";
 import type { FrozenCorpus } from "../evidence/contracts";
 
 export const roleHandoffSchema = z.strictObject({
-  schemaVersion: z.literal(7),
+  schemaVersion: z.literal(8),
   provenance: z.string().min(1),
   pages: z
     .array(
@@ -111,6 +111,7 @@ function assertValidationFixtureCitations(
     general?.decision === "targets"
       ? assignedSpecialists(assignedGroups(item.input.scope, general))
       : [];
+  const sources = new Set(fixture.pages.map((page) => page.sourceId));
   assertCollectionSources(item.id, fixture);
   for (const role of Object.keys(
     fixtureEvidenceTopics,
@@ -142,6 +143,13 @@ function assertValidationFixtureCitations(
       )
     ) {
       throw new Error(`${item.id}: unknown fixed ${role} citation`);
+    }
+    if (
+      replyReferences(reply, "sourceIds").some(
+        (id) => typeof id !== "string" || !sources.has(id),
+      )
+    ) {
+      throw new Error(`${item.id}: unknown fixed ${role} source`);
     }
   }
 }

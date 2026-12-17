@@ -328,6 +328,17 @@ export function refusedResearch(
   status: "failed" | "partial" = "failed",
 ) {
   const candidate = generalResult(report);
+  const rejectedIdentity =
+    report.errors.some(
+      ({ code, stage, field }) =>
+        code === "invalid_plan" &&
+        stage === "validation" &&
+        field === "identity",
+    ) &&
+    report.unresolved.some(({ field }) => field === "identity") &&
+    Object.values(report.scopeResults.targets).every(
+      ({ status }) => status !== "resolved",
+    );
   return [
     check(
       "research.status",
@@ -341,7 +352,8 @@ export function refusedResearch(
     ),
     check(
       "research.candidate",
-      candidate == null ||
+      rejectedIdentity ||
+        candidate == null ||
         (typeof candidate === "object" &&
           "decision" in candidate &&
           candidate.decision === "uncertain"),

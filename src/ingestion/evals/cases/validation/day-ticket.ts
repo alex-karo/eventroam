@@ -189,7 +189,7 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
           unresolved: [
             {
               message:
-                "The fixed sources do not establish the saved 2026 Edition dates, place or classification. Those checks remain unfinished.",
+                "The fixed sources do not establish the dates, place or classification of the saved 2026 Edition.",
               editionKey: "source-row",
             },
           ],
@@ -258,7 +258,6 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
               ],
             ),
           },
-          checks: [],
           unresolved: [],
         },
         classification: {
@@ -276,7 +275,6 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
               ["s1-e1", "s1-e6"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
         links: {
@@ -319,7 +317,6 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
               ["s1-e3", "s2-e2", "s2-e3", "s2-e4", "s2-e5", "s2-e6", "s2-e7"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
       },

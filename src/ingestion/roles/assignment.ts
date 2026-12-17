@@ -1,3 +1,4 @@
+import { selectionCheck } from "./general/contracts";
 import type { RepairRound } from "../repairs";
 import type { FailedChange } from "./failed-changes";
 import { generalSelectionRepairInstruction } from "./general/prompt";
@@ -6,12 +7,7 @@ import { ticketRepairContext } from "./tickets/prompt";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { conferenceRules } from "./conference-rules";
 import type { CatalogResearchInput } from "../contracts";
-import {
-  scopeDefinition,
-  scopeGroups,
-  type GroupOwner,
-  type ProposalGroup,
-} from "../groups";
+import { scopeDefinition, scopeGroups, type ProposalGroup } from "../groups";
 import type { ResearchContext } from "../research/context";
 import type { EditionScopeField, EventScopeField } from "../scope";
 
@@ -188,11 +184,6 @@ function permissionsForGroups(groups: readonly ProposalGroup[]) {
     ),
   };
 }
-export const selectionCheck = {
-  currentOrNextEdition: "currentAnnouncement",
-  previousEdition: "previousCompletedEdition",
-} as const;
-
 function selectionChecks(permissions: ReturnType<typeof permissionsForGroups>) {
   return (Object.keys(selectionCheck) as (keyof typeof selectionCheck)[])
     .filter((slot) => permissions[slot])
@@ -208,28 +199,11 @@ export function generalScopeAssignment(scope: CatalogResearchInput["scope"]) {
   const groups = scopeGroups(scope);
   const permissions = permissionsForGroups(groups);
   const generalGroups = groups.filter((group) => group.owner === "general");
-  const checks = [
-    ...identityAndSelectionChecks(permissions),
-    ...generalGroups.map((group) => group.path),
-  ];
-  return { generalGroups, permissions, checks };
-}
-
-export function specialistChecks(
-  role: Exclude<GroupOwner, "location" | "general">,
-  assignments: readonly ProposalGroup[],
-): string[] {
-  const groups = assignments.filter(
-    (group): group is Exclude<ProposalGroup, { owner: "location" }> =>
-      group.owner === role,
-  );
-  if (role === "classification") {
-    // Classification lists Edition checks before the Event check.
-    groups.sort(
-      (a, b) => Number(a.target === "event") - Number(b.target === "event"),
-    );
-  }
-  return [...new Set(groups.map(({ check }) => check))];
+  return {
+    generalGroups,
+    permissions,
+    checks: identityAndSelectionChecks(permissions),
+  };
 }
 
 export function repairInput(
@@ -237,30 +211,39 @@ export function repairInput(
   failed: ReadonlyMap<string, FailedChange>,
 ) {
   const instructions = [
-    "Use the normal role response format. Update only the assigned fields and their checks. To withdraw a change, leave its value empty and explain why in its check or in an open question with the exact field path.",
+    "Use the normal role response format. Update only the requested decisions.",
   ];
   if (owner === "location") {
     instructions.push(locationRepairInstruction);
+  } else {
+    instructions.push(
+      "To withdraw a field change, use keep and explain why in reason.",
+    );
   }
   if (repairs.some(({ group }) => group.field === "selection")) {
     instructions.push(generalSelectionRepairInstruction);
   }
   const input = {
     instructions: instructions.join(" "),
-    assignment: repairs.map(
-      ({ group: { path, rawPath, required, instruction } }) => ({
-        path,
-        field: rawPath,
-        required: required ?? true,
-        ...(instruction !== undefined && { instruction }),
-      }),
+    groups: repairs.map(
+      ({
+        group: { path, rawPath, required, instruction },
+        entry: { original, note },
+      }) => {
+        const approved =
+          (owner === "tickets" || owner === "location") &&
+          failed.get(path)?.retained;
+        return {
+          path,
+          field: rawPath,
+          required: required ?? true,
+          ...(instruction !== undefined && { instruction }),
+          original,
+          ...(approved ? { approved } : {}),
+          note,
+        };
+      },
     ),
-    groups: repairs.map(({ entry: { path, note, original } }) => {
-      const approved =
-        (owner === "tickets" || owner === "location") &&
-        failed.get(path)?.retained;
-      return { path, note, original, ...(approved ? { approved } : {}) };
-    }),
   };
   if (owner !== "tickets") {
     return input;

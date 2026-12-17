@@ -417,8 +417,9 @@ function prepareEvent(
     ["shortDescription", "short_description"],
   ] as const) {
     const change = plan.fields[field];
-    if (change) {
-      data[field] = valueOf(change);
+    const value = valueOf(change);
+    if (change && value !== undefined) {
+      data[field] = value;
       decisions[column] = [change];
     }
   }

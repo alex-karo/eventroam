@@ -186,20 +186,48 @@ function matchesForwardLocality(
   );
 }
 
-function validateForwardPoint(
-  point: RegisteredPoint,
-  precision: RegisteredPoint["precision"],
+function checkPoint(
   plan: LocationSlot,
   target: LocationTarget,
-  evidence: LocationInput["evidence"],
+  slot: (typeof editionSlotNames)[number],
+  country: string | null,
   session: PointContext,
-  unresolved: MaterializedLocation["unresolved"],
-): CoordinatesAction | undefined {
-  if (point.kind !== "candidate") {
+): RegisteredPoint | undefined {
+  const coords = plan.coordinates;
+  if (coords.action === "clear" && target.saved?.latitude == null) {
+    throw new LocationValidationError(
+      `${slot}: Cannot clear absent coordinates`,
+    );
+  }
+  if (coords.action === "keep" || coords.action === "clear") {
     return;
   }
+  const id =
+    coords.action === "reusePrevious"
+      ? session.targets[slot]?.previousPointId
+      : coords.pointId;
+  const point = id ? session.points.get(id) : undefined;
+  if (!point) {
+    throw new LocationValidationError("Unknown Location point");
+  }
+  if (point.countryCode && country && point.countryCode !== country) {
+    throw new LocationValidationError("Point country conflicts with target");
+  }
+  if (coords.action === "reusePrevious") {
+    if (point.kind !== "previousPoint") {
+      throw new LocationValidationError("Invalid historical previousPoint");
+    }
+    return point;
+  }
+  validateSelection(
+    point,
+    coords.precision,
+    target,
+    session.targets[slot]?.targetId,
+  );
   if (
-    (precision === "exact" || precision === "approximate") &&
+    point.kind === "candidate" &&
+    (coords.precision === "exact" || coords.precision === "approximate") &&
     !placeValue(plan, target, "venueName") &&
     !placeValue(plan, target, "venueAddress")
   ) {
@@ -207,28 +235,17 @@ function validateForwardPoint(
       "A precise forward point needs a venue name or address for this Edition.",
     );
   }
-  if (
-    precision === "locality" &&
-    !matchesForwardLocality(point, plan, target, evidence, session)
-  ) {
-    const reason = "The forward result does not match the confirmed locality.";
-    unresolved.push({
-      field: "coordinates",
-      message: reason,
-      editionKey: target.editionKey,
-    });
-    return { action: "keep", reason };
-  }
+  return point;
 }
 
 function materializePoint(
   plan: LocationSlot,
   target: LocationTarget,
-  slot: (typeof editionSlotNames)[number],
   country: string | null,
+  point: RegisteredPoint | undefined,
   session: PointContext,
-  result: Pick<MaterializedLocation, "previousPoints" | "unresolved">,
   evidence: LocationInput["evidence"],
+  unresolved: MaterializedLocation["unresolved"],
 ): CoordinatesAction {
   const coords = plan.coordinates;
   const saved = target.saved;
@@ -245,57 +262,32 @@ function materializePoint(
     };
   }
   if (coords.action === "keep" || coords.action === "clear") {
-    if (coords.action === "clear" && saved?.latitude == null) {
-      throw new LocationValidationError(
-        `${slot}: Cannot clear absent coordinates`,
-      );
-    }
     return coords;
   }
-  const id =
-    coords.action === "reusePrevious"
-      ? session.targets[slot]?.previousPointId
-      : coords.pointId;
-  const point = id ? session.points.get(id) : undefined;
-  if (!point) {
-    throw new LocationValidationError("Unknown Location point");
-  }
-  if (point.countryCode && country && point.countryCode !== country) {
-    throw new LocationValidationError("Point country conflicts with target");
-  }
-  let precision = point.precision;
-  if (coords.action === "reusePrevious") {
-    if (point.kind !== "previousPoint") {
-      throw new LocationValidationError("Invalid historical previousPoint");
-    }
-    result.previousPoints.push(point);
-  } else {
-    precision = coords.precision;
-    validateSelection(
-      point,
-      precision,
-      target,
-      session.targets[slot]?.targetId,
-    );
-    const fallback = validateForwardPoint(
-      point,
-      precision,
-      plan,
-      target,
-      evidence,
-      session,
-      result.unresolved,
-    );
-    if (fallback) {
-      return fallback;
-    }
+  const selected = point!;
+  const { latitude, longitude } = selected;
+  const precision =
+    coords.action === "select" ? coords.precision : selected.precision;
+  if (
+    selected.kind === "candidate" &&
+    precision === "locality" &&
+    !matchesForwardLocality(selected, plan, target, evidence, session)
+  ) {
+    const reason = "The forward result does not match the confirmed locality.";
+    unresolved.push({
+      field: "coordinates",
+      message: reason,
+      editionKey: target.editionKey,
+    });
+    return { action: "keep", reason };
   }
   return {
     action: "set",
     reason: coords.reason,
-    value: { latitude: point.latitude, longitude: point.longitude, precision },
+    value: { latitude, longitude, precision },
   };
 }
+
 function boundFestivalCountry(
   input: LocationInput,
   slot: (typeof editionSlotNames)[number],
@@ -357,6 +349,32 @@ function requirePlaceEvidence(
   }
 }
 
+export function checkLocationSlot(
+  plan: LocationSlot,
+  slot: (typeof editionSlotNames)[number],
+  input: LocationInput,
+  session: PointContext,
+  returnedPaths?: ReadonlySet<string>,
+) {
+  const target = input[slot];
+  if (!target) {
+    throw new LocationValidationError(
+      "Location target does not match the accepted slot",
+    );
+  }
+  const country = validateText(plan, target, input);
+  requirePlaceEvidence(
+    plan,
+    input.evidence,
+    returnedPaths?.has(locationGroupPath(slot)),
+  );
+  return {
+    target,
+    country,
+    point: checkPoint(plan, target, slot, country, session),
+  };
+}
+
 /** Validate ownership and references. The agent owns factual assessment. */
 export function validateLocation(
   raw: unknown,
@@ -375,26 +393,22 @@ export function validateLocation(
     unresolved: [],
   };
   for (const slot of editionSlotNames) {
-    const target = input[slot],
-      plan = decision[slot];
-    if (!target && !plan) {
+    const plan = decision[slot];
+    if (!plan) {
+      if (input[slot]) {
+        throw new LocationValidationError(
+          "Location target does not match the accepted slot",
+        );
+      }
       continue;
     }
-    if (!target || !plan) {
-      throw new LocationValidationError(
-        "Location target does not match the accepted slot",
-      );
-    }
-    const country = validateText(plan, target, input);
-    requirePlaceEvidence(
+    const { target, country, point } = checkLocationSlot(
       plan,
-      input.evidence,
-      returnedPaths?.has(locationGroupPath(slot)),
+      slot,
+      input,
+      session,
+      returnedPaths,
     );
-    const selectedPoint =
-      plan.coordinates.action === "select"
-        ? session.points.get(plan.coordinates.pointId)
-        : undefined;
     const inherited = boundFestivalCountry(input, slot, target, plan);
     const placeIds = inherited
       ? [...new Set([...plan.evidenceIds, ...inherited.evidenceIds])]
@@ -404,28 +418,27 @@ export function validateLocation(
     result.support[slot] = [
       ...new Set([
         ...placeIds,
-        ...(selectedPoint?.kind === "source"
-          ? (selectedPoint.evidenceIds ?? [])
-          : []),
+        ...(point?.kind === "source" ? (point.evidenceIds ?? []) : []),
       ]),
     ];
     const coordinates = materializePoint(
       plan,
       target,
-      slot,
       country,
+      point,
       session,
-      result,
       input.evidence,
+      result.unresolved,
     );
     result.slots[slot] = {
       ...plan.fields,
       ...(inherited && { countryCode: inherited.countryCode }),
       coordinates,
     };
-    if (plan.coordinates.action === "reusePrevious") {
+    if (point?.kind === "previousPoint") {
+      result.previousPoints.push(point);
       result.reusedFrom ??= {};
-      result.reusedFrom[slot] = result.previousPoints.at(-1)!;
+      result.reusedFrom[slot] = point;
     }
     result.unresolved.push(
       ...plan.unresolved.map(({ field, message }) => ({

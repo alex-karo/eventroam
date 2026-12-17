@@ -266,14 +266,7 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
             },
           },
           checks: [],
-          unresolved: [
-            {
-              message:
-                "The fixed ticket-page capture omits offer listings. The fixed sources establish the quoted homepage offers but do not establish additional categories or their availability.",
-              editionKey: "2027",
-              field: "tickets",
-            },
-          ],
+          unresolved: [],
         },
         tickets: {
           currentOrNextEdition: {
@@ -313,15 +306,15 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
                     "5-day Pass; €23 online handling fee additional",
                 },
               },
-              "The official homepage lists these three 2027 pass categories and prices. The 21&Under pass is eligibility-restricted; the 5-day Pass is the lowest-priced unrestricted full-programme pass.",
+              "The official homepage lists these three 2027 pass categories and prices. The 21&Under pass is eligibility-restricted. The 5-day Pass is the lowest-priced unrestricted full-programme pass shown. The ticket-page capture omits offer listings, so additional categories and availability remain uncertain.",
               ["s1-e3", "s4-e2"],
+              "unfinished",
             ),
           },
-          checks: [],
           unresolved: [],
         },
         classification: {
-          previousEdition: {},
+          previousEdition: null,
           currentOrNextEdition: {
             classification: setField(
               {
@@ -335,7 +328,6 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
               ["s1-e4", "s1-e5", "s1-e7", "s2-e3", "s3-e4", "s4-e1"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
         links: {
@@ -375,7 +367,6 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
               ["s1-e3", "s4-e2"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
       },

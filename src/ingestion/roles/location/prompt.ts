@@ -1,6 +1,6 @@
 import { returnInstructions } from "../prompts";
 
-export const LOCATION_PROMPT_VERSION = "catalog-location-v62";
+export const LOCATION_PROMPT_VERSION = "catalog-location-v63";
 
 export const locationRepairInstruction =
   "Return the requested Location slot with any applicable keep actions and open questions. Copy the set or clear text actions from approved fields. You can revise keep actions.";

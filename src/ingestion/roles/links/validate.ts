@@ -28,7 +28,7 @@ const clearLinkRule: SemanticRule = {
   question:
     "Does the supplied evidence directly show that the exact saved URL is wrong for this slot, with no supported replacement? The absence of a new link is insufficient. Preserve an applicable saved link.",
   correction:
-    "Withdraw the clear by leaving the field empty unless the evidence refutes the saved URL. Set a replacement only when it is a supported destination for this exact link slot.",
+    "Withdraw the clear with a keep action unless the evidence refutes the saved URL. Set a replacement only when it is a supported destination for this exact link slot.",
 };
 
 export function linksSemanticRules(

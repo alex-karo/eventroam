@@ -189,7 +189,9 @@ export function applyClassificationEdits(
   return {
     ...change,
     value,
-    reason: "The cited passages support the remaining classification changes.",
+    finding: "unfinished",
+    reason:
+      "Kept supported classification changes. Some terms remain unresolved.",
   };
 }
 
@@ -231,15 +233,18 @@ export function materializeClassificationReply(
     if (slot === null) {
       continue;
     }
-    output[name] = slot.classification
-      ? {
-          classification: resolveClassificationChange(
-            slot.classification,
-            savedEditions[name],
-            terms,
-          ),
-        }
-      : {};
+    const classification = slot.classification;
+    if (classification?.action === "set") {
+      output[name] = {
+        classification: resolveClassificationChange(
+          classification,
+          savedEditions[name],
+          terms,
+        ),
+      };
+    } else {
+      output[name] = classification ? { classification } : {};
+    }
   }
   return output;
 }

@@ -1,19 +1,26 @@
-import { assignedGroups, scopeGroups, type ProposalGroup } from "../../groups";
+import {
+  assignedGroups,
+  record,
+  scopeGroups,
+  type ProposalGroup,
+} from "../../groups";
 import type { ProposalRepairs, Repair } from "../../repairs";
 import { editionSlotNames } from "../../research/contracts";
 import { checkSemantics, type FailedChange } from "../failed-changes";
 import type { RoleProposal } from "../invoke";
+import { assignedChecksSchema } from "../contracts";
 import {
   groupDiagnostic,
   invalidProposalReferences,
   RepairFailure,
-  revisionDiagnostics,
   selectionTargets,
   type GroupIssue,
   type ProposalValidationContext,
 } from "../proposal-validation";
 import {
   announcementOutcomeSchema,
+  generalQuestionsSchema,
+  selectionCheck,
   targetSchema,
   type GeneralOutput,
   type Targets,
@@ -170,7 +177,7 @@ export function applyRejectedScheduleGroups(
     const { year, dates } = target.fields;
     const keepYear =
       rejected.every(({ field }) => field === "dates") &&
-      !dates &&
+      (!dates || dates.action === "keep") &&
       year?.action === "set" &&
       year.value !== saved?.editionYear &&
       saved?.dateState === "confirmed" &&
@@ -225,32 +232,42 @@ export function stageGeneralSlot(
       rule: "Return only the fields assigned to this Edition slot.",
     };
   }
-  const { checks, questions, keys, matches } = revisionDiagnostics(
-    correction,
-    [group, ...fields],
-    key,
+  const check = selectionCheck[slot];
+  const matches = (item: unknown) => {
+    const field = record(item)?.field;
+    return field === check || field === slot;
+  };
+  const checks = assignedChecksSchema([check]).safeParse(
+    Array.isArray(correction.checks)
+      ? correction.checks.filter(
+          (item: unknown) => record(item)?.check === check,
+        )
+      : [],
   );
-  if (!checks || !questions) {
+  const questions = generalQuestionsSchema.safeParse(
+    Array.isArray(correction.unresolved)
+      ? correction.unresolved.filter(matches)
+      : [],
+  );
+  if (!checks.success || !questions.success) {
     return {
       group,
-      rule: "Return valid checks and open questions for this Edition slot.",
+      rule: "Return a valid selection check and any open question for this Edition slot.",
     };
   }
   entry.revision = proposal;
   if (proposal === null) {
-    entry.omissionReason = checks.find(
-      ({ check }) => check === group.check,
-    )?.explanation;
+    entry.omissionReason = checks.data[0]?.explanation;
     if (!entry.omissionReason) {
       return {
         group,
-        rule: `Explain the empty slot in the ${group.check} check.`,
+        rule: `Explain the empty slot in the ${check} check.`,
       };
     }
   }
   const [referenceError] = invalidProposalReferences(
     "general",
-    { proposal, checks },
+    { proposal, checks: checks.data },
     ctx.corpus,
   );
   if (referenceError) {
@@ -275,12 +292,12 @@ export function stageGeneralSlot(
   raw[slot] = parsed.data;
   raw.currentAnnouncementOutcome = outcome.data;
   raw.checks = [
-    ...raw.checks.filter(({ check }) => !keys.has(check)),
-    ...checks,
+    ...raw.checks.filter((item) => item.check !== check),
+    ...checks.data,
   ];
   raw.unresolved = [
-    ...raw.unresolved.filter((item) => !matches(item, previousKey)),
-    ...questions,
+    ...raw.unresolved.filter((item) => !matches(item)),
+    ...questions.data,
   ];
 }
 
@@ -296,21 +313,13 @@ export function dropGeneralSlot(
   if (!Array.isArray(raw.checks) || !Array.isArray(raw.unresolved)) {
     return;
   }
-  const key = raw[slot]?.editionKey;
   raw[slot] = null;
   if (slot === "currentOrNextEdition") {
     raw.currentAnnouncementOutcome = "unclear";
   }
-  const prefix = slot + ".";
-  raw.checks = raw.checks.filter(
-    ({ check }) => check !== group.check && !check.startsWith(prefix),
-  );
+  raw.checks = raw.checks.filter(({ check }) => check !== group.check);
   raw.unresolved = raw.unresolved.filter(
-    ({ field, editionKey }) =>
-      (!key || editionKey !== key) &&
-      field !== group.check &&
-      field !== slot &&
-      !field?.startsWith(prefix),
+    ({ field }) => field !== group.check && field !== slot,
   );
   raw.unresolved.push({
     field: group.check ?? slot,

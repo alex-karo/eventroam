@@ -236,7 +236,6 @@ export class CatalogAttempt {
   async cleanup(report?: CatalogResearchResult) {
     this.cleanupPromise ??= (async () => {
       await this.settle();
-      this.repairs.clear();
       this.specialistContext = null;
       try {
         await this.trace?.finish(report);

@@ -106,7 +106,10 @@ export function classificationSemanticRules(
     return [proposal == null ? omittedDescriptionRule : descriptionRule];
   }
   const saved = ctx.savedEditions?.[group.target];
-  const change = proposal as ClassificationReplyChange | undefined;
+  const change =
+    atPath(proposal, "action") === "set"
+      ? (proposal as ClassificationReplyChange)
+      : undefined;
   const edits = change ? classificationTermEdits(change, saved, ctx.terms) : [];
   const rules = edits.map((edit) =>
     termRule(edit, group.target === "previousEdition"),
@@ -162,7 +165,7 @@ export function retainedClassificationChange(
   failed: ReadonlySet<string>,
   ctx: GroupValidationInput["ctx"],
 ): ClassificationReplyChange | undefined {
-  if (group.target === "event" || !proposal) {
+  if (group.target === "event" || atPath(proposal, "action") !== "set") {
     return;
   }
   const change = proposal as ClassificationReplyChange;
@@ -192,7 +195,7 @@ export function keepsClassificationChanges(
   if (!retained) {
     return true;
   }
-  if (group.target === "event" || !revision) {
+  if (group.target === "event" || atPath(revision, "action") !== "set") {
     return false;
   }
   const saved = ctx.savedEditions?.[group.target];
@@ -219,8 +222,9 @@ function changesTermSelection(
 
 export function checkedClassification(
   target: Pick<NonNullable<Targets["currentOrNextEdition"]>, "fields">,
-  classification: NonNullable<
-    NonNullable<ClassificationOutput["currentOrNextEdition"]>["classification"]
+  classification: Extract<
+    NonNullable<ClassificationOutput["currentOrNextEdition"]>["classification"],
+    { action: "set" }
   >,
   event: SavedEvent | undefined,
   saved: SavedEdition | undefined,
@@ -265,7 +269,7 @@ function classificationGroupRule(
   const target = ctx.targets?.[slot];
   const change = atPath(reply.raw, group.rawPath) as
     ClassificationReplyChange | undefined;
-  if (!target || !change) {
+  if (!target || change?.action !== "set") {
     return;
   }
   const event = ctx.savedEvent;
@@ -299,7 +303,7 @@ function classificationGroupRule(
       error instanceof Error ? error.message : "Invalid classification group",
     );
   }
-  return `${errors.join(" ")} If there is no supported classification, omit the group with a reason.`;
+  return `${errors.join(" ")} If there is no supported classification, use keep with a reason.`;
 }
 
 export function validateClassificationReply(options: GroupValidationInput) {

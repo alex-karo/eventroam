@@ -1,7 +1,6 @@
 import type { FrozenCorpus } from "../evidence/contracts";
 import { atPath, record, setPath } from "../groups";
 import type { ProposalRepairs, Repair, RepairRound } from "../repairs";
-import type { CheckFinding } from "./contracts";
 import { checkSemantics, dropGroup, type FailedChange } from "./failed-changes";
 import {
   affectedGroups,
@@ -10,23 +9,14 @@ import {
   stageGeneralSlot,
 } from "./general/repairs";
 import {
-  failProposal,
-  invalidProposalReferences,
-  mergeFinding,
-  mergeQuestions,
+  groupReferenceIssue,
   RepairFailure,
   replyReferences,
-  revisionDiagnostics,
   type GroupIssue,
 } from "./proposal-validation";
 import { applyTicketRevision } from "./tickets/validate";
 import { validateMergedRevision } from "./validation";
 import { normalizeRoleWire } from "./wire";
-
-type FieldPatch = Repair & {
-  finding: CheckFinding | undefined;
-  questions: string[];
-};
 
 export async function mergeRevision(
   state: ProposalRepairs,
@@ -35,13 +25,12 @@ export async function mergeRevision(
   input: unknown,
 ) {
   const { owner, reply, groups, repairs, ctx, signal } = round;
-  const { raw, patches, issues, hasSelection } = stageRevision(
+  const { raw, issues, hasSelection } = stageRevision(
     state.failed,
     round,
     revision,
   );
   if (hasSelection) {
-    mergeDiagnostics(raw, patches, issues);
     const merged = { ...reply, raw };
     const checked = await checkGeneral(state, merged, ctx, signal, {
       issues,
@@ -63,18 +52,7 @@ export async function mergeRevision(
       paths,
       issues,
     );
-  let candidate = validate(normalizeRoleWire(owner, raw), only);
-  if (owner !== "location") {
-    mergeDiagnostics(candidate, patches, issues);
-    const parsed = reply.schema.safeParse(candidate);
-    if (!parsed.success) {
-      failProposal(
-        `${owner}: invalid repair diagnostics`,
-        repairs[0].entry.path,
-      );
-    }
-    candidate = parsed.data;
-  }
+  const candidate = validate(raw, only);
   const affected =
     owner === "general"
       ? affectedGroups(groups, only, issues)
@@ -120,7 +98,6 @@ function stageRevision(
       }
     }
   }
-  const patches: FieldPatch[] = [];
   for (const field of fields) {
     const result = stageField(
       raw,
@@ -128,15 +105,14 @@ function stageRevision(
       field,
       ctx.corpus,
       failed.get(field.group.path),
+      slots.length > 0,
     );
-    if ("rule" in result) {
+    if (result) {
       issues.push(result);
       dropGroup(raw, field.group);
-    } else {
-      patches.push(result);
     }
   }
-  return { raw, patches, issues, hasSelection: slots.length > 0 };
+  return { raw, issues, hasSelection: slots.length > 0 };
 }
 
 function stageField(
@@ -144,81 +120,40 @@ function stageField(
   revision: Record<string, unknown> | undefined,
   repair: Repair,
   corpus: FrozenCorpus,
-  previous?: FailedChange,
-): GroupIssue | FieldPatch {
+  previous: FailedChange | undefined,
+  withSelection: boolean,
+): GroupIssue | undefined {
   const { group, entry } = repair;
-  const { owner } = group;
   const proposal = atPath(revision, group.rawPath) ?? null;
-  const { rawChecks, checks, questions } = revisionDiagnostics(
-    // Location keeps checks and open questions inside its slot value.
-    owner === "location" ? undefined : revision,
-    [group],
-    entry.target.editionKey,
-  );
   entry.revision = proposal;
-  const referenceErrors = invalidProposalReferences(
-    owner,
-    { proposal, checks: rawChecks },
-    corpus,
-  );
-  const sourceError = referenceErrors.find(
-    ({ field }) => field === "sourceIds",
-  );
-  if (sourceError && owner !== "general") {
-    throw new RepairFailure(sourceError);
-  }
-  const [referenceError] = referenceErrors;
-  if (
-    referenceError ||
-    !checks ||
-    !questions ||
-    (owner === "location" && proposal === null)
-  ) {
+  if (proposal === null) {
     return {
       group,
-      rule: referenceError?.message ?? `Invalid revision for ${group.path}.`,
+      rule:
+        group.owner === "location"
+          ? `Invalid revision for ${group.path}.`
+          : `Return the requested group ${group.path}. Use action "keep" with a reason to withdraw the change.`,
     };
   }
-  const [finding] = checks;
-  if (proposal === null) {
-    const reason = finding?.explanation ?? questions[0]?.message;
-    if (!reason) {
-      return {
-        group,
-        rule: `An omitted revision needs a reason for its exact group path: ${group.path}`,
-      };
-    }
-    entry.omissionReason = reason;
-  }
-  const support = new Set([
-    ...replyReferences(proposal, "evidenceIds"),
-    ...(finding?.evidenceIds ?? []),
-  ]);
-  entry.evidence = corpus.evidence.filter(({ id }) => support.has(id));
-  if (owner === "tickets") {
-    const issue = applyTicketRevision(merged, repair, corpus, previous);
+  // Ticket patches can transform the proposal before the merged reply is checked.
+  if (group.owner === "tickets" || withSelection) {
+    const issue = groupReferenceIssue(group, proposal, corpus);
     if (issue) {
       return issue;
     }
-  } else {
-    setPath(merged, group.rawPath, proposal ?? undefined);
   }
-  return {
-    ...repair,
-    finding,
-    questions: questions.map(({ message }) => message),
-  };
-}
-
-function mergeDiagnostics(
-  raw: unknown,
-  patches: FieldPatch[],
-  issues: GroupIssue[],
-) {
-  for (const { group, entry, finding, questions } of patches) {
-    if (!issues.some((issue) => issue.group.path === group.path)) {
-      mergeFinding(raw, group.path, finding);
-      mergeQuestions(raw, group, entry.target.editionKey, questions);
-    }
+  const patch = record(proposal);
+  if (
+    group.owner !== "location" &&
+    patch?.action === "keep" &&
+    typeof patch.reason === "string"
+  ) {
+    entry.omissionReason = patch.reason;
   }
+  const support = new Set(replyReferences(proposal, "evidenceIds"));
+  entry.evidence = corpus.evidence.filter(({ id }) => support.has(id));
+  if (group.owner === "tickets") {
+    return applyTicketRevision(merged, repair, corpus, previous);
+  }
+  setPath(merged, group.rawPath, proposal);
 }

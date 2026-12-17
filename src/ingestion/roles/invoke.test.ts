@@ -208,6 +208,7 @@ it.each([
     field: {
       action: "set",
       value: null,
+      finding: "verified",
       reason: "Invalid null set",
       evidenceIds: ["s1-e1"],
     },
@@ -217,6 +218,7 @@ it.each([
     field: {
       action: "set",
       value: 2027,
+      finding: "verified",
       reason: "Official year",
       evidenceIds: ["s1-e1"],
     },
@@ -268,7 +270,9 @@ it.each([
         );
       }
     } else {
-      expect(result.errors[0].message).toContain("value");
+      expect(result.errors[0].message).toContain(
+        "currentOrNextEdition.fields.year",
+      );
     }
   },
 );

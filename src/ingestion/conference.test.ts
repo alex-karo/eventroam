@@ -8,6 +8,7 @@ import { testFixtures } from "@/test/fixtures";
 import {
   approveRoleDecisions,
   fixtureChecks,
+  withAssignedKeeps,
   fixtureDependencies,
   fixtureLocationPlan,
   fixtureTargets,
@@ -43,6 +44,7 @@ function generalWith(
     targets.observedEventName = "Example Conf";
     targets.checks = fixtureChecks(assignedChecks);
     targets.currentOrNextEdition!.fields = fields;
+    withAssignedKeeps(targets, assignment.fields);
     return targets;
   };
 }
@@ -111,12 +113,15 @@ test("a reclaimed IT add job ignores a festival homonym and keeps its catalog an
           attendanceMode: set("hybrid"),
           languages: set(["en"]),
         }),
-        links: async (_role: string, prompt: string) => ({
-          event: { website: set("https://example.org/"), socials: {} },
-          currentOrNextEdition: {},
-          checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
-          unresolved: [],
-        }),
+        links: async (_role: string, prompt: string) =>
+          withAssignedKeeps(
+            {
+              event: { website: set("https://example.org/"), socials: {} },
+              currentOrNextEdition: {},
+              unresolved: [],
+            },
+            JSON.parse(prompt).assignment,
+          ),
       }),
     },
   );
@@ -308,9 +313,8 @@ test.each([
       priceCoverage: "full_programme",
       priceDetails: [savedAdmission],
     });
-    const tickets = vi.fn<GenerateRole>(async (_role, prompt) => ({
+    const tickets = vi.fn<GenerateRole>(async () => ({
       currentOrNextEdition: { tickets: set({ variants, basePrice }) },
-      checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
       unresolved: [],
     }));
     const report = await runFixtureResearch(
@@ -429,23 +433,18 @@ test("classification reports an unlisted track, then resolves the synced term an
     true,
   );
   const classification: GenerateRole = async (_role, prompt) => {
-    const { vocabulary, assignedChecks } = JSON.parse(prompt);
+    const { vocabulary } = JSON.parse(prompt);
     const known = vocabulary.technologies.some(
       (term: { slug: string }) => term.slug === "kubernetes",
     );
-    const checks = fixtureChecks(assignedChecks);
-    if (!known) {
-      Object.assign(checks[0], {
-        explanation: "Kubernetes has no vocabulary term.",
-        evidenceIds: ["s1-e1"],
-      });
-    }
     return {
       previousEdition: null,
       currentOrNextEdition: {
-        classification: set({ technologies: known ? ["C#", "K8s"] : ["C#"] }),
+        classification: set(
+          { technologies: known ? ["C#", "K8s"] : ["C#"] },
+          known ? undefined : "Kubernetes has no vocabulary term.",
+        ),
       },
-      checks,
       unresolved: [],
     };
   };
@@ -515,7 +514,10 @@ test("an Edition can move from Spain to Portugal and publish with no attendance 
     {
       client,
       ...dependencies({
-        general: generalWith(fixtureTargets().currentOrNextEdition!.fields),
+        general: generalWith(
+          fixtureTargets(null, currentFields("year", "dates"))
+            .currentOrNextEdition!.fields,
+        ),
       }),
       geocodingClient,
       generateLocation: async (prompt, ctx) => {

@@ -3,10 +3,10 @@ import type { z } from "zod";
 import type { FrozenCorpus } from "../../evidence/contracts";
 import { atPath, record, setPath, type ProposalGroup } from "../../groups";
 import type { Repair } from "../../repairs";
+import { keepChange } from "../contracts";
 import type { FailedChange } from "../failed-changes";
 import {
   checkGroups,
-  finding,
   validateProposalBoundary,
   type GroupIssue,
   type GroupValidationInput,
@@ -15,11 +15,9 @@ import type { SemanticRule } from "../semantic-validation";
 import {
   ticketBlockSchema,
   ticketOfferSchema,
-  ticketsOutputSchema,
+  ticketSetSchema,
 } from "./contracts";
 
-const ticketChangeSchema =
-  ticketsOutputSchema.shape.currentOrNextEdition.shape.tickets;
 const ticketChangePath = "currentOrNextEdition.tickets";
 
 const baseRule: SemanticRule = {
@@ -100,12 +98,12 @@ export function ticketsSemanticRules(
   if (group.field !== "tickets") {
     return [];
   }
-  const { data: change } = ticketChangeSchema.safeParse(proposal);
+  const { data: change } = ticketSetSchema.safeParse(proposal);
   if (!change) {
     return [];
   }
   const { variants, basePrice } = change.value;
-  const kept = ticketChangeSchema.safeParse(approved).data?.value;
+  const kept = ticketSetSchema.safeParse(approved).data?.value;
   const firstNewOffer = kept?.variants.length ?? 0;
   const newOffers = variants.slice(firstNewOffer).map((offer, index) => ({
     ...offer,
@@ -150,7 +148,7 @@ export function failedTicketPrices(
   proposal: unknown,
   failed: ReadonlySet<string>,
 ) {
-  const { data: change } = ticketChangeSchema.safeParse(proposal);
+  const { data: change } = ticketSetSchema.safeParse(proposal);
   return (
     change?.value.variants.flatMap((offer, index) =>
       failed.has(salePeriodRuleId(index)) ? [ticketPrice(offer)] : [],
@@ -179,11 +177,11 @@ function filterRepeatedTicketPrices(
   if (!failed?.size) {
     return;
   }
-  const { data: change } = ticketChangeSchema.safeParse(proposal);
+  const { data: change } = ticketSetSchema.safeParse(proposal);
   if (!change) {
     return;
   }
-  const kept = ticketChangeSchema.safeParse(approved).data?.value;
+  const kept = ticketSetSchema.safeParse(approved).data?.value;
   const keptCount = kept?.variants.length ?? 0;
   const { basePrice, variants } = change.value;
   const filtered = variants.filter(
@@ -193,7 +191,7 @@ function filterRepeatedTicketPrices(
     return;
   }
   const originalBase =
-    ticketChangeSchema.safeParse(original).data?.value.basePrice;
+    ticketSetSchema.safeParse(original).data?.value.basePrice;
   const newBase =
     basePrice &&
     !kept?.basePrice &&
@@ -239,7 +237,7 @@ export function retainedTicketChange(
   if (group.field !== "tickets") {
     return;
   }
-  const { data: change } = ticketChangeSchema.safeParse(proposal);
+  const { data: change } = ticketSetSchema.safeParse(proposal);
   if (!change) {
     return;
   }
@@ -258,7 +256,7 @@ export function retainedTicketChange(
   const baseRejected = failed.has(baseRule.id);
   const needsConferenceOffers =
     ctx.input.homeScope === "it" &&
-    !ticketChangeSchema.safeParse(approved).data?.value.basePrice;
+    !ticketSetSchema.safeParse(approved).data?.value.basePrice;
   const base = baseRejected
     ? null
     : retainedBasePrice(change.value, retained, needsConferenceOffers);
@@ -283,12 +281,12 @@ export function mergeApprovedTickets(
   revision: unknown,
   corpus: FrozenCorpus,
 ) {
-  const kept = ticketChangeSchema.safeParse(approved).data;
+  const kept = ticketSetSchema.safeParse(approved).data;
   if (!kept) {
     return revision;
   }
-  if (revision == null) {
-    return kept;
+  if (revision == null || keepChange.safeParse(revision).success) {
+    return markUnfinishedTickets(kept);
   }
   const change = record(
     normalizeLiteralPrices(revision, corpus, kept.evidenceIds),
@@ -298,7 +296,8 @@ export function mergeApprovedTickets(
     change?.action !== "set" ||
     !Array.isArray(value?.variants) ||
     !("basePrice" in value) ||
-    !Array.isArray(change.evidenceIds)
+    !Array.isArray(change.evidenceIds) ||
+    (change.sourceIds !== undefined && !Array.isArray(change.sourceIds))
   ) {
     return revision;
   }
@@ -313,6 +312,9 @@ export function mergeApprovedTickets(
   return {
     ...change,
     evidenceIds: [...new Set([...kept.evidenceIds, ...change.evidenceIds])],
+    sourceIds: [
+      ...new Set([...(kept.sourceIds ?? []), ...(change.sourceIds ?? [])]),
+    ],
     value: {
       ...value,
       variants: [...kept.value.variants, ...variants],
@@ -348,18 +350,17 @@ export function applyTicketRevision(
   setPath(merged, group.rawPath, filtered ?? change ?? undefined);
 }
 
-export function markUnfinishedTickets(
-  raw: unknown,
-  path: string,
-  retained: unknown,
-) {
-  const check = finding(raw, path);
-  if (check) {
-    check.finding = "unfinished";
-    check.explanation = retained
-      ? "Kept the supported ticket details. Some proposed prices or terms did not pass validation."
-      : "No proposed ticket block passed validation.";
+export function markUnfinishedTickets(retained: unknown) {
+  const change = ticketSetSchema.safeParse(retained).data;
+  if (!change) {
+    return;
   }
+  return {
+    ...change,
+    finding: "unfinished" as const,
+    reason:
+      "Kept the supported ticket details. Some proposed prices or terms did not pass validation.",
+  };
 }
 
 export function validateTicketsReply(options: GroupValidationInput) {

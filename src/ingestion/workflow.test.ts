@@ -1,7 +1,9 @@
+import { setPath } from "./groups";
 import {
   runFixtureResearch as executeResearch,
   fixtureDependencies,
-  fixtureChecks,
+  keep,
+  withAssignedKeeps,
   fixtureRoleGenerator,
   fixtureTargets,
   fixtureTool,
@@ -317,12 +319,14 @@ function dependencies() {
                 }),
               }
             : null;
-        return {
-          previousEdition: slot("previousEdition"),
-          currentOrNextEdition: slot("currentOrNextEdition"),
-          checks: fixtureChecks(prompt.assignedChecks),
-          unresolved: [],
-        };
+        return withAssignedKeeps(
+          {
+            previousEdition: slot("previousEdition"),
+            currentOrNextEdition: slot("currentOrNextEdition"),
+            unresolved: [],
+          },
+          prompt.assignment,
+        );
       },
     }),
     generateLocation: async (raw: string) => {
@@ -1386,23 +1390,23 @@ test.each([
           ]),
         );
       }
-      const reply = (await generate(role, prompt, call)) as {
-        checks: ReturnType<typeof fixtureChecks>;
-      };
-      const [check, ...otherChecks] = reply.checks;
+      const reply = await generate(role, prompt, call);
       const correct = validationFeedback && recover;
-      return {
-        ...reply,
-        checks: [
-          {
-            ...check,
-            finding: "unfinished",
-            evidenceIds: correct ? [] : ["s1-e999"],
-            sourceIds: [correct ? "s1" : "s999"],
-          },
-          ...otherChecks,
-        ],
+      const decision = {
+        ...keep(undefined, correct ? [] : ["s1-e999"]),
+        finding: "unfinished",
+        sourceIds: [correct ? "s1" : "s999"],
       };
+      setPath(
+        reply,
+        {
+          tickets: "currentOrNextEdition.tickets",
+          classification: "currentOrNextEdition.classification",
+          links: "event.website",
+        }[owner],
+        decision,
+      );
+      return reply;
     });
     const result = await runCatalogResearch(
       { ...input, dryRun: false },
@@ -1473,7 +1477,6 @@ test("a recoverable geocoding failure and Location question permit a ticket upda
               },
             }),
           },
-          checks: fixtureChecks(["currentOrNextEdition.fields.tickets"]),
           unresolved: [],
         }),
       },

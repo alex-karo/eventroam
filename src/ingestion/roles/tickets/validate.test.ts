@@ -8,7 +8,11 @@ import {
 } from "../../runtime/openrouter-decisions";
 import type { GroupValidationInput } from "../proposal-validation";
 import { validateRoleSemantics } from "../semantic-validation";
-import { ticketsOutputSchema, type TicketsOutput } from "./contracts";
+import {
+  ticketSetSchema,
+  ticketsOutputSchema,
+  type TicketsOutput,
+} from "./contracts";
 import {
   mergeApprovedTickets,
   retainedTicketChange,
@@ -29,7 +33,10 @@ const conference: GroupValidationInput["ctx"] = {
   ...festival,
   input: { ...festival.input, homeScope: "it" },
 };
-type Change = NonNullable<TicketsOutput["currentOrNextEdition"]["tickets"]>;
+type Change = Extract<
+  TicketsOutput["currentOrNextEdition"]["tickets"],
+  { action: "set" }
+>;
 const ordinary = { label: "Full pass", amount: 130, currency: "EUR" };
 const day = { label: "Day pass", amount: 60, currency: "EUR" };
 const deposit = { label: "Deposit", amount: 30, currency: "EUR" };
@@ -47,6 +54,7 @@ function ticketChange(
 ): Change {
   return {
     action: "set",
+    finding: "verified" as const,
     reason: "The organizer lists these offers.",
     evidenceIds: ["s1-e1"],
     value: { variants, basePrice },
@@ -75,7 +83,6 @@ it("checks all 100 allowed offers and the base price in one request", async () =
       reply: {
         raw: {
           currentOrNextEdition: { tickets: change },
-          checks: [],
           unresolved: [],
         },
         schema: ticketsOutputSchema,
@@ -215,21 +222,32 @@ it("does not keep a paid base alone or use a subset after an assignment failure"
 
 it("keeps approved ticket fields and evidence while adding a corrected offer", () => {
   const retained = ticketChange([ordinary], ordinaryBase);
+  retained.sourceIds = ["s1"];
   const revision = {
     ...ticketChange([{ ...ordinary, terms: "Different terms" }, day]),
     evidenceIds: ["s2-e1"],
+    sourceIds: ["s2"],
   };
   const merged = mergeApprovedTickets(retained, revision, festival.corpus);
   expect(merged).toMatchObject({
     value: { variants: [ordinary, day], basePrice: ordinaryBase },
     evidenceIds: [...retained.evidenceIds, "s2-e1"],
+    sourceIds: ["s1", "s2"],
   });
   expect(ticketsSemanticRules(group, merged, festival, retained)).toMatchObject(
     [{ id: "offer-1.admission" }],
   );
-  expect(mergeApprovedTickets(retained, undefined, festival.corpus)).toEqual(
-    retained,
-  );
+  const keep = {
+    action: "keep",
+    evidenceIds: [],
+    finding: "unfinished",
+    reason: "The rest of the offers are still disputed.",
+  };
+  expect(mergeApprovedTickets(retained, keep, festival.corpus)).toMatchObject({
+    ...retained,
+    finding: "unfinished",
+    reason: expect.stringContaining("Kept the supported ticket details"),
+  });
 });
 
 it("keeps a verified literal price with unknown currency after removing its failed peer", () => {
@@ -288,7 +306,6 @@ it.each([true, false])(
       schema: ticketsOutputSchema,
       raw: {
         currentOrNextEdition: { tickets: proposal },
-        checks: [],
         unresolved: [],
       },
     };
@@ -303,8 +320,10 @@ it.each([true, false])(
     });
     if (cited) {
       expect(
-        ticketsOutputSchema.parse(result.parsed.data).currentOrNextEdition
-          .tickets?.value.variants[0],
+        ticketSetSchema.parse(
+          ticketsOutputSchema.parse(result.parsed.data).currentOrNextEdition
+            .tickets,
+        ).value.variants[0],
       ).toEqual(literal);
       expect(result.issues).toEqual([]);
       const approved = ticketChange([literal]);

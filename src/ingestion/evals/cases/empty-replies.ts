@@ -2,14 +2,13 @@ import type { LinksOutput } from "../../roles/links/contracts";
 import type { TicketsOutput } from "../../roles/tickets/contracts";
 
 export function emptyTicketsReply(): TicketsOutput {
-  return { currentOrNextEdition: {}, checks: [], unresolved: [] };
+  return { currentOrNextEdition: {}, unresolved: [] };
 }
 
 export function emptyLinksReply(): LinksOutput {
   return {
     event: { socials: {} },
     currentOrNextEdition: {},
-    checks: [],
     unresolved: [],
   };
 }

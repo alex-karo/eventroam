@@ -1,9 +1,4 @@
-import {
-  atPath,
-  locationGroupPath,
-  record,
-  type ProposalGroup,
-} from "../../groups";
+import { atPath, record, type ProposalGroup } from "../../groups";
 import { editionSlotNames } from "../../research/contracts";
 import type { GeocodingSession } from "../../tools/geocode/tool";
 import {
@@ -21,7 +16,7 @@ import {
   type LocationSlot,
 } from "./contracts";
 import type { LocationInput, LocationTarget } from "./input";
-import { LocationCountryConflictError, validateLocation } from "./validate";
+import { checkLocationSlot, LocationCountryConflictError } from "./validate";
 
 const localityRule: SemanticRule = {
   id: "edition-locality",
@@ -217,27 +212,9 @@ function checkLocationBoundary(
   }
 }
 
-export function materializeLocationReply(
-  raw: unknown,
-  { input, session }: LocationValidationContext,
-  returnedPaths?: ReadonlySet<string>,
-  only?: Slot,
-) {
-  if (only) {
-    const other = editionSlotNames.find((slot) => slot !== only)!;
-    return validateLocation(
-      { decision: { ...record(atPath(raw, "decision")), [other]: null } },
-      { ...input, [other]: null },
-      session,
-      returnedPaths,
-    );
-  }
-  return validateLocation(raw, input, session, returnedPaths);
-}
-
 export function validateLocationGroups(options: GroupValidationInput) {
   validateProposalBoundary("location", options);
-  const { reply, ctx, returnedPaths, only } = options;
+  const { reply, ctx, returnedPaths } = options;
   const location = ctx.location!;
   requireKnownReferences(
     "location",
@@ -266,11 +243,13 @@ export function validateLocationGroups(options: GroupValidationInput) {
         return;
       }
       try {
-        materializeLocationReply(
-          reply.raw,
-          location,
-          returnedPaths,
+        const plan = locationSlotSchema.parse(atPath(reply.raw, group.rawPath));
+        checkLocationSlot(
+          plan,
           group.target,
+          location.input,
+          location.session,
+          returnedPaths,
         );
       } catch (error) {
         if (error instanceof LocationCountryConflictError) {
@@ -283,12 +262,7 @@ export function validateLocationGroups(options: GroupValidationInput) {
     },
     () => {
       for (const slot of editionSlotNames) {
-        if (
-          location.input[slot] &&
-          (!only ||
-            only.has(locationGroupPath(slot)) ||
-            atPath(reply.raw, `decision.${slot}`) != null)
-        ) {
+        if (location.input[slot]) {
           checkLocationBoundary(reply.raw, slot, location);
         }
       }

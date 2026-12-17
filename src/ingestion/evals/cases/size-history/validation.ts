@@ -56,7 +56,7 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
     },
     sources: [sourceReplay(pageUrl, "2026-10-31T12:00:00Z", "page.md")],
     roleHandoff: {
-      schemaVersion: 7,
+      schemaVersion: 8,
       provenance:
         "Fixed review input from the size-history source. The short text adds a promise that the source does not make.",
       pages: [
@@ -103,6 +103,7 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
         classification: {
           description: {
             action: "set",
+            finding: "verified",
             value:
               "This is an open-air music festival. It combines camping with participant-led workshops. There is dancing at night.",
             reason:
@@ -111,6 +112,7 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
           },
           shortDescription: {
             action: "set",
+            finding: "verified",
             value:
               "An open-air music festival with free camping for every visitor.",
             reason: "The official page mentions camping in the programme.",
@@ -118,7 +120,6 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
           },
           previousEdition: null,
           currentOrNextEdition: null,
-          checks: [],
           unresolved: [],
         },
       },

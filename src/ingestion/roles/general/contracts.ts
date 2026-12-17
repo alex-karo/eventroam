@@ -7,7 +7,7 @@ import { attendanceModes, scheduleStatuses } from "@/catalog/domain/vocabulary";
 import { editionKeySchema } from "../../research/contracts";
 import {
   change,
-  checksSchema,
+  assignedChecksSchema,
   questionsSchema,
   reasonSchema,
   supportSchema,
@@ -78,6 +78,24 @@ export const announcementOutcomeSchema = z
   .describe(
     "For an assigned current or next Edition, report if the evidence establishes an eligible programme, establishes no eligible programme from the supplied sources, or leaves the selection unclear.",
   );
+export const selectionCheck = {
+  currentOrNextEdition: "currentAnnouncement",
+  previousEdition: "previousCompletedEdition",
+} as const;
+
+export const generalQuestionsSchema = questionsSchema.refine(
+  (questions) =>
+    questions.every(
+      ({ field }) =>
+        field === undefined ||
+        [
+          "identity",
+          ...Object.keys(selectionCheck),
+          ...Object.values(selectionCheck),
+        ].includes(field),
+    ),
+  "Use open questions only for Event identity or Edition selection.",
+);
 export const generalOutputSchema = z.discriminatedUnion("decision", [
   z.strictObject({
     decision: z
@@ -86,7 +104,7 @@ export const generalOutputSchema = z.discriminatedUnion("decision", [
         "Event identity cannot be confirmed, or a material identity or country conflict remains. Temporal uncertainty alone belongs to a null Edition slot in a targets decision.",
       ),
     reason: reasonSchema,
-    unresolved: questionsSchema,
+    unresolved: generalQuestionsSchema,
     festivalCountries: festivalCountriesSchema,
   }),
   z.strictObject({
@@ -108,8 +126,11 @@ export const generalOutputSchema = z.discriminatedUnion("decision", [
       .describe(
         "Ongoing or nearest announced future Edition with source support, or null if no such target is established.",
       ),
-    checks: checksSchema,
-    unresolved: questionsSchema,
+    checks: assignedChecksSchema([
+      "identity",
+      ...Object.values(selectionCheck),
+    ]),
+    unresolved: generalQuestionsSchema,
   }),
 ]);
 export type GeneralOutput = z.infer<typeof generalOutputSchema>;

@@ -6,14 +6,18 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v67";
+export const GENERAL_PROMPT_VERSION = "general-facts-v69";
+
+const identitySourceRule =
+  "Confirm identity from evidence that directly supports the target Event. A source for a different Event that only mentions or distinguishes the target gives no such support. A separate source that confirms the target can resolve this conflict.";
 
 export const generalSelectionRepairInstruction =
-  "A requested Edition slot includes its assigned General fields and checks. When you select an Edition, include the supported changes for its assigned fields. An Edition key does not set the programme year.";
+  "A requested Edition slot includes its assigned General fields and its selection check. Return each field decision with its own finding and reason. An Edition key does not set the programme year.";
 
 const selectionChecks = `## Assigned checks
 
-- When an assigned Edition slot is null, use its selection check to explain why it is empty. Cite supporting evidence when available. Describe any concrete conflict or unclear candidate there.
+- For a targets decision, return one check for each key in assignedChecks. These checks cover Event identity and Edition selection. Put field findings in the field decisions.
+- When an assigned Edition slot is null, use its selection check to explain why it is empty. Cite supporting evidence when available. Describe any concrete conflict or unclear candidate there. Use the selection check name as the field of any open question about that slot.
 - When permissions.previousEdition is false, keep previousEdition null and do not audit history or add a historical question.
 
 ## Edition selection
@@ -47,7 +51,7 @@ const generalFacts = `## Supported targets
 
 - Keep unassigned Edition slots null. Selection context grants no permission to change fields.
 - When year is assigned, set the documented programme year if it is absent or wrong. A year written inside editionKey does not set the year field.
-- When dates are assigned, compare the selected Edition's saved dates with the literal passages and their context. Set a clear full programme range when dates are absent or need correction. If you leave dates out, use the dates check to explain what the evidence establishes.
+- When dates are assigned, compare the selected Edition's saved dates with the literal passages and their context. Set a clear full programme range when dates are absent or need correction. Use keep to retain the saved dates or leave unknown dates unset. Explain what the evidence establishes in the dates decision.
 
 ## Schedule status
 
@@ -60,7 +64,7 @@ ${scheduleStatusRule}
 
 - sizeEstimate is a participant estimate, not capacity or repeated admissions. Assess each selected Edition separately.
 - An official recurring participant count, or a past count with an explicit similar-scale expectation, can support it without a current total, unless year-specific evidence conflicts.
-- Clear a saved sizeEstimate only if the cited passage explicitly retracts or contradicts the saved count for that Edition and population. Capacity, repeat admissions, and a statement that attendance is unknown or unpublished are insufficient. Omit sizeEstimate and mark its check verified when there is no supported change.
+- Clear a saved sizeEstimate only if the cited passage explicitly retracts or contradicts the saved count for that Edition and population. Capacity, repeat admissions, and a statement that attendance is unknown or unpublished are insufficient. Use keep with a verified finding when there is no supported change.
 - Keep the year, population and qualifications in the reason, including counted volunteers, artists or staff.
 
 ## Permissions
@@ -74,7 +78,7 @@ ${boundary}
 ## Return revisions
 ${returnInstructions}
 
-- In a correction, keep the same Event and Editions. Leave an unsupported field empty and explain why in its check or open question.`;
+- In a correction, keep the same Event and Editions. Use keep for an unsupported field change and explain why in its reason. Reserve open questions for Event identity or Edition selection.`;
 
 export const generalInstructions = `## Event identity
 
@@ -86,6 +90,7 @@ export const generalInstructions = `## Event identity
 
 - A saved official URL can be an incorrect link to a homonym.
 - Assess Event identity from the literal name, official association and country context.
+- ${identitySourceRule}
 - Venue, locality, genres and indoor/outdoor format can change between Editions.
 - Those changes within the same country alone do not establish a different Event or require a full refresh.
 - An absent saved locality is unknown, not a contradiction.
@@ -126,11 +131,13 @@ ${editionKeys}
 - Exclude a sale block shown for the next Edition from the date check for a past Edition. Check past dates against evidence that describes that Edition. Use matching product URLs as navigation clues. An address alone does not establish an Edition year.
 - Use an explicit and applicable organizer correction to resolve a date conflict. Keep a conflict open when the evidence still disagrees.
 
-- Explain exclusions in checks.
+- Explain exclusions in the related field reason or selection check.
 
 ${generalFacts}`;
 
 export const conferenceGeneralInstructions = `Confirm the conference identity from the organizer. On add return eventId null. On refresh use the saved Event ID and preserve its name. The series can change country between Editions. A standalone camp, meetup or hackathon is outside this intake. A conference can include any of them.
+
+${identitySourceRule}
 
 ${selectionChecks}
 

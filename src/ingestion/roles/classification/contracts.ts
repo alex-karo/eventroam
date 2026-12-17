@@ -3,8 +3,8 @@ import { editionKeySchema } from "../../research/contracts";
 import {
   change,
   changeSupport,
-  checksSchema,
-  questionsSchema,
+  keepChange,
+  globalQuestionsSchema,
   reasonSchema,
 } from "../contracts";
 
@@ -18,7 +18,7 @@ export const classificationFacets = [
 ] as const;
 
 export const maxClassificationTerms = 50;
-const classificationChange = z.strictObject({
+const classificationSet = z.strictObject({
   action: z.literal("set"),
   value: z.array(z.string().min(1)).max(maxClassificationTerms),
   ...changeSupport,
@@ -27,7 +27,9 @@ const classificationChange = z.strictObject({
     .optional(),
 });
 const classificationSlot = z
-  .strictObject({ classification: classificationChange.optional() })
+  .strictObject({
+    classification: z.union([classificationSet, keepChange]).optional(),
+  })
   .nullable();
 export const classificationOutputSchema = z.strictObject({
   description: change(
@@ -48,8 +50,7 @@ export const classificationOutputSchema = z.strictObject({
   ).optional(),
   previousEdition: classificationSlot,
   currentOrNextEdition: classificationSlot,
-  checks: checksSchema,
-  unresolved: questionsSchema,
+  unresolved: globalQuestionsSchema,
 });
 export type ClassificationOutput = z.infer<typeof classificationOutputSchema>;
 
@@ -63,7 +64,7 @@ const classificationReplyValues = z.strictObject({
   genres: slugs,
   cultures: slugs,
 });
-const classificationReplyChange = classificationChange.extend({
+const classificationReplyChange = classificationSet.extend({
   value: classificationReplyValues,
 });
 export const classificationReplyValuesByScope = {
@@ -83,7 +84,9 @@ export function classificationSlotFor(conference: boolean) {
     : classificationReplyChange.extend({
         value: classificationReplyValuesByScope.festivals,
       });
-  return z.strictObject({ classification: change.optional() }).nullable();
+  return z
+    .strictObject({ classification: z.union([change, keepChange]).optional() })
+    .nullable();
 }
 
 export const classificationReplySchema = classificationOutputSchema.extend({
@@ -96,7 +99,9 @@ export type ClassificationReply = Omit<
 > &
   Record<
     "previousEdition" | "currentOrNextEdition",
-    { classification?: ClassificationReplyChange } | null
+    {
+      classification?: ClassificationReplyChange | z.infer<typeof keepChange>;
+    } | null
   >;
 export type ClassificationReplyChange = z.infer<
   typeof classificationReplyChange

@@ -1,6 +1,6 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { fieldAssignments, specialistChecks } from "../assignment";
-import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
+import { fieldAssignments } from "../assignment";
+import { roleEvidenceTopics } from "../contracts";
 import { invokeSpecialist } from "../invoke";
 import type { Targets } from "../general/contracts";
 import {
@@ -30,7 +30,6 @@ export function runTickets(
   options: RoleRuntimeOptions,
   { corpus, target, saved, groups, currentDate }: TicketsInput,
 ) {
-  const assignedChecks = specialistChecks("tickets", groups);
   const selected = targetEditionContext(target, saved);
   const isConference = options.homeScope === "it";
   return invokeSpecialist({
@@ -46,7 +45,6 @@ export function runTickets(
         groups.filter((g) => g.owner === "tickets"),
         options.homeScope,
       ),
-      assignedChecks,
       currentDate,
       target: selected
         ? {
@@ -71,8 +69,6 @@ export function runTickets(
         : null,
       corpus: evidencePacket(corpus, roleEvidenceTopics.tickets),
     },
-    schema: ticketsOutputSchema.extend({
-      checks: assignedChecksSchema(assignedChecks),
-    }),
+    schema: ticketsOutputSchema,
   });
 }

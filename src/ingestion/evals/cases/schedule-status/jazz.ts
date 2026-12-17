@@ -157,6 +157,7 @@ function scheduledEditionProposal(edition: JazzEdition) {
     fields: {
       scheduleStatus: {
         action: "set" as const,
+        finding: "verified" as const,
         value: "scheduled" as const,
         reason:
           "The source gives the current programme dates. EventRescheduled records a move, not an unknown replacement range.",
@@ -174,7 +175,7 @@ const validationCoverage = {
 const jazzValidationHandoff: NonNullable<
   RegressionPipelineCaseFile["roleHandoff"]
 > = {
-  schemaVersion: 7,
+  schemaVersion: 8,
   provenance:
     "Controlled proposals based on Jazz in the Park sources from run 29609b38-ed57-4bd9-a544-c69ac8e637c1. The first General reply used scheduled for both Editions. These fixed proposals test that status with the original source excerpts.",
   pages: jazzEditions.map(({ page, sourceId, reader, validationOverview }) => ({

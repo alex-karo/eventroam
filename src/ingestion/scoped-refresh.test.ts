@@ -374,7 +374,6 @@ test("Studio rejects a current-scope Event link proposal", async () => {
   const links = {
     event: { website: set("https://fixture.example/festival"), socials: {} },
     currentOrNextEdition: {},
-    checks: [],
     unresolved: [],
   };
   const deps = {
@@ -421,7 +420,7 @@ test.each(["verified", "unfinished"] as const)(
     const f = fixture();
     const before = readResearchEvent(f.client, f.event.id);
     f.general.checks = fixtureChecks(
-      ["identity", "currentAnnouncement", "currentOrNextEdition.fields.dates"],
+      ["identity", "currentAnnouncement"],
       finding,
     );
     if (finding === "unfinished") {
@@ -456,11 +455,7 @@ test.each(["previousCompletedEdition", "latestCompletedEdition"])(
     const before = readResearchEvent(f.client, f.event.id);
     const question = { message: "Which historical Edition took place?" };
     f.general.checks = [
-      ...fixtureChecks([
-        "identity",
-        "currentAnnouncement",
-        "currentOrNextEdition.fields.dates",
-      ]),
+      ...fixtureChecks(["identity", "currentAnnouncement"]),
       ...fixtureChecks([check], "unfinished"),
     ];
     f.general.unresolved = [question];
@@ -482,7 +477,6 @@ test.each(["previousCompletedEdition", "latestCompletedEdition"])(
 test.each([
   [undefined, "identity"],
   ["identity", "identity"],
-  ["country", "country"],
 ])(
   "an identity refusal labels a %s question as %s without changing the model reply",
   async (field, expectedField) => {
@@ -543,7 +537,6 @@ test.each([true, false])(
                   },
                 }
               : {},
-            checks: [],
             unresolved: [],
           }),
         },
@@ -620,9 +613,9 @@ test("full refresh assigns Event descriptions and links without selected targets
   expect(result.locationStatus).toBe("not_run");
   expect(classification).toHaveBeenCalledOnce();
   expect(JSON.parse(classification.mock.calls[0][1])).toMatchObject({
-    assignedChecks: [
-      "event.fields.description",
-      "event.fields.shortDescription",
+    assignment: [
+      expect.objectContaining({ key: "event.fields.description" }),
+      expect.objectContaining({ key: "event.fields.shortDescription" }),
     ],
     savedDescriptions: {
       description: "Saved",
@@ -634,14 +627,14 @@ test("full refresh assigns Event descriptions and links without selected targets
   );
   expect(specialistCalls.map(([role]) => role)).toEqual(["links"]);
   expect(JSON.parse(specialistCalls[0][1])).toMatchObject({
-    assignedChecks: [
-      "event.fields.links.website",
-      "event.fields.links.socials.instagram",
-      "event.fields.links.socials.facebook",
-      "event.fields.links.socials.youtube",
-      "event.fields.links.socials.tiktok",
-      "event.fields.links.socials.x",
-      "event.fields.links.socials.other",
+    assignment: [
+      expect.objectContaining({ key: "event.fields.links.website" }),
+      expect.objectContaining({ key: "event.fields.links.socials.instagram" }),
+      expect.objectContaining({ key: "event.fields.links.socials.facebook" }),
+      expect.objectContaining({ key: "event.fields.links.socials.youtube" }),
+      expect.objectContaining({ key: "event.fields.links.socials.tiktok" }),
+      expect.objectContaining({ key: "event.fields.links.socials.x" }),
+      expect.objectContaining({ key: "event.fields.links.socials.other" }),
     ],
     savedEventLinks: [
       { kind: "official_site", url: "https://fixture.example/festival" },

@@ -101,7 +101,7 @@ Paths below are relative to `src/ingestion/` unless stated otherwise. Read code 
 | Saved sources and frozen corpus                                | `evidence/`                                           |
 | Scope and country checks                                       | `research/guards.ts`                                  |
 | Source tools, shared budgets and network access                | `tools/`                                              |
-| Proposal groups and specialist check assignments               | `groups.ts`, `roles/assignment.ts`                    |
+| Proposal groups and field assignments                       | `groups.ts`, `roles/assignment.ts`                    |
 | Decider questions and validation diagnostics                   | `roles/semantic-validation.ts`                       |
 | Owner replies, return counts and repair history                | `repairs.ts`                                          |
 | Specialist results and proposal preparation                    | `proposal-stages.ts`                                  |

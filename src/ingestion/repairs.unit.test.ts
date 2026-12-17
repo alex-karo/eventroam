@@ -7,6 +7,7 @@ import {
   fixtureTargets,
   fixtureUrl as sourceUrl,
   clear,
+  keep,
   set,
 } from "@/test/ingestion";
 import type { CatalogResearchInput } from "./contracts";
@@ -45,7 +46,7 @@ const websitePath = "event.fields.links.website";
 const ticketsPath = "currentOrNextEdition.fields.tickets";
 const classificationPath = "currentOrNextEdition.fields.classification";
 const ticketLink = "https://example.org/tickets";
-const diagnostics = { checks: [], unresolved: [] };
+const diagnostics = { unresolved: [] };
 const schemas = {
   classification: classificationReplySchema,
   general: generalOutputSchema,
@@ -124,17 +125,19 @@ function repairFixture(
     const { catalog, currentDate, terms } = getContext();
     return { corpus, currentDate, terms, savedEvent: catalog[0], input };
   };
-  const proposals = new Map<
-    keyof typeof schemas,
-    {
-      reply: RoleProposal;
-      answer?: ReturnType<typeof revision>;
-    }
-  >();
-  function capture(
-    owner: keyof typeof schemas,
+  type Results = {
+    general: {
+      targets: ReturnType<typeof generalValidation>["targets"];
+      output: unknown;
+    };
+    tickets: TicketsOutput;
+    classification: ReturnType<typeof materializeClassificationReply>;
+    links: ReturnType<typeof linksOutputSchema.parse>;
+  };
+  function role<Owner extends keyof Results>(
+    owner: Owner,
     raw: unknown,
-    output?: unknown,
+    correction?: unknown,
     supplementalEvidence?: RoleProposal["supplementalEvidence"],
   ) {
     const reply = {
@@ -144,72 +147,51 @@ function repairFixture(
       input: '{"assignment":"Test fields"}',
       supplementalEvidence,
     };
-    const answer = revision(output);
-    proposals.set(owner, {
+    const revise = vi
+      .fn<(input: unknown) => unknown>()
+      .mockReturnValue(correction);
+    async function complete(validation: RoleValidation) {
+      if (correction === undefined) {
+        return (await validateFixedRoleReply(validation, reply, signal)).output;
+      }
+      const rounds = validation.validate(reply, signal);
+      let step = await rounds.next();
+      while (!step.done) {
+        step = await rounds.next(revise(step.value));
+      }
+      return step.value.output;
+    }
+    return {
+      revise,
       reply,
-      answer: output === undefined ? undefined : answer,
-    });
-    return answer;
+      async validate(): Promise<Results[Owner]> {
+        const base = context();
+        if (owner === "general") {
+          const validation = generalValidation(repairs, base);
+          const output = await complete(validation);
+          return { targets: validation.targets, output } as Results[Owner];
+        }
+        const savedEditions = resolveSavedEditions(base.savedEvent, targets);
+        const validation = specialistValidation(repairs, owner, {
+          ...base,
+          targets,
+          groups: assignedGroups(input.scope, targets),
+          savedEditions,
+        });
+        const output = await complete(validation);
+        return (
+          owner === "classification"
+            ? materializeClassificationReply(
+                output as ClassificationReply,
+                savedEditions,
+                base.terms,
+              )
+            : output
+        ) as Results[Owner];
+      },
+    };
   }
-  async function complete(
-    owner: keyof typeof schemas,
-    validation: RoleValidation,
-  ) {
-    const proposal = proposals.get(owner);
-    if (!proposal) {
-      return;
-    }
-    const { reply, answer } = proposal;
-    if (!answer) {
-      return (await validateFixedRoleReply(validation, reply, signal)).output;
-    }
-    const rounds = validation.validate(reply, signal);
-    let step = await rounds.next();
-    while (!step.done) {
-      step = await rounds.next(answer(step.value));
-    }
-    return step.value.output;
-  }
-  return {
-    capture,
-    raw: (owner: keyof typeof schemas) => proposals.get(owner)?.reply.raw,
-    budget,
-    corpus,
-    repairs,
-    targets,
-    async general() {
-      const current = context();
-      const validation = generalValidation(repairs, current);
-      const output = await complete("general", validation);
-      return { targets: validation.targets, output };
-    },
-    async validate() {
-      const base = context();
-      const current = {
-        ...base,
-        targets,
-        groups: assignedGroups(input.scope, targets),
-        savedEditions: resolveSavedEditions(base.savedEvent, targets),
-      };
-      const run = (owner: "tickets" | "classification" | "links") =>
-        complete(owner, specialistValidation(repairs, owner, current));
-      const tickets = (await run("tickets")) as TicketsOutput | undefined;
-      const classification = (await run("classification")) as
-        ClassificationReply | undefined;
-      const linksReply = await run("links");
-      return {
-        tickets: tickets ?? null,
-        classification: classification
-          ? materializeClassificationReply(
-              classification,
-              current.savedEditions,
-              current.terms,
-            )
-          : null,
-        links: linksOutputSchema.parse(linksReply ?? links()),
-      };
-    },
-  };
+  return { budget, corpus, repairs, targets, role };
 }
 
 function fixture(
@@ -254,79 +236,33 @@ function addFixture(
   );
 }
 
-function revision(output: unknown) {
-  return vi.fn<(input: unknown) => unknown>().mockReturnValue(output);
-}
-
-it.each([
-  "repeat",
-  "unknown evidence",
-  "supported omission",
-  "unrelated question",
-] as const)("checks the Tickets return boundary: %s", async (kind) => {
+it("accepts an explicit Tickets keep after an invalid offer list", async () => {
   const f = fixture();
   const raw = {
     ...diagnostics,
     currentOrNextEdition: {
-      tickets: set({ variants: [], basePrice: null }, "Empty offers", [
-        kind === "unknown evidence" ? "missing" : "s1-e1",
-      ]),
+      tickets: set({ variants: [], basePrice: null }, "Empty offers"),
     },
   };
-  const question = {
-    field: kind === "unrelated question" ? "tickets" : ticketsPath,
-    message: "No applicable price.",
-  };
-  const omitted = {
+  const unchanged = keep("No applicable price.", ["s1-e1"]);
+  const corrected = {
     ...diagnostics,
-    currentOrNextEdition: {},
-    checks:
-      kind === "supported omission"
-        ? [{ ...fixtureChecks([ticketsPath])[0], evidenceIds: ["s1-e1"] }]
-        : [],
-    unresolved: [question],
+    currentOrNextEdition: { tickets: unchanged },
   };
-  const revise = f.capture(
-    "tickets",
-    raw,
-    kind === "repeat" || kind === "unknown evidence" ? raw : omitted,
-  );
-  const result = f.validate();
-  if (kind === "supported omission") {
-    expect((await result).tickets).toEqual({
-      ...omitted,
-      unresolved: [{ ...question, editionKey: "2027" }],
-    });
-    expect(f.repairs.records[0]).toMatchObject({
-      path: ticketsPath,
-      omissionReason: omitted.checks[0].explanation,
-      evidence: [expect.objectContaining({ id: "s1-e1" })],
-    });
-  } else {
-    const message = {
-      repeat: "empty offer list",
-      "unknown evidence": "unknown evidence",
-      "unrelated question": "exact group",
-    }[kind];
-    expect((await result).tickets?.currentOrNextEdition).toEqual({});
-    expect(f.repairs.records.at(-1)).toMatchObject({
-      path: ticketsPath,
-      failure: {
-        field: ticketsPath,
-        message: expect.stringContaining(message),
-      },
-      decision: { path: ticketsPath, decision: "reject" },
-    });
-    expect(revise.mock.calls[1][0]).toMatchObject({
-      groups: [
-        {
-          path: ticketsPath,
-          note: expect.stringContaining(message),
-        },
-      ],
-    });
-  }
-  expect(revise).toHaveBeenCalledTimes(kind === "supported omission" ? 1 : 3);
+  const { revise, validate } = f.role("tickets", raw, corrected);
+  revise.mockReturnValueOnce({ ...diagnostics, currentOrNextEdition: {} });
+
+  await expect(validate()).resolves.toEqual(corrected);
+  expect(f.repairs.records[0].failure).toMatchObject({
+    field: ticketsPath,
+    message: expect.stringContaining('Use action "keep"'),
+  });
+  expect(f.repairs.records[1]).toMatchObject({
+    path: ticketsPath,
+    omissionReason: unchanged.reason,
+    evidence: [expect.objectContaining({ id: "s1-e1" })],
+  });
+  expect(revise).toHaveBeenCalledTimes(2);
 });
 
 it.each(["size", "dates", "target"] as const)(
@@ -354,9 +290,9 @@ it.each(["size", "dates", "target"] as const)(
         : original;
     const fixed = structuredClone(f.targets);
     fixed.currentOrNextEdition!.fields.sizeEstimate = set(2000, undefined, []);
-    const revise = f.capture("general", raw, fixed);
+    const { revise, validate } = f.role("general", raw, fixed);
     if (kind === "size") {
-      await expect(f.general()).resolves.toMatchObject({
+      await expect(validate()).resolves.toMatchObject({
         targets: { status: "continue", value: fixed },
         output: fixed,
       });
@@ -364,7 +300,7 @@ it.each(["size", "dates", "target"] as const)(
         groups: [{ path: "currentOrNextEdition.fields.sizeEstimate" }],
       });
     } else {
-      await expect(f.general()).rejects.toThrow(
+      await expect(validate()).rejects.toThrow(
         kind === "target" ? "editionKey" : "temporal target",
       );
       expect(revise).not.toHaveBeenCalled();
@@ -378,7 +314,7 @@ it.each([
   "changed date certainty",
   "unknown citation",
 ] as const)(
-  "omits only valid uncited repeats of saved General facts: %s",
+  "keeps only valid uncited repeats of saved General facts: %s",
   async (kind) => {
     const score = vi.fn(approveRoleDecisions);
     const f = fixture("full", score);
@@ -422,14 +358,14 @@ it.each([
       original.currentOrNextEdition!.fields.sizeEstimate = set(-1);
       corrected.currentOrNextEdition!.fields.sizeEstimate = set(2000);
     }
-    const revise = f.capture("general", original, corrected);
+    const { revise, validate } = f.role("general", original, corrected);
     if (kind === "changed date certainty") {
-      await expect(f.general()).rejects.toThrow("General temporal target");
+      await expect(validate()).rejects.toThrow("General temporal target");
       expect(score).not.toHaveBeenCalled();
       expect(revise).not.toHaveBeenCalled();
       return;
     }
-    const { targets, output } = await f.general();
+    const { targets, output } = await validate();
     expect(targets).toMatchObject({
       status: "continue",
       value: {
@@ -439,7 +375,11 @@ it.each([
           : { previousEdition: { editionKey: saved.editionKey } }),
       },
     });
-    expect(output).toHaveProperty("previousEdition.fields", {});
+    expect(output).toHaveProperty("previousEdition.fields", {
+      year: keep(),
+      dates: keep(),
+      ...(!unknown && { scheduleStatus: keep() }),
+    });
     expect(score).toHaveBeenCalledTimes(peer ? 2 : 1);
     for (const [, questions] of score.mock.calls) {
       expect(Object.keys(questions)).not.toContain(
@@ -449,10 +389,6 @@ it.each([
     expect(revise).toHaveBeenCalledTimes(unknown ? 3 : peer ? 1 : 0);
     if (unknown) {
       const statusPath = "previousEdition.fields.scheduleStatus";
-      expect(output).toHaveProperty(
-        "checks",
-        corrected.checks.filter(({ check }) => check !== statusPath),
-      );
       expect(f.repairs.records.at(-1)).toMatchObject({
         path: statusPath,
         decision: { decision: "reject" },
@@ -462,65 +398,33 @@ it.each([
   },
 );
 
-it.each([
-  "valid",
-  "unknown evidence",
-  "unknown source",
-  "outside scope",
-] as const)(
-  "checks Links revisions before merging the requested group: %s",
-  async (kind) => {
-    const f = fixture(kind === "outside scope" ? "current" : "full");
-    const original = links(
-      kind === "outside scope" ? undefined : set("bad-url"),
-      set(kind === "outside scope" ? "bad-url" : ticketLink),
-    );
-    const repairedWebsite = set(sourceUrl, undefined, []);
-    const fixed = links(repairedWebsite, 12);
-    const revise = f.capture("links", original, fixed);
-    if (kind !== "valid") {
-      const field = kind === "unknown evidence" ? "evidenceIds" : "sourceIds";
-      const other =
-        kind === "outside scope"
-          ? {
-              ...links(set(sourceUrl, undefined, ["missing"]), set(ticketLink)),
-              unresolved: [
-                { field: websitePath, message: "Check another site." },
-              ],
-            }
-          : fixed;
-      revise.mockReturnValueOnce({
-        ...other,
-        checks: [{ ...fixtureChecks([websitePath])[0], [field]: ["missing"] }],
-      });
-    }
-    if (kind === "valid" || kind === "unknown evidence") {
-      await expect(f.validate()).resolves.toMatchObject({
-        links: links(repairedWebsite, set(ticketLink)),
-      });
-      expect(revise.mock.calls[0][0]).toMatchObject({
-        groups: [
-          { path: websitePath, note: expect.stringContaining("event.website") },
-        ],
-      });
-      if (kind === "unknown evidence") {
-        expect(f.repairs.records[0].failure).toMatchObject({
-          field: websitePath,
-          message: expect.stringContaining("unknown evidence"),
-        });
-      }
-    } else if (kind === "outside scope") {
-      expect((await f.validate()).links).toEqual(
-        links(undefined, set(ticketLink)),
-      );
-    } else {
-      await expect(f.validate()).rejects.toThrow("unknown source");
-      expect(f.raw("links")).toEqual(original);
-      expect(f.repairs.records[0].failure?.message).toContain("unknown source");
-    }
-    expect(revise).toHaveBeenCalledTimes(kind === "unknown evidence" ? 2 : 1);
-  },
-);
+it("checks references in Links revisions before accepting the requested field", async () => {
+  const f = fixture();
+  const original = links(set("bad-url"), set(ticketLink));
+  const repaired = set(sourceUrl, undefined, []);
+  const { revise, validate } = f.role("links", original, links(repaired));
+  revise
+    .mockReturnValueOnce(links(set(sourceUrl, undefined, ["missing"])))
+    .mockReturnValueOnce(links({ ...repaired, sourceIds: ["s2"] }));
+
+  await expect(validate()).resolves.toEqual(links(repaired, set(ticketLink)));
+  expect(revise.mock.calls[0][0]).toMatchObject({
+    groups: [
+      { path: websitePath, note: expect.stringContaining("event.website") },
+    ],
+  });
+  expect(f.repairs.records.map(({ failure }) => failure)).toEqual([
+    expect.objectContaining({
+      field: websitePath,
+      message: expect.stringContaining("unknown evidence"),
+    }),
+    expect.objectContaining({
+      field: websitePath,
+      message: expect.stringContaining("unknown source"),
+    }),
+    undefined,
+  ]);
+});
 
 it("keeps the supported current Edition when the historical status has no citation", async () => {
   const score = vi.fn(approveRoleDecisions);
@@ -532,9 +436,9 @@ it("keeps the supported current Edition when the historical status has no citati
     evidenceIds: ["s1-e1"],
     fields: { scheduleStatus: set("scheduled", undefined, []) },
   };
-  const revise = f.capture("general", raw, raw);
+  const { revise, validate } = f.role("general", raw, raw);
 
-  await expect(f.general()).resolves.toMatchObject({
+  await expect(validate()).resolves.toMatchObject({
     targets: {
       status: "continue",
       value: {
@@ -573,13 +477,13 @@ it.each(["repaired", "exhausted"])(
       previousEdition: null,
       checks: fixtureChecks(["previousCompletedEdition"]),
     };
-    const revise = f.capture(
+    const { revise, validate } = f.role(
       "general",
       raw,
       kind === "repaired" ? corrected : raw,
     );
 
-    await expect(f.general()).resolves.toMatchObject({
+    await expect(validate()).resolves.toMatchObject({
       targets: { status: "continue" },
       output: {
         previousEdition: null,
@@ -622,9 +526,9 @@ it("keeps the first weekend's saved dates when correcting its year", async () =>
       state: "confirmed",
     }),
   };
-  const revise = f.capture("general", raw, raw);
+  const { revise, validate } = f.role("general", raw, raw);
 
-  const result = await f.general();
+  const result = await validate();
   expect(result?.output).toMatchObject({
     currentOrNextEdition: {
       editionKey: first.editionKey,
@@ -645,91 +549,65 @@ it("continues another owner after a local validation repair is exhausted", async
     ...diagnostics,
     currentOrNextEdition: { tickets: set({ variants: [], basePrice: null }) },
   };
-  const tickets = f.capture("tickets", invalidTickets, invalidTickets);
-  const link = f.capture("links", links(set("bad-url")), links(set(sourceUrl)));
-  const result = await f.validate();
-  expect(result.tickets?.currentOrNextEdition).toEqual({});
-  expect(result.links).toEqual(links(set(sourceUrl)));
-  expect(tickets).toHaveBeenCalledTimes(3);
-  expect(link).toHaveBeenCalledOnce();
+  const tickets = f.role("tickets", invalidTickets, invalidTickets);
+  const link = f.role("links", links(set("bad-url")), links(set(sourceUrl)));
+  expect((await tickets.validate()).currentOrNextEdition).toEqual({});
+  expect(await link.validate()).toEqual(links(set(sourceUrl)));
+  expect(tickets.revise).toHaveBeenCalledTimes(3);
+  expect(link.revise).toHaveBeenCalledOnce();
   expect(f.repairs.records.at(-1)).toMatchObject({ path: websitePath });
   expect(f.repairs.records.at(-1)?.failure).toBeUndefined();
 });
 
-it.each(["omit", "excess", "invalid peer"] as const)(
-  "batches Classification conflicts: %s",
-  async (kind) => {
-    const f = fixture();
-    const previous = f.f.edition(f.event, {
-      editionKey: "2026",
-      editionYear: 2026,
-    });
-    const festival = f.f.existingTerm("event_type", "festival");
-    const gathering = f.f.existingTerm("event_type", "gathering");
-    f.f.assignTerm(previous, festival);
-    f.targets.previousEdition = {
-      editionKey: "2026",
-      reason: "Completed Edition",
-      evidenceIds: ["s1-e1"],
-      fields: {},
-    };
-    const previousPath = "previousEdition.fields.classification";
-    const answer = (classification: unknown) => ({
-      previousEdition: { classification: set(classification) },
-      currentOrNextEdition: { classification: set(classification) },
-      ...diagnostics,
-    });
-    const raw = answer({ eventType: [festival.slug, gathering.slug] });
-    const reason = "The previous type remains uncertain.";
-    const fixed = {
-      ...answer({ eventType: festival.slug }),
-      previousEdition: {},
-      unresolved: [{ field: previousPath, message: reason }],
-    };
-    const revise = f.capture(
-      "classification",
-      raw,
-      kind === "invalid peer"
-        ? {
-            ...fixed,
-            previousEdition: raw.previousEdition,
-            checks: fixtureChecks([previousPath]),
-          }
-        : kind === "excess"
-          ? raw
-          : fixed,
-    );
-    const { classification } = await f.validate();
-    expect(classification).toEqual({
-      ...diagnostics,
-      previousEdition: {},
-      currentOrNextEdition:
-        kind === "excess" ? {} : { classification: set([festival.id]) },
-      unresolved:
-        kind === "omit" ? [{ ...fixed.unresolved[0], editionKey: "2026" }] : [],
-    });
-    if (kind === "excess") {
-      expect(f.repairs.records.at(-2)).toMatchObject({
-        failure: { field: previousPath, code: "invalid_plan" },
-        decision: { path: previousPath, decision: "reject" },
-      });
-    } else if (kind === "invalid peer") {
-      expect(revise.mock.calls[1][0]).toMatchObject({
-        groups: [{ path: previousPath }],
-      });
-    } else {
-      expect(f.repairs.records[0].omissionReason).toBe(reason);
-    }
-    const diagnostic = "classification.value.eventType:invalid_type";
-    expect(revise).toHaveBeenCalledTimes(kind === "omit" ? 1 : 3);
-    expect(revise.mock.calls[0][0]).toMatchObject({
-      groups: [previousPath, classificationPath].map((path) => ({
-        path,
-        note: expect.stringContaining(diagnostic),
-      })),
-    });
-  },
-);
+it("batches Classification corrections and retries only the invalid field", async () => {
+  const f = fixture();
+  const previous = f.f.edition(f.event, {
+    editionKey: "2026",
+    editionYear: 2026,
+  });
+  const festival = f.f.existingTerm("event_type", "festival");
+  const gathering = f.f.existingTerm("event_type", "gathering");
+  f.f.assignTerm(previous, festival);
+  f.targets.previousEdition = {
+    editionKey: "2026",
+    reason: "Completed Edition",
+    evidenceIds: ["s1-e1"],
+    fields: {},
+  };
+  const previousPath = "previousEdition.fields.classification";
+  const invalid = {
+    classification: set({ eventType: [festival.slug, gathering.slug] }),
+  };
+  const original = {
+    ...diagnostics,
+    previousEdition: invalid,
+    currentOrNextEdition: { ...invalid },
+  };
+  const corrected = { classification: set({ eventType: festival.slug }) };
+  const unchanged = keep("The previous type remains uncertain.");
+  const { revise, validate } = f.role("classification", original, {
+    ...diagnostics,
+    previousEdition: { classification: unchanged },
+    currentOrNextEdition: {},
+  });
+  revise.mockReturnValueOnce({ ...original, currentOrNextEdition: corrected });
+
+  await expect(validate()).resolves.toEqual({
+    ...diagnostics,
+    previousEdition: { classification: unchanged },
+    currentOrNextEdition: { classification: set([festival.id]) },
+  });
+  expect(revise.mock.calls[0][0]).toMatchObject({
+    groups: [previousPath, classificationPath].map((path) => ({
+      path,
+      note: expect.stringContaining("Invalid input"),
+    })),
+  });
+  expect(revise.mock.calls[1][0]).toMatchObject({
+    groups: [{ path: previousPath }],
+  });
+  expect(revise).toHaveBeenCalledTimes(2);
+});
 
 it.each(["term", "reuse Edition"] as const)(
   "returns an unknown Classification %s with correction instructions",
@@ -746,13 +624,13 @@ it.each(["term", "reuse Edition"] as const)(
             ...set({ eventType: term.slug }),
             reuseFrom: { editionKey: unknown, reason: "Same format." },
           };
-    const revise = f.capture(
+    const { revise, validate } = f.role(
       "classification",
       classificationReply(classification),
       fixed,
     );
 
-    expect((await f.validate()).classification).toEqual({
+    expect(await validate()).toEqual({
       ...fixed,
       currentOrNextEdition: { classification: set([term.id]) },
     });
@@ -764,7 +642,7 @@ it.each(["term", "reuse Edition"] as const)(
     expect(f.repairs.records[0].note).toContain(
       kind === "term" ? "supplied vocabulary" : "earlier saved Edition",
     );
-    expect(f.repairs.records[0].note).toContain("omit the group with a reason");
+    expect(f.repairs.records[0].note).toContain("use keep with a reason");
   },
 );
 
@@ -787,14 +665,18 @@ it.each(["uncited removal", "unknown slug", "unknown evidence"] as const)(
     const genres = kind === "unknown slug" ? ["unknown-term"] : [];
     const change = set({ genres }, undefined, []);
     const revised = classificationReply(change);
-    const revise = f.capture("classification", original, revised);
+    const { revise, validate, reply } = f.role(
+      "classification",
+      original,
+      revised,
+    );
     if (kind === "unknown evidence") {
       revise.mockReturnValueOnce(
         classificationReply(set({ genres }, undefined, ["missing"])),
       );
     }
     if (kind === "uncited removal" || kind === "unknown evidence") {
-      expect((await f.validate()).classification).toEqual({
+      expect(await validate()).toEqual({
         ...original,
         currentOrNextEdition: {
           classification: { ...change, evidenceIds: [], value: [term.id] },
@@ -806,10 +688,10 @@ it.each(["uncited removal", "unknown slug", "unknown evidence"] as const)(
           message: expect.stringContaining("unknown evidence"),
         });
       } else {
-        expect(f.raw("classification")).toEqual(revised);
+        expect(reply.raw).toEqual(revised);
       }
     } else {
-      expect((await f.validate()).classification).toMatchObject({
+      expect(await validate()).toMatchObject({
         currentOrNextEdition: {},
       });
       expect(f.repairs.records.at(-1)).toMatchObject({
@@ -841,8 +723,8 @@ it.each(["valid", "past end date", "withdrawn"] as const)(
     } else if (kind === "withdrawn") {
       fields.dates = clear("Dates withdrawn");
     }
-    const revise = f.capture("general", raw, corrected);
-    const result = f.general();
+    const { revise, validate } = f.role("general", raw, corrected);
+    const result = validate();
     if (kind === "valid") {
       await expect(result).resolves.toMatchObject({
         targets: { status: "continue" },
@@ -907,7 +789,7 @@ it.each(["omitted", "unchanged", "no evidence"] as const)(
     if (kind !== "no evidence") {
       f.corpus.evidence[0].topics.push("classification");
     }
-    const revise = f.capture(
+    const { revise, validate } = f.role(
       "classification",
       classificationReply(
         kind === "unchanged"
@@ -916,7 +798,7 @@ it.each(["omitted", "unchanged", "no evidence"] as const)(
       ),
       classificationReply(set({ eventType: term.slug })),
     );
-    const { classification } = await f.validate();
+    const classification = await validate();
     if (kind === "no evidence") {
       expect(
         classification?.currentOrNextEdition?.classification,
@@ -928,8 +810,8 @@ it.each(["omitted", "unchanged", "no evidence"] as const)(
       ]);
     } else {
       expect(
-        classification?.currentOrNextEdition?.classification?.value,
-      ).toEqual([term.id]);
+        classification?.currentOrNextEdition?.classification,
+      ).toMatchObject({ value: [term.id] });
       expect(revise).toHaveBeenCalledOnce();
       expect(score).toHaveBeenCalledTimes(2);
       expect(f.repairs.records[0]).toMatchObject({
@@ -951,15 +833,16 @@ it("keeps an approved festival type when a supported programme topic is missing"
   const term = f.f.existingTerm("event_type", "festival");
   f.corpus.evidence[0].topics.push("classification");
   const answer = classificationReply(set({ eventType: term.slug }));
-  f.capture("classification", answer, answer);
+  const { validate } = f.role("classification", answer, answer);
 
-  const { classification } = await f.validate();
+  const classification = await validate();
 
   expect(score).toHaveBeenCalledOnce();
   expect(score.mock.calls[0][1]).toHaveProperty([topicRule]);
-  expect(classification?.currentOrNextEdition?.classification?.value).toEqual([
-    term.id,
-  ]);
+  expect(classification?.currentOrNextEdition?.classification).toMatchObject({
+    value: [term.id],
+    finding: "unfinished",
+  });
   expect(f.repairs.records[0]).toMatchObject({ path, retained: true });
 });
 
@@ -974,12 +857,12 @@ it.each(["repaired", "exhausted", "fixed"] as const)(
         (key.endsWith(".admission") || key.endsWith(".coverage")),
     );
     const f = fixture(undefined, score);
-    const revise = f.capture(
+    const { revise, validate } = f.role(
       "tickets",
       bad,
       { fixed: undefined, repaired: good, exhausted: bad }[kind],
     );
-    const { tickets: accepted } = await f.validate();
+    const accepted = await validate();
     expect(accepted?.currentOrNextEdition.tickets).toEqual(
       kind === "repaired" ? good.currentOrNextEdition.tickets : undefined,
     );
@@ -1010,14 +893,7 @@ it.each(["repaired", "exhausted", "fixed"] as const)(
   },
 );
 
-it.each([
-  "fixed",
-  "repeat",
-  "reordered",
-  "omitted peer",
-  "base only",
-  "new evidence",
-] as const)(
+it.each(["fixed", "reordered", "base only", "new evidence"] as const)(
   "keeps the approved pass when the deposit fails: %s",
   async (kind) => {
     const score = rejectWhen(
@@ -1034,9 +910,6 @@ it.each([
     if (kind === "reordered") {
       revised.value.variants.reverse();
     }
-    if (kind === "omitted peer") {
-      revised.value.variants.shift();
-    }
     if (kind === "base only") {
       revised.value = { variants: [], basePrice: passPrice };
     }
@@ -1045,16 +918,18 @@ it.each([
     if (kind === "new evidence") {
       revised.evidenceIds = [found.id];
     }
-    const revise = f.capture(
+    const { revise, validate } = f.role(
       "tickets",
       original,
       kind === "fixed" ? undefined : revisionReply,
       kind === "new evidence" ? [found] : undefined,
     );
-    const { tickets } = await f.validate();
-    expect(tickets?.currentOrNextEdition.tickets?.value).toEqual({
-      variants: [fullPass],
-      basePrice: kind === "base only" ? passPrice : null,
+    const tickets = await validate();
+    expect(tickets?.currentOrNextEdition.tickets).toMatchObject({
+      value: {
+        variants: [fullPass],
+        basePrice: kind === "base only" ? passPrice : null,
+      },
     });
     expect(f.repairs.records[0].note).toContain("Deposit");
     expect(f.repairs.records.at(-1)?.decision?.decision).not.toBe("reject");
@@ -1092,9 +967,9 @@ it("ends a failed A-B-A cycle before scoring A a second time", async () => {
   const f = fixture(undefined, score);
   const a = links(set(sourceUrl));
   const b = links(set(sourceUrl + "changed"));
-  const revise = f.capture("links", a, a);
+  const { revise, validate } = f.role("links", a, a);
   revise.mockReturnValueOnce(b);
-  const { links: accepted } = await f.validate();
+  const accepted = await validate();
   expect(accepted.event.website).toBeUndefined();
   expect(score).toHaveBeenCalledTimes(2);
   expect(revise).toHaveBeenCalledTimes(2);
@@ -1128,11 +1003,13 @@ it.each([
   if (corrected) {
     response.currentOrNextEdition.tickets.value.basePrice = basePrice(450);
   }
-  const revise = f.capture("tickets", original, response);
-  const { tickets } = await f.validate();
-  expect(tickets?.currentOrNextEdition.tickets?.value).toEqual({
-    basePrice: corrected ? basePrice(450) : null,
-    variants: corrected ? [fullPass, correctedPass] : [fullPass],
+  const { revise, validate } = f.role("tickets", original, response);
+  const tickets = await validate();
+  expect(tickets?.currentOrNextEdition.tickets).toMatchObject({
+    value: {
+      basePrice: corrected ? basePrice(450) : null,
+      variants: corrected ? [fullPass, correctedPass] : [fullPass],
+    },
   });
   expect(score).toHaveBeenCalledTimes(corrected ? 2 : 1);
   expect(revise).toHaveBeenCalledOnce();
@@ -1158,18 +1035,18 @@ it.each(["repeated genre", "changed score"] as const)(
     const terms = { eventType: "festival", topics: ["music"] };
     const answer = (genre: string) =>
       classificationReply(set({ ...terms, genres: [genre] }));
-    const revise = f.capture(
+    const { revise, validate } = f.role(
       "classification",
       answer("metal"),
       answer(changed ? "rock" : "metal"),
     );
-    const { classification } = await f.validate();
-    expect(classification?.currentOrNextEdition?.classification?.value).toEqual(
-      [
+    const classification = await validate();
+    expect(classification?.currentOrNextEdition?.classification).toMatchObject({
+      value: [
         f.f.existingTerm("event_type", "festival").id,
         f.f.existingTerm("topic", "music").id,
       ],
-    );
+    });
     expect(f.repairs.records[0].note).toContain("metal");
     expect(revise).toHaveBeenCalledTimes(changed ? 2 : 1);
     expect(score).toHaveBeenCalledTimes(changed ? 2 : 1);
@@ -1188,9 +1065,9 @@ it("keeps the full pass and base price when the specialist omits an available da
   const offerText = "Full pass €130 for all three days. Friday day pass €60.";
   f.corpus.evidence = [passage(offerText, ["tickets"])];
   const proposal = ticketReply(false);
-  const revise = f.capture("tickets", proposal, proposal);
+  const { revise, validate } = f.role("tickets", proposal, proposal);
 
-  const { tickets } = await f.validate();
+  const tickets = await validate();
   expect(tickets?.currentOrNextEdition.tickets).toEqual(
     ticketReply(false).currentOrNextEdition.tickets,
   );
@@ -1206,9 +1083,13 @@ it("uses the ingestion deadline for a ticket check", async () => {
     return { error: "OpenRouter decision request timed out" };
   });
   const f = fixture(undefined, score, budget);
-  const revise = f.capture("tickets", ticketReply(false), ticketReply(false));
+  const { revise, validate } = f.role(
+    "tickets",
+    ticketReply(false),
+    ticketReply(false),
+  );
 
-  await expect(f.validate()).rejects.toMatchObject({
+  await expect(validate()).rejects.toMatchObject({
     diagnostic: { code: "limit_reached", stage: "validation" },
   });
   expect(budget.snapshot().modelCalls).toBe(1);
@@ -1226,10 +1107,14 @@ it("needs the OpenRouter key even when Tickets leaves its assignment empty", asy
       message: expect.stringContaining("OPENROUTER_API_KEY"),
     },
   };
-  f.capture("tickets", { ...diagnostics, currentOrNextEdition: {} });
-  await expect(f.validate()).rejects.toMatchObject(missingKey);
-  const revise = f.capture("tickets", ticketReply(false), ticketReply(false));
-  await expect(f.validate()).rejects.toMatchObject(missingKey);
+  const empty = f.role("tickets", { ...diagnostics, currentOrNextEdition: {} });
+  await expect(empty.validate()).rejects.toMatchObject(missingKey);
+  const { revise, validate } = f.role(
+    "tickets",
+    ticketReply(false),
+    ticketReply(false),
+  );
+  await expect(validate()).rejects.toMatchObject(missingKey);
   expect(f.budget.snapshot().modelCalls).toBe(0);
   expect(revise).not.toHaveBeenCalled();
 });

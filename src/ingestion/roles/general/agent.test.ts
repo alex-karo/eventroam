@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { testDatabase } from "@/test/database";
+import { fixtureTargets, keep } from "@/test/ingestion";
 import { testFixtures } from "@/test/fixtures";
 import { loadResearchContext } from "../../research/context";
 import { bindEvidence } from "../../evidence/contracts";
@@ -98,13 +99,11 @@ it.each(["add", "full", "current"] as const)(
           expect(data.assignment.permissions.eventFields).toBe(
             mode !== "current",
           );
-          expect(data.assignedChecks).toContain(
-            "currentOrNextEdition.fields.dates",
+          expect(data.assignedChecks).toEqual(
+            mode === "current"
+              ? ["identity", "currentAnnouncement"]
+              : ["identity", "currentAnnouncement", "previousCompletedEdition"],
           );
-          expect(data.assignedChecks).not.toContain(
-            "currentOrNextEdition.fields.tickets",
-          );
-          expect(data.assignedChecks).not.toContain("description");
           expect(data).not.toHaveProperty("candidates");
           expect(data.assignment.identityContext).not.toHaveProperty(
             "knownNames",
@@ -140,6 +139,16 @@ it.each(["add", "full", "current"] as const)(
               expect(data.savedEvent.editions[0]).not.toHaveProperty(field);
             }
           }
+          if (mode === "current") {
+            const answer = fixtureTargets(event.id, "current");
+            answer.currentOrNextEdition!.fields.dates = {
+              ...keep("Two announcements give different dates.", [
+                data.corpus.evidence[0].id,
+              ]),
+              finding: "unfinished",
+            };
+            return answer;
+          }
           return {
             decision: "uncertain",
             reason: "No source evidence supplied",
@@ -150,6 +159,15 @@ it.each(["add", "full", "current"] as const)(
     };
     const execution = await runGeneral(options);
     expect(execution.status).toBe("success");
+    if (mode === "current") {
+      expect(execution.output).toMatchObject({
+        currentOrNextEdition: {
+          fields: {
+            dates: { action: "keep", finding: "unfinished" },
+          },
+        },
+      });
+    }
     expect(JSON.stringify(context)).toBe(original);
   },
 );

@@ -1,88 +1,62 @@
-import { generalFieldsSchema } from "./general/contracts";
+import { atPath, proposalGroups, record, setPath } from "../groups";
 import type { Role } from "./invoke";
 
-type RecordValue = Record<string, unknown>;
-function record(value: unknown): value is RecordValue {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
 function omitNull(value: unknown, keys: readonly string[]) {
-  if (!record(value)) {
-    return;
-  }
+  const fields = record(value);
   for (const key of keys) {
-    if (value[key] === null) {
-      delete value[key];
+    if (fields?.[key] === null) {
+      delete fields[key];
     }
   }
 }
-const normalizers: Partial<Record<Role, (value: RecordValue) => void>> = {
-  general: normalizeGeneral,
-  tickets: normalizeTickets,
-  classification: normalizeClassification,
-  links: normalizeLinks,
-};
+
+function omitNullInItems(items: unknown, keys: readonly string[]) {
+  if (Array.isArray(items)) {
+    for (const item of items) {
+      omitNull(item, keys);
+    }
+  }
+}
 
 /** Restore optional fields in the known role transport contracts. */
 export function normalizeRoleWire(role: Role, raw: unknown): unknown {
-  const normalize = normalizers[role];
-  if (!normalize || !record(raw)) {
+  const input = record(raw);
+  if (
+    !input ||
+    role === "location" ||
+    role === "reader" ||
+    role === "research"
+  ) {
     return raw;
   }
-  const value = structuredClone(raw);
-  if (Array.isArray(value.unresolved)) {
-    for (const question of value.unresolved) {
-      omitNull(question, ["editionKey", "field"]);
+  const value = structuredClone(input);
+  if (role === "general") {
+    omitNull(value, ["festivalCountries", "currentAnnouncementOutcome"]);
+    omitNullInItems(value.unresolved, ["editionKey", "field"]);
+  }
+  for (const { owner, rawPath, field } of proposalGroups) {
+    if (owner !== role) {
+      continue;
+    }
+    const decision = atPath(value, rawPath);
+    if (decision === null) {
+      setPath(value, rawPath, undefined);
+      continue;
+    }
+    omitNull(decision, ["sourceIds"]);
+    if (field === "classification") {
+      omitNull(decision, ["reuseFrom"]);
     }
   }
-  normalize(value);
-  return value;
-}
-
-function normalizeGeneral(value: RecordValue) {
-  omitNull(value, ["festivalCountries", "currentAnnouncementOutcome"]);
-  if (value.decision === "targets") {
-    for (const slot of [value.previousEdition, value.currentOrNextEdition]) {
-      if (!record(slot) || !record(slot.fields)) {
-        continue;
-      }
-      omitNull(slot.fields, Object.keys(generalFieldsSchema.shape));
-    }
-  }
-}
-function normalizeTickets(value: RecordValue) {
-  if (record(value.currentOrNextEdition)) {
-    omitNull(value.currentOrNextEdition, ["tickets"]);
-    const tickets = value.currentOrNextEdition.tickets;
-    if (record(tickets) && tickets.action === "set" && record(tickets.value)) {
-      omitNull(tickets.value.basePrice, ["qualification"]);
-      if (Array.isArray(tickets.value.variants)) {
-        for (const offer of tickets.value.variants) {
-          omitNull(offer, ["amount", "currency", "terms", "availability"]);
-        }
-      }
-    }
-  }
-}
-function normalizeClassification(value: RecordValue) {
-  omitNull(value, ["description", "shortDescription"]);
-  for (const slot of [value.previousEdition, value.currentOrNextEdition]) {
-    omitNull(slot, ["classification"]);
-    if (record(slot)) {
-      omitNull(slot.classification, ["reuseFrom"]);
-    }
-  }
-}
-function normalizeLinks(value: RecordValue) {
-  omitNull(value.event, ["website"]);
-  if (record(value.event)) {
-    omitNull(value.event.socials, [
-      "instagram",
-      "facebook",
-      "youtube",
-      "tiktok",
-      "x",
-      "other",
+  if (role === "tickets") {
+    const tickets = record(atPath(value, "currentOrNextEdition.tickets.value"));
+    omitNull(tickets?.basePrice, ["qualification"]);
+    omitNullInItems(tickets?.variants, [
+      "amount",
+      "currency",
+      "terms",
+      "availability",
     ]);
   }
-  omitNull(value.currentOrNextEdition, ["tickets"]);
+  return value;
 }

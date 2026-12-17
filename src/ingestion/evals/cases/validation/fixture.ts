@@ -10,7 +10,7 @@ export function fixedHandoff(
   roles: Handoff["roles"],
 ): Handoff {
   return {
-    schemaVersion: 7,
+    schemaVersion: 8,
     provenance,
     pages,
     collection: { checks: [], unresolved: [] },
@@ -35,6 +35,19 @@ export function passage(
   };
 }
 
-export function setField<T>(value: T, reason: string, evidenceIds: string[]) {
-  return { action: "set" as const, value, reason, evidenceIds };
+export function setField<T>(
+  value: T,
+  reason: string,
+  evidenceIds: string[],
+  finding: "verified" | "unfinished" = "verified",
+  sourceIds?: string[],
+) {
+  return {
+    action: "set" as const,
+    value,
+    reason,
+    evidenceIds,
+    finding,
+    ...(sourceIds ? { sourceIds } : {}),
+  };
 }

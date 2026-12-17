@@ -155,7 +155,6 @@ export const editorRecoveredWebsiteCase: RegressionCaseDefinition = {
             ),
           },
           currentOrNextEdition: null,
-          checks: [],
           unresolved: [],
         },
       },

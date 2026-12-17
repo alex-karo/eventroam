@@ -22,6 +22,7 @@ import {
   wholeNumberedPage,
   set,
   clear,
+  keep,
   runFixtureResearch,
 } from "@/test/ingestion";
 
@@ -180,7 +181,6 @@ test("Ingestion maps grouped facts and reasons without renaming the saved Event"
           },
         },
         currentOrNextEdition: {},
-        checks: [],
         unresolved: [],
       },
     }),
@@ -356,7 +356,6 @@ test("Tickets converts base prices to minor units and retains free concessions w
         reason,
       ),
     },
-    checks: [],
     unresolved: [],
   };
   const deps = { ...f.deps, generateRoles: { tickets: async () => tickets } };
@@ -415,7 +414,6 @@ test("Tickets keeps individual offers when the base price is unknown", async () 
         currentOrNextEdition: {
           tickets: set({ variants: [offer], basePrice: null }),
         },
-        checks: [],
         unresolved: [],
       }),
     },
@@ -459,7 +457,6 @@ test.each(["replace", "clear"])(
                 format: null,
               }),
             },
-            checks: [],
             unresolved: [],
           };
         },
@@ -515,7 +512,6 @@ test("Links clear only the official website and keep other link kinds", async ()
       links: async () => ({
         event: { website: clear(), socials: {} },
         currentOrNextEdition: {},
-        checks: [],
         unresolved: [],
       }),
     },
@@ -551,7 +547,6 @@ test.each([
         links: async () => ({
           event: { website: set(url), socials: {} },
           currentOrNextEdition: {},
-          checks: [],
           unresolved: [],
         }),
       },
@@ -584,7 +579,6 @@ test("writer rejection rolls back links, data, audit entries and receipts togeth
       links: async () => ({
         event: { website: set("https://example.org/"), socials: {} },
         currentOrNextEdition: {},
-        checks: [],
         unresolved: [],
       }),
     },
@@ -854,7 +848,6 @@ test("a publishable historical Edition publishes the Event while an undated next
           }),
         },
         currentOrNextEdition: {},
-        checks: [],
         unresolved: [],
       },
     }),
@@ -924,3 +917,59 @@ test.each([
     expect(readResearchEvent(client, event.id)!.publicationState).toBe(end);
   },
 );
+
+test("keeps saved catalog values when roles return keep actions", async () => {
+  const f = fixture();
+  f.fx.eventLink(f.event, { kind: "official_site", url: fixtureUrl });
+  for (const term of f.fx.festivalTerms()) {
+    f.fx.assignTerm(f.edition, term);
+  }
+  f.general.currentOrNextEdition!.fields.sizeEstimate = keep(
+    "The saved estimate remains valid",
+  );
+  const before = readResearchEvent(f.client, f.event.id);
+
+  const result = await runFixtureResearch(f.refresh, {
+    ...f.deps,
+    generateRoles: {
+      classification: async () => ({
+        previousEdition: null,
+        unresolved: [],
+        description: keep("The saved description remains valid"),
+        currentOrNextEdition: {
+          classification: keep("The saved terms remain valid"),
+        },
+      }),
+      tickets: async () => ({
+        currentOrNextEdition: { tickets: keep("Keep the saved ticket block") },
+        unresolved: [],
+      }),
+      links: async () => ({
+        event: {
+          website: keep("The saved website remains valid"),
+          socials: {},
+        },
+        currentOrNextEdition: {},
+        unresolved: [],
+      }),
+    },
+  });
+
+  expect(result.errors).toEqual([]);
+  expect(
+    result.operations.every(
+      ({ kind }) => kind === "publishEvent" || kind === "publishEdition",
+    ),
+  ).toBe(true);
+  const saved = readResearchEvent(f.client, f.event.id);
+  expect(saved).toMatchObject({
+    description: before!.description,
+    links: before!.links,
+    editions: [
+      {
+        sizeEstimate: before!.editions[0].sizeEstimate,
+        terms: before!.editions[0].terms,
+      },
+    ],
+  });
+});

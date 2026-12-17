@@ -1,10 +1,8 @@
-import { checksSchema, questionsSchema, type CheckFinding } from "./contracts";
 import type { CatalogResearchInput } from "../contracts";
 import type { FrozenCorpus } from "../evidence/contracts";
 import {
   atPath,
   proposalGroups,
-  questionMatchesGroup,
   scopeGroups,
   record,
   type GroupOwner,
@@ -144,6 +142,23 @@ export function invalidProposalReferences(
   ].filter((error) => error !== undefined);
 }
 
+export function groupReferenceIssue(
+  group: ProposalGroup,
+  proposal: unknown,
+  corpus: FrozenCorpus,
+): GroupIssue | undefined {
+  const errors = invalidProposalReferences(group.owner, proposal, corpus);
+  const locationSource =
+    group.owner === "location" &&
+    errors.find(({ field }) => field === "sourceIds");
+  if (locationSource) {
+    throw new RepairFailure(locationSource);
+  }
+  if (errors.length) {
+    return { group, rule: errors[0].message };
+  }
+}
+
 function requireAssignedFields(
   owner: GroupOwner,
   raw: unknown,
@@ -163,7 +178,6 @@ export type GroupValidationInput = {
   reply: Reply;
   groups: ProposalGroup[];
   ctx: ProposalValidationContext;
-  only?: ReadonlySet<string>;
   returnedPaths?: ReadonlySet<string>;
 };
 
@@ -189,7 +203,7 @@ export function checkGroups(
     missingChangeEvidence(group, options),
   checkBoundary?: () => void,
 ) {
-  const { reply, groups, only } = options;
+  const { reply, groups } = options;
   const parsed = reply.schema.safeParse(reply.raw);
   const issues = (parsed.error?.issues ?? []).map<GroupIssue>((issue) => {
     const path = issue.path.join(".");
@@ -209,10 +223,7 @@ export function checkGroups(
   });
   checkBoundary?.();
   for (const group of groups) {
-    if (
-      (only && !only.has(group.path)) ||
-      issues.some((i) => i.group === group)
-    ) {
+    if (issues.some((i) => i.group === group)) {
       continue;
     }
     const rule = checkGroup(group);
@@ -220,10 +231,7 @@ export function checkGroups(
       issues.push({ group, rule });
     }
   }
-  return {
-    parsed,
-    issues: only ? issues.filter(({ group }) => only.has(group.path)) : issues,
-  };
+  return { parsed, issues };
 }
 
 export function validateProposalBoundary(
@@ -245,86 +253,11 @@ export function selectionTargets(items: { group: ProposalGroup }[]) {
   );
 }
 
-export function revisionDiagnostics(
-  correction: Record<string, unknown> | undefined,
-  groups: ProposalGroup[],
-  editionKey: string | undefined,
-) {
-  const keys = new Set<unknown>(groups.map(({ check }) => check));
-  const rawChecks = Array.isArray(correction?.checks)
-    ? correction.checks.filter((item: unknown) => keys.has(record(item)?.check))
-    : [];
-  const matches = (item: unknown, key?: string) => {
-    const question = record(item);
-    return (
-      question &&
-      groups.some(
-        (group) =>
-          question.field === group.check ||
-          questionMatchesGroup(question, group, key),
-      )
-    );
-  };
-  const questions = questionsSchema.safeParse(
-    Array.isArray(correction?.unresolved)
-      ? correction.unresolved.filter((item: unknown) =>
-          matches(item, editionKey),
-        )
-      : [],
-  );
-  const checks = checksSchema.safeParse(rawChecks);
-  const unique =
-    checks.success &&
-    new Set(checks.data.map(({ check }) => check)).size === checks.data.length;
-  return {
-    keys,
-    matches,
-    rawChecks,
-    checks: unique ? checks.data : undefined,
-    questions: questions.data,
-  };
-}
-
 export function finding(raw: unknown, path: string) {
   const checks = record(raw)?.checks;
   return Array.isArray(checks)
     ? checks.map(record).find((c) => c?.check === path)
     : undefined;
-}
-
-export function mergeFinding(
-  merged: unknown,
-  path: string,
-  finding: CheckFinding | undefined,
-) {
-  const checks = record(merged)?.checks;
-  const previous = Array.isArray(checks) ? checks : [];
-  const index = previous.findIndex((c) => record(c)?.check === path);
-  const latest = previous.filter((c) => record(c)?.check !== path);
-  if (finding) {
-    latest.splice(index < 0 ? latest.length : index, 0, finding);
-  }
-  record(merged)!.checks = latest;
-}
-
-export function mergeQuestions(
-  merged: unknown,
-  group: ProposalGroup,
-  editionKey: string | undefined,
-  supplied: string[],
-) {
-  const questions = (record(merged)?.unresolved as unknown[]) ?? [];
-  record(merged)!.unresolved = [
-    ...questions.filter((item) => {
-      const question = record(item);
-      return !question || !questionMatchesGroup(question, group, editionKey);
-    }),
-    ...supplied.map((message) => ({
-      field: group.path,
-      ...(editionKey && { editionKey }),
-      message,
-    })),
-  ];
 }
 
 export function validationRequests(issues: GroupIssue[]) {

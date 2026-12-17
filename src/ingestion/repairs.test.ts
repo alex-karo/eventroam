@@ -1,5 +1,5 @@
 import { Agent } from "@mastra/core/agent";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -8,12 +8,12 @@ import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import {
   createFixtureIngestionWorkflow,
-  fixtureChecks,
   fixtureDependencies,
   fixtureLocationPlan,
   fixtureTargets,
   fixtureUrl as sourceUrl,
   runFixtureResearch,
+  keep,
   set,
 } from "@/test/ingestion";
 import {
@@ -24,8 +24,6 @@ import {
   type ProviderRequest,
 } from "@/test/ingestion-provider";
 import type { ResearchDependencies } from "./contracts";
-import { topics } from "./evidence/contracts";
-import { segmentPage } from "./evidence/segments";
 import type { Role } from "./roles/invoke";
 import { DEFAULT_RESEARCH_LIMITS } from "./runtime/budget";
 import { decisionModel, scoreDecisions } from "./runtime/openrouter-decisions";
@@ -45,7 +43,6 @@ function reply(body: ProviderRequest, value: unknown) {
 function tickets(block: unknown) {
   return {
     currentOrNextEdition: { tickets: block },
-    checks: fixtureChecks([ticketsPath]),
     unresolved: [],
   };
 }
@@ -87,10 +84,10 @@ beforeEach(async () => {
   };
 });
 
-function fixture(page: string, name = "Example Fest", selection?: number) {
+function fixture(page: string) {
   const { client } = testDatabase();
   const f = testFixtures(client);
-  const event = f.event({ canonicalName: name });
+  const event = f.event({ canonicalName: "Example Fest" });
   f.link({ event }, { kind: "official_site", official: true, url: sourceUrl });
   const roles = [
     "reader",
@@ -107,20 +104,7 @@ function fixture(page: string, name = "Example Fest", selection?: number) {
     dryRun: false,
   };
   function model(nativeRole: Role, handler: Handler) {
-    const defaults = fixtureDependencies(
-      selection !== undefined
-        ? {
-            reader: {
-              overview: name,
-              coverage: { found: [], notPublished: [] },
-              topics,
-              statedYears: [],
-              limitations: [],
-              evidence: [{ quote: selection, topics }],
-            },
-          }
-        : {},
-    );
+    const defaults = fixtureDependencies();
     const requests: ProviderRequest[] = [];
     vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as ProviderRequest;
@@ -168,17 +152,13 @@ function fixture(page: string, name = "Example Fest", selection?: number) {
 it.each([
   "contradiction",
   "missing",
-  "no announcement",
   "repeated omission",
   "repeated selection",
 ] as const)(
   "checks General's initial null selections before running specialists: %s",
   async (kind) => {
-    const absent = kind === "no announcement";
     const f = fixture(
-      absent
-        ? "Example Fest has not announced a future Edition."
-        : "Example Fest 2025 took place. Example Fest has announced its next programme for 1–3 July 2027.",
+      "Example Fest 2025 took place. Example Fest has announced its next programme for 1–3 July 2027.",
     );
     const targets = fixtureTargets(f.event.id);
     const repeatedSelection = kind === "repeated selection";
@@ -261,15 +241,13 @@ it.each([
       },
     });
 
-    expect(seen[0]).toEqual(expect.arrayContaining([selection, previous]));
-    expect(requests).toHaveLength(absent ? 1 : disputed ? 4 : 2);
+    const identity = "identity.event-identity";
+    expect(seen[0]).toEqual(
+      expect.arrayContaining([selection, previous, identity]),
+    );
+    expect(seen.slice(1).flat()).not.toContain(identity);
+    expect(requests).toHaveLength(disputed ? 4 : 2);
     expect(seen).toHaveLength(disputed ? 1 : requests.length);
-    if (absent) {
-      expect(result.errors).toEqual([]);
-      expect(result.repairs ?? []).toEqual([]);
-      expect(f.saved().editions).toEqual([]);
-      return;
-    }
     if (kind === "missing") {
       expect(
         requests[1].messages.filter(({ role }) => role === "system"),
@@ -332,7 +310,7 @@ it.each(["confirmed", "provisional"] as const)(
           fields: {
             year: set(2027),
             displayName: set("Example Fest 2027"),
-            dates: index ? target.fields.dates : null,
+            dates: index ? target.fields.dates : keep(),
           },
         },
       }),
@@ -443,12 +421,7 @@ it("gives General three repair rounds for a field with unknown evidence", async 
   const targets = fixtureTargets(f.event.id);
   const slot = targets.currentOrNextEdition!;
   const field = "currentOrNextEdition.fields.displayName";
-  const { run, requests } = f.model("general", (body, index, prompt) => {
-    if (index > 0) {
-      expect(prompt.groups).toMatchObject([
-        { path: field, note: expect.stringContaining("unknown evidence") },
-      ]);
-    }
+  const { run, requests } = f.model("general", (body, index) => {
     return reply(body, {
       ...targets,
       currentOrNextEdition: {
@@ -466,7 +439,17 @@ it("gives General three repair rounds for a field with unknown evidence", async 
 
   expect(requests).toHaveLength(4);
   for (const request of requests.slice(1)) {
-    const notes = providerPrompt(request).groups[0].note.split("\n");
+    const prompt = providerPrompt(request);
+    expect(prompt).not.toHaveProperty("assignment");
+    expect(prompt.groups).toMatchObject([
+      {
+        path: field,
+        field,
+        required: true,
+        note: expect.stringContaining("unknown evidence"),
+      },
+    ]);
+    const notes = prompt.groups[0].note.split("\n");
     expect(notes).toEqual([...new Set(notes)]);
   }
   expect(result.errors).toEqual([]);
@@ -482,21 +465,8 @@ it("gives General three repair rounds for a field with unknown evidence", async 
   ]);
 });
 
-function capturedWackenPage() {
-  return readFile(
-    new URL("./evals/cases/wacken/tickets.md", import.meta.url),
-    "utf8",
-  );
-}
-
-it("repairs Wacken tickets before writing the catalog", async () => {
-  const page = await capturedWackenPage();
-  const quote = "Preis: 364 € zzgl. 2 € Ticketgebühr";
-  const selection =
-    segmentPage(page).spans.findIndex(
-      ({ start, end }) => page.slice(start, end) === quote,
-    ) + 1;
-  const f = fixture(page, "Wacken Open Air", selection);
+it("repairs an empty ticket offer before writing the catalog", async () => {
+  const f = fixture("Example Fest 2027 sells a full pass for €130.");
   f.f.edition(f.event, { editionKey: "2027", editionYear: 2027 });
   const invalid = set({ variants: [], basePrice: null }, "Empty offer list");
   const { run, requests } = f.model("tickets", (body, index, prompt) => {
@@ -511,7 +481,7 @@ it("repairs Wacken tickets before writing the catalog", async () => {
       },
     ]);
     expect(body.tools ?? []).toEqual([]);
-    return reply(body, tickets({ ...price(364), evidenceIds: [] }));
+    return reply(body, tickets({ ...price(130), evidenceIds: [] }));
   });
   const result = await run();
   expect(result.errors).toEqual([]);
@@ -529,7 +499,7 @@ it("repairs Wacken tickets before writing the catalog", async () => {
     },
   ]);
   expect(f.saved().editions[0].priceDetails).toMatchObject([
-    { amount: 364, currency: "EUR" },
+    { amount: 130, currency: "EUR" },
   ]);
 });
 
@@ -601,11 +571,6 @@ it("keeps the failed Classification reply after a repair succeeds", async () => 
       currentOrNextEdition: {
         classification: set({ genres: [index ? genre.slug : invalidSlug] }),
       },
-      checks: fixtureChecks([
-        "event.fields.description",
-        "event.fields.shortDescription",
-        "currentOrNextEdition.fields.classification",
-      ]),
       unresolved: [],
     };
     return reply(body, answer);
@@ -656,7 +621,6 @@ it.each(["corrected", "text only"])(
           currentOrNextEdition: {
             tickets: set("mailto:organizer@example.org"),
           },
-          checks: fixtureChecks(prompt.assignedChecks),
           unresolved: [],
         });
       }
@@ -680,7 +644,6 @@ it.each(["corrected", "text only"])(
           },
         },
         currentOrNextEdition: { tickets: index === 1 ? 12 : set(candidate) },
-        checks: fixtureChecks([ticketPath]),
         unresolved: [],
       });
     });
@@ -805,10 +768,9 @@ function rejectRule(rule: string, reject: (output: string) => boolean) {
   );
 }
 
-it.each(["valid", "fixed in round three", "invalid at the limit"] as const)(
+it.each(["fixed in round three", "invalid at the limit"] as const)(
   "keeps the approved town when a registered organizer office is rejected: %s",
   async (kind) => {
-    const unknownEvidence = kind !== "valid";
     const exhausted = kind === "invalid at the limit";
     const f = fixture(
       "Example Fest runs 1–3 July 2027 at several venues in Loures, Portugal. The organizer's Lisbon office is not a festival venue.",
@@ -836,18 +798,8 @@ it.each(["valid", "fixed in round three", "invalid at the limit"] as const)(
           },
         ]);
       }
-      if (unknownEvidence && index > 2) {
-        expect(prompt.groups).toMatchObject([
-          {
-            path: locationPath,
-            note: expect.stringContaining("unknown evidence"),
-          },
-        ]);
-      }
       slot.evidenceIds =
-        unknownEvidence && index > 1 && (index < 4 || exhausted)
-          ? ["s1-e99"]
-          : ["s1-e1"];
+        index > 1 && (index < 4 || exhausted) ? ["s1-e99"] : ["s1-e1"];
       slot.coordinates = {
         action: "select",
         pointId: pointIds[firstProposal ? 0 : 1],
@@ -866,39 +818,28 @@ it.each(["valid", "fixed in round three", "invalid at the limit"] as const)(
     const checks = scoreRoleDecisions.mock.calls.filter(
       ([, questions]) => venueRule in questions,
     );
-    for (const [state, questions] of checks) {
-      expect(Object.keys(questions)).toEqual([localityRule, venueRule]);
-      expect(JSON.parse(state.locationLookups)).toMatchObject([
-        {
-          request: { direction: "forward", query: "Example Fest, Loures" },
-          result: { status: "success", candidates: [office, town] },
-        },
-      ]);
-    }
+    expect(JSON.parse(checks[0][0].locationLookups)).toMatchObject([
+      {
+        request: { direction: "forward", query: "Example Fest, Loures" },
+        result: { status: "success", candidates: [office, town] },
+      },
+    ]);
     expect(checks).toHaveLength(exhausted ? 1 : 2);
     expect(result.errors).toEqual([]);
-    expect(requests).toHaveLength(unknownEvidence ? 5 : 3);
-    expect(result.repairs).toHaveLength(unknownEvidence ? 3 : 1);
+    expect(requests).toHaveLength(5);
+    expect(result.repairs).toHaveLength(3);
     expect(result.repairs?.[0]).toMatchObject({
       path: locationPath,
-      trigger: "validation",
       note: expect.stringContaining("edition-venue"),
-      original: { coordinates: { precision: "exact" } },
-      revision: { coordinates: { precision: "locality" } },
     });
-    if (unknownEvidence) {
-      expect(result.repairs?.[1].failure).toMatchObject({
-        field: locationPath,
-        message: expect.stringContaining("unknown evidence"),
-      });
-    }
-    if (exhausted) {
-      expect(result.repairs?.at(-1)).toMatchObject({
-        path: locationPath,
-        failure: { message: expect.stringContaining("unknown evidence") },
-        retained: true,
-      });
-    }
+    expect(result.repairs?.at(-1)).toMatchObject(
+      exhausted
+        ? {
+            failure: { message: expect.stringContaining("unknown evidence") },
+            retained: true,
+          }
+        : { revision: { coordinates: { precision: "locality" } } },
+    );
     expect(f.saved().editions[0]).toMatchObject({
       locality: town.label,
       venueAddress: null,

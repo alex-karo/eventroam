@@ -5,7 +5,6 @@ import {
   record,
   type GroupOwner,
   type ProposalGroup,
-  type ReturnRequest,
 } from "./groups";
 import type { ResearchError } from "./research/contracts";
 import { repairInput } from "./roles/assignment";
@@ -29,7 +28,7 @@ export type RepairRecord = {
   path: string;
   owner: GroupOwner;
   target: { eventId: string | null; editionKey?: string };
-  trigger: "validation" | "editor";
+  trigger: "validation";
   note: string;
   /** The validator checked the proposal without calling its owner. */
   returned?: false;
@@ -40,11 +39,13 @@ export type RepairRecord = {
   evidence?: Evidence[];
   decision?: {
     path: string;
-    decision: "approve" | "reject" | "return";
+    decision: "reject";
     note: string;
   };
   failure?: ResearchError;
 };
+
+type ValidationRequest = ReturnType<typeof validationRequests>[number];
 
 export type Repair = { group: ProposalGroup; entry: RepairRecord };
 export type RepairRound = {
@@ -79,13 +80,9 @@ export class ProposalRepairs {
     );
   }
 
-  clear() {
-    this.failed.clear();
-  }
-
   private settleFailure(
     raw: unknown,
-    request: ReturnRequest,
+    request: ValidationRequest,
     ctx: ProposalValidationContext,
     entry?: RepairRecord,
   ) {
@@ -116,7 +113,7 @@ export class ProposalRepairs {
   }
 
   private repairRecord(
-    { group, note }: ReturnRequest,
+    { group, note }: ValidationRequest,
     ctx: ProposalValidationContext,
     raw: unknown,
   ): RepairRecord {
@@ -158,7 +155,7 @@ export class ProposalRepairs {
     const initialNotes = new Map(
       requests.map(({ group, note }) => [group.path, note]),
     );
-    let pending: ReturnRequest[] = requests;
+    let pending = requests;
     while (pending.length) {
       round += 1;
       const repairs = pending.map((request) => ({
@@ -185,7 +182,7 @@ export class ProposalRepairs {
         const notes = firstNote
           ? [...new Set((firstNote + "\n" + note).split("\n"))].join("\n")
           : note;
-        pending.push({ group, note: notes });
+        pending.push({ ...request, note: notes });
       }
       if (pending.length) {
         groups = revisionGroups(owner, reply.raw, ctx, groups);

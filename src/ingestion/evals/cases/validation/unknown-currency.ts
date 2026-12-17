@@ -48,14 +48,7 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
         { url: "https://sound-trail.example/extras", sourceId: "s3" },
       ],
       {
-        general: soundTrailGeneral([
-          {
-            message:
-              "What additional ticket categories and offers are listed on the linked checkout and extras pages, and what are their availability states? Those relevant official pages could not be inspected.",
-            editionKey: "2027",
-            field: "tickets",
-          },
-        ]),
+        general: soundTrailGeneral(),
         tickets: {
           currentOrNextEdition: {
             tickets: setField(
@@ -78,11 +71,12 @@ export const editorUnknownCurrencyCase: RegressionCaseDefinition = {
                 ],
                 basePrice: null,
               },
-              "The official page lists a sold-out GBP 9.99 three-concert pass and an all-programme pass at $615.35 with unknown currency and availability. The optional stay is excluded. The all-programme pass does not support a base price. The linked checkout and extras could not be inspected.",
+              "The official page lists a sold-out GBP 9.99 three-concert pass and an all-programme pass at $615.35 with unknown currency and availability. The optional stay is excluded. The all-programme pass does not support a base price. The linked checkout and extras could not be inspected to confirm other ticket categories or their availability.",
               ["s1-e2", "s1-e3", "s1-e4", "s1-e5"],
+              "unfinished",
+              ["s2", "s3"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
       },
