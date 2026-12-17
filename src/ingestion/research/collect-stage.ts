@@ -4,7 +4,10 @@ import type { IngestionData } from "../contracts";
 import { createCollection } from "../evidence/collection";
 import { buildAssignment } from "../roles/assignment";
 import { collectResearch } from "../roles/research/agent";
-import { validateResearchSummary } from "../roles/research/validate";
+import {
+  groundCollectionBlockers,
+  validateResearchSummary,
+} from "../roles/research/validate";
 import type { StageMetrics } from "../runtime/observability/stage-metrics";
 import { createSourceSession, type SourceSession } from "../tools/session";
 
@@ -131,12 +134,13 @@ export async function collectSourceEvidence(
       data.corpus = await collection.freeze();
     }
     data.errors.push(...data.research.errors, ...collection.errors);
+    if (data.research.output) {
+      data.research.output = groundCollectionBlockers(
+        data.research.output,
+        data.corpus.sources,
+      );
+    }
     data.unresolved.push(...(data.research.output?.unresolved ?? []));
-    data.unresolved.push(
-      ...(data.research.output?.checks ?? []).flatMap((check) =>
-        check.blocker ? [{ message: `${check.check}: ${check.blocker}` }] : [],
-      ),
-    );
     if (
       collection.fatal ||
       data.research.status !== "success" ||

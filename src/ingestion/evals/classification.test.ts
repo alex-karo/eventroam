@@ -142,12 +142,12 @@ it.each([
         currentOrNextEdition: {
           classification: {
             action: "set",
+            finding: "verified",
             value,
             reason: "Assess the sources for the proposed terms.",
             evidenceIds,
           },
         },
-        checks: [],
         unresolved: [],
       },
     },

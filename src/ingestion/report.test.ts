@@ -1,4 +1,4 @@
-import { fixtureChecks } from "@/test/ingestion";
+import { fixtureChecks, keep } from "@/test/ingestion";
 import { expect, test } from "vitest";
 import { createIngestionData } from "./contracts";
 import type { Source } from "./evidence/contracts";
@@ -101,21 +101,13 @@ test("compacts successful replies even when the run fails", () => {
   data.outcome = "failed";
   data.general = { ...data.general, status: "success", modelResponse };
   data.specialists.classification = data.general;
-  data.editor = {
-    ...data.editor,
-    status: "failed",
-    modelResponse,
-    responseStatus: "success",
-  };
   data.location = { ...data.location, status: "success", modelResponse };
 
   const report = buildResearchReport(data, run);
-  expect(report.editorStatus).toBe("failed");
   const { object } = modelResponse;
   for (const reply of [
     report.modelResponse,
     report.classificationResponse,
-    report.editorResponse,
     report.locationResponse,
   ]) {
     expect(reply).toEqual({ object });
@@ -132,14 +124,12 @@ test("keeps reply text for failed, rejected and recovered execution", () => {
     status: "success",
     responseFailed: true,
   };
-  data.editor = { ...data.editor, status: "failed", modelResponse };
   data.location = { ...data.location, status: "rejected", modelResponse };
 
   const report = buildResearchReport(data, run);
   for (const reply of [
     report.modelResponse,
     report.classificationResponse,
-    report.editorResponse,
     report.locationResponse,
   ]) {
     expect(reply).toEqual(modelResponse);
@@ -189,27 +179,20 @@ test("a failed persistence response cannot retain the successful early-match mar
   });
 });
 
-test("an earlier withdrawal cannot settle the question after a later failed repair", () => {
+test("reports the most recent rejected repair failure", () => {
   const { data, run } = earlyReportInput({ countryCode: "US" });
   data.outcome = "unchanged";
   const path = "currentOrNextEdition.fields.sizeEstimate";
-  const question = { field: path, message: "No supported estimate." };
   const earlier = {
     path,
     owner: "general" as const,
     target: { eventId: "fest", editionKey: "2027" },
-    trigger: "editor" as const,
+    trigger: "validation" as const,
     note: "Verify the estimate.",
     original: null,
     revision: null,
-    omissionReason: question.message,
-    decision: {
-      path,
-      decision: "approve" as const,
-      note: "Preserve the saved value.",
-    },
+    omissionReason: "No supported estimate.",
   };
-  data.unresolved = [question];
   run.repairs = [
     earlier,
     {
@@ -230,7 +213,6 @@ test("an earlier withdrawal cannot settle the question after a later failed repa
   const report = buildResearchReport(data, run);
   expect(report.repairs).toEqual(run.repairs);
   expect(report.unresolved).toEqual([
-    question,
     {
       field: path,
       editionKey: "2027",
@@ -239,7 +221,7 @@ test("an earlier withdrawal cannot settle the question after a later failed repa
   ]);
 });
 
-test("a ticket link repair leaves the ticket price question open", () => {
+test("reports ticket price and link findings independently after a repair", () => {
   const { data, run } = reportInput();
   const ticketsPath = "currentOrNextEdition.fields.tickets";
   const linkPath = "currentOrNextEdition.fields.links.tickets";
@@ -276,52 +258,45 @@ test("a ticket link repair leaves the ticket price question open", () => {
       unresolved: [],
     },
   };
-  for (const [owner, path] of [
-    ["tickets", ticketsPath],
-    ["links", linkPath],
-  ] as const) {
-    data.specialists[owner] = {
-      ...data.general,
-      output: {
-        checks: fixtureChecks([path]).map((finding) =>
-          owner === "links"
-            ? { ...finding, explanation: ambiguousLink }
-            : finding,
-        ),
-        unresolved: [{ field: "tickets", editionKey: "2027", message }],
+  data.specialists.tickets = {
+    ...data.general,
+    output: {
+      currentOrNextEdition: {
+        tickets: { ...keep(message), finding: "unfinished" },
       },
-    };
-  }
-  const priceQuestion = { field: ticketsPath, editionKey: "2027", message };
-  data.unresolved = [priceQuestion, { ...priceQuestion, field: linkPath }];
+    },
+  };
+  expect(buildResearchReport(data, run).scopeResults.fields).toContainEqual(
+    expect.objectContaining({ path: linkPath, interpretation: "not_run" }),
+  );
+  data.specialists.links = {
+    ...data.general,
+    output: {
+      event: { socials: {} },
+      currentOrNextEdition: {
+        tickets: { ...keep(ambiguousLink), finding: "unfinished" },
+      },
+    },
+  };
   expect(buildResearchReport(data, run).scopeResults.fields).toContainEqual(
     expect.objectContaining({
       path: linkPath,
-      explanation: `${message}\n${ambiguousLink}`,
+      explanation: ambiguousLink,
+      interpretation: "unfinished",
     }),
   );
-  run.repairs = [
-    {
-      path: linkPath,
-      owner: "links",
-      target: { eventId: "fest", editionKey: "2027" },
-      trigger: "editor",
-      note: "Check the link.",
-      original: null,
-      revision: null,
-      omissionReason: message,
-      decision: {
-        path: linkPath,
-        decision: "approve",
-        note: "Preserve the saved link.",
-      },
-    },
-  ];
+  const repaired = keep("The saved link covers the full event.");
+  data.specialists.links.output = {
+    event: { socials: {} },
+    currentOrNextEdition: { tickets: repaired },
+    unresolved: [],
+  };
   const report = buildResearchReport(data, run);
-  expect(report.unresolved).toContainEqual(priceQuestion);
+  expect(report.unresolved).toContainEqual({
+    message: `${ticketsPath}: ${message}`,
+  });
   expect(report.unresolved).not.toContainEqual({
-    ...priceQuestion,
-    field: linkPath,
+    message: `${linkPath}: ${ambiguousLink}`,
   });
   expect(report.scopeResults.fields).toEqual(
     expect.arrayContaining([
@@ -330,7 +305,11 @@ test("a ticket link repair leaves the ticket price question open", () => {
         interpretation: "unfinished",
         explanation: message,
       }),
-      expect.objectContaining({ path: linkPath, interpretation: "verified" }),
+      expect.objectContaining({
+        path: linkPath,
+        interpretation: "verified",
+        explanation: repaired.reason,
+      }),
     ]),
   );
 });
@@ -367,14 +346,9 @@ test("source summaries contain only nonempty Reader overviews", () => {
     tickets: {
       ...data.research,
       output: {
-        checks: [
-          {
-            check: "currentOrNextEdition.fields.tickets",
-            sourceIds: [tickets.id],
-            finding: "verified",
-            explanation: "Tickets start at €25.",
-          },
-        ],
+        currentOrNextEdition: {
+          tickets: keep("Tickets start at €25."),
+        },
       },
     },
   };

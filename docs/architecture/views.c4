@@ -27,10 +27,10 @@ views {
         }
       }
       eventroam.studio.ingestion.reader -> eventroam.studio.ingestion.proposalReview 'Exact quotes' {
-        notes 'Reader returns segment IDs. Collection binds them to exact page text, waits for admitted work to finish, and freezes the evidence. General selects the Event and Editions. Tickets, Classification, Location, and Links then propose facts in parallel.'
+        notes 'Reader returns segment IDs. Collection binds them to exact page text, waits for admitted work to finish, and freezes the evidence. General selects the Event and Editions. Its validator checks the proposed fields. Tickets, Classification, Location, and Links then propose facts in parallel.'
       }
       eventroam.studio.ingestion.proposalReview -> eventroam.studio.writer 'Approved operations' {
-        notes 'Editor checks proposals against saved values and cited evidence. It returns disputed field groups to their owners while an eligible return remains. The planner turns approved changes into operations and checks publication rules.'
+        notes 'Role validators use local rules and Decider. An unavailable required check stops the run. Specialists can search saved pages for more evidence. The planner checks the combined plan and publication rules, then prepares operations.'
       }
       alt {
         when 'Preview (default)' {
@@ -66,7 +66,7 @@ views {
       }
     include
       eventroam.studio.ingestion.proposalReview with {
-        summary 'General, specialists, and Editor.'
+        summary 'General, specialists, and validation.'
         navigateTo refresh
       }
     include

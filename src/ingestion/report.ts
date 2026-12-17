@@ -6,9 +6,8 @@ import {
 } from "./contracts";
 import {
   assignedGroups,
-  canonicalQuestions,
+  atPath,
   proposalGroup,
-  questionMatchesGroup,
   scopeGroups,
   type ProposalGroup,
 } from "./groups";
@@ -16,7 +15,6 @@ import type { ResearchBudgetSnapshot, ResearchLimits } from "./runtime/budget";
 import type { ResearchConfig } from "./runtime/config";
 import type { SourceReadMetadata } from "./tools/read-page/contracts";
 import type { ResearchQuestion } from "./research/contracts";
-import type { CheckFinding } from "./roles/contracts";
 import type { RepairRecord } from "./repairs";
 import { preparationDiagnostics, readyCatalogPlan } from "./pipeline";
 import {
@@ -24,12 +22,11 @@ import {
   buildAssignment,
   identityAndSelectionChecks,
   refreshScope,
-  selectionCheck,
 } from "./roles/assignment";
 import { scopeLabel, normalizeScope } from "./scope";
 import { PROMPT_VERSIONS } from "./roles/versions";
 import { LOCATION_PROMPT_VERSION } from "./roles/location/prompt";
-import type { Targets } from "./roles/general/contracts";
+import { selectionCheck, type Targets } from "./roles/general/contracts";
 import { locationTextFields } from "./roles/location/contracts";
 
 export type ReportRun = {
@@ -63,7 +60,6 @@ export function buildResearchReport(
     general,
     specialists,
     corpus,
-    editor,
     location,
     applied,
     errors,
@@ -109,10 +105,7 @@ export function buildResearchReport(
     eventId,
     modelResponse: reportResponse(general),
     classificationResponse: reportResponse(specialists.classification),
-    editorResponse: reportResponse({
-      modelResponse: editor.modelResponse,
-      status: editor.responseStatus ?? editor.status,
-    }),
+    editorResponse: null,
     ...(repairs.length > 0 && {
       repairs: repairs.map((entry) => ({
         ...entry,
@@ -122,8 +115,8 @@ export function buildResearchReport(
         },
       })),
     }),
-    editorStatus: editor.status,
-    editorPromptVersion: PROMPT_VERSIONS.editor,
+    editorStatus: "not_run",
+    editorPromptVersion: "",
     operations,
     receipts,
     references,
@@ -172,14 +165,14 @@ function assessResearch(
   repairs: readonly RepairRecord[],
   matchedEventId: string | undefined,
 ) {
-  const latestRepairs = new Map(repairs.map((entry) => [entry.path, entry]));
-  const { openQuestions, repairFailures } = repairQuestions(
-    data.unresolved,
-    latestRepairs,
-  );
-  const questions = [...openQuestions, ...repairFailures];
+  const repairFailures = rejectedRepairQuestions(repairs);
   const collection = assessCollection(data, input);
-  const interpretation = assessInterpretation(data, input, questions);
+  const interpretation = assessInterpretation(data, input);
+  const unresolved = [
+    ...data.unresolved,
+    ...repairFailures,
+    ...collection.unresolved,
+  ];
   const incomplete =
     repairFailures.length > 0 ||
     collection.incomplete ||
@@ -202,18 +195,41 @@ function assessResearch(
     inputDuplicate,
     scopeResults: interpretation.scopeResults,
     unresolved: [
-      ...questions,
-      ...interpretation.unresolved,
-      ...collection.unresolved,
+      ...unresolved,
+      ...interpretation.unresolved.filter(
+        (gap) =>
+          !unresolved.some((question) => question.message === gap.message),
+      ),
     ],
   };
 }
 
 function assessCollection(
-  { context, research, corpus }: Readonly<IngestionData>,
+  { context, research, corpus, general }: Readonly<IngestionData>,
   input: CatalogResearchInput,
 ) {
   const collectionChecks = research.output?.checks ?? [];
+  const targets =
+    general.output?.decision === "targets" ? general.output : null;
+  const blockers = collectionChecks.flatMap<ResearchQuestion>(
+    ({ check, blocker }) => {
+      if (!blocker) {
+        return [];
+      }
+      const group = proposalGroup(check);
+      const editionKey =
+        group && group.target !== "event"
+          ? targets?.[group.target]?.editionKey
+          : undefined;
+      return [
+        {
+          field: check,
+          ...(editionKey && { editionKey }),
+          message: `${check}: ${blocker}`,
+        },
+      ];
+    },
+  );
   const missingCollectionChecks = context
     ? buildAssignment(input, context).checks.filter(
         ({ key, ...field }) =>
@@ -223,25 +239,27 @@ function assessCollection(
     : [];
   return {
     incomplete:
-      collectionChecks.some((check) => check.blocker !== null) ||
+      blockers.length > 0 ||
       missingCollectionChecks.length > 0 ||
       corpus?.sources.some(
         (source) => source.status === "ok" && source.processing !== "complete",
       ),
-    unresolved: research.output
-      ? missingCollectionChecks.map(({ key }) => ({
-          message: `Collection check ${key} was not returned.`,
-        }))
-      : [],
+    unresolved: [
+      ...blockers,
+      ...(research.output
+        ? missingCollectionChecks.map(({ key }) => ({
+            message: `Collection check ${key} was not returned.`,
+          }))
+        : []),
+    ],
   };
 }
 
 function assessInterpretation(
   data: Readonly<IngestionData>,
   input: CatalogResearchInput,
-  questions: readonly ResearchQuestion[],
 ) {
-  const results = scopeResults(data, input, questions);
+  const results = scopeResults(data, input);
   const unfinishedFields = results.fields.filter(
     (field) => field.required && field.interpretation !== "verified",
   );
@@ -251,9 +269,9 @@ function assessInterpretation(
           ...unfinishedFields.map((field) => ({
             message: field.explanation
               ? `${field.path}: ${field.explanation}`
-              : `Interpretation check ${field.path} was not returned.`,
+              : `Field finding ${field.path} was not returned.`,
           })),
-          ...selectionQuestions(input, data.general.output, questions),
+          ...selectionQuestions(input, data.general.output, data.unresolved),
         ]
       : [];
   return {
@@ -262,9 +280,7 @@ function assessInterpretation(
       data.general.output?.decision === "uncertain" ||
       unfinishedFields.length > 0 ||
       roleGaps.length > 0,
-    unresolved: roleGaps.filter(
-      (gap) => !questions.some((item) => item.message === gap.message),
-    ),
+    unresolved: roleGaps,
   };
 }
 
@@ -283,30 +299,9 @@ function matchedInputDuplicate(
     : undefined;
 }
 
-function repairQuestions(
-  questions: readonly ResearchQuestion[],
-  latestRepairs: ReadonlyMap<string, RepairRecord>,
-) {
-  const openQuestions = questions.filter(({ field, editionKey, message }) => {
-    const question = { field, editionKey };
-    const repair = [...latestRepairs.values()].find((entry) => {
-      const group = proposalGroup(entry.path);
-      return (
-        group && questionMatchesGroup(question, group, entry.target.editionKey)
-      );
-    });
-    const reason = repair?.omissionReason?.trim();
-    const settled =
-      repair &&
-      reason &&
-      repair.decision?.decision === "approve" &&
-      !repair.failure &&
-      repair.revision == null &&
-      (editionKey === undefined || editionKey === repair.target.editionKey) &&
-      message.trim() === reason;
-    return !settled;
-  });
-  const repairFailures = [...latestRepairs.values()].flatMap(
+function rejectedRepairQuestions(repairs: readonly RepairRecord[]) {
+  const latestRepairs = new Map(repairs.map((entry) => [entry.path, entry]));
+  return [...latestRepairs.values()].flatMap(
     ({ path, target, failure, decision }) =>
       failure && decision?.decision === "reject"
         ? [
@@ -318,7 +313,6 @@ function repairQuestions(
           ]
         : [],
   );
-  return { openQuestions, repairFailures };
 }
 
 function selectionQuestions(
@@ -415,31 +409,28 @@ function locationInterpretation(
   };
 }
 
+type FieldFinding = {
+  finding: "verified" | "unfinished";
+  reason: string;
+  evidenceIds: string[];
+};
+
 function findingExplanation(
   homeScope: CatalogResearchInput["homeScope"],
   field: ProposalGroup["field"],
   corpus: IngestionData["corpus"],
-  finding: CheckFinding | undefined,
-  question: ResearchQuestion | undefined,
+  finding: FieldFinding,
 ) {
-  if (field.startsWith("links.") && finding && question) {
-    return [...new Set([question.message, finding.explanation])].join("\n");
+  if (homeScope !== "it" || field !== "classification" || !corpus) {
+    return finding.reason;
   }
-  if (homeScope !== "it" || field !== "classification" || !finding || !corpus) {
-    return question?.message ?? finding?.explanation;
-  }
-  // Keep source passages in the private check when a repair rewrites its explanation.
   const citations = corpus.evidence
     .filter((item) => finding.evidenceIds.includes(item.id))
     .map((item) => {
       const source = corpus.sources.find(({ id }) => id === item.sourceId)!;
       return `${source.finalUrl} — ${item.quote}`;
     });
-  return [
-    ...new Set(
-      [question?.message, finding.explanation, ...citations].filter(Boolean),
-    ),
-  ].join("\n");
+  return [...new Set([finding.reason, ...citations])].join("\n");
 }
 
 function fieldInterpretation(
@@ -447,7 +438,6 @@ function fieldInterpretation(
   targets: Targets | null,
   targetResults: ScopeResults["targets"],
   data: Readonly<IngestionData>,
-  questions: readonly ResearchQuestion[],
   homeScope: CatalogResearchInput["homeScope"],
 ): Interpretation {
   if (
@@ -461,46 +451,24 @@ function fieldInterpretation(
   }
   const execution =
     group.owner === "general" ? data.general : data.specialists[group.owner];
-  const output = execution?.output as
-    { checks?: CheckFinding[]; unresolved?: ResearchQuestion[] } | undefined;
-  const finding = output?.checks?.find((c) => c.check === group.path);
-  const question = canonicalQuestions(
-    output?.unresolved ?? [],
-    group.owner,
-    targets ?? undefined,
-  ).find(
-    (q) =>
-      questionMatchesGroup(
-        q,
-        group,
-        group.target === "event"
-          ? undefined
-          : targets?.[group.target]?.editionKey,
-      ) &&
-      questions.some(
-        (open) =>
-          open.field === q.field &&
-          open.editionKey === q.editionKey &&
-          open.message === q.message,
-      ),
-  );
-  const explanation = findingExplanation(
-    homeScope,
-    group.field,
-    data.corpus,
-    finding,
-    question,
-  );
-  return {
-    interpretation: question ? "unfinished" : (finding?.finding ?? "not_run"),
-    ...(explanation && { explanation }),
-  };
+  const finding = atPath(execution?.output, group.rawPath) as
+    FieldFinding | null | undefined;
+  return finding
+    ? {
+        interpretation: finding.finding,
+        explanation: findingExplanation(
+          homeScope,
+          group.field,
+          data.corpus,
+          finding,
+        ),
+      }
+    : { interpretation: "not_run" };
 }
 
 function scopeResults(
   data: Readonly<IngestionData>,
   input: CatalogResearchInput,
-  questions: readonly ResearchQuestion[],
 ): ScopeResults {
   const scope = refreshScope(input);
   const groups = scopeGroups(scope);
@@ -525,7 +493,6 @@ function scopeResults(
         targets,
         targetResults,
         data,
-        questions,
         input.homeScope,
       ),
     };

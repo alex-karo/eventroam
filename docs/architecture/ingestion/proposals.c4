@@ -4,7 +4,7 @@ model {
       summary 'Confirms the Event and selects target Editions.'
       description '''
         For add, establishes Event identity from inspected sources. For refresh, checks the source identity against the selected Event.
-        Selects Edition targets from the frozen evidence. The workflow stops here if General cannot confirm identity.
+        Selects Edition targets from the frozen evidence. The workflow validates General's assigned facts before it selects specialists. The workflow stops here if General cannot confirm identity.
         It needs a selected Edition or a saved scheduled or announced Edition.
         A current-only refresh also needs a selected current or next Edition.
       '''
@@ -45,8 +45,8 @@ model {
   eventroam.studio.ingestion.general -> eventroam.studio.ingestion.proposals.location
   eventroam.studio.ingestion.general -> eventroam.studio.ingestion.proposals.links
 
-  eventroam.studio.ingestion.proposals.tickets -> eventroam.studio.ingestion.editor
-  eventroam.studio.ingestion.proposals.classification -> eventroam.studio.ingestion.editor
-  eventroam.studio.ingestion.proposals.location -> eventroam.studio.ingestion.editor
-  eventroam.studio.ingestion.proposals.links -> eventroam.studio.ingestion.editor
+  eventroam.studio.ingestion.proposals.tickets -> eventroam.studio.ingestion.validator
+  eventroam.studio.ingestion.proposals.classification -> eventroam.studio.ingestion.validator
+  eventroam.studio.ingestion.proposals.location -> eventroam.studio.ingestion.validator
+  eventroam.studio.ingestion.proposals.links -> eventroam.studio.ingestion.validator
 }

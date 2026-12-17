@@ -14,7 +14,7 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
     id: "editor-valid-update",
     suite: "regression",
     origin: "synthetic",
-    task: "Check editor valid update",
+    task: "Apply supported field updates",
     input: refreshInput(eventId),
     initial: {
       event: {
@@ -70,11 +70,11 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
       ),
     ],
     provenance: {
-      kind: "captured-source-editor-regression",
-      note: "Reuses captured pages with controlled saved catalog state. Unavailable injects retrieval failure; clear truncates captured contact text to its office section. Editor input now uses fixed source-backed Reader passages and explicit proposal citations. Research and Reader do not call a model.",
+      kind: "captured-role-validation",
+      note: "Reuses captured pages with controlled saved catalog state. Unavailable injects retrieval failure; clear truncates captured contact text to its office section. The fixture uses fixed source-backed Reader passages and explicit proposal citations. Research and Reader do not call a model.",
     },
     roleHandoff: fixedHandoff(
-      "Captured editor-valid-update research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract. Adapted to fixed domain roles. Fixed Reader selections use source-backed artifacts from the standard-tier 2026-11-02 run. Some excerpts extend to source segment boundaries. Captures: 17470331-0d9d-443d-8f60-3f8532d2d3d5:s1, 17470331-0d9d-443d-8f60-3f8532d2d3d5:s2, 17470331-0d9d-443d-8f60-3f8532d2d3d5:s8, 17470331-0d9d-443d-8f60-3f8532d2d3d5:s3. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings; they make no new claim of complete research. No model is called for Research, Reader or the captured specialists. Editor and eligible Location still run. Legacy retrieval-gap wording was changed to describe the fixed input coverage; no new retrieval failure is asserted. Page-coverage lists are empty because these fixed inputs test Editor, not Research navigation.",
+      "Captured editor-valid-update research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract. Adapted to fixed domain roles. Fixed Reader selections use source-backed artifacts from the standard-tier 2026-11-02 run. Some excerpts extend to source segment boundaries. Captures: 17470331-0d9d-443d-8f60-3f8532d2d3d5:s1, 17470331-0d9d-443d-8f60-3f8532d2d3d5:s2, 17470331-0d9d-443d-8f60-3f8532d2d3d5:s8, 17470331-0d9d-443d-8f60-3f8532d2d3d5:s3. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings; they make no new claim of complete research. Research, Reader and captured specialist replies are fixed. The role validators and eligible Location still run. Legacy retrieval-gap wording was changed to describe the fixed input coverage; no new retrieval failure is asserted. Page-coverage lists are empty because these fixed inputs test role validation.",
       [
         {
           url: "https://www.szigetfestival.com/",
@@ -266,14 +266,7 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
             },
           },
           checks: [],
-          unresolved: [
-            {
-              message:
-                "The fixed ticket-page capture omits offer listings. The fixed sources establish the quoted homepage offers but do not establish additional categories or their availability.",
-              editionKey: "2027",
-              field: "tickets",
-            },
-          ],
+          unresolved: [],
         },
         tickets: {
           currentOrNextEdition: {
@@ -313,15 +306,15 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
                     "5-day Pass; €23 online handling fee additional",
                 },
               },
-              "The official homepage lists these three 2027 pass categories and prices. The 21&Under pass is eligibility-restricted; the 5-day Pass is the lowest-priced unrestricted full-programme pass.",
+              "The official homepage lists these three 2027 pass categories and prices. The 21&Under pass is eligibility-restricted. The 5-day Pass is the lowest-priced unrestricted full-programme pass shown. The ticket-page capture omits offer listings, so additional categories and availability remain uncertain.",
               ["s1-e3", "s4-e2"],
+              "unfinished",
             ),
           },
-          checks: [],
           unresolved: [],
         },
         classification: {
-          previousEdition: {},
+          previousEdition: null,
           currentOrNextEdition: {
             classification: setField(
               {
@@ -335,7 +328,6 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
               ["s1-e4", "s1-e5", "s1-e7", "s2-e3", "s3-e4", "s4-e1"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
         links: {
@@ -375,7 +367,6 @@ export const editorValidUpdateCase: RegressionCaseDefinition = {
               ["s1-e3", "s4-e2"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
       },

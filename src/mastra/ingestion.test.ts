@@ -56,7 +56,6 @@ test("graph inspection is lazy and execution never creates a missing catalog", a
     "location",
     "links",
     "assemble-proposals",
-    "review-proposals",
     "prepare-catalog-plan",
     "apply-catalog-item",
     "build-report",

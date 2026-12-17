@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { currency } from "@/catalog/domain/price";
 import { ticketAvailabilities } from "@/catalog/domain/vocabulary";
-import { change, checksSchema, questionsSchema } from "../contracts";
+import { change, globalQuestionsSchema } from "../contracts";
 import { majorToMinor } from "./money";
 
 const amount = z.number().nonnegative();
@@ -92,11 +92,12 @@ export const ticketBlockSchema = z
         "An empty offer list requires supported free full-programme admission",
     },
   );
+const ticketChange = change(ticketBlockSchema, false);
+export const [ticketSetSchema] = ticketChange.options;
 export const ticketsOutputSchema = z.strictObject({
   currentOrNextEdition: z.strictObject({
-    tickets: change(ticketBlockSchema, false).optional(),
+    tickets: ticketChange.optional(),
   }),
-  checks: checksSchema,
-  unresolved: questionsSchema,
+  unresolved: globalQuestionsSchema,
 });
 export type TicketsOutput = z.infer<typeof ticketsOutputSchema>;

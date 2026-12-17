@@ -1,18 +1,15 @@
 import { earlierEdition, proposedChronology } from "./research/guards";
 import {
   atPath,
-  canonicalQuestions,
   locationGroupPath,
   proposalGroups,
-  setPath,
+  type ProposalGroup,
 } from "./groups";
 import { requireSupport, type FrozenCorpus } from "./evidence/contracts";
 import { editionSlotNames } from "./research/contracts";
 import type { ClassificationOutput } from "./roles/classification/contracts";
 import { checkedClassification } from "./roles/classification/validate";
-import type { ReviewDecisions } from "./roles/editor/contracts";
-import { rejectedEdition, rejectedItem } from "./roles/editor/review";
-import type { Targets } from "./roles/general/contracts";
+import type { Targets, ValidatedTargets } from "./roles/general/contracts";
 import type { SavedEvent, SpecialistContext } from "./roles/options";
 import type { LinksOutput } from "./roles/links/contracts";
 import type { MaterializedLocation } from "./roles/location/validate";
@@ -24,21 +21,33 @@ import {
   type PlanDiagnostics,
   type StageResult,
 } from "./stage";
-type LinkFields = LinksOutput["event"];
-type DescriptionFields = Pick<
-  ClassificationOutput,
-  "description" | "shortDescription"
+type Changes<T> = { [K in keyof T]: Exclude<T[K], { action: "keep" }> };
+
+function changesOnly<T extends object>(fields: T): Changes<T> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, field]) => field?.action !== "keep"),
+  ) as Changes<T>;
+}
+
+type LinkFields = Changes<Omit<LinksOutput["event"], "socials">> & {
+  socials: Changes<LinksOutput["event"]["socials"]>;
+};
+type DescriptionFields = Changes<
+  Pick<ClassificationOutput, "description" | "shortDescription">
 >;
-type EditionFields = NonNullable<Targets["currentOrNextEdition"]>["fields"] &
-  TicketsOutput["currentOrNextEdition"] &
-  NonNullable<ClassificationOutput["currentOrNextEdition"]> & {
-    links?: NonNullable<LinksOutput["currentOrNextEdition"]>;
-  };
+type EditionFields = Changes<
+  NonNullable<Targets["currentOrNextEdition"]>["fields"] &
+    TicketsOutput["currentOrNextEdition"] &
+    NonNullable<ClassificationOutput["currentOrNextEdition"]>
+> & {
+  links?: Changes<NonNullable<LinksOutput["currentOrNextEdition"]>>;
+};
 type EditionPlan = {
   editionKey: string;
   reason?: string;
   evidenceIds?: string[];
   fields: EditionFields;
+  yearCorrectionOnly?: true;
 };
 /** Host application values after proposal validation. No model result contract. */
 export type ApplicationPlan = {
@@ -46,27 +55,20 @@ export type ApplicationPlan = {
   event: {
     reason?: string;
     fields: DescriptionFields & { links?: LinkFields };
-  } | null;
+  };
   previousEdition: EditionPlan | null;
   currentOrNextEdition: EditionPlan | null;
-  unresolved: { message: string; editionKey?: string; field?: string }[];
+  unresolved: PlanDiagnostics["unresolved"];
 };
-export type PreparedProposals = PlanDiagnostics & {
+export type AcceptedProposals = PlanDiagnostics & {
   eventName: string;
   plan: ApplicationPlan;
   location: MaterializedLocation;
-  targets: Targets;
-  basis: {
-    savedEvent: SavedEvent | null;
-    evidence: FrozenCorpus["evidence"];
-    points: RegisteredPoint[];
-  };
+  targets: ValidatedTargets;
 };
-export type AcceptedProposals = Omit<PreparedProposals, "basis">;
 function inspectProposalSupport(
   value: unknown,
   corpus: FrozenCorpus,
-  cited: Set<string>,
   returnedChanges: ReadonlySet<unknown>,
 ) {
   if (!value || typeof value !== "object") {
@@ -74,7 +76,7 @@ function inspectProposalSupport(
   }
   if (Array.isArray(value)) {
     value.forEach((part) =>
-      inspectProposalSupport(part, corpus, cited, returnedChanges),
+      inspectProposalSupport(part, corpus, returnedChanges),
     );
     return;
   }
@@ -90,10 +92,9 @@ function inspectProposalSupport(
         !!record.reuseFrom ||
         Array.isArray(record.value),
     );
-    ids.forEach((id) => cited.add(id));
   }
   Object.values(record).forEach((part) =>
-    inspectProposalSupport(part, corpus, cited, returnedChanges),
+    inspectProposalSupport(part, corpus, returnedChanges),
   );
 }
 
@@ -119,35 +120,29 @@ function validateLocationSupport(
       corpus,
       !changedText || returnedPaths?.has(locationGroupPath(slot)),
     );
-    locationOutput.forEach((id) => requireSupport([id], corpus));
+    requireSupport(locationOutput, corpus, true);
   }
 }
 function eventFields(
   classification: ClassificationOutput | null,
   links: LinksOutput,
-): NonNullable<ApplicationPlan["event"]>["fields"] {
+): ApplicationPlan["event"]["fields"] {
   const { description, shortDescription } = classification ?? {};
+  const { socials, ...eventLinks } = links.event;
   return {
-    ...(description && { description }),
-    ...(shortDescription && { shortDescription }),
-    links: links.event,
+    ...changesOnly({ description, shortDescription }),
+    links: { ...changesOnly(eventLinks), socials: changesOnly(socials) },
   };
 }
 
-function assertAssignedChecks(
-  submitted: SpecialistOutputs,
-  groups: readonly import("./groups").ProposalGroup[],
-) {
-  for (const owner of ["classification", "links", "tickets"] as const) {
-    const allowed = new Set(
-      groups.filter((g) => g.owner === owner).map((g) => g.path),
-    );
-    for (const check of submitted[owner]?.checks ?? []) {
-      if (!allowed.has(check.check)) {
-        throw new Error(`Field is outside the assignment: ${check.check}`);
-      }
-    }
+function editionPlan(
+  target: ValidatedTargets["currentOrNextEdition"],
+): EditionPlan | null {
+  if (!target) {
+    return null;
   }
+  const cloned = structuredClone(target);
+  return { ...cloned, fields: changesOnly(cloned.fields) };
 }
 
 export type SpecialistOutputs = {
@@ -156,44 +151,45 @@ export type SpecialistOutputs = {
   links: LinksOutput;
 };
 
+function assertSubmittedScope(
+  submitted: SpecialistOutputs & { general: ValidatedTargets },
+  groups: readonly ProposalGroup[],
+) {
+  const allowed = new Set(groups.map(({ path }) => path));
+  for (const { owner, path, rawPath } of proposalGroups) {
+    if (
+      owner !== "location" &&
+      !allowed.has(path) &&
+      atPath(submitted[owner], rawPath) != null
+    ) {
+      throw new Error(`Field is outside the assignment: ${path}`);
+    }
+  }
+}
+
 export function assembleProposals(
   options: SpecialistOutputs & {
     selection: Pick<
       SpecialistContext,
       "targets" | "corpus" | "savedEvent" | "savedEditions" | "terms" | "groups"
     >;
-    revisedTargets?: Targets & PlanDiagnostics;
     location: MaterializedLocation;
     points: RegisteredPoint[];
     returnedPaths?: ReadonlySet<string>;
+    rejectedPaths?: ReadonlySet<string>;
   },
-): StageResult<PreparedProposals> {
+): StageResult<AcceptedProposals> {
   const { selection, returnedPaths } = options;
-  const {
-    targets: originalTargets,
-    corpus,
-    savedEvent,
-    savedEditions,
-    terms,
-    groups,
-  } = selection;
-  const targets = options.revisedTargets ?? originalTargets;
+  const { targets, corpus, savedEvent, savedEditions, terms, groups } =
+    selection;
   const diagnostics: PlanDiagnostics = {
     ...diagnosticsOnly(targets),
     unresolved: [
-      ...canonicalQuestions(targets.unresolved, "general", targets),
-      ...canonicalQuestions(
-        options.tickets?.unresolved ?? [],
-        "tickets",
-        targets,
-      ),
-      ...canonicalQuestions(
-        options.classification?.unresolved ?? [],
-        "classification",
-        targets,
-      ),
-      ...canonicalQuestions(options.links.unresolved, "links", targets),
-      ...canonicalQuestions(options.location.unresolved, "location", targets),
+      ...targets.unresolved,
+      ...(options.tickets?.unresolved ?? []),
+      ...(options.classification?.unresolved ?? []),
+      ...options.links.unresolved,
+      ...options.location.unresolved,
     ],
   };
   const submitted = {
@@ -203,8 +199,7 @@ export function assembleProposals(
     links: options.links,
   };
   try {
-    assertAssignedChecks(submitted, groups);
-    const cited = new Set(Object.values(options.location.support).flat());
+    assertSubmittedScope(submitted, groups);
     const returnedChanges = new Set(
       groups.flatMap(({ owner, path, rawPath }) =>
         owner !== "location" && returnedPaths?.has(path)
@@ -212,7 +207,7 @@ export function assembleProposals(
           : [],
       ),
     );
-    inspectProposalSupport(submitted, corpus, cited, returnedChanges);
+    inspectProposalSupport(submitted, corpus, returnedChanges);
     validateLocationSupport(
       options.location,
       options.points,
@@ -231,8 +226,8 @@ export function assembleProposals(
         reason: targets.reason,
         fields: eventFields(options.classification, options.links),
       },
-      previousEdition: structuredClone(targets.previousEdition),
-      currentOrNextEdition: structuredClone(targets.currentOrNextEdition),
+      previousEdition: editionPlan(targets.previousEdition),
+      currentOrNextEdition: editionPlan(targets.currentOrNextEdition),
       unresolved: diagnostics.unresolved,
     };
     for (const slot of editionSlotNames) {
@@ -245,14 +240,17 @@ export function assembleProposals(
         continue;
       }
       if (slot === "currentOrNextEdition") {
-        target.fields.tickets = options.tickets?.currentOrNextEdition.tickets;
-        target.fields.links = options.links.currentOrNextEdition
-          ? { tickets: options.links.currentOrNextEdition.tickets }
-          : undefined;
+        Object.assign(
+          target.fields,
+          changesOnly(options.tickets?.currentOrNextEdition ?? {}),
+        );
+        target.fields.links = changesOnly(
+          options.links.currentOrNextEdition ?? {},
+        );
       }
-      if (classification) {
+      if (classification?.action === "set") {
         target.fields.classification = checkedClassification(
-          originalTargets[slot] ?? target,
+          target,
           classification,
           savedEvent,
           savedEditions[slot],
@@ -263,6 +261,14 @@ export function assembleProposals(
       }
     }
     assertPlanScope(plan, options.location, groups);
+    const location = structuredClone(options.location);
+    discardRejectedReuse(
+      plan,
+      location,
+      savedEvent,
+      targets.rejectedEditionKeys,
+      options.rejectedPaths,
+    );
     return {
       status: "continue",
       value: {
@@ -270,12 +276,7 @@ export function assembleProposals(
         eventName: targets.observedEventName,
         targets,
         plan,
-        location: options.location,
-        basis: {
-          savedEvent: savedEvent ?? null,
-          evidence: corpus.evidence.filter((item) => cited.has(item.id)),
-          points: options.points,
-        },
+        location,
       },
     };
   } catch (error) {
@@ -286,30 +287,23 @@ export function assembleProposals(
   }
 }
 
-function discardRejectedDependencies(
-  prepared: PreparedProposals,
-  accepted: AcceptedProposals,
-  review: ReviewDecisions,
+function discardRejectedReuse(
+  plan: ApplicationPlan,
+  location: MaterializedLocation,
+  savedEvent: SavedEvent | undefined,
+  rejectedEditionKeys: readonly string[] | undefined,
+  rejectedPaths?: ReadonlySet<string>,
 ) {
-  const rejected = new Set<string>();
-  const rejectedTargets = new Set<string>();
+  const rejectedTargets = new Set(rejectedEditionKeys);
+  const rejectedClassification = new Set(rejectedTargets);
+  const saved = savedEvent?.editions ?? [];
   for (const slot of editionSlotNames) {
-    const source = prepared.plan[slot];
-    if (source && !accepted.plan[slot]) {
-      rejectedTargets.add(source.editionKey);
-    }
-    if (
-      source &&
-      (!accepted.plan[slot] ||
-        review.get(`${slot}.fields.classification`)?.decision === "reject")
-    ) {
-      rejected.add(source.editionKey);
+    const target = plan[slot];
+    if (target && rejectedPaths?.has(`${slot}.fields.classification`)) {
+      rejectedClassification.add(target.editionKey);
     }
   }
-  const saved = prepared.basis.savedEvent?.editions ?? [];
-  const proposed = editionSlotNames.flatMap(
-    (slot) => accepted.plan[slot] ?? [],
-  );
+  const proposed = editionSlotNames.flatMap((slot) => plan[slot] ?? []);
   const chronology = (key: string) => {
     const edition = saved.find((item) => item.editionKey === key);
     return edition
@@ -320,7 +314,7 @@ function discardRejectedDependencies(
       : undefined;
   };
   for (const slot of editionSlotNames) {
-    const target = accepted.plan[slot];
+    const target = plan[slot];
     const dates = proposedChronology(
       target ?? undefined,
       saved.find((item) => item.editionKey === target?.editionKey),
@@ -329,12 +323,12 @@ function discardRejectedDependencies(
     if (
       classification?.action === "set" &&
       classification.reuseFrom &&
-      (rejected.has(classification.reuseFrom.editionKey) ||
+      (rejectedClassification.has(classification.reuseFrom.editionKey) ||
         !earlierEdition(chronology(classification.reuseFrom.editionKey), dates))
     ) {
-      delete accepted.plan[slot]!.fields.classification;
+      delete plan[slot]!.fields.classification;
     }
-    const reused = accepted.location.reusedFrom?.[slot];
+    const reused = location.reusedFrom?.[slot];
     if (!reused?.editionKey) {
       continue;
     }
@@ -345,83 +339,33 @@ function discardRejectedDependencies(
     ) {
       continue;
     }
-    const fields = accepted.location.slots[slot];
+    const fields = location.slots[slot];
     if (fields) {
-      accepted.location.slots[slot] = Object.fromEntries(
+      location.slots[slot] = Object.fromEntries(
         Object.keys(fields).map((key) => [
           key,
           {
             action: "keep",
-            reason: "The reviewed earlier Edition premise no longer applies",
+            reason: "The earlier Edition is no longer an eligible source",
           },
         ]),
       ) as typeof fields;
     }
-    delete accepted.location.reusedFrom![slot];
+    delete location.reusedFrom![slot];
   }
   const active = new Set(
-    Object.values(accepted.location.reusedFrom ?? {}).map((point) => point.id),
+    Object.values(location.reusedFrom ?? {}).map((point) => point.id),
   );
-  accepted.location.previousPoints = accepted.location.previousPoints.filter(
-    (point) => active.has(point.id),
+  location.previousPoints = location.previousPoints.filter((point) =>
+    active.has(point.id),
   );
-}
-
-export function applyReview(
-  prepared: PreparedProposals,
-  review: ReviewDecisions,
-): StageResult<AcceptedProposals> {
-  const rejection = rejectedItem(review);
-  if (rejection) {
-    return rejectProposal(prepared, rejection.note, "editor_rejected");
-  }
-  const accepted: AcceptedProposals = structuredClone({
-    ...diagnosticsOnly(prepared),
-    eventName: prepared.eventName,
-    targets: prepared.targets,
-    plan: prepared.plan,
-    location: prepared.location,
-  });
-  for (const slot of editionSlotNames) {
-    if (rejectedEdition(review, slot)) {
-      accepted.plan[slot] = null;
-      delete accepted.location.slots[slot];
-      continue;
-    }
-    if (review.get(locationGroupPath(slot))?.decision === "reject") {
-      const old = accepted.location.slots[slot];
-      if (old) {
-        accepted.location.slots[slot] = Object.fromEntries(
-          Object.keys(old).map((key) => [
-            key,
-            {
-              action: "keep",
-              reason: "Editor rejected proposed place changes",
-            },
-          ]),
-        ) as typeof old;
-      }
-      delete accepted.location.reusedFrom?.[slot];
-    }
-  }
-  for (const { owner, path } of proposalGroups) {
-    if (
-      owner !== "location" &&
-      review.get(path)?.decision === "reject" &&
-      atPath(accepted.plan, path) !== undefined
-    ) {
-      setPath(accepted.plan, path, undefined);
-    }
-  }
-  discardRejectedDependencies(prepared, accepted, review);
-  return { status: "continue", value: accepted };
 }
 
 /** Check logical groups before replacement operations preserve sibling values. */
 export function assertPlanScope(
   plan: ApplicationPlan,
   location: MaterializedLocation,
-  groups: readonly import("./groups").ProposalGroup[],
+  groups: readonly ProposalGroup[],
 ) {
   const allowed = new Set(groups.map((g) => g.path));
   for (const group of proposalGroups) {

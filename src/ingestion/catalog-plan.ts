@@ -305,7 +305,7 @@ function omitOnlineConferenceEditions(
   }
 }
 
-/** Prepare one combined plan after both agents have completed validation. */
+/** Prepare catalog operations from accepted proposals. */
 export function prepareCatalogPlan(
   validated: AcceptedProposals,
   catalog: ResearchCatalog,
@@ -327,7 +327,9 @@ export function prepareCatalogPlan(
   }
   for (const slot of editionSlotNames) {
     const needsLocation =
-      !!plan[slot] && groups.some((g) => g.path === locationGroupPath(slot));
+      !!plan[slot] &&
+      !plan[slot].yearCorrectionOnly &&
+      groups.some((g) => g.path === locationGroupPath(slot));
     if (needsLocation !== !!location.slots[slot]) {
       return planInvalid(result, slot, "Location target mismatch");
     }
@@ -350,7 +352,7 @@ export function prepareCatalogPlan(
 
   const eventRef = event?.id ?? "$event";
   prepareEvent(
-    plan.event!,
+    plan.event,
     event,
     result.eventName,
     result.targets.evidenceIds,
@@ -382,7 +384,9 @@ export function prepareCatalogPlan(
     willPublishEdition ||= outcome === "publish";
   }
   if (
-    (plan.previousEdition || plan.currentOrNextEdition) &&
+    editionSlotNames.some(
+      (slot) => plan[slot] && !plan[slot].yearCorrectionOnly,
+    ) &&
     mayPublish(event, input.republish) &&
     (willPublishEdition ||
       event?.editions.some(
@@ -395,7 +399,7 @@ export function prepareCatalogPlan(
 }
 
 function prepareEvent(
-  plan: NonNullable<ApplicationPlan["event"]>,
+  plan: ApplicationPlan["event"],
   event: Event | undefined,
   canonicalName: string,
   identityEvidence: string[],
@@ -413,8 +417,9 @@ function prepareEvent(
     ["shortDescription", "short_description"],
   ] as const) {
     const change = plan.fields[field];
-    if (change) {
-      data[field] = valueOf(change);
+    const value = valueOf(change);
+    if (change && value !== undefined) {
+      data[field] = value;
       decisions[column] = [change];
     }
   }
@@ -542,6 +547,7 @@ function prepareEdition(
     ticketing: edition.fields.links?.tickets,
   });
   if (
+    !edition.yearCorrectionOnly &&
     mayPublish(saved, input.republish) &&
     editionRulesFor(input.homeScope ?? event?.homeScope ?? null).isPublishable(
       next,

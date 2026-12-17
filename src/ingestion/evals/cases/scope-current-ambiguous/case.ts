@@ -25,8 +25,8 @@ export const scopeCurrentAmbiguousCase: RegressionCaseDefinition = {
       ...editionSlots(context, null, null),
       check(
         "catalog.outcome",
-        report.outcome === "unchanged" && report.editorStatus === "not_run",
-        "Keep the catalog unchanged and stop before Editor",
+        report.outcome === "unchanged",
+        "Keep the catalog unchanged",
       ),
       ...omittedEventFields(data),
       check(

@@ -1,7 +1,6 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { fieldAssignments, specialistChecks } from "../assignment";
-import { assignedChecksSchema } from "../contracts";
-import { invokeRole, type RoleExecution } from "../invoke";
+import { fieldAssignments } from "../assignment";
+import { invokeSpecialist, type RoleExecution } from "../invoke";
 import { z } from "zod";
 import {
   editionChronology,
@@ -65,7 +64,7 @@ export async function runClassification(
       shortDescription: true as const,
     }),
   });
-  const { output: reply, ...execution } = await invokeRole({
+  const { output: reply, ...execution } = await invokeSpecialist({
     ...roleInvocationOptions(options, "classification"),
     referenceCorpus: corpus,
     role: "classification",
@@ -77,7 +76,6 @@ export async function runClassification(
     ),
     input: {
       assignment: fieldAssignments(assigned, options.homeScope),
-      assignedChecks: specialistChecks("classification", groups),
       ...(classifiesEditions && {
         targets: targetContext(
           targets,
@@ -99,7 +97,6 @@ export async function runClassification(
       corpus: evidencePacket(corpus, classificationEvidenceTopics(assigned)),
     },
     schema: output.extend({
-      checks: assignedChecksSchema(specialistChecks("classification", groups)),
       previousEdition: has("previousEdition.fields.classification")
         ? slot
         : z.null(),

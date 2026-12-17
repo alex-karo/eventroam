@@ -1,97 +1,54 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { Agent } from "@mastra/core/agent";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
-import { PostHog } from "posthog-node";
 import { readResearchCatalog } from "@/catalog/read/research";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import {
-  fixtureReview as review,
   createFixtureIngestionWorkflow,
-  fixtureChecks,
   fixtureDependencies,
   fixtureLocationPlan,
-  fixtureRoleGenerator,
   fixtureTargets,
+  fixtureUrl as sourceUrl,
   runFixtureResearch,
+  keep,
   set,
-  wholeNumberedPage,
 } from "@/test/ingestion";
 import {
   modelReply,
-  modelWireFixture,
+  providerAnswer,
   providerPrompt,
   providerRole,
   type ProviderRequest,
 } from "@/test/ingestion-provider";
 import type { ResearchDependencies } from "./contracts";
-import { topics } from "./evidence/contracts";
-import { segmentPage, type SegmentSelection } from "./evidence/segments";
-import type { LocationInput } from "./roles/location/input";
-import type { LocationOutput } from "./roles/location/contracts";
-import type { ReviewDecision } from "./roles/editor/contracts";
-import { ProposalRepairs } from "./repairs";
-import type { GenerateRole, Role } from "./roles/invoke";
+import type { Role } from "./roles/invoke";
 import { DEFAULT_RESEARCH_LIMITS } from "./runtime/budget";
-import { createWorkflowStorage } from "./runtime/workflow-storage";
+import { decisionModel, scoreDecisions } from "./runtime/openrouter-decisions";
 
-const sourceUrl = "https://example.org/";
 const ticketsPath = "currentOrNextEdition.fields.tickets";
 const locationPath = "currentOrNextEdition.fields.location";
-const datesPath = "currentOrNextEdition.fields.dates";
 const marker = "PRIVATE_GEOCODE_TOOL_CALL";
 
 function reply(body: ProviderRequest, value: unknown) {
   return modelReply(
     JSON.stringify(
-      modelWireFixture(value, body.response_format.json_schema.schema),
+      providerAnswer(value, body.response_format.json_schema.schema),
     ),
   );
 }
 
-function editorReply(
-  answer: (
-    prompt: ReturnType<typeof providerPrompt>,
-    index: number,
-    call: Parameters<GenerateRole>[2],
-  ) => ReturnType<typeof review> | Promise<ReturnType<typeof review>>,
-) {
-  let index = 0;
-  return vi.fn<GenerateRole>(async (_role, raw, call) =>
-    answer(JSON.parse(raw), index++, call),
-  );
-}
-
-async function grepSavedPage(
-  call: Parameters<GenerateRole>[2],
-  pattern: string,
-) {
-  const tool = call.tools?.mastra_workspace_grep as {
-    execute: (input: unknown, context: unknown) => Promise<string>;
-  };
-  return tool.execute(
-    {
-      path: "s1.md",
-      pattern,
-      contextLines: 3,
-      maxCount: 5,
-      caseSensitive: true,
-      includeHidden: false,
-    },
-    {},
-  );
-}
-
-function tickets(block: unknown, unresolved: unknown[] = []) {
+function tickets(block: unknown) {
   return {
     currentOrNextEdition: { tickets: block },
-    checks: fixtureChecks(["currentOrNextEdition.fields.tickets"]),
-    unresolved,
+    unresolved: [],
   };
 }
 
-function price(amount: number, currency: "DKK" | "EUR") {
+function price(amount: number) {
+  const currency = "EUR";
   return set({
     variants: [{ label: "Full pass", amount, currency }],
     basePrice: {
@@ -114,8 +71,7 @@ type Handler = (
   body: ProviderRequest,
   index: number,
   prompt: ReturnType<typeof providerPrompt>,
-  signal?: AbortSignal | null,
-) => Response | Promise<Response>;
+) => Response;
 
 beforeEach(async () => {
   const sourceDirectory = await mkdtemp(join(tmpdir(), "eventroam-repair-"));
@@ -128,33 +84,10 @@ beforeEach(async () => {
   };
 });
 
-function captureStageMetrics() {
-  vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_stage_test");
-  vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "https://analytics.example.test");
-  return vi.spyOn(PostHog.prototype, "capture").mockImplementation(() => {});
-}
-
-function capturedGroupReviews(
-  capture: ReturnType<typeof captureStageMetrics>,
-  group: string,
-) {
-  return capture.mock.calls.flatMap(([{ event, properties }]) =>
-    event === "ingestion_editor_group_reviewed" && properties?.group === group
-      ? [properties]
-      : [],
-  );
-}
-
-function fixture(
-  page: string,
-  {
-    name = "Example Fest",
-    selection,
-  }: { name?: string; selection?: SegmentSelection } = {},
-) {
+function fixture(page: string) {
   const { client } = testDatabase();
   const f = testFixtures(client);
-  const event = f.event({ canonicalName: name });
+  const event = f.event({ canonicalName: "Example Fest" });
   f.link({ event }, { kind: "official_site", official: true, url: sourceUrl });
   const roles = [
     "reader",
@@ -163,7 +96,6 @@ function fixture(
     "tickets",
     "classification",
     "links",
-    "editor",
   ] as const;
   const input = {
     mode: "refresh" as const,
@@ -171,40 +103,14 @@ function fixture(
     actor: "test",
     dryRun: false,
   };
-  function model(
-    nativeRole: Role | readonly Role[],
-    handler: Handler,
-    answers: Parameters<typeof fixtureDependencies>[0] = {},
-  ) {
-    const defaults = fixtureDependencies({
-      reader: async (_role: Role, prompt: string) => ({
-        overview: name,
-        coverage: { found: [], notPublished: [] },
-        topics,
-        statedYears: [],
-        limitations: [],
-        evidence: [
-          {
-            quote: selection ?? wholeNumberedPage(JSON.parse(prompt).page),
-            topics,
-          },
-        ],
-      }),
-      ...answers,
-    });
-    const nativeRoles =
-      typeof nativeRole === "string" ? [nativeRole] : nativeRole;
+  function model(nativeRole: Role, handler: Handler) {
+    const defaults = fixtureDependencies();
     const requests: ProviderRequest[] = [];
     vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as ProviderRequest;
-      expect(nativeRoles).toContain(providerRole(body));
+      expect(providerRole(body)).toBe(nativeRole);
       requests.push(body);
-      return handler(
-        body,
-        requests.length - 1,
-        providerPrompt(body),
-        init?.signal,
-      );
+      return handler(body, requests.length - 1, providerPrompt(body));
     });
     const deps: ResearchDependencies = {
       client,
@@ -221,18 +127,17 @@ function fixture(
       }),
       generateRoles: Object.fromEntries(
         roles
-          .filter((role) => !nativeRoles.includes(role))
+          .filter((role) => role !== nativeRole)
           .map((role) => [role, defaults.generateRole]),
       ),
-      generateLocation: nativeRoles.includes("location")
-        ? undefined
-        : defaults.generateLocation,
+      generateLocation:
+        nativeRole === "location" ? undefined : defaults.generateLocation,
     };
     return {
       deps,
       requests,
-      run: (overrides?: Partial<ResearchDependencies>, dryRun = false) =>
-        runFixtureResearch({ ...input, dryRun }, { ...deps, ...overrides }),
+      run: (overrides?: Partial<ResearchDependencies>) =>
+        runFixtureResearch(input, { ...deps, ...overrides }),
     };
   }
   return {
@@ -244,881 +149,432 @@ function fixture(
   };
 }
 
-function capturedPage(festival: "roskilde" | "wacken") {
-  return readFile(
-    new URL(`./evals/cases/${festival}/tickets.md`, import.meta.url),
-    "utf8",
-  );
-}
+it.each([
+  "contradiction",
+  "missing",
+  "repeated omission",
+  "repeated selection",
+] as const)(
+  "checks General's initial null selections before running specialists: %s",
+  async (kind) => {
+    const f = fixture(
+      "Example Fest 2025 took place. Example Fest has announced its next programme for 1–3 July 2027.",
+    );
+    const targets = fixtureTargets(f.event.id);
+    const repeatedSelection = kind === "repeated selection";
+    const disputed = kind === "repeated omission" || repeatedSelection;
+    const previousName = "Example Fest 2025";
+    if (disputed) {
+      f.f.edition(f.event, {
+        editionKey: "2025",
+        editionYear: 2025,
+        startsOn: "2025-07-01",
+        endsOn: "2025-07-03",
+      });
+      targets.previousEdition = {
+        editionKey: "2025",
+        reason: "Completed Edition",
+        evidenceIds: targets.evidenceIds,
+        fields: {},
+      };
+    }
+    const displayName = "previousEdition.fields.displayName";
+    const { run, requests } = f.model("general", (body, index, prompt) => {
+      const current = repeatedSelection || (index > 0 && !disputed);
+      if (index) {
+        expect(prompt.groups).toMatchObject([
+          {
+            path: "currentOrNextEdition",
+            original: repeatedSelection ? targets.currentOrNextEdition : null,
+          },
+          ...(disputed && index === 1 ? [{ path: displayName }] : []),
+        ]);
+      }
+      return reply(body, {
+        ...targets,
+        observedEventName: index
+          ? "An unrequested change to the Event name"
+          : targets.observedEventName,
+        previousEdition: targets.previousEdition && {
+          ...targets.previousEdition,
+          fields: {
+            displayName: set(
+              index ? previousName : "Unsupported historical name",
+            ),
+          },
+        },
+        currentOrNextEdition: current ? targets.currentOrNextEdition : null,
+        currentAnnouncementOutcome:
+          current || kind === "contradiction" ? "eligible" : "none",
+      });
+    });
+    const selection = "currentOrNextEdition.edition-selection";
+    const previous = "previousEdition.edition-selection";
+    const seen: string[][] = [];
+    const result = await run({
+      async scoreRoleDecisions(state, questions) {
+        const decision = approveDecisionQuestions(questions);
+        if (selection in questions) {
+          seen.push(Object.keys(questions));
+          const output = JSON.parse(state.output);
+          expect(questions[selection]).toContain(
+            output.currentOrNextEdition
+              ? "Does this slot select"
+              : "Is it acceptable to leave this assigned slot empty?",
+          );
+          if (
+            repeatedSelection ||
+            ((kind === "missing" || disputed) && !output.currentOrNextEdition)
+          ) {
+            decision.scores[selection] = 0;
+          }
+        }
+        if (
+          disputed &&
+          `${displayName}.edition-name` in questions &&
+          JSON.parse(state.output).previousEdition.fields.displayName?.value !==
+            previousName
+        ) {
+          decision.scores[`${displayName}.edition-name`] = 0;
+        }
+        return decision;
+      },
+    });
 
-it("repairs Wacken tickets before the first Editor review", async () => {
-  const page = await capturedPage("wacken");
-  const quote = "Preis: 364 € zzgl. 2 € Ticketgebühr";
-  const selection =
-    segmentPage(page).spans.findIndex(
-      ({ start, end }) => page.slice(start, end) === quote,
-    ) + 1;
-  const f = fixture(page, { name: "Wacken Open Air", selection });
+    const identity = "identity.event-identity";
+    expect(seen[0]).toEqual(
+      expect.arrayContaining([selection, previous, identity]),
+    );
+    expect(seen.slice(1).flat()).not.toContain(identity);
+    expect(requests).toHaveLength(disputed ? 4 : 2);
+    expect(seen).toHaveLength(disputed ? 1 : requests.length);
+    if (kind === "missing") {
+      expect(
+        requests[1].messages.filter(({ role }) => role === "system"),
+      ).toEqual(requests[0].messages.filter(({ role }) => role === "system"));
+    }
+    if (disputed) {
+      expect(result.errors).toEqual([]);
+      expect(result.scopeResults.targets).toMatchObject({
+        currentOrNextEdition: { status: "unresolved" },
+        previousEdition: { status: "resolved", editionKey: "2025" },
+      });
+      expect(
+        result.repairs?.filter(({ path }) => path === "currentOrNextEdition"),
+      ).toHaveLength(3);
+      expect(f.saved().editions).toMatchObject([
+        { editionKey: "2025", displayName: previousName },
+      ]);
+      return;
+    }
+    expect(seen[1]).not.toContain(previous);
+    expect(result.repairs?.map(({ path }) => path)).toEqual([
+      "currentOrNextEdition",
+    ]);
+    expect(seen[1]).toEqual(
+      expect.arrayContaining([
+        selection,
+        "currentOrNextEdition.fields.year.programme-year",
+        "currentOrNextEdition.fields.displayName.supported-omission",
+      ]),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.eventNameMismatch).toBeNull();
+    expect(f.saved().editions).toMatchObject([
+      { editionYear: 2027, startsOn: "2027-07-01", endsOn: "2027-07-03" },
+    ]);
+  },
+);
+
+it.each(["confirmed", "provisional"] as const)(
+  "keeps an approved year when Decider rejects the dates and the saved range is %s",
+  async (dateState) => {
+    const f = fixture("Example Fest 2027 takes place on 1–3 July 2027.");
+    const editionKey = "imported-weekend";
+    f.f.edition(f.event, {
+      editionKey,
+      editionYear: 2026,
+      startsOn: "2027-07-01",
+      endsOn: "2027-07-03",
+      dateState,
+    });
+    const targets = fixtureTargets(f.event.id);
+    const target = targets.currentOrNextEdition!;
+    const datePath = "currentOrNextEdition.fields.dates";
+    const { run, deps } = f.model("general", (body, index) =>
+      reply(body, {
+        ...targets,
+        currentOrNextEdition: {
+          ...target,
+          editionKey,
+          fields: {
+            year: set(2027),
+            displayName: set("Example Fest 2027"),
+            dates: index ? target.fields.dates : keep(),
+          },
+        },
+      }),
+    );
+    const runTickets = vi.fn(deps.generateRoles!.tickets!);
+    const runLocation = vi.fn(deps.generateLocation!);
+    const questionsSeen: string[] = [];
+    const result = await run({
+      generateRoles: { ...deps.generateRoles, tickets: runTickets },
+      generateLocation: runLocation,
+      async scoreRoleDecisions(_state, questions) {
+        const decision = approveDecisionQuestions(questions);
+        for (const key of Object.keys(questions)) {
+          questionsSeen.push(key);
+          if (key.startsWith(datePath + ".")) {
+            decision.scores[key] = 0;
+          }
+        }
+        return decision;
+      },
+    });
+    expect(result.errors).toEqual([]);
+    expect(runTickets).not.toHaveBeenCalled();
+    expect(runLocation).not.toHaveBeenCalled();
+    expect(
+      questionsSeen.filter((key) =>
+        /^currentOrNextEdition\.fields\.(classification|links)\./.test(key),
+      ),
+    ).toEqual([]);
+    expect(
+      questionsSeen.filter((key) => key.startsWith(datePath + ".")),
+    ).toEqual([
+      `${datePath}.supported-omission`,
+      `${datePath}.programme-dates`,
+    ]);
+    expect(f.saved().editions).toMatchObject([
+      {
+        editionKey,
+        editionYear: dateState === "confirmed" ? 2027 : 2026,
+        startsOn: "2027-07-01",
+        endsOn: "2027-07-03",
+        dateState,
+        displayName: null,
+        publicationState: "draft",
+      },
+    ]);
+  },
+);
+
+it("asks Decider again when General explains the same empty slot with new evidence", async () => {
+  const page = "The organizer has not announced a future Edition.";
+  const f = fixture(page);
+  const targets = fixtureTargets(f.event.id);
+  const validReason =
+    "The official source says no future Edition has been announced.";
+  const slot = "currentOrNextEdition.edition-selection";
+  const { run, requests } = f.model("general", (body, index) =>
+    reply(body, {
+      ...targets,
+      currentOrNextEdition: null,
+      currentAnnouncementOutcome: "none",
+      checks: targets.checks.map((finding) =>
+        finding.check !== "currentAnnouncement" || !index
+          ? finding
+          : {
+              ...finding,
+              explanation: validReason,
+              evidenceIds: targets.evidenceIds,
+            },
+      ),
+    }),
+  );
+  const questionBatches: string[][] = [];
+  const result = await run({
+    async scoreRoleDecisions(state, questions) {
+      const decision = approveDecisionQuestions(questions);
+      if (slot in questions) {
+        questionBatches.push(Object.keys(questions));
+        expect(questions[slot]).toContain("Saved dates alone");
+        const selected = JSON.parse(state.output);
+        const finding = selected.checks.find(
+          ({ check }: { check: string }) => check === "currentAnnouncement",
+        );
+        decision.scores[slot] = finding?.explanation === validReason ? 1 : 0;
+      }
+      return decision;
+    },
+  });
+  expect(requests).toHaveLength(2);
+  expect(questionBatches[1]).toEqual([slot]);
+  expect(result.errors).toEqual([]);
+  expect(result.repairs).toMatchObject([
+    {
+      path: "currentOrNextEdition",
+      revision: null,
+      omissionReason: validReason,
+    },
+  ]);
+  expect(result.scopeResults.targets.currentOrNextEdition.status).toBe(
+    "absent",
+  );
+});
+
+it("gives General three repair rounds for a field with unknown evidence", async () => {
+  const f = fixture(
+    "Example Fest has announced its next programme for 1–3 July 2027.",
+  );
+  const targets = fixtureTargets(f.event.id);
+  const slot = targets.currentOrNextEdition!;
+  const field = "currentOrNextEdition.fields.displayName";
+  const { run, requests } = f.model("general", (body, index) => {
+    return reply(body, {
+      ...targets,
+      currentOrNextEdition: {
+        ...slot,
+        fields: {
+          ...slot.fields,
+          displayName: set(`Unverified festival name ${index}`, undefined, [
+            "source-row",
+          ]),
+        },
+      },
+    });
+  });
+  const result = await run();
+
+  expect(requests).toHaveLength(4);
+  for (const request of requests.slice(1)) {
+    const prompt = providerPrompt(request);
+    expect(prompt).not.toHaveProperty("assignment");
+    expect(prompt.groups).toMatchObject([
+      {
+        path: field,
+        field,
+        required: true,
+        note: expect.stringContaining("unknown evidence"),
+      },
+    ]);
+    const notes = prompt.groups[0].note.split("\n");
+    expect(notes).toEqual([...new Set(notes)]);
+  }
+  expect(result.errors).toEqual([]);
+  expect(
+    result.repairs?.map(({ path, decision }) => [path, decision?.decision]),
+  ).toEqual([
+    [field, undefined],
+    [field, undefined],
+    [field, "reject"],
+  ]);
+  expect(f.saved().editions).toMatchObject([
+    { editionYear: 2027, startsOn: "2027-07-01", displayName: null },
+  ]);
+});
+
+it("repairs an empty ticket offer before writing the catalog", async () => {
+  const f = fixture("Example Fest 2027 sells a full pass for €130.");
   f.f.edition(f.event, { editionKey: "2027", editionYear: 2027 });
   const invalid = set({ variants: [], basePrice: null }, "Empty offer list");
-  const editor = editorReply(async (prompt, _index, call) => {
-    expect(requests).toHaveLength(2);
-    expect(prompt.reviewPaths).toContainEqual({
-      path: ticketsPath,
-      allowed: ["approve", "return"],
-    });
-    expect(prompt.repairs).toMatchObject([
-      { trigger: "validation", revision: { evidenceIds: [] } },
+  const { run, requests } = f.model("tickets", (body, index, prompt) => {
+    if (!index) {
+      return reply(body, tickets(invalid));
+    }
+    expect(prompt.groups).toMatchObject([
+      {
+        path: ticketsPath,
+        note: expect.stringContaining("empty offer list"),
+        original: invalid,
+      },
     ]);
-    const saved = await grepSavedPage(call, "Preis: 364");
-    expect(saved).toContain(quote);
-    expect(saved).toContain("Wacken Open Air 2027");
-    return review(prompt);
+    expect(body.tools ?? []).toEqual([]);
+    return reply(body, tickets({ ...price(130), evidenceIds: [] }));
   });
-  const { run, requests } = f.model(
-    "tickets",
-    (body, index, prompt) => {
-      if (!index) {
-        return reply(body, tickets(invalid));
-      }
-      expect(body.tools ?? []).toEqual([]);
-      expect(prompt.groups).toMatchObject([
-        {
-          path: ticketsPath,
-          note: expect.stringContaining("empty offer list"),
-          original: invalid,
-        },
-      ]);
-      expect(JSON.stringify(body.messages.slice(0, -1))).toContain(
-        invalid.reason,
-      );
-      return reply(body, tickets({ ...price(364, "EUR"), evidenceIds: [] }));
-    },
-    { editor },
-  );
   const result = await run();
   expect(result.errors).toEqual([]);
-  expect(editor).toHaveBeenCalledOnce();
+  expect(requests).toHaveLength(2);
+  expect(requests[1].response_format).toEqual(requests[0].response_format);
+  expect(requests[1].messages.slice(0, 2)).toEqual(
+    requests[0].messages.slice(0, 2),
+  );
   expect(result.repairs).toMatchObject([
     {
       path: ticketsPath,
       trigger: "validation",
       target: { eventId: f.event.id, editionKey: "2027" },
-      decision: { decision: "approve" },
       evidence: [],
     },
   ]);
   expect(f.saved().editions[0].priceDetails).toMatchObject([
-    { amount: 364, currency: "EUR" },
+    { amount: 130, currency: "EUR" },
   ]);
 });
 
-it("returns Roskilde tickets with the exact note and preserves the approved link", async () => {
-  const page = await capturedPage("roskilde");
-  const quote =
-    "Alle otte dage på Roskilde Festival 2027\n\n2650\n\nkr. inkl. billetgebyr.";
-  const f = fixture(page, {
-    name: "Roskilde Festival",
-    selection: { start: 32, end: 34 },
-  });
-  const note =
-    "  Remove the payment plan. From s1.md\n524\n\nkr. om måneden plus 100,- i gebyr\n";
-  const link = "https://www.roskilde-festival.dk/da/billetter";
-  const question = {
-    field: ticketsPath,
-    message: "The price qualification remains open.",
+it("writes an approved pass and base price with a corrected offer", async () => {
+  const f = fixture(
+    "Example Fest 2027: full pass €130, fees included. Friday ticket €30, age 18+.",
+  );
+  const full = {
+    label: "Full pass",
+    amount: 130,
+    currency: "EUR",
+    terms: "Fees included.",
   };
-  const editor = editorReply((prompt, index) => {
-    if (!index) {
-      expect(prompt.assignment).toEqual(expect.any(Array));
-      return review(prompt, { path: ticketsPath, decision: "return", note });
-    }
-    expect(prompt.reviewPaths).toEqual([
-      {
-        path: ticketsPath,
-        allowed: ["approve", "return"],
-      },
-    ]);
-    expect(prompt.missingGroups).toEqual([]);
-    expect(prompt.prepared).not.toHaveProperty("plan");
-    expect(prompt).not.toHaveProperty("vocabulary");
-    expect(prompt.repairs[0].note).toBe(note);
-    expect(prompt.repairs[0]).not.toHaveProperty("evidence");
-    expect(prompt.repairs[0].evidenceIds).toEqual(["s1-e1"]);
-    expect(prompt.evidence).toMatchObject([{ id: "s1-e1", quote }]);
-    return review(prompt);
-  });
-  const { run } = f.model(
-    "tickets",
-    (body, index, prompt) => {
-      const fullPass = price(2650, "DKK");
-      if (index === 0) {
-        fullPass.value.variants.push({
-          label: "Smart Ticket instalment",
-          amount: 524,
-          currency: "DKK",
-        });
-        return reply(body, tickets(fullPass));
-      }
-      expect(prompt.groups).toEqual([
-        expect.objectContaining({ path: ticketsPath, note }),
-      ]);
-      return reply(body, tickets(fullPass, [question]));
-    },
-    {
-      editor,
-      links: {
-        event: { socials: {} },
-        currentOrNextEdition: { tickets: set(link) },
-        checks: fixtureChecks([
-          "event.fields.links.website",
-          "event.fields.links.socials.instagram",
-          "event.fields.links.socials.facebook",
-          "event.fields.links.socials.youtube",
-          "event.fields.links.socials.tiktok",
-          "event.fields.links.socials.x",
-          "event.fields.links.socials.other",
-          "currentOrNextEdition.fields.links.tickets",
-        ]),
-        unresolved: [],
-      },
-    },
-  );
-  const result = await run();
-  expect(result.errors).toEqual([]);
-  expect(editor).toHaveBeenCalledTimes(2);
-  expect(result).toMatchObject({
-    researchStatus: "partial",
-    repairs: [
-      {
-        path: ticketsPath,
-        note,
-        trigger: "editor",
-        evidence: [{ id: "s1-e1" }],
-      },
-    ],
-  });
-  expect(result.unresolved).toContainEqual({
-    message: `currentOrNextEdition.fields.tickets: ${question.message}`,
-  });
-  const saved = f.client
-    .prepare("SELECT report_json FROM ingestion_runs WHERE id=?")
-    .get(result.runId) as { report_json: string };
-  expect(JSON.parse(saved.report_json)).toEqual(result);
-  const [edition] = f.saved().editions;
-  expect(edition.links).toContainEqual(expect.objectContaining({ url: link }));
-  expect(edition.priceDetails).toMatchObject([
-    { amount: 2650, currency: "DKK" },
-  ]);
-});
-
-it("keeps the first Editor response when targeted review fails", async () => {
-  const f = fixture("Example Fest 2027. Full pass EUR 130.");
-  const before = f.saved();
-  const path = "currentOrNextEdition.fields.links.tickets";
-  const returned = {
-    path,
-    decision: "return",
-    note: "Check the ticket link.",
-  } as const;
-  const editor = editorReply((prompt, index) => {
+  const friday = {
+    label: "Friday ticket",
+    amount: 30,
+    currency: "EUR",
+    terms: "Age 18+.",
+  };
+  const basePrice = price(130).value.basePrice;
+  const { run, requests } = f.model("tickets", (body, index, prompt) => {
     if (index) {
-      throw new Error("Targeted Editor fixture failure");
-    }
-    return review(prompt, returned);
-  });
-  const { run, requests } = f.model(
-    ["tickets", "links"],
-    (body, _index, prompt) => {
-      if (providerRole(body) === "tickets") {
-        return reply(
-          body,
-          tickets(
-            prompt.groups
-              ? price(130, "EUR")
-              : set({ variants: [], basePrice: null }),
-          ),
-        );
-      }
-      return ticketLinkReply(body, !!prompt.groups);
-    },
-    { editor },
-  );
-  const result = await run();
-
-  expect(requests).toHaveLength(4);
-  expect(editor).toHaveBeenCalledTimes(2);
-  const targetedPrompt = JSON.parse(editor.mock.calls[1][1]);
-  expect(targetedPrompt.reviewPaths).toEqual([
-    { path, allowed: ["approve", "return"] },
-  ]);
-  expect(result.editorResponse?.object).toMatchObject({
-    decisions: expect.arrayContaining([
-      returned,
-      expect.objectContaining({ path: ticketsPath, decision: "approve" }),
-    ]),
-  });
-  expect(result.editorResponse).not.toHaveProperty("text");
-  expect(result).toMatchObject({
-    editorStatus: "failed",
-    outcome: "failed",
-    operations: [],
-    receipts: [],
-  });
-  expect(result.repairs).toMatchObject([
-    { path: ticketsPath, trigger: "validation" },
-    {
-      path,
-      trigger: "editor",
-      failure: { code: "model_failed", stage: "editor" },
-    },
-  ]);
-  expect(result.repairs?.[0].failure).toBeUndefined();
-  expect(result.repairs?.[1].failure).toEqual(result.errors[0]);
-  expect(f.saved()).toEqual(before);
-  expect(f.client.prepare("SELECT * FROM catalog_changes").all()).toEqual([]);
-});
-
-function ticketLinkReply(body: ProviderRequest, revision: boolean) {
-  return reply(body, {
-    event: { socials: {} },
-    currentOrNextEdition: {
-      tickets: set(
-        revision
-          ? "https://example.org/tickets"
-          : "https://example.org/product",
-      ),
-    },
-    checks: fixtureChecks([
-      "event.fields.links.website",
-      "event.fields.links.socials.instagram",
-      "event.fields.links.socials.facebook",
-      "event.fields.links.socials.youtube",
-      "event.fields.links.socials.tiktok",
-      "event.fields.links.socials.x",
-      "event.fields.links.socials.other",
-      "currentOrNextEdition.fields.links.tickets",
-    ]),
-    unresolved: [],
-  });
-}
-
-it("preserves a failed targeted Editor reply and keeps the first-pass decision", async () => {
-  const capture = captureStageMetrics();
-  const f = fixture("Example Fest 2027. Full pass EUR 130.");
-  const path = "currentOrNextEdition.fields.links.tickets";
-  const object = { decisions: {} };
-  const text = JSON.stringify(object);
-  let editorCalls = 0;
-  const { run } = f.model(["links", "editor"], (body, _index, prompt) => {
-    if (providerRole(body) === "links") {
-      return ticketLinkReply(body, !!prompt.groups);
-    }
-    if (editorCalls++) {
-      return modelReply(text);
+      expect(prompt.groups).toMatchObject([
+        { approved: { value: { variants: [full], basePrice } } },
+      ]);
+      return reply(body, tickets(set({ variants: [friday], basePrice: null })));
     }
     return reply(
       body,
-      review(prompt, { path, decision: "return", note: "Check the link." }),
+      tickets(
+        set({ variants: [full, { ...friday, terms: "Age 16+." }], basePrice }),
+      ),
     );
   });
-
-  const result = await run();
-
-  expect(result).toMatchObject({ editorStatus: "failed", outcome: "failed" });
-  expect(result.editorResponse).toEqual({ text, object });
-  expect(capturedGroupReviews(capture, path)).toMatchObject([
-    {
-      first_decision: "return",
-      proposal_returns: 1,
-      final_result: "incomplete",
-    },
-  ]);
-});
-
-it.each([
-  { timing: "before", dispatched: 0 },
-  { timing: "after", dispatched: 1 },
-])(
-  "records Editor returns cancelled $timing dispatch",
-  async ({ timing, dispatched }) => {
-    const capture = captureStageMetrics();
-    const f = fixture("Example Fest 2027. Full pass EUR 130.");
-    const path = "currentOrNextEdition.fields.links.tickets";
-    const controller = new AbortController();
-    const afterReview = ProposalRepairs.prototype.afterReview;
-    vi.spyOn(ProposalRepairs.prototype, "afterReview").mockImplementation(
-      function (this: ProposalRepairs, context, requests, _signal, onStart) {
-        return afterReview.call(
-          this,
-          context,
-          requests,
-          controller.signal,
-          onStart,
-        );
-      },
-    );
-    if (timing === "before") {
-      controller.abort();
-    }
-    const { run, requests } = f.model(
-      "links",
-      (body, _index, prompt) => {
-        if (prompt.groups) {
-          controller.abort();
-        }
-        return ticketLinkReply(body, !!prompt.groups);
-      },
-      {
-        editor: editorReply((prompt) =>
-          review(prompt, { path, decision: "return", note: "Check the link." }),
-        ),
-      },
-    );
-
-    const result = await run();
-
-    expect(requests).toHaveLength(1 + dispatched);
-    expect(result.repairs).toMatchObject([
-      { path, failure: { message: "Repair cancelled" } },
-    ]);
-    expect(capturedGroupReviews(capture, path)).toMatchObject([
-      { first_decision: "return", proposal_returns: dispatched },
-    ]);
-  },
-);
-
-it("keeps revised General dates during a later Tickets return", async () => {
-  const f = fixture("Example Fest runs from June 1 to 3, 2027. Pass EUR 130.");
-  const dates = set({
-    startsOn: "2027-06-01",
-    endsOn: "2027-06-03",
-    state: "confirmed" as const,
-  });
-  const returnDates = {
-    path: datesPath,
-    decision: "return",
-    note: "Check the announced dates.",
-  } as const;
-  const returnTickets = {
-    path: ticketsPath,
-    decision: "return",
-    note: "Check the announced price.",
-  } as const;
-  const editor = editorReply((prompt, index) => {
-    if (index === 0) {
-      return review(prompt, returnDates, returnTickets);
-    }
-    if (index === 1) {
-      return review(prompt, returnTickets);
-    }
-    return review(prompt);
-  });
-  let ticketRevisions = 0;
-  const { run } = f.model(
-    ["general", "tickets"],
-    (body, _index, prompt) => {
-      if (providerRole(body) === "tickets") {
-        const amount = prompt.groups ? 110 + 10 * ++ticketRevisions : 100;
-        return reply(body, tickets(price(amount, "EUR")));
-      }
-      const answer = fixtureTargets(f.event.id);
-      if (prompt.groups) {
-        answer.currentOrNextEdition!.fields.dates = dates;
-      }
-      return reply(body, { result: answer });
-    },
-    { editor },
+  const admission = `${ticketsPath}.offer-1.admission`;
+  const scoreRoleDecisions = rejectRule(admission, (output) =>
+    output.includes("Age 16+"),
   );
-
-  const result = await run();
+  const result = await run({ scoreRoleDecisions });
+  const batches = scoreRoleDecisions.mock.calls
+    .filter(([, questions]) => admission in questions)
+    .map(([, questions]) => Object.keys(questions));
   expect(result.errors).toEqual([]);
-  expect(result.repairs?.map(({ path }) => path)).toEqual([
-    datesPath,
-    ticketsPath,
-    ticketsPath,
+  expect(requests).toHaveLength(2);
+  expect(batches).toEqual([
+    [`${ticketsPath}.offer-0.admission`, admission, `${ticketsPath}.coverage`],
+    [admission],
   ]);
-  expect(result.modelResponse?.object).toMatchObject({
-    result: {
-      currentOrNextEdition: {
-        fields: { dates: { value: { startsOn: "2027-07-01" } } },
-      },
-    },
-  });
-  expect(f.saved().editions).toMatchObject([
-    { startsOn: dates.value.startsOn, priceDetails: [{ amount: 130 }] },
-  ]);
-});
-
-it.each(["instagram", "event.fields.links.socials.instagram"])(
-  "keeps the Event links check open after repairing the website (%s)",
-  async (field) => {
-    const url = "https://example.org/festival";
-    const candidateUrl = "https://www.instagram.com/another-example-fest/";
-    const f = fixture(`Example Fest 2027. Official website: ${url}`);
-    const path = "event.fields.links.website";
-    const question = { field, message: "The Instagram account is uncertain." };
-    const editor = editorReply((prompt, index) =>
-      index
-        ? review(prompt)
-        : review(prompt, {
-            path,
-            decision: "return",
-            note: "Check the official website.",
-          }),
-    );
-    const { run } = f.model(
-      "links",
-      (body, index) =>
-        reply(body, {
-          event: { website: index ? set(url) : undefined, socials: {} },
-          currentOrNextEdition: {},
-          checks: fixtureChecks([
-            "event.fields.links.website",
-            "event.fields.links.socials.instagram",
-            "event.fields.links.socials.facebook",
-            "event.fields.links.socials.youtube",
-            "event.fields.links.socials.tiktok",
-            "event.fields.links.socials.x",
-            "event.fields.links.socials.other",
-            "currentOrNextEdition.fields.links.tickets",
-          ]).map((check) =>
-            check.check === "event.fields.links.socials.instagram"
-              ? {
-                  ...check,
-                  explanation: `The account ${candidateUrl} may be for another festival.`,
-                }
-              : check,
-          ),
-          unresolved: index ? [] : [question],
-        }),
-      { editor },
-    );
-    const result = await run();
-    expect(result.errors).toEqual([]);
-    expect(result).toMatchObject({
-      researchStatus: "partial",
-      repairs: [{ path, owner: "links", decision: { decision: "approve" } }],
-    });
-    expect(result.unresolved).toContainEqual({
-      ...question,
-      field: "event.fields.links.socials.instagram",
-    });
-    expect(result.unresolved).toContainEqual({
-      message: expect.stringContaining(candidateUrl),
-    });
-    expect(f.saved().links).toContainEqual(expect.objectContaining({ url }));
-  },
-);
-
-it.each(["approve", "reject"] as const)(
-  "shares the return limit and can %s the final ticket revision",
-  async (decision) => {
-    const f = fixture(
-      "Example Fest 2027\nFull pass EUR 130.\n\nExample Fest 2026\nFull pass EUR 120.",
-      { selection: 1 },
-    );
-    const link = "https://example.org/tickets";
-    const revision = {
-      ...price(decision === "approve" ? 130 : 120, "EUR"),
-      evidenceIds: [],
-    };
-    const priorRevision = { ...price(120, "EUR"), evidenceIds: [] };
-    const editor = editorReply(async (prompt, index, call) => {
-      if (!index) {
-        return review(prompt, {
-          path: ticketsPath,
-          decision: "return",
-          note: "Use the 2027 price in s1.md.\nFull pass EUR 130.",
-        });
-      }
-      expect(prompt.reviewPaths).toEqual([
-        { path: ticketsPath, allowed: ["approve", "reject"] },
-      ]);
-      expect(prompt.returnedGroups).toEqual([
-        { path: ticketsPath, proposal: revision },
-      ]);
-      expect(await grepSavedPage(call, "Full pass EUR 120")).toContain(
-        "Example Fest 2026",
-      );
-      return review(prompt, {
-        path: ticketsPath,
-        decision,
-        note:
-          decision === "approve"
-            ? "The EUR 130 pass is for 2027."
-            : "The EUR 120 pass on s1.md is for the 2026 Edition.",
-      });
-    });
-    const { run, requests } = f.model(
-      "tickets",
-      (body, index) => {
-        if (index < 2) {
-          return reply(body, tickets(set({ variants: [], basePrice: null })));
-        }
-        return reply(body, tickets(index === 2 ? priorRevision : revision));
-      },
-      {
-        editor,
-        links: {
-          event: { socials: {} },
-          currentOrNextEdition: { tickets: set(link) },
-          checks: fixtureChecks([
-            "event.fields.links.website",
-            "event.fields.links.socials.instagram",
-            "event.fields.links.socials.facebook",
-            "event.fields.links.socials.youtube",
-            "event.fields.links.socials.tiktok",
-            "event.fields.links.socials.x",
-            "event.fields.links.socials.other",
-            "currentOrNextEdition.fields.links.tickets",
-          ]),
-          unresolved: [],
-        },
-      },
-    );
-    const result = await run();
-    expect(result.errors).toEqual([]);
-    expect(requests).toHaveLength(4);
-    expect(editor).toHaveBeenCalledTimes(2);
-    expect(result.repairs).toMatchObject([
-      { trigger: "validation", failure: { field: ticketsPath } },
-      { trigger: "validation", evidence: [] },
-      { trigger: "editor", original: priorRevision, decision: { decision } },
-    ]);
-    expect(result.researchStatus).toBe("success");
-    expect(result.unresolved).toEqual([]);
-    const [edition] = f.saved().editions;
-    expect(edition.links).toContainEqual(
-      expect.objectContaining({ url: link }),
-    );
-    expect(edition.priceDetails).toHaveLength(decision === "approve" ? 1 : 0);
-  },
-);
-
-const disputedClassificationPath = "currentOrNextEdition.fields.classification";
-const classificationOmissionReason =
-  "There is no supported replacement classification.";
-
-function classificationReturnFixture(
-  revision: unknown,
-  {
-    inspectReturn,
-    research,
-    initialFinding = "verified",
-  }: {
-    inspectReturn?: (prompt: ReturnType<typeof providerPrompt>) => void;
-    research?: GenerateRole;
-    initialFinding?: "verified" | "unfinished";
-  } = {},
-) {
-  const capture = captureStageMetrics();
-  const f = fixture(
-    "Example Fest 2027 is a music festival. Its setting is not confirmed.",
-  );
-  const terms = f.f.festivalTerms();
-  const editor = editorReply((prompt, index) => {
-    if (index) {
-      inspectReturn?.(prompt);
-      return review(prompt);
-    }
-    expect(prompt.reviewPaths).toContainEqual({
-      path: disputedClassificationPath,
-      allowed: ["approve", "return"],
-    });
-    expect(prompt.missingGroups).toContain("event.fields.description");
-    return review(prompt, {
-      path: disputedClassificationPath,
-      decision: "return",
-      note: "Remove the unsupported setting. Keep the supported festival and music terms, or withdraw the group if unsupported.",
-    });
-  });
-  const original = {
-    previousEdition: null,
-    currentOrNextEdition: {
-      classification: set({
-        eventType: "festival",
-        topics: ["music"],
-        format: "openair",
-      }),
-    },
-    checks: [
-      ...fixtureChecks([
-        "event.fields.description",
-        "event.fields.shortDescription",
-      ]),
-      ...fixtureChecks([disputedClassificationPath], initialFinding),
-    ],
-    unresolved: [],
-  };
-  const model = f.model(
-    "classification",
-    (body, index) => reply(body, index ? revision : original),
-    { editor, ...(research && { research }) },
-  );
-  return { ...model, saved: f.saved, terms, capture, editor };
-}
-
-function expectClassificationReturnReviewed(
-  result: Awaited<
-    ReturnType<ReturnType<typeof classificationReturnFixture>["run"]>
-  >,
-  capture: ReturnType<typeof captureStageMetrics>,
-  finalResult: "approved" | "withdrawn",
-) {
-  expect(capture).toHaveBeenCalledWith(
-    expect.objectContaining({
-      event: "ingestion_editor_finished",
-      properties: expect.objectContaining({
-        status: "completed",
-        review_calls: 2,
-      }),
-    }),
-  );
-  expect(
-    capturedGroupReviews(capture, disputedClassificationPath),
-  ).toMatchObject([
-    {
-      run_id: result.runId,
-      first_proposed: true,
-      first_decision: "return",
-      validation_returns: 0,
-      proposal_returns: 1,
-      omission_returns: 0,
-      final_result: finalResult,
-    },
-  ]);
-}
-
-it("corrects the first disputed classification and accepts the reply", async () => {
-  const f = classificationReturnFixture({
-    previousEdition: null,
-    currentOrNextEdition: {
-      classification: set({ eventType: "festival", topics: ["music"] }),
-    },
-    checks: fixtureChecks([
-      "event.fields.description",
-      "event.fields.shortDescription",
-      disputedClassificationPath,
+  const saved = f.saved().editions[0];
+  expect(saved).toMatchObject({
+    priceDetails: expect.arrayContaining([
+      expect.objectContaining(full),
+      expect.objectContaining(friday),
     ]),
-    unresolved: [],
+    priceCurrency: "EUR",
+    priceMinMinor: 13000,
+    priceMaxMinor: 13000,
   });
-  const result = await f.run();
-  expect(result.errors).toEqual([]);
-  expect(f.requests).toHaveLength(2);
-  expect(f.editor).toHaveBeenCalledTimes(2);
-  expect(result.repairs).toMatchObject([
-    { path: disputedClassificationPath, decision: { decision: "approve" } },
-  ]);
-  expectClassificationReturnReviewed(result, f.capture, "approved");
-  expect(result.researchStatus).toBe("success");
-  expect(result.unresolved).not.toContainEqual({
-    field: disputedClassificationPath,
-    message: classificationOmissionReason,
-  });
-  expect(
-    f
-      .saved()
-      .editions[0].terms.map(({ id }) => id)
-      .sort(),
-  ).toEqual(
-    f.terms
-      .filter(({ facet }) => facet !== "format")
-      .map(({ id }) => id)
-      .sort(),
-  );
-});
-
-const remainingClassificationQuestions = [
-  {
-    field: disputedClassificationPath,
-    editionKey: "2026",
-    message: classificationOmissionReason,
-  },
-  {
-    field: disputedClassificationPath,
-    message: "Which of the remaining terms applies?",
-  },
-];
-it.each([
-  {
-    name: "withdraw",
-    checkStatus: "verified",
-    questions: [],
-    blocker: null,
-    researchStatus: "success",
-  },
-  {
-    name: "unfinished",
-    checkStatus: "unfinished",
-    questions: [],
-    blocker: null,
-    researchStatus: "partial",
-  },
-  {
-    name: "other questions",
-    checkStatus: "verified",
-    questions: remainingClassificationQuestions,
-    blocker: null,
-    researchStatus: "partial",
-  },
-  {
-    name: "blocked",
-    checkStatus: "verified",
-    questions: [],
-    blocker: "An additional source is unavailable.",
-    researchStatus: "partial",
-  },
-] as const)(
-  "accepts classification withdrawal with $name assessment",
-  async ({ checkStatus, questions, blocker, researchStatus }) => {
-    const defaults = fixtureRoleGenerator();
-    const f = classificationReturnFixture(
-      {
-        previousEdition: null,
-        currentOrNextEdition: {},
-        checks: [
-          ...fixtureChecks([
-            "event.fields.description",
-            "event.fields.shortDescription",
-          ]),
-          ...fixtureChecks([disputedClassificationPath], checkStatus).map(
-            (check) => ({
-              ...check,
-              explanation: classificationOmissionReason,
-            }),
-          ),
-        ],
-        unresolved: questions,
-      },
-      {
-        initialFinding: checkStatus,
-        inspectReturn(prompt) {
-          expect(prompt.returnedGroups).toEqual([
-            { path: disputedClassificationPath, proposal: null },
-          ]);
-          expect(prompt.repairs[0].omissionReason).toBe(
-            classificationOmissionReason,
-          );
-        },
-        async research(role, prompt, call) {
-          const result = (await defaults(role, prompt, call)) as {
-            checks: { blocker: string | null }[];
-          };
-          result.checks[0].blocker = blocker;
-          return result;
-        },
-      },
-    );
-    const result = await f.run();
-    expect(result.errors).toEqual([]);
-    expect(f.requests).toHaveLength(2);
-    expect(f.editor).toHaveBeenCalledTimes(2);
-    expect(result.repairs).toMatchObject([
-      {
-        path: disputedClassificationPath,
-        decision: { decision: "approve" },
-        omissionReason: classificationOmissionReason,
-      },
-    ]);
-    expectClassificationReturnReviewed(result, f.capture, "withdrawn");
-    expect(result.researchStatus).toBe(researchStatus);
-    expect(result.unresolved).not.toContainEqual({
-      field: disputedClassificationPath,
-      message: classificationOmissionReason,
-    });
-    expect(result.unresolved).toEqual(expect.arrayContaining([...questions]));
-    expect(f.saved().editions[0].terms).toEqual([]);
-  },
-);
-
-it("keeps a supported child topic when Editor returns an unsupported type", async () => {
-  const f = fixture(
-    "Example Fest 2027 offers wine tastings. Its type is unclear.",
-  );
-  const parent = f.f.existingTerm("topic", "food-and-drink");
-  const child = f.f.term({ facet: "topic", slug: "wine", parentId: parent.id });
-  const festival = f.f.existingTerm("event_type", "festival");
-  f.f.edition(f.event, {
-    editionKey: "2027",
-    editionYear: 2027,
-    countryCode: "PT",
-  });
-  const path = "currentOrNextEdition.fields.classification";
-  const note =
-    "Remove the unsupported festival type. Keep the supported topic.";
-  const { run, requests } = f.model(
-    ["classification", "editor"],
-    (body, index, prompt) => {
-      if (providerRole(body) === "classification") {
-        return reply(body, {
-          previousEdition: null,
-          currentOrNextEdition: {
-            classification: set({
-              ...(index === 0 && { eventType: festival.slug }),
-              topics: [child.slug, parent.slug],
-            }),
-          },
-          checks: fixtureChecks([
-            "event.fields.description",
-            "event.fields.shortDescription",
-            path,
-          ]),
-          unresolved: [],
-        });
-      }
-      expect(
-        JSON.stringify(
-          body.messages.find(({ role }) => role === "system")?.content,
-        ),
-      ).toContain("name the specific unsupported term in the return note");
-      if (prompt.returnedGroups) {
-        expect(prompt.returnedGroups).toMatchObject([
-          { path, proposal: { value: [child.id] } },
-        ]);
-        return reply(body, review(prompt));
-      }
-      expect(
-        prompt.prepared.plan.currentOrNextEdition.fields.classification.value,
-      ).toEqual([festival.id, child.id]);
-      return reply(body, review(prompt, { path, decision: "return", note }));
-    },
-  );
-  const result = await run();
-  expect(result.errors).toEqual([]);
-  expect(result.repairs).toMatchObject([
-    { path, note, decision: { decision: "approve" } },
-  ]);
-  expect(requests.map(providerRole)).toEqual([
-    "classification",
-    "editor",
-    "classification",
-    "editor",
-  ]);
-  expect(f.saved().editions[0]).toMatchObject({
-    publicationState: "draft",
-    terms: [{ id: child.id }],
-  });
+  expect(saved.priceDetails).toHaveLength(2);
 });
 
 it("keeps the failed Classification reply after a repair succeeds", async () => {
   const f = fixture("Example Fest 2027 has a music programme.");
   const genre = f.f.term({ facet: "genre", slug: "fixture-genre" });
   const invalidSlug = "unknown-genre";
-  const { run } = f.model("classification", (body, index) =>
-    reply(body, {
+  const { run } = f.model("classification", (body, index) => {
+    const answer = {
       previousEdition: null,
       currentOrNextEdition: {
         classification: set({ genres: [index ? genre.slug : invalidSlug] }),
       },
-      checks: fixtureChecks([
-        "event.fields.description",
-        "event.fields.shortDescription",
-        "currentOrNextEdition.fields.classification",
-      ]),
       unresolved: [],
-    }),
-  );
+    };
+    return reply(body, answer);
+  });
 
   const result = await run();
   expect(result.errors).toEqual([]);
@@ -1126,7 +582,7 @@ it("keeps the failed Classification reply after a repair succeeds", async () => 
     {
       path: "currentOrNextEdition.fields.classification",
       trigger: "validation",
-      decision: { decision: "approve" },
+      revision: { value: { genres: [genre.slug] } },
     },
   ]);
   expect(result.classificationResponse).toMatchObject({
@@ -1139,469 +595,431 @@ it("keeps the failed Classification reply after a repair succeeds", async () => 
   });
 });
 
-it.each(["approve", "withdraw"] as const)(
-  "saves only the reviewed description result after %s",
-  async (result) => {
-    const f = fixture("Example Fest is a music festival with dance workshops.");
-    const path = "event.fields.description";
-    const original = "Every visitor gets free camping.";
-    const revised = "This music festival hosts dance workshops.";
-    const reason = "Withdraw the disputed text.";
-    const editor = editorReply((prompt, index) =>
-      index
-        ? review(prompt)
-        : review(prompt, {
-            path,
-            decision: "return",
-            note: "Remove the free camping promise.",
-          }),
-    );
-    const { run } = f.model(
-      "classification",
-      (body, index) =>
-        reply(body, {
-          previousEdition: null,
-          currentOrNextEdition: {},
-          checks: fixtureChecks([
-            "event.fields.description",
-            "event.fields.shortDescription",
-            "currentOrNextEdition.fields.classification",
-          ]),
-          unresolved:
-            index && result === "withdraw"
-              ? [{ field: path, message: reason }]
-              : [],
-          ...((!index || result === "approve") && {
-            description: set(index ? revised : original),
-          }),
-        }),
-      { editor },
-    );
-    const report = await run();
-    expect(report.errors).toEqual([]);
-    expect(report.classificationResponse?.object).toMatchObject({
-      description: { value: original },
-    });
-    expect(f.saved().description).toBe(result === "approve" ? revised : null);
-    expect(
-      report.changes.filter(({ field }) => field === "description"),
-    ).toMatchObject(result === "approve" ? [{ newValue: revised }] : []);
-  },
-);
+const approveDecisionQuestions = (questions: Record<string, string>) => ({
+  model: decisionModel,
+  scores: Object.fromEntries(Object.keys(questions).map((key) => [key, 1])),
+});
 
-it.each([
-  { name: "new", hasSavedLinks: false },
-  { name: "saved", hasSavedLinks: true },
-  { name: "preview", hasSavedLinks: true, preview: true },
-  { name: "fatal", hasSavedLinks: true, invalidEvidence: true },
-] as const)(
-  "keeps the corrected ticket link after social repair failures ($name)",
-  async ({ hasSavedLinks, preview = false, invalidEvidence = false }) => {
-    const capture = captureStageMetrics();
-    const ticketPath = "currentOrNextEdition.fields.links.tickets";
-    const socialPaths = ["instagram", "facebook", "youtube"].map(
-      (name) => `event.fields.links.socials.${name}`,
-    );
-    const corrected = "https://example.org/tickets";
-    const note =
-      "From s1.md: Ticket overview: https://example.org/tickets. Use this supported overview. Withdraw the unsupported social accounts.";
-    const disputed = "https://instagram.com/disputed";
-    const savedSocial = "https://instagram.com/saved";
-    const savedTicket = "https://example.org/saved-tickets";
+it.each(["replacement", "same"])(
+  "keeps approved dates after an earlier rejection for the %s Edition",
+  async (edition) => {
     const f = fixture(
-      "Example Fest 2027. Ticket overview: https://example.org/tickets.",
+      "Example Fest has announced its next programme for 1–4 July 2027.",
     );
-    if (hasSavedLinks) {
-      const edition = f.f.edition(f.event, {
-        editionKey: "2027",
-        editionYear: 2027,
-      });
-      f.f.link({ edition }, { kind: "ticketing", url: savedTicket });
-      f.f.link({ event: f.event }, { kind: "instagram", url: savedSocial });
-    }
-    const before = f.saved();
-    const editor = editorReply((prompt, index) => {
-      if (!index) {
-        if (!hasSavedLinks) {
-          expect(prompt.missingGroups).toContain(ticketPath);
-        }
-        return review(
-          prompt,
-          ...[ticketPath, ...socialPaths].map((path) => ({
-            path,
-            decision: "return" as const,
-            note,
-          })),
-        );
-      }
-      expect(prompt.reviewPaths).toEqual([
-        { path: ticketPath, allowed: ["approve", "return"] },
-      ]);
-      expect(prompt.returnedGroups).toMatchObject([
-        { path: ticketPath, proposal: set(corrected) },
-      ]);
-      return review(prompt);
-    });
-    const { run, requests } = f.model(
-      "links",
-      (body, index, prompt) => {
-        if (index > 1) {
-          expect(
-            prompt.groups.map(({ path }: { path: string }) => path),
-          ).toEqual(socialPaths);
-          for (const group of prompt.groups) {
-            expect(group.note).toContain(note);
-            expect(group.note).toContain("Validation feedback:");
-          }
-        }
-        return reply(body, {
-          event: {
-            socials: index
-              ? {}
-              : {
-                  instagram: set(disputed),
-                  facebook: set("https://facebook.com/disputed"),
-                  youtube: set("https://youtube.com/disputed"),
-                },
-          },
-          currentOrNextEdition: {
-            ...((index || hasSavedLinks) && {
-              tickets: set(index ? corrected : "https://example.org/product"),
-            }),
-          },
-          checks: fixtureChecks([
-            "event.fields.links.website",
-            "event.fields.links.socials.instagram",
-            "event.fields.links.socials.facebook",
-            "event.fields.links.socials.youtube",
-            "event.fields.links.socials.tiktok",
-            "event.fields.links.socials.x",
-            "event.fields.links.socials.other",
-            "currentOrNextEdition.fields.links.tickets",
-          ])
-            .map((check) => ({
-              ...check,
-              evidenceIds: invalidEvidence && index ? ["missing"] : [],
-            }))
-            .filter((check) => !index || !socialPaths.includes(check.check)),
-          unresolved: [],
-        });
-      },
-      { editor },
-    );
-    const result = await run(undefined, preview);
-    expect(capturedGroupReviews(capture, socialPaths[0])).toMatchObject([
-      {
-        proposal_returns: 1,
-        omission_returns: 0,
-        final_result: invalidEvidence ? "incomplete" : "rejected",
-      },
-    ]);
-    if (!hasSavedLinks) {
-      expect(capturedGroupReviews(capture, ticketPath)).toMatchObject([
-        {
-          first_proposed: false,
-          proposal_returns: 0,
-          omission_returns: 1,
-        },
-      ]);
-    }
-    const lifecycle = f.client
-      .prepare("SELECT status FROM ingestion_runs WHERE id=?")
-      .get(result.runId);
-    if (invalidEvidence) {
-      expect(capture).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: "ingestion_editor_finished",
-          properties: expect.objectContaining({ status: "failed" }),
-        }),
-      );
-      expect(result.outcome).toBe("failed");
-      expect(result.errors).toContainEqual(
-        expect.objectContaining({
-          message: expect.stringContaining("unknown evidence"),
-        }),
-      );
-      expect(result.operations).toEqual([]);
-      expect(result.receipts).toEqual([]);
-      expect(f.saved()).toEqual(before);
-      expect(lifecycle).toEqual({ status: "failed" });
-      return;
-    }
-    expect(result.errors).toEqual([]);
-    expect(requests).toHaveLength(4);
-    expect(editor).toHaveBeenCalledTimes(2);
-    expect(result.outcome).toBe(hasSavedLinks ? "updated" : "created");
-    expect(result.researchStatus).toBe("partial");
-    expect(lifecycle).toEqual({ status: "completed" });
-    expect(
-      result.repairs?.filter(({ path }) => path === ticketPath),
-    ).toMatchObject([{ decision: { decision: "approve" } }]);
-    for (const path of socialPaths) {
-      const records = result.repairs!.filter((entry) => entry.path === path);
-      expect(records).toHaveLength(3);
-      expect(records.at(-1)).toMatchObject({
-        path,
-        decision: { path, decision: "reject" },
-        failure: {
-          field: path,
-          message: expect.stringContaining("exact group path"),
-        },
-      });
-      expect(result.unresolved).toContainEqual({
-        field: path,
-        message: records.at(-1)!.failure!.message,
-      });
-    }
-    expect(JSON.stringify(result.operations)).toContain(corrected);
-    expect(result.receipts.length).toBeGreaterThan(0);
-    expect(result.changes).toContainEqual(
-      expect.objectContaining({
-        newValue: expect.arrayContaining([
-          expect.objectContaining({ url: corrected }),
-        ]),
-      }),
-    );
-    if (preview) {
-      expect(f.saved()).toEqual(before);
-    } else {
-      const saved = f.saved();
-      expect(saved.editions[0].links).toContainEqual(
-        expect.objectContaining({ url: corrected }),
-      );
-      expect(
-        saved.links
-          .filter(({ kind }) =>
-            ["instagram", "facebook", "youtube"].includes(kind),
-          )
-          .map(({ url }) => url),
-      ).toEqual(hasSavedLinks ? [savedSocial] : []);
-      expect(JSON.stringify(saved)).not.toContain(disputed);
-    }
-  },
-);
-
-it.each(["omitted peer", "conflicting peer"] as const)(
-  "checks the other Location slot during a venue revision: %s",
-  async (kind) => {
-    const quote = "The venue is Vale do Tejo.";
-    const editions =
-      "Example Fest took place at Vale Antigo in 2026. Example Fest 2027 is from July 1 to July 3.";
-    const f = fixture(`${editions}\n\n${quote}`, { selection: 1 });
-    const previous = f.f.edition(f.event, {
-      editionKey: "2026",
+    const oldKey = "imported-old";
+    f.f.edition(f.event, {
+      editionKey: oldKey,
+      editionYear: 2026,
       startsOn: "2026-07-01",
       endsOn: "2026-07-03",
+      dateState: "confirmed",
     });
-    const general = fixtureTargets(f.event.id);
-    general.previousEdition = {
-      editionKey: previous.editionKey,
-      reason: general.reason,
-      evidenceIds: general.evidenceIds,
-      fields: {},
+    const targets = fixtureTargets(f.event.id);
+    const current = targets.currentOrNextEdition!;
+    const selectedKey = edition === "same" ? oldKey : current.editionKey;
+    const finalDates = {
+      startsOn: "2027-07-01",
+      endsOn: "2027-07-04",
+      state: "confirmed" as const,
     };
-    const before = f.saved();
-    const note = `Use the venue spelling in s1.md.\n${quote}`;
-    const geocode = vi.fn(async () => ({
-      status: "success" as const,
-      direction: "forward" as const,
-      candidates: [
-        {
-          latitude: 38.7,
-          longitude: -9.1,
-          label: "Vale do Tejo",
-          name: "Vale do Tejo",
-          countryCode: "PT",
-          objectType: "venue" as const,
-          placeId: null,
-          locality: null,
-          address: null,
-          originalType: null,
-          category: null,
-          confidence: null,
-        },
-      ],
-    }));
-    let original: LocationOutput;
-    const editor = editorReply(async (prompt, index, call) => {
-      if (!index) {
-        return review(prompt, { path: locationPath, decision: "return", note });
-      }
-      expect(await grepSavedPage(call, "The venue is")).toContain(quote);
-      expect(prompt.returnedGroups).toMatchObject([
-        {
-          path: locationPath,
-          proposal: { venueName: { value: "Vale do Tejo" } },
-        },
-      ]);
-      expect(prompt.evidence).toContainEqual(
-        expect.objectContaining({ id: "s1-e1", quote: editions }),
-      );
-      expect(prompt.repairs[0].evidenceIds).toEqual([]);
-      return review(prompt);
-    });
-    const { run, requests } = f.model(
-      "location",
-      (body, index, prompt) => {
-        if (!index) {
-          return modelReply(null, {
-            id: marker,
-            name: "geocode",
-            args: { query: "Vale de Tejo", countryCode: "PT" },
-          });
-        }
-        if (index === 1) {
-          original = fixtureLocationPlan(prompt as LocationInput);
-          if (original.decision.status !== "ready") {
-            throw new Error("Missing Location");
-          }
-          const previousSlot = original.decision.previousEdition!;
-          previousSlot.fields.venueName = {
-            action: "set",
-            value: "Vale Antigo",
-            reason: "The source names this venue.",
-          };
-          previousSlot.evidenceIds = ["s1-e1"];
-          const slot = original.decision.currentOrNextEdition!;
-          slot.fields.venueName = {
-            action: "set",
-            value: "Vale de Tejo",
-            reason: "First interpretation",
-          };
-          slot.evidenceIds = ["s1-e1"];
-          slot.coordinates = {
-            action: "select",
-            precision: "exact",
-            reason: "Venue candidate",
-            pointId: JSON.parse(toolResult(body, marker)).pointIds[0],
-          };
-          return reply(body, original);
-        }
-        expect(index).toBe(2);
-        expect(body.tools ?? []).toEqual([]);
-        expect(body.messages.slice(0, 2)).toEqual(
-          requests[0].messages.slice(0, 2),
-        );
-        expect(body.messages).toContainEqual(
-          expect.objectContaining({
-            tool_calls: [expect.objectContaining({ id: marker })],
-          }),
-        );
-        expect(toolResult(body, marker)).toContain("pointIds");
-        expect(prompt.groups).toMatchObject([{ path: locationPath, note }]);
-        if (original.decision.status !== "ready") {
-          throw new Error("Missing Location");
-        }
-        const slot = original.decision.currentOrNextEdition!;
-        slot.fields.venueName = {
-          action: "set",
-          value: "Vale do Tejo",
-          reason: "Saved spelling",
-        };
-        slot.evidenceIds = [];
-        if (kind === "conflicting peer") {
-          original.decision.previousEdition!.fields.countryCode = {
-            action: "set",
-            value: "ES",
-            reason: "Conflicting country",
-          };
-        }
-        return reply(body, {
-          decision: {
-            ...original.decision,
-            previousEdition:
-              kind === "omitted peer"
-                ? null
-                : original.decision.previousEdition,
+    const dates = "currentOrNextEdition.fields.dates.programme-dates";
+    const previous = "previousEdition.edition-selection";
+    const { run, requests } = f.model("general", (body, index) =>
+      reply(body, {
+        ...targets,
+        currentOrNextEdition: {
+          ...current,
+          editionKey: index < 3 ? oldKey : selectedKey,
+          fields: {
+            ...current.fields,
+            dates: index < 3 ? current.fields.dates : set(finalDates),
           },
-        });
-      },
-      { editor, general },
-    );
-    const storage = createWorkflowStorage({ path: ":memory:" });
-    const clear = vi.spyOn(ProposalRepairs.prototype, "clear");
-    try {
-      const result = await run({
-        geocodingClient: geocode,
-        workflowStorage: storage,
-      });
-      expect(geocode).toHaveBeenCalledOnce();
-      if (kind === "conflicting peer") {
-        expect(result.outcome).toBe("failed");
-        expect(result.errors).toContainEqual(
-          expect.objectContaining({
-            code: "country_conflict",
-            editionKey: "2026",
-          }),
-        );
-        expect(result.repairs?.[0]).toMatchObject({
-          path: locationPath,
-          revision: {
-            fields: { venueName: { action: "set", value: "Vale do Tejo" } },
-          },
-        });
-        expect(result.operations).toEqual([]);
-        expect(result.receipts).toEqual([]);
-        expect(f.saved()).toEqual(before);
-        expect(editor).toHaveBeenCalledOnce();
-      } else {
-        expect(result.errors).toEqual([]);
-        expect(result.repairs?.[0]).toMatchObject({ note, evidence: [] });
-        const saved = f.saved().editions;
-        expect(saved).toContainEqual(
-          expect.objectContaining({
-            editionKey: "2026",
-            venueName: "Vale Antigo",
-          }),
-        );
-        expect(saved).toContainEqual(
-          expect.objectContaining({
-            editionKey: "2027",
-            venueName: "Vale do Tejo",
-            latitude: 38.7,
-            longitude: -9.1,
-          }),
-        );
-      }
-      expect(clear).toHaveBeenCalledOnce();
-      expect(
-        (clear.mock.contexts[0] as ProposalRepairs).raw("location"),
-      ).toBeUndefined();
-      const domain = (await storage.getStore("workflows"))!;
-      const snapshot = await domain.loadWorkflowSnapshot({
-        workflowName: "catalog-ingestion",
-        runId: result.runId!,
-      });
-      expect(snapshot).toBeDefined();
-      expect(JSON.stringify(snapshot)).not.toContain(marker);
-      expect(
-        JSON.stringify(
-          f.client.prepare("SELECT report_json FROM ingestion_runs").get(),
+        },
+        checks: targets.checks.map((check) =>
+          check.check === "previousCompletedEdition"
+            ? { ...check, explanation: `Previous Edition finding ${index}` }
+            : check,
         ),
-      ).not.toContain(marker);
-    } finally {
-      await storage.close();
-    }
+      }),
+    );
+    const result = await run({
+      async scoreRoleDecisions(state, questions) {
+        const decision = approveDecisionQuestions(questions);
+        const output = JSON.parse(state.output);
+        if (previous in questions && requests.length <= 2) {
+          decision.scores[previous] = 0;
+        }
+        if (
+          dates in questions &&
+          output.currentOrNextEdition?.fields.dates?.value?.endsOn !==
+            finalDates.endsOn
+        ) {
+          decision.scores[dates] = 0;
+        }
+        return decision;
+      },
+    });
+
+    expect(result.errors).toEqual([]);
+    expect(f.saved().editions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          editionKey: selectedKey,
+          startsOn: finalDates.startsOn,
+          endsOn: finalDates.endsOn,
+        }),
+      ]),
+    );
   },
 );
 
-it("cancels a specialist return before writing and releases the conversation", async () => {
-  const f = fixture("Example Fest announces a full pass and a July programme.");
-  const entered = Promise.withResolvers<void>();
-  const hold = Promise.withResolvers<void>();
-  let returnSignal: AbortSignal | null | undefined;
-  const { deps } = f.model("tickets", async (body, index, _prompt, signal) => {
-    if (!index) {
-      return reply(body, tickets(set({ variants: [], basePrice: null })));
+it.each(["corrected", "text only"])(
+  "keeps approved Links after a malformed ticket link: %s",
+  async (kind) => {
+    const corrected = kind === "corrected";
+    const ticketPath = "currentOrNextEdition.fields.links.tickets";
+    const ticketRule = ticketPath + ".admission-destination";
+    const instagramRule =
+      "event.fields.links.socials.instagram.official-destination";
+    const ticketUrl = "https://example.org/admission";
+    const instagramUrl = "https://instagram.com/examplefest";
+    const f = fixture(
+      `Example Fest 2027 tickets are at ${ticketUrl}. Instagram: ${instagramUrl}.`,
+    );
+    const generate = vi.spyOn(Agent.prototype, "generate");
+    const { run, requests } = f.model("links", (body, index, prompt) => {
+      if (!index) {
+        return reply(body, {
+          event: { socials: { instagram: set(instagramUrl) } },
+          currentOrNextEdition: {
+            tickets: set("mailto:organizer@example.org"),
+          },
+          unresolved: [],
+        });
+      }
+      expect(prompt.groups).toMatchObject([{ path: ticketPath }]);
+      expect(body.tools ?? []).toEqual([]);
+      if (!corrected) {
+        return modelReply("The ticket destination is still unclear.");
+      }
+      if (index === 2) {
+        return new Response(" ", {
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const candidate = index === 4 ? ticketUrl : "https://example.org/other";
+      return reply(body, {
+        event: {
+          socials: {
+            instagram: set("https://instagram.com/other", undefined, [
+              "missing",
+            ]),
+          },
+        },
+        currentOrNextEdition: { tickets: index === 1 ? 12 : set(candidate) },
+        unresolved: [],
+      });
+    });
+    const seen: string[][] = [];
+    const result = await run({
+      async scoreRoleDecisions(state, questions) {
+        if (instagramRule in questions || ticketRule in questions) {
+          seen.push(Object.keys(questions));
+        }
+        const decision = approveDecisionQuestions(questions);
+        if (ticketRule in questions && !state.output.includes(ticketUrl)) {
+          decision.scores[ticketRule] = 0;
+        }
+        return decision;
+      },
+    });
+    expect(result.errors).toEqual([]);
+    expect(generate).toHaveBeenCalledOnce();
+    expect(requests).toHaveLength(corrected ? 5 : 4);
+    for (const request of requests.slice(1)) {
+      expect(request.response_format).toEqual(requests[0].response_format);
+      expect(
+        request.messages.filter(({ role }) => role === "user"),
+      ).toHaveLength(2);
     }
-    returnSignal = signal;
-    entered.resolve();
-    await hold.promise;
-    return reply(body, tickets(price(100, "EUR")));
+    expect(seen[0]).toEqual(
+      expect.arrayContaining([
+        instagramRule,
+        "event.fields.links.website.supported-omission",
+        "event.fields.links.socials.facebook.supported-omission",
+      ]),
+    );
+    expect(seen[0]).not.toContain(ticketRule);
+    expect(seen.slice(1)).toEqual(
+      corrected ? [[ticketRule], [ticketRule]] : [],
+    );
+    expect(result.repairs?.map(({ path }) => path)).toEqual(
+      Array(3).fill(ticketPath),
+    );
+    expect(result.repairs?.[0].failure).toMatchObject({
+      code: "invalid_candidate",
+      field: ticketPath,
+    });
+    if (!corrected) {
+      expect(
+        result.repairs?.every((record) => record.failure?.field === ticketPath),
+      ).toBe(true);
+    }
+    const saved = f.saved();
+    expect(saved.links).toContainEqual(
+      expect.objectContaining({ url: instagramUrl }),
+    );
+    expect(saved.editions[0].links.map((link) => link.url)).toEqual(
+      corrected ? [ticketUrl] : [],
+    );
+  },
+);
+
+const localityRule = `${locationPath}.edition-locality`;
+const venueRule = `${locationPath}.edition-venue`;
+const town = {
+  label: "Loures",
+  latitude: 38.83,
+  longitude: -9.17,
+  objectType: "locality",
+} as const;
+const office = {
+  label: "Example Fest organizer office",
+  latitude: 38.72,
+  longitude: -9.14,
+  objectType: "venue",
+} as const;
+
+function geocode(...points: (typeof town | typeof office)[]) {
+  return vi.fn<NonNullable<ResearchDependencies["geocodingClient"]>>(
+    async () => ({
+      status: "success",
+      direction: "forward",
+      candidates: points.map((point) => ({
+        ...point,
+        name: point.label,
+        countryCode: "PT",
+        placeId: null,
+        locality: point.objectType === "locality" ? point.label : null,
+        address: null,
+        originalType: null,
+        category: null,
+        confidence: null,
+      })),
+    }),
+  );
+}
+
+function place(value: string) {
+  return {
+    action: "set" as const,
+    value,
+    reason: "The source names this place.",
+  };
+}
+
+function locationAnswer(request: ProviderRequest) {
+  const answer = fixtureLocationPlan(providerPrompt(request));
+  if (
+    answer.decision.status !== "ready" ||
+    !answer.decision.currentOrNextEdition
+  ) {
+    throw new Error("Missing Location");
+  }
+  return { answer, slot: answer.decision.currentOrNextEdition };
+}
+
+function rejectRule(rule: string, reject: (output: string) => boolean) {
+  return vi.fn<NonNullable<ResearchDependencies["scoreRoleDecisions"]>>(
+    async (state, questions) => {
+      const decision = approveDecisionQuestions(questions);
+      if (rule in questions && reject(state.output)) {
+        decision.scores[rule] = 0;
+      }
+      return decision;
+    },
+  );
+}
+
+it.each(["fixed in round three", "invalid at the limit"] as const)(
+  "keeps the approved town when a registered organizer office is rejected: %s",
+  async (kind) => {
+    const exhausted = kind === "invalid at the limit";
+    const f = fixture(
+      "Example Fest runs 1–3 July 2027 at several venues in Loures, Portugal. The organizer's Lisbon office is not a festival venue.",
+    );
+    const { run, requests } = f.model("location", (body, index, prompt) => {
+      if (index === 0) {
+        return modelReply(null, {
+          id: marker,
+          name: "geocode",
+          args: { query: "Example Fest, Loures", countryCode: "PT" },
+        });
+      }
+      const { pointIds } = JSON.parse(toolResult(body, marker));
+      const firstProposal = index === 1;
+      const { answer, slot } = locationAnswer(requests[0]);
+      slot.fields.locality = place(town.label);
+      if (firstProposal) {
+        slot.fields.venueAddress = place(office.label);
+      }
+      if (index === 2) {
+        expect(prompt.groups).toMatchObject([
+          {
+            path: locationPath,
+            approved: { fields: { locality: slot.fields.locality } },
+          },
+        ]);
+      }
+      slot.evidenceIds =
+        index > 1 && (index < 4 || exhausted) ? ["s1-e99"] : ["s1-e1"];
+      slot.coordinates = {
+        action: "select",
+        pointId: pointIds[firstProposal ? 0 : 1],
+        precision: firstProposal ? "exact" : "locality",
+        reason: firstProposal ? "Use the venue result." : "Use the town point.",
+      };
+      return reply(body, answer);
+    });
+    const scoreRoleDecisions = rejectRule(venueRule, (output) =>
+      output.includes(office.label),
+    );
+    const result = await run({
+      scoreRoleDecisions,
+      geocodingClient: geocode(office, town),
+    });
+    const checks = scoreRoleDecisions.mock.calls.filter(
+      ([, questions]) => venueRule in questions,
+    );
+    expect(JSON.parse(checks[0][0].locationLookups)).toMatchObject([
+      {
+        request: { direction: "forward", query: "Example Fest, Loures" },
+        result: { status: "success", candidates: [office, town] },
+      },
+    ]);
+    expect(checks).toHaveLength(exhausted ? 1 : 2);
+    expect(result.errors).toEqual([]);
+    expect(requests).toHaveLength(5);
+    expect(result.repairs).toHaveLength(3);
+    expect(result.repairs?.[0]).toMatchObject({
+      path: locationPath,
+      note: expect.stringContaining("edition-venue"),
+    });
+    expect(result.repairs?.at(-1)).toMatchObject(
+      exhausted
+        ? {
+            failure: { message: expect.stringContaining("unknown evidence") },
+            retained: true,
+          }
+        : { revision: { coordinates: { precision: "locality" } } },
+    );
+    expect(f.saved().editions[0]).toMatchObject({
+      locality: town.label,
+      venueAddress: null,
+      latitude: exhausted ? null : town.latitude,
+      longitude: exhausted ? null : town.longitude,
+      coordinatePrecision: exhausted ? "unknown" : "locality",
+    });
+  },
+);
+
+it.each([null, "Loures"])(
+  "keeps a confirmed venue when a rejected town does not conflict with the saved town (%s)",
+  async (savedLocality) => {
+    const f = fixture("Example Fest runs 1–3 July 2027 at Example Hall.");
+    f.f.edition(f.event, {
+      editionKey: "2027",
+      editionYear: 2027,
+      countryCode: "PT",
+      locality: savedLocality,
+    });
+    const { run, requests } = f.model("location", (body) => {
+      const { answer, slot } = locationAnswer(requests[0]);
+      slot.fields.venueName = place("Example Hall");
+      slot.fields.locality = place("Lisbon");
+      slot.evidenceIds = ["s1-e1"];
+      return reply(body, answer);
+    });
+    const scoreRoleDecisions = rejectRule(localityRule, () => true);
+    const report = await run({ scoreRoleDecisions });
+    expect(report.errors).toEqual([]);
+    expect(
+      scoreRoleDecisions.mock.calls.filter(
+        ([, questions]) => localityRule in questions,
+      ),
+    ).toHaveLength(1);
+    expect(f.saved().editions[0]).toMatchObject({
+      venueName: savedLocality ? null : "Example Hall",
+      locality: savedLocality,
+      latitude: null,
+    });
+  },
+);
+
+it("looks up the town when a Location repair first supplies it", async () => {
+  const f = fixture("Example Fest runs 1–3 July 2027 in Loures, Portugal.");
+  const { run, requests } = f.model("location", (body, index, prompt) => {
+    const { answer, slot } = locationAnswer(requests[0]);
+    if (index > 0) {
+      expect(prompt.groups).toMatchObject([{ path: locationPath }]);
+      slot.fields.locality = place("Loures");
+      slot.fields.countryCode = place("PT");
+      slot.evidenceIds = ["s1-e1"];
+    }
+    return reply(body, answer);
   });
-  const workflow = createFixtureIngestionWorkflow(async () => ({ deps }));
-  const clear = vi.spyOn(ProposalRepairs.prototype, "clear");
-  const before = f.saved();
+  const geocodingClient = geocode(town);
+  const scoreRoleDecisions = rejectRule(
+    localityRule,
+    (output) => !output.includes(town.label),
+  );
+  const result = await run({ geocodingClient, scoreRoleDecisions });
+  expect(result.errors).toEqual([]);
+  expect(requests).toHaveLength(2);
+  expect(geocodingClient).toHaveBeenCalledExactlyOnceWith(
+    { direction: "forward", query: "Loures", countryCode: "PT" },
+    expect.any(AbortSignal),
+  );
+  expect(
+    scoreRoleDecisions.mock.calls.filter(
+      ([, questions]) => localityRule in questions,
+    ),
+  ).toHaveLength(2);
+  expect(f.saved().editions[0]).toMatchObject({
+    locality: "Loures",
+    latitude: 38.83,
+    longitude: -9.17,
+    coordinatePrecision: "locality",
+  });
+});
+
+const coverage = `${ticketsPath}.coverage`;
+
+function ticketCheck() {
+  const f = fixture("Example Fest announces a full pass and a July programme.");
+  const model = f.model("tickets", (body) => reply(body, tickets(price(130))));
+  return { ...model, f, before: f.saved() };
+}
+
+it("cancels an active ticket check before catalog writes", async () => {
+  const { f, before, deps, requests } = ticketCheck();
+  const entered = Promise.withResolvers<AbortSignal>();
+  const workflow = createFixtureIngestionWorkflow(async () => ({
+    deps: {
+      ...deps,
+      scoreRoleDecisions: async (_state, questions, { signal }) => {
+        if (!signal || !(coverage in questions)) {
+          return approveDecisionQuestions(questions);
+        }
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+          entered.resolve(signal);
+        });
+      },
+    },
+  }));
   const run = await workflow.createRun();
   const pending = run.start({
     inputData: {
@@ -1611,399 +1029,98 @@ it("cancels a specialist return before writing and releases the conversation", a
       republish: false,
     },
   });
-  await entered.promise;
-  const cancel = run.cancel();
-  try {
-    await vi.waitFor(() => expect(returnSignal?.aborted).toBe(true));
-  } finally {
-    hold.resolve();
-    await cancel;
-    await pending;
-  }
+  const signal = await Promise.race([
+    entered.promise,
+    pending.then(() => {
+      throw new Error("The run ended before the ticket check");
+    }),
+  ]);
+  await Promise.all([run.cancel(), pending]);
+
+  expect(signal.aborted).toBe(true);
+  expect(requests).toHaveLength(1);
   const saved = f.client
     .prepare("SELECT report_json FROM ingestion_runs")
     .get() as { report_json: string };
   expect(JSON.parse(saved.report_json)).toMatchObject({
-    operations: [],
-    changes: [],
-    repairs: [{ path: ticketsPath, failure: { message: "Repair cancelled" } }],
-  });
-  expect(f.saved()).toEqual(before);
-  expect(clear).toHaveBeenCalledOnce();
-  expect(
-    (clear.mock.contexts[0] as ProposalRepairs).raw("tickets"),
-  ).toBeUndefined();
-});
-
-const initialDateQuestion = {
-  field: datesPath,
-  message: "Check the confirmed dates.",
-};
-const revisedDateQuestion = {
-  field: datesPath,
-  message: "The source gives no time for the final day.",
-};
-
-function dateReturnFixture(
-  revise: (answer: ReturnType<typeof fixtureTargets>) => void,
-  decisions: ReviewDecision[] = [],
-) {
-  const f = fixture(
-    "Example Fest announces a corrected programme date and a new website.",
-  );
-  const donor = f.f.edition(f.event, {
-    editionKey: "2027-donor",
-    editionYear: 2027,
-    startsOn: "2027-06-20",
-    endsOn: "2027-06-22",
-    venueName: "Donor venue",
-    latitude: 38.7,
-    longitude: -9.1,
-    coordinatePrecision: "exact",
-  });
-  const term = f.f.existingTerm("event_type", "festival");
-  f.f.assignTerm(donor, term);
-  const question = (index: number) =>
-    index ? revisedDateQuestion : initialDateQuestion;
-  const link = "https://example.org/new-site";
-  const editor = editorReply((prompt, index) => {
-    expect(prompt.prepared.unresolved).toContainEqual(question(index));
-    if (index) {
-      expect(prompt.prepared.unresolved).not.toContainEqual(question(0));
-      return review(prompt);
-    }
-    expect(
-      prompt.prepared.location.reusedFrom.currentOrNextEdition,
-    ).toMatchObject({ editionKey: donor.editionKey });
-    const revise: ReviewDecision = {
-      path: datesPath,
-      decision: "return",
-      note: "Verify the dates.",
-    };
-    return review(prompt, revise, ...decisions);
-  });
-  const model = f.model(
-    "general",
-    (body, index) => {
-      const answer = fixtureTargets(f.event.id);
-      answer.unresolved = [question(index)];
-      if (index) {
-        revise(answer);
-      }
-      return reply(body, { result: answer });
-    },
-    {
-      editor,
-      classification: {
-        previousEdition: null,
-        currentOrNextEdition: {
-          classification: {
-            ...set({ eventType: term.slug }),
-            reuseFrom: {
-              editionKey: donor.editionKey,
-              reason: "Programme continuity",
-            },
-          },
-        },
-        checks: fixtureChecks([
-          "event.fields.description",
-          "event.fields.shortDescription",
-          "currentOrNextEdition.fields.classification",
-        ]),
-        unresolved: [],
-      },
-      links: {
-        event: { website: set(link), socials: {} },
-        currentOrNextEdition: {},
-        checks: fixtureChecks([
-          "event.fields.links.website",
-          "event.fields.links.socials.instagram",
-          "event.fields.links.socials.facebook",
-          "event.fields.links.socials.youtube",
-          "event.fields.links.socials.tiktok",
-          "event.fields.links.socials.x",
-          "event.fields.links.socials.other",
-          "currentOrNextEdition.fields.links.tickets",
-        ]),
-        unresolved: [],
-      },
-    },
-  );
-  return { ...model, saved: f.saved, editor, link };
-}
-
-async function runDateReturn(f: ReturnType<typeof dateReturnFixture>) {
-  const result = await f.run({
-    generateLocation: async (raw) => {
-      const input = JSON.parse(raw) as LocationInput;
-      const reply = fixtureLocationPlan(input);
-      if (reply.decision.status !== "ready") {
-        throw new Error("Missing Location");
-      }
-      const slot = reply.decision.currentOrNextEdition!;
-      slot.fields.venueName = {
-        action: "set",
-        value: "Donor venue",
-        reason: "Continuity",
-      };
-      slot.evidenceIds = ["s1-e1"];
-      slot.coordinates = { action: "reusePrevious", reason: "Continuity" };
-      return reply;
-    },
-  });
-  expect(result.errors).toEqual([]);
-  const saved = f.saved();
-  expect(saved.links).toContainEqual(expect.objectContaining({ url: f.link }));
-  const current = saved.editions.find(
-    ({ editionKey }) => editionKey === "2027",
-  );
-  return { result, current };
-}
-
-it("preserves an independent change when Editor rejects the Edition", async () => {
-  const f = dateReturnFixture(() => {
-    throw new Error("Rejected Edition must not be repaired");
-  }, [
-    {
-      path: "currentOrNextEdition.target",
-      decision: "reject",
-      note: "Wrong Edition.",
-    },
-  ]);
-  const { result, current } = await runDateReturn(f);
-  expect(current).toBeUndefined();
-  expect(result.repairs).toBeUndefined();
-  expect(f.requests).toHaveLength(1);
-});
-
-it("preserves an independent change and removes invalid reuse after a date repair", async () => {
-  const f = dateReturnFixture((answer) => {
-    answer.currentOrNextEdition!.fields.dates = set({
-      startsOn: "2027-06-01",
-      endsOn: "2027-06-03",
-      state: "confirmed",
-    });
-  });
-  const { result, current } = await runDateReturn(f);
-  expect(result.unresolved).toContainEqual({
-    message: `currentOrNextEdition.fields.dates: ${revisedDateQuestion.message}`,
-  });
-  expect(current).toMatchObject({
-    startsOn: "2027-06-01",
-    terms: [],
-    venueName: null,
-    latitude: null,
-    longitude: null,
-  });
-});
-
-it.each([
-  {
-    name: "invalid omission",
-    revise(answer: ReturnType<typeof fixtureTargets>) {
-      delete answer.currentOrNextEdition!.fields.dates;
-      answer.checks = answer.checks.filter((c) => c.check !== datesPath);
-      answer.unresolved = [
-        { field: "dates", message: "Dates are not confirmed." },
-      ];
-    },
-  },
-  {
-    name: "invalid dates",
-    revise(answer: ReturnType<typeof fixtureTargets>) {
-      answer.currentOrNextEdition!.fields.dates = set({
-        startsOn: "bad-date",
-        endsOn: "2027-07-03",
-        state: "confirmed",
-      });
-    },
-  },
-])(
-  "preserves an independent change after failed date repairs: $name",
-  async ({ revise }) => {
-    const f = dateReturnFixture(revise);
-    const { result, current } = await runDateReturn(f);
-    expect(current).toBeUndefined();
-    expect(f.requests).toHaveLength(4);
-    expect(f.editor).toHaveBeenCalledOnce();
-    expect(result.researchStatus).toBe("partial");
-    expect(result.repairs).toHaveLength(3);
-    expect(result.repairs?.at(-1)).toMatchObject({
-      path: datesPath,
-      decision: { decision: "reject" },
-    });
-  },
-);
-
-it("repairs dates and status together after a date return and reviews every revised group", async () => {
-  const f = fixture("Example Fest announces new dates for July 2027.");
-  const statusPath = "currentOrNextEdition.fields.scheduleStatus";
-  const reviews: string[][] = [];
-  const editor = editorReply((prompt, index) => {
-    reviews.push(prompt.reviewPaths.map(({ path }: { path: string }) => path));
-    return index
-      ? review(prompt)
-      : review(prompt, {
-          path: datesPath,
-          decision: "return",
-          note: "Check the date range.",
-        });
-  });
-  const { run, requests } = f.model(
-    "general",
-    (body, index, prompt) => {
-      const answer = fixtureTargets(f.event.id);
-      answer.currentOrNextEdition!.fields.scheduleStatus = set(
-        index > 1 ? "announced" : "scheduled",
-      );
-      if (index) {
-        answer.currentOrNextEdition!.fields.dates = {
-          action: "clear",
-          reason: "The organizer withdrew the dates.",
-          evidenceIds: ["s1-e1"],
-        };
-      }
-      if (index === 2) {
-        expect(
-          prompt.groups.map(({ path }: { path: string }) => path).sort(),
-        ).toEqual([datesPath, statusPath].sort());
-      }
-      return reply(body, { result: answer });
-    },
-    { editor },
-  );
-  const result = await run();
-  expect(result.errors).toEqual([]);
-  expect(requests).toHaveLength(3);
-  expect(reviews).toHaveLength(2);
-  expect(reviews[1].sort()).toEqual([datesPath, statusPath].sort());
-  expect(f.saved().editions[0]).toMatchObject({
-    startsOn: null,
-    endsOn: null,
-    scheduleStatus: "announced",
-  });
-  expect(
-    result.repairs?.filter(({ path }) => path === statusPath),
-  ).toHaveLength(1);
-});
-
-it.each(["verified", "unfinished"] as const)(
-  "completion uses the latest %s finding after a description return",
-  async (latest) => {
-    const f = fixture(
-      "Example Fest is a music festival with an outdoor programme.",
-    );
-    const path = "event.fields.description";
-    const editor = editorReply((prompt, index) =>
-      index
-        ? review(prompt)
-        : review(prompt, {
-            path,
-            decision: "return",
-            note: "Check the current format.",
-          }),
-    );
-    const { run } = f.model(
-      "classification",
-      (body, index) =>
-        reply(body, {
-          description: set("A festival with music in an outdoor setting."),
-          previousEdition: null,
-          currentOrNextEdition: {},
-          checks: fixtureChecks([
-            path,
-            "event.fields.shortDescription",
-            "currentOrNextEdition.fields.classification",
-          ]).map((c) =>
-            c.check === path
-              ? {
-                  ...c,
-                  finding: index
-                    ? latest
-                    : latest === "verified"
-                      ? "unfinished"
-                      : "verified",
-                }
-              : c,
-          ),
-          unresolved: (index ? latest === "unfinished" : latest === "verified")
-            ? [
-                {
-                  field: "description",
-                  message: "Current format remains uncertain.",
-                },
-              ]
-            : [],
-        }),
-      { editor },
-    );
-    const result = await run();
-    expect(result.errors).toEqual([]);
-    expect(result.unresolved.some((q) => q.field === path)).toBe(
-      latest === "unfinished",
-    );
-    expect(result.researchStatus).toBe(
-      latest === "verified" ? "success" : "partial",
-    );
-    expect(
-      result.scopeResults?.fields.find((field) => field.path === path)
-        ?.interpretation,
-    ).toBe(latest);
-  },
-);
-
-it("skips a new conference when General confirms it is online after an Editor return", async () => {
-  const f = fixture("Example Conf 2027 will run online. There is no venue.");
-  const path = "currentOrNextEdition.fields.attendanceMode";
-  const { deps, requests } = f.model(
-    "general",
-    (body, index, prompt) => {
-      const targets = fixtureTargets();
-      targets.observedEventName = "Example Conf";
-      targets.currentOrNextEdition!.fields = {
-        attendanceMode: set(index === 0 ? "hybrid" : "online_only"),
-      };
-      targets.checks = fixtureChecks(
-        index === 0 ? prompt.assignedChecks : [path],
-      );
-      return reply(body, { result: targets });
-    },
-    {
-      editor: editorReply((prompt, index) =>
-        index === 0
-          ? review(prompt, {
-              path,
-              decision: "return",
-              note: "Use the organizer's confirmed online-only mode.",
-            })
-          : review(prompt),
-      ),
-    },
-  );
-  const report = await runFixtureResearch(
-    {
-      mode: "add",
-      homeScope: "it",
-      input: "Example Conf https://example.org/",
-      actor: "test",
-      dryRun: false,
-    },
-    deps,
-  );
-  expect(report.errors).toEqual([]);
-  expect(requests.map(providerRole)).toEqual(["general", "general"]);
-  expect(report.repairs).toMatchObject([
-    { path, decision: { decision: "approve" } },
-  ]);
-  expect(report).toMatchObject({
-    outcome: "skipped",
+    outcome: "failed",
     operations: [],
     receipts: [],
+    changes: [],
   });
-  expect(
-    f.client
-      .prepare("SELECT COUNT(*) FROM events WHERE home_scope='it'")
-      .pluck()
-      .get(),
-  ).toBe(0);
+  expect(f.saved()).toEqual(before);
 });
+
+function omitCoverageScore() {
+  const specialistFetch = fetch;
+  const admission = `${ticketsPath}.offer-0.admission`;
+  vi.stubEnv("OPENROUTER_API_KEY", "fixture");
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).pathname !== "/api/alpha/decisions") {
+        return specialistFetch(input, init);
+      }
+      const { questions } = await request.json();
+      expect(Object.keys(questions)).toEqual(
+        expect.arrayContaining([admission, coverage]),
+      );
+      return Response.json({
+        model: decisionModel,
+        answers: { [admission]: { type: "noul", noul: 0 } },
+        usage: { input_tokens: 10, output_tokens: 1 },
+      });
+    },
+  );
+}
+
+it.each(["unavailable", "invalid", "incomplete"] as const)(
+  "stops before catalog writes when Decider is %s",
+  async (failure) => {
+    const { f, before, run, requests } = ticketCheck();
+    if (failure === "incomplete") {
+      omitCoverageScore();
+    }
+    let ticketChecks = 0;
+    const result = await run({
+      async scoreRoleDecisions(state, questions, options) {
+        const decision = approveDecisionQuestions(questions);
+        if (!(coverage in questions)) {
+          return decision;
+        }
+        ticketChecks++;
+        switch (failure) {
+          case "unavailable":
+            return { error: "OpenRouter returned HTTP 503" };
+          case "invalid":
+            decision.scores[coverage] = Number.NaN;
+            return decision;
+          case "incomplete":
+            return scoreDecisions(state, questions, options);
+        }
+      },
+    });
+    expect(ticketChecks).toBe(1);
+    expect(result).toMatchObject({
+      outcome: "failed",
+      errors: [
+        {
+          code: "model_failed",
+          stage: "validation",
+          message: expect.stringContaining(
+            failure === "incomplete"
+              ? `gave no valid answer for ${coverage}`
+              : ticketsPath,
+          ),
+        },
+      ],
+      operations: [],
+      receipts: [],
+      changes: [],
+    });
+    expect(result.repairs).toBeUndefined();
+    expect(requests).toHaveLength(1);
+    expect(f.saved()).toEqual(before);
+  },
+);

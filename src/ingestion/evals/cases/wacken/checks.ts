@@ -1,3 +1,4 @@
+import { check } from "../../checks";
 import { researchDidNotFail } from "../../research";
 import type { MainContext } from "../../main/context";
 import { fillConditions, savedEditions } from "../../main/context";
@@ -23,6 +24,15 @@ export function wacken(context: MainContext) {
     "https://ticketstore.wacken.com/de/wacken-open-air-2027/4-day-tickets?utm_source=website_wacken&utm_medium=referral&utm_campaign=woa_2027_ticket_button_20260802",
     "https://ticketstore.wacken.com/de/wacken-open-air-2027/4-day-tickets?utm_source=website_wacken&utm_medium=referral&utm_campaign=woa_2027_pre-sale_20260817",
     "https://ticketstore.wacken.com/de/wacken-open-air-2027/4-day-tickets?utm_source=website_wacken&utm_medium=referral&utm_campaign=woa_2027_aftermovie_20260823",
+  ];
+  const louder = { urls, amounts: [364, 366], currency: "EUR" };
+  const younger = { urls, amounts: [279, 281], currency: "EUR" };
+  const pit = { urls, amounts: [1399], currency: "EUR" };
+  const youngerAgeLimits = [
+    /\bunder[- ]26\b/i,
+    /\b(?:up to|through|at most) (?:and including )?(?:age )?25\b/i,
+    /\b(?:maximum age|age limit)[: ]+(?:is )?25\b/i,
+    /\b25(?: years(?: old)?)? (?:or|and) (?:under|younger)\b/i,
   ];
   return {
     // page.md and travel.md: four-day metal festival in Wacken, Germany.
@@ -76,9 +86,10 @@ export function wacken(context: MainContext) {
       }),
       classification(next, ["catalog:term:genre:metal", "validation:openair"]),
       // Offers may quote the displayed amount or its total with the stated fee.
+      // tickets.md: the 1049 EUR upgrade requires an existing admission ticket.
       ...offerChecks(
         next,
-        [{ urls, amounts: [364, 366, 279, 281, 1399, 1049], currency: "EUR" }],
+        [louder, younger, pit],
         // page.md lists the categories in order; aftermovie.md says the first three sold out.
         (offer) =>
           /^(loyalty|faster|harder)([ -]ticket)?$/i.test(offer.label.trim()) &&
@@ -89,6 +100,41 @@ export function wacken(context: MainContext) {
       ...context.conditions,
       ...researchDidNotFail(context.report),
       ...fillConditions(context),
+      check(
+        "next.offers.louder",
+        next?.priceDetails.some(
+          ({ amount, currency }) =>
+            currency === louder.currency &&
+            amount != null &&
+            louder.amounts.includes(amount),
+        ) === true,
+        "Include the 2027 Louder admission offer at EUR 364 or EUR 366 with the fee",
+      ),
+      check(
+        "next.offers.younger",
+        next?.priceDetails.some(
+          ({ amount, currency, label, terms }) =>
+            currency === younger.currency &&
+            amount != null &&
+            younger.amounts.includes(amount) &&
+            youngerAgeLimits.some((limit) =>
+              limit.test(`${label} ${terms ?? ""}`),
+            ),
+        ) === true,
+        "Include the 2027 Younger admission offer at EUR 279 or EUR 281 with the fee and state the age limit of 25",
+      ),
+      check(
+        "next.offers.pit-ticket",
+        next?.priceDetails.some(
+          ({ amount, currency, label }) =>
+            currency === pit.currency &&
+            amount != null &&
+            pit.amounts.includes(amount) &&
+            /\bpit\b/i.test(label) &&
+            !/\bupgrade\b/i.test(label),
+        ) === true,
+        "Include the standalone 2027 Pit Ticket at EUR 1399",
+      ),
     ],
   };
 }

@@ -1,14 +1,10 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
-import type { Targets } from "./roles/general/contracts";
+import type { ValidatedTargets } from "./roles/general/contracts";
 import type { CollectionOutput } from "./roles/research/contracts";
 import type { PlanDiagnostics } from "./stage";
 import type { RoleExecution } from "./roles/invoke";
 import type { FrozenCorpus } from "./evidence/contracts";
-import type {
-  PreparedProposals,
-  AcceptedProposals,
-  SpecialistOutputs,
-} from "./proposals";
+import type { AcceptedProposals, SpecialistOutputs } from "./proposals";
 import type { ReadyCatalogPlan } from "./catalog-plan";
 import type { StageResult } from "./stage";
 import {
@@ -20,10 +16,6 @@ import type { GeocodingClient } from "./tools/geocode/contracts";
 import type { applyCatalogItem } from "@/catalog/write/apply-operation";
 import type { ResearchContext } from "./research/context";
 import type { InputDuplicateMatch } from "./research/input-duplicate";
-import {
-  emptyEditorExecution,
-  type EditorExecution,
-} from "./roles/editor/execution";
 import type Database from "better-sqlite3";
 import type { DuckDBStore } from "@mastra/duckdb";
 import type { WorkflowStorage } from "./runtime/workflow-storage";
@@ -105,8 +97,9 @@ export type CatalogResearchResult = {
   /** Final model output before normalization. */
   modelResponse: ReportModelResponse;
   classificationResponse: ReportModelResponse;
+  /** Kept for historical report readers. */
   editorResponse: ReportModelResponse;
-  editorStatus: EditorExecution["status"];
+  editorStatus: "not_run" | "success" | "failed";
   repairs?: import("./repairs").RepairRecord[];
   editorPromptVersion: string;
   operations: CatalogOperation[];
@@ -154,6 +147,7 @@ export type CatalogResearchResult = {
 };
 
 export type ResearchDependencies = {
+  scoreRoleDecisions?: typeof import("./runtime/openrouter-decisions").scoreDecisions;
   generateRole?: import("./roles/invoke").GenerateRole;
   generateRoles?: Partial<
     Record<import("./roles/invoke").Role, import("./roles/invoke").GenerateRole>
@@ -190,11 +184,9 @@ export type IngestionData = {
   general: RoleExecution<import("./roles/general/contracts").GeneralOutput>;
   specialists: Partial<Record<keyof SpecialistOutputs, RoleExecution>>;
   corpus: FrozenCorpus | null;
-  prepared: StageResult<PreparedProposals> | null;
-  editor: EditorExecution;
+  prepared: StageResult<AcceptedProposals> | null;
   location: LocationExecution;
-  researchValidation: StageResult<Targets & PlanDiagnostics> | null;
-  editorValidation: StageResult<AcceptedProposals> | null;
+  researchValidation: StageResult<ValidatedTargets & PlanDiagnostics> | null;
   catalogPreparation: StageResult<ReadyCatalogPlan> | null;
   outcome: CatalogResearchResult["outcome"] | null;
   applied: ReturnType<typeof applyCatalogItem> | null;
@@ -227,10 +219,8 @@ export function createIngestionData(): IngestionData {
     specialists: {},
     corpus: null,
     prepared: null,
-    editor: emptyEditorExecution(),
     location: emptyLocationExecution(),
     researchValidation: null,
-    editorValidation: null,
     catalogPreparation: null,
     outcome: null,
     applied: null,

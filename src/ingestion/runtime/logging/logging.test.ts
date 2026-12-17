@@ -203,35 +203,6 @@ test("explicit model text shortening respects Unicode code points", () => {
   expect(shrinkText("abc", 2)).toBe("ab");
 });
 
-test.each([
-  ["rejected_editor", "editor_rejected"],
-  ["invalid_editor", "invalid_plan"],
-] as const)(
-  "%s logs rejection rather than a prepared plan",
-  async (scenario, code) => {
-    const file = database();
-    enable(file, true);
-    await runTraceFixture("success", false, scenario);
-    const rows = await readTraceRows(file);
-    expect(
-      rows.mastra_logs.find((row) => row.message === "Editorial plan rejected"),
-    ).toMatchObject({
-      level: "warn",
-      data: {
-        operationCount: 0,
-        validation: {
-          structural: "passed",
-          target: "passed",
-        },
-        errors: expect.arrayContaining([expect.objectContaining({ code })]),
-      },
-    });
-    expect(
-      rows.mastra_logs.some((row) => row.message === "Editorial plan prepared"),
-    ).toBe(false);
-  },
-);
-
 test("real research retains selected model/tool logs", async () => {
   const file = database();
   enable(file, true);
@@ -288,7 +259,12 @@ test("real research retains selected model/tool logs", async () => {
   expect(
     rows.mastra_logs.find((row) => row.message === "Research finished")?.data,
   ).toMatchObject({ durationMs: result.result.durationMs });
-  expect(result.result.budget.modelCalls).toBe(9);
+  const validationCalls = rows.mastra_ai_spans.filter(
+    (span) => span.name === "validate-role-output",
+  );
+  expect(result.result.budget.modelCalls).toBe(
+    result.requests + validationCalls.length,
+  );
   expect(result.result.schemaVersion).toBe(9);
   expect(
     rows.mastra_logs.some((row) => row.message === "Research finished"),

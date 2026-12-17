@@ -1,12 +1,13 @@
+import { selectionCheck } from "./general/contracts";
+import type { RepairRound } from "../repairs";
+import type { FailedChange } from "./failed-changes";
+import { generalSelectionRepairInstruction } from "./general/prompt";
+import { locationRepairInstruction } from "./location/prompt";
+import { ticketRepairContext } from "./tickets/prompt";
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { conferenceRules } from "./conference-rules";
 import type { CatalogResearchInput } from "../contracts";
-import {
-  scopeDefinition,
-  scopeGroups,
-  type GroupOwner,
-  type ProposalGroup,
-} from "../groups";
+import { scopeDefinition, scopeGroups, type ProposalGroup } from "../groups";
 import type { ResearchContext } from "../research/context";
 import type { EditionScopeField, EventScopeField } from "../scope";
 
@@ -24,7 +25,7 @@ const fieldRules: Record<NonLinkField, string> = {
   dates:
     "Assess the full programme date range, year and date certainty, not a news publication date.",
   scheduleStatus:
-    "Assess announcements, cancellations and postponements for this Edition.",
+    "Check the full date range, including saved dates, and any cancellation or postponement. A completed Edition with a confirmed range needs scheduled even when its dates stay unchanged.",
   year: "Assess the programme year for this Edition.",
   displayName: "Assess the official name of this Edition.",
   sizeEstimate:
@@ -32,7 +33,7 @@ const fieldRules: Record<NonLinkField, string> = {
   location:
     "Assess the festival country and place from relevant known and linked pages. Distinguish the festival site from an office, hotel or parking area. Detailed address and precise coordinates are optional.",
   classification:
-    "Assess programme, setting and continuity statements. Missing fresh genre names alone does not require another source.",
+    "Check the Event type first. Use an explicit type shared by several named Events for each of those Events. For example, two named festivals each have the festival type. Check programme, setting and continuity separately. Missing fresh genre names alone does not require another source.",
   tickets:
     "Assess admission prices, mandatory fees, pass duration and conditions from relevant known and linked pages. Exclude payment plans.",
 };
@@ -57,16 +58,24 @@ export function fieldAssignments(
   groups: readonly ProposalGroup[],
   homeScope?: HomeScope,
 ) {
-  return groups.map((group) => ({
-    key: group.path,
-    field: group.field,
-    target: group.target,
-    required: group.required ?? true,
-    rule: fieldRule(group.field, homeScope),
-    ...(group.instruction === undefined
-      ? {}
-      : { instruction: group.instruction }),
-  }));
+  return groups.flatMap((group) => {
+    const { field } = group;
+    if (field === "selection") {
+      return [];
+    }
+    return [
+      {
+        key: group.path,
+        field,
+        target: group.target,
+        required: group.required ?? true,
+        rule: fieldRule(field, homeScope),
+        ...(group.instruction === undefined
+          ? {}
+          : { instruction: group.instruction }),
+      },
+    ];
+  });
 }
 
 export function assignmentIdentity(
@@ -175,11 +184,6 @@ function permissionsForGroups(groups: readonly ProposalGroup[]) {
     ),
   };
 }
-export const selectionCheck = {
-  currentOrNextEdition: "currentAnnouncement",
-  previousEdition: "previousCompletedEdition",
-} as const;
-
 function selectionChecks(permissions: ReturnType<typeof permissionsForGroups>) {
   return (Object.keys(selectionCheck) as (keyof typeof selectionCheck)[])
     .filter((slot) => permissions[slot])
@@ -195,26 +199,64 @@ export function generalScopeAssignment(scope: CatalogResearchInput["scope"]) {
   const groups = scopeGroups(scope);
   const permissions = permissionsForGroups(groups);
   const generalGroups = groups.filter((group) => group.owner === "general");
-  const checks = [
-    ...identityAndSelectionChecks(permissions),
-    ...generalGroups.map((group) => group.path),
-  ];
-  return { generalGroups, permissions, checks };
+  return {
+    generalGroups,
+    permissions,
+    checks: identityAndSelectionChecks(permissions),
+  };
 }
 
-export function specialistChecks(
-  role: Exclude<GroupOwner, "location" | "general">,
-  assignments: readonly ProposalGroup[],
-): string[] {
-  const groups = assignments.filter(
-    (group): group is Exclude<ProposalGroup, { owner: "location" }> =>
-      group.owner === role,
-  );
-  if (role === "classification") {
-    // Classification lists Edition checks before the Event check.
-    groups.sort(
-      (a, b) => Number(a.target === "event") - Number(b.target === "event"),
+export function repairInput(
+  { owner, repairs, ctx }: RepairRound,
+  failed: ReadonlyMap<string, FailedChange>,
+) {
+  const instructions = [
+    "Use the normal role response format. Update only the requested decisions.",
+  ];
+  if (owner === "location") {
+    instructions.push(locationRepairInstruction);
+  } else {
+    instructions.push(
+      "To withdraw a field change, use keep and explain why in reason.",
     );
   }
-  return [...new Set(groups.map(({ check }) => check))];
+  if (repairs.some(({ group }) => group.field === "selection")) {
+    instructions.push(generalSelectionRepairInstruction);
+  }
+  if (owner === "classification") {
+    instructions.push(
+      "When a group includes approved term changes, include them in your response and correct only the disputed terms.",
+    );
+  }
+  const input = {
+    instructions: instructions.join(" "),
+    groups: repairs.map(
+      ({
+        group: { path, rawPath, required, instruction },
+        entry: { original, note },
+      }) => {
+        const approved = failed.get(path)?.retained;
+        return {
+          path,
+          field: rawPath,
+          required: required ?? true,
+          ...(instruction !== undefined && { instruction }),
+          original,
+          ...(approved ? { approved } : {}),
+          note,
+        };
+      },
+    ),
+  };
+  if (owner !== "tickets") {
+    return input;
+  }
+  return {
+    ...input,
+    ...ticketRepairContext(
+      ctx.currentDate,
+      ctx.corpus,
+      repairs.map(({ entry }) => entry.original),
+    ),
+  };
 }

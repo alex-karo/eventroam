@@ -1,7 +1,6 @@
 import { check } from "../../checks";
 import type { RegressionCaseDefinition } from "../../regression";
 import { researchDidNotFail } from "../../research";
-import { emptyLinksReply, emptyTicketsReply } from "../empty-replies";
 import { refreshInput, sourceReplay } from "../fixture";
 
 const eventId = "size-event";
@@ -15,9 +14,12 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
     origin: "synthetic",
     task: "Keep supported regular features and reject an invented promise",
     todayUtc: "2026-10-31",
-    input: refreshInput(eventId, "full"),
+    input: refreshInput(eventId, {
+      version: 1,
+      tasks: [{ target: "event", fields: ["description", "shortDescription"] }],
+    }),
     provenance: {
-      kind: "synthetic-editor-regression",
+      kind: "fixed-role-validation",
       note: "Uses the size-history page. Fixed proposals isolate review of regular activities and an unsupported free camping promise.",
     },
     initial: {
@@ -54,7 +56,7 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
     },
     sources: [sourceReplay(pageUrl, "2026-10-31T12:00:00Z", "page.md")],
     roleHandoff: {
-      schemaVersion: 7,
+      schemaVersion: 8,
       provenance:
         "Fixed review input from the size-history source. The short text adds a promise that the source does not make.",
       pages: [
@@ -93,25 +95,15 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
           reason:
             "The official page identifies the festival and its site in Portugal.",
           evidenceIds: ["s1-e1"],
-          previousEdition: {
-            editionKey: "historical",
-            reason: "The October programme took place on the saved dates.",
-            evidenceIds: ["s1-e2"],
-            fields: {},
-          },
-          currentOrNextEdition: {
-            editionKey: "unknown",
-            reason: "The official page confirms the November programme.",
-            evidenceIds: ["s1-e3"],
-            fields: {},
-          },
+          previousEdition: null,
+          currentOrNextEdition: null,
           checks: [],
           unresolved: [],
         },
-        tickets: emptyTicketsReply(),
         classification: {
           description: {
             action: "set",
+            finding: "verified",
             value:
               "This is an open-air music festival. It combines camping with participant-led workshops. There is dancing at night.",
             reason:
@@ -120,17 +112,16 @@ export const editorDescriptionContextCase: RegressionCaseDefinition = {
           },
           shortDescription: {
             action: "set",
+            finding: "verified",
             value:
               "An open-air music festival with free camping for every visitor.",
             reason: "The official page mentions camping in the programme.",
             evidenceIds: ["s1-e1", "s1-e4"],
           },
-          previousEdition: {},
-          currentOrNextEdition: {},
-          checks: [],
+          previousEdition: null,
+          currentOrNextEdition: null,
           unresolved: [],
         },
-        links: emptyLinksReply(),
       },
     },
   },

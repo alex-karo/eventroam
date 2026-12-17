@@ -1,5 +1,4 @@
 import { CLASSIFICATION_PROMPT_VERSION } from "./classification/prompt";
-import { EDITOR_PROMPT_VERSION } from "./editor/prompt";
 import { GENERAL_PROMPT_VERSION } from "./general/prompt";
 import { LINKS_PROMPT_VERSION } from "./links/prompt";
 import { READER_PROMPT_VERSION } from "./reader/prompt";
@@ -13,5 +12,4 @@ export const PROMPT_VERSIONS = {
   tickets: TICKETS_PROMPT_VERSION,
   classification: CLASSIFICATION_PROMPT_VERSION,
   links: LINKS_PROMPT_VERSION,
-  editor: EDITOR_PROMPT_VERSION,
 };

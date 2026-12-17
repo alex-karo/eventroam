@@ -3,8 +3,6 @@ import { PostHog } from "posthog-node";
 import type { CatalogOperation } from "@/catalog/operations/operation";
 import type { CatalogResearchInput } from "../../contracts";
 import type { Source } from "../../evidence/contracts";
-import type { ProposalGroup } from "../../groups";
-import type { ReviewDecision } from "../../roles/editor/contracts";
 
 export type StageMetrics = {
   ingestion_research_finished: {
@@ -26,23 +24,6 @@ export type StageMetrics = {
     evidence_count?: number;
     marked_utf16_units?: number;
     marked_percent?: number;
-  };
-  ingestion_editor_finished: {
-    status: "completed" | "rejected" | "failed" | "cancelled";
-    duration_ms: number;
-    review_calls: number;
-  };
-  ingestion_editor_group_reviewed: {
-    group: string;
-    owner: ProposalGroup["owner"];
-    target: ProposalGroup["target"];
-    first_proposed: boolean;
-    first_decision?: ReviewDecision["decision"];
-    validation_returns: number;
-    proposal_returns: number;
-    omission_returns: number;
-    final_result:
-      "approved" | "withdrawn" | "rejected" | "dropped" | "incomplete";
   };
   ingestion_catalog_write_finished: {
     outcome: "created" | "updated" | "published" | "unchanged" | "failed";

@@ -35,9 +35,7 @@ export type StageResult<T> =
   | { status: "continue"; value: T }
   | { status: "skip" | "reject"; diagnostics: PlanDiagnostics };
 
-export function stageDiagnostics<T extends PlanDiagnostics>(
-  result: StageResult<T>,
-): PlanDiagnostics {
+export function stageDiagnostics(result: StageResult<PlanDiagnostics>) {
   return result.status === "continue"
     ? diagnosticsOnly(result.value)
     : result.diagnostics;
@@ -69,8 +67,7 @@ export const initialDiagnostics = (): PlanDiagnostics => ({
 export function rejectProposal(
   diagnostics: PlanDiagnostics,
   message: string,
-  code:
-    "invalid_plan" | "editor_rejected" | "country_conflict" = "invalid_plan",
+  code: "invalid_plan" | "country_conflict" = "invalid_plan",
   url?: string,
 ): StageResult<never> {
   return {
@@ -81,7 +78,7 @@ export function rejectProposal(
         ...diagnostics.errors,
         {
           code,
-          stage: code === "editor_rejected" ? "editor" : "validation",
+          stage: "validation",
           message,
           ...(url ? { url } : {}),
         },

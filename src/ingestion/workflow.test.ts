@@ -1,7 +1,9 @@
+import { setPath } from "./groups";
 import {
   runFixtureResearch as executeResearch,
   fixtureDependencies,
-  fixtureChecks,
+  keep,
+  withAssignedKeeps,
   fixtureRoleGenerator,
   fixtureTargets,
   fixtureTool,
@@ -317,12 +319,14 @@ function dependencies() {
                 }),
               }
             : null;
-        return {
-          previousEdition: slot("previousEdition"),
-          currentOrNextEdition: slot("currentOrNextEdition"),
-          checks: fixtureChecks(prompt.assignedChecks),
-          unresolved: [],
-        };
+        return withAssignedKeeps(
+          {
+            previousEdition: slot("previousEdition"),
+            currentOrNextEdition: slot("currentOrNextEdition"),
+            unresolved: [],
+          },
+          prompt.assignment,
+        );
       },
     }),
     generateLocation: async (raw: string) => {
@@ -1386,23 +1390,23 @@ test.each([
           ]),
         );
       }
-      const reply = (await generate(role, prompt, call)) as {
-        checks: ReturnType<typeof fixtureChecks>;
-      };
-      const [check, ...otherChecks] = reply.checks;
+      const reply = await generate(role, prompt, call);
       const correct = validationFeedback && recover;
-      return {
-        ...reply,
-        checks: [
-          {
-            ...check,
-            finding: "unfinished",
-            evidenceIds: correct ? [] : ["s1-e999"],
-            sourceIds: [correct ? "s1" : "s999"],
-          },
-          ...otherChecks,
-        ],
+      const decision = {
+        ...keep(undefined, correct ? [] : ["s1-e999"]),
+        finding: "unfinished",
+        sourceIds: [correct ? "s1" : "s999"],
       };
+      setPath(
+        reply,
+        {
+          tickets: "currentOrNextEdition.tickets",
+          classification: "currentOrNextEdition.classification",
+          links: "event.website",
+        }[owner],
+        decision,
+      );
+      return reply;
     });
     const result = await runCatalogResearch(
       { ...input, dryRun: false },
@@ -1473,7 +1477,6 @@ test("a recoverable geocoding failure and Location question permit a ticket upda
               },
             }),
           },
-          checks: fixtureChecks(["currentOrNextEdition.fields.tickets"]),
           unresolved: [],
         }),
       },
@@ -1749,7 +1752,6 @@ test("the public runner accumulates research in native state without runtime res
     "location",
     "links",
     "assemble-proposals",
-    "review-proposals",
     "prepare-catalog-plan",
     "apply-catalog-item",
     "build-report",
@@ -1824,21 +1826,21 @@ test("the public runner accumulates research in native state without runtime res
     research: { status: "success" },
     report: { outcome: "published" },
   });
-  const { researchValidation, editorValidation, catalogPreparation } =
+  const { researchValidation, prepared, catalogPreparation } =
     engineResult.state.data;
   expect(researchValidation?.status).toBe("continue");
-  expect(editorValidation?.status).toBe("continue");
+  expect(prepared?.status).toBe("continue");
   expect(catalogPreparation?.status).toBe("continue");
   if (
     researchValidation?.status !== "continue" ||
-    editorValidation?.status !== "continue" ||
+    prepared?.status !== "continue" ||
     catalogPreparation?.status !== "continue"
   ) {
     throw new Error("Expected all preparation stages to pass");
   }
   expect(researchValidation.value).not.toHaveProperty("editorPlan");
   expect(researchValidation.value).not.toHaveProperty("operations");
-  expect(editorValidation.value).not.toHaveProperty("operations");
+  expect(prepared.value).not.toHaveProperty("operations");
   expect(catalogPreparation.value.operations).toEqual(result.operations);
   expect(engineResult.state.data.outcome).toBe(result.outcome);
   expect(engineResult.state.data.reads[0]).not.toHaveProperty("markdown");

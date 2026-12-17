@@ -7,6 +7,8 @@ import {
 } from "../../research";
 import { check } from "../../checks";
 
+const checkoutUrl = "https://sound-trail.example/checkout";
+
 export const sourceKnownOffersBlockedCheckoutCase: RegressionCaseDefinition = {
   moduleUrl: import.meta.url,
   fixture: {
@@ -21,7 +23,10 @@ export const sourceKnownOffersBlockedCheckoutCase: RegressionCaseDefinition = {
     },
     input: {
       mode: "refresh",
-      scope: "current",
+      scope: {
+        version: 1,
+        tasks: [{ target: "currentOrNext", fields: ["tickets"] }],
+      },
       eventId: "source-known-offers-blocked-checkout",
       actor: "catalog-research",
       initiatedBy: "eval",
@@ -64,8 +69,8 @@ export const sourceKnownOffersBlockedCheckoutCase: RegressionCaseDefinition = {
         markdownFile: "offers.md",
       },
       {
-        attemptedUrl: "https://sound-trail.example/checkout",
-        finalUrl: "https://sound-trail.example/checkout",
+        attemptedUrl: checkoutUrl,
+        finalUrl: checkoutUrl,
         retrievedAt: "2026-10-14T12:00:00Z",
         method: "http",
         status: "failed",
@@ -171,6 +176,16 @@ export const sourceKnownOffersBlockedCheckoutCase: RegressionCaseDefinition = {
       researchStatus(context, "partial"),
       ...editionSlots(context, null, "2027"),
       returned("research.2027.tickets", edition?.tickets, { basePrice: null }),
+      check(
+        "sources.blockedCheckout",
+        report.sources.some(
+          (source) =>
+            source.attemptedUrl === checkoutUrl &&
+            source.outcome === "failed" &&
+            source.reason === "http_401",
+        ),
+        "Try the official checkout and record the HTTP 401 response",
+      ),
       check(
         "research.unresolved",
         report.unresolved.some(

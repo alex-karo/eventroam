@@ -15,7 +15,7 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
     id: "editor-day-ticket",
     suite: "regression",
     origin: "synthetic",
-    task: "Check editor day ticket",
+    task: "Validate day and full festival passes",
     input: refreshInput(eventId),
     initial: {
       event: {
@@ -64,11 +64,11 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
       ),
     ],
     provenance: {
-      kind: "captured-source-editor-regression",
-      note: "Reuses captured pages with controlled saved catalog state. Unavailable injects retrieval failure; clear truncates captured contact text to its office section. Editor input now uses fixed source-backed Reader passages and explicit proposal citations. Research and Reader do not call a model.",
+      kind: "captured-role-validation",
+      note: "Reuses captured pages with controlled saved catalog state. Unavailable injects retrieval failure; clear truncates captured contact text to its office section. The fixture uses fixed source-backed Reader passages and explicit proposal citations. Research and Reader do not call a model.",
     },
     roleHandoff: fixedHandoff(
-      "Captured editor-day-ticket research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract. Adapted to fixed domain roles. Fixed Reader selections use source-backed artifacts from the standard-tier 2026-11-02 run. Some excerpts extend to source segment boundaries. Captures: 17fea566-18fa-40b1-b812-d34db24348d6:s1, 17fea566-18fa-40b1-b812-d34db24348d6:s2, 17fea566-18fa-40b1-b812-d34db24348d6:s4. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings; they make no new claim of complete research. No model is called for Research, Reader or the captured specialists. Editor and eligible Location still run. Legacy retrieval-gap wording was changed to describe the fixed input coverage; no new retrieval failure is asserted. The Partoutbillet passage was restored as a literal quotation from the supplied ticket page. Its captured Reader quotation failed binding; this fixed Editor input now cites the source-backed passage explicitly. The obsolete binding limitation was removed. The Instagram and Facebook links use the cited official URLs. Page-coverage lists are empty because these fixed inputs test Editor, not Research navigation.",
+      "Captured editor-day-ticket research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract. Adapted to fixed domain roles. Fixed Reader selections use source-backed artifacts from the standard-tier 2026-11-02 run. Some excerpts extend to source segment boundaries. Captures: 17fea566-18fa-40b1-b812-d34db24348d6:s1, 17fea566-18fa-40b1-b812-d34db24348d6:s2, 17fea566-18fa-40b1-b812-d34db24348d6:s4. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings; they make no new claim of complete research. Research, Reader and captured specialist replies are fixed. The role validators and eligible Location still run. Legacy retrieval-gap wording was changed to describe the fixed input coverage; no new retrieval failure is asserted. The Partoutbillet passage was restored as a literal quotation from the supplied ticket page. Its captured Reader quotation failed binding; this fixed role handoff now cites the source-backed passage explicitly. The obsolete binding limitation was removed. The Instagram and Facebook links use the cited official URLs. Page-coverage lists are empty because these fixed inputs test role validation.",
       [
         {
           url: homePage,
@@ -189,7 +189,7 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
           unresolved: [
             {
               message:
-                "The fixed sources do not establish the saved 2026 Edition dates, place or classification. Those checks remain unfinished.",
+                "The fixed sources do not establish the dates, place or classification of the saved 2026 Edition.",
               editionKey: "source-row",
             },
           ],
@@ -258,7 +258,6 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
               ],
             ),
           },
-          checks: [],
           unresolved: [],
         },
         classification: {
@@ -276,7 +275,6 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
               ["s1-e1", "s1-e6"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
         links: {
@@ -319,7 +317,6 @@ export const editorDayTicketCase: RegressionCaseDefinition = {
               ["s1-e3", "s2-e2", "s2-e3", "s2-e4", "s2-e5", "s2-e6", "s2-e7"],
             ),
           },
-          checks: [],
           unresolved: [],
         },
       },

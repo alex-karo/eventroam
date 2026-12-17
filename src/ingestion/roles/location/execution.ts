@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { supplementalEvidenceSchema } from "../../evidence/contracts";
 import { geocodingObservationSchema } from "../../tools/geocode/contracts";
 import { registeredPointSchema } from "./contracts";
 import { materializedLocationSchema } from "./validate";
@@ -9,6 +10,7 @@ export const locationExecutionSchema = z.strictObject({
     .strictObject({ text: z.string().nullable(), object: z.unknown() })
     .nullable(),
   responseFailed: z.literal(true).optional(),
+  supplementalEvidence: supplementalEvidenceSchema.optional(),
   observations: z.array(geocodingObservationSchema),
   points: z.array(registeredPointSchema),
   materialized: materializedLocationSchema.nullable(),
@@ -17,6 +19,8 @@ export const locationExecutionSchema = z.strictObject({
       code: z.enum([
         "location_rejected",
         "location_failed",
+        "model_failed",
+        "invalid_candidate",
         "limit_reached",
         "country_conflict",
       ]),

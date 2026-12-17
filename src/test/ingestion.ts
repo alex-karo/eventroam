@@ -1,9 +1,9 @@
 import { generalScopeAssignment } from "@/ingestion/roles/assignment";
+import { atPath, proposalGroup, setPath } from "@/ingestion/groups";
 import type { ScopeRequest } from "@/ingestion/scope";
 import { Mastra } from "@mastra/core/mastra";
 import { createWorkflowStorage } from "@/ingestion/runtime/workflow-storage";
 import { trackFixtureWorkflowStore } from "./workflow-stores";
-import type { ReviewDecision } from "@/ingestion/roles/editor/contracts";
 import { locationTextFields } from "@/ingestion/roles/location/contracts";
 import type { LocationInput } from "@/ingestion/roles/location/input";
 import type {
@@ -30,38 +30,89 @@ export function set<T>(
   reason = fixtureReason,
   evidenceIds = fixtureEvidence,
 ) {
-  return { action: "set" as const, value, reason, evidenceIds };
+  return {
+    action: "set" as const,
+    finding: "verified" as const,
+    value,
+    reason,
+    evidenceIds,
+  };
 }
 export function clear(reason = fixtureReason, evidenceIds = fixtureEvidence) {
-  return { action: "clear" as const, reason, evidenceIds };
+  return {
+    action: "clear" as const,
+    finding: "verified" as const,
+    reason,
+    evidenceIds,
+  };
+}
+export function keep(reason = fixtureReason, evidenceIds: string[] = []) {
+  return {
+    action: "keep" as const,
+    finding: "verified" as const,
+    reason,
+    evidenceIds,
+  };
+}
+
+export function withAssignedKeeps<T>(
+  answer: T,
+  assignment: readonly { key: string }[],
+): T {
+  for (const { key } of assignment) {
+    const group = proposalGroup(key);
+    if (!group || (group.target !== "event" && !atPath(answer, group.target))) {
+      continue;
+    }
+    if (!atPath(answer, group.rawPath)) {
+      setPath(answer, group.rawPath, keep());
+    }
+  }
+  return answer;
 }
 export function fixtureTargets(
   eventId: string | null = null,
   scope: ScopeRequest = "full",
+  assignment?: { fields: readonly { key: string }[]; checks: string[] },
 ): Targets {
-  return {
+  if (!assignment) {
+    const { generalGroups, checks } = generalScopeAssignment(scope);
+    assignment = {
+      fields: generalGroups.map(({ path }) => ({ key: path })),
+      checks,
+    };
+  }
+  const assignedFields = new Set(assignment.fields.map(({ key }) => key));
+  const answer: Targets = {
     decision: "targets",
     eventId,
     observedEventName: "Example Fest",
     reason: fixtureReason,
     evidenceIds: fixtureEvidence,
     previousEdition: null,
-    currentOrNextEdition: {
-      editionKey: "2027",
-      reason: fixtureReason,
-      evidenceIds: fixtureEvidence,
-      fields: {
-        year: set(2027),
-        dates: set({
-          startsOn: "2027-07-01",
-          endsOn: "2027-07-03",
-          state: "confirmed" as const,
-        }),
-      },
-    },
-    checks: fixtureChecks(generalScopeAssignment(scope).checks),
+    currentOrNextEdition: assignment.checks.includes("currentAnnouncement")
+      ? {
+          editionKey: "2027",
+          reason: fixtureReason,
+          evidenceIds: fixtureEvidence,
+          fields: {
+            ...(assignedFields.has("currentOrNextEdition.fields.year") && {
+              year: set(2027),
+            }),
+            ...(assignedFields.has("currentOrNextEdition.fields.dates") && {
+              dates: set({
+                startsOn: "2027-07-01",
+                endsOn: "2027-07-03",
+                state: "confirmed" as const,
+              }),
+            }),
+          },
+        }
+      : null,
+    checks: fixtureChecks(assignment.checks),
     unresolved: [],
   };
+  return withAssignedKeeps(answer, assignment.fields);
 }
 export function fixtureChecks(
   keys: string[],
@@ -85,36 +136,6 @@ export async function fixtureTool(
   };
   return tool.execute(args, {});
 }
-export function fixtureReview(
-  {
-    reviewPaths,
-    missingGroups = [],
-  }: { reviewPaths: { path: string }[]; missingGroups?: string[] },
-  ...overrides: ReviewDecision[]
-) {
-  const decisions: Record<
-    string,
-    Omit<ReviewDecision, "path">
-  > = Object.fromEntries(
-    reviewPaths.map(({ path }) => [
-      path,
-      { decision: "approve", note: "Explicit fixture review" },
-    ]),
-  );
-  const missingReturns = [];
-  for (const { path, decision, note } of overrides) {
-    if (missingGroups.includes(path)) {
-      missingReturns.push({ path, note });
-    } else {
-      decisions[path] = { decision, note };
-    }
-  }
-  return {
-    decisions,
-    ...(missingGroups.length ? { missingReturns } : {}),
-  };
-}
-
 export function wholeNumberedPage(page: string): SegmentSelection {
   const end = Number([...page.matchAll(/^(\d+)\|/gm)].at(-1)?.[1]);
   if (!end) {
@@ -161,33 +182,43 @@ export function fixtureRoleGenerator(
       };
     }
     if (role === "general") {
-      const result = fixtureTargets(data.assignment.identityContext.eventId);
+      const { identityContext, fields } = data.assignment;
+      const result = fixtureTargets(identityContext.eventId, undefined, {
+        fields,
+        checks: data.assignedChecks,
+      });
       result.observedEventName =
-        data.assignment.identityContext.requestedName ?? "Example Fest";
-      result.checks = fixtureChecks(data.assignedChecks);
+        identityContext.requestedName ?? result.observedEventName;
       return result;
     }
-    if (role === "editor") {
-      return fixtureReview(data);
-    }
-    const checks = fixtureChecks(data.assignedChecks ?? []);
     if (role === "tickets") {
-      return { currentOrNextEdition: {}, checks, unresolved: [] };
+      return withAssignedKeeps(
+        { currentOrNextEdition: {}, unresolved: [] },
+        data.assignment,
+      );
     }
     if (role === "classification") {
-      return {
-        previousEdition: data.targets?.previousEdition ? {} : null,
-        currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
-        checks,
-        unresolved: [],
-      };
+      const assigned = (slot: string) =>
+        data.assignment.some(
+          ({ target }: { target: string }) => target === slot,
+        );
+      return withAssignedKeeps(
+        {
+          previousEdition: assigned("previousEdition") ? {} : null,
+          currentOrNextEdition: assigned("currentOrNextEdition") ? {} : null,
+          unresolved: [],
+        },
+        data.assignment,
+      );
     }
-    return {
-      event: { socials: {} },
-      currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
-      checks,
-      unresolved: [],
-    };
+    return withAssignedKeeps(
+      {
+        event: { socials: {} },
+        currentOrNextEdition: data.targets?.currentOrNextEdition ? {} : null,
+        unresolved: [],
+      },
+      data.assignment,
+    );
   };
 }
 export function fixtureDescriptionRole(
@@ -232,10 +263,18 @@ export function fixtureLocationPlan(input: LocationInput): LocationOutput {
     },
   };
 }
+export const approveRoleDecisions: NonNullable<
+  ResearchDependencies["scoreRoleDecisions"]
+> = async (_state, questions) => ({
+  model: "fixture",
+  scores: Object.fromEntries(Object.keys(questions).map((key) => [key, 1])),
+});
+
 export function fixtureDependencies(
   responses: Parameters<typeof fixtureRoleGenerator>[0] = {},
 ) {
   return {
+    scoreRoleDecisions: approveRoleDecisions,
     generateRole: fixtureRoleGenerator(responses),
     generateLocation: generateFixtureLocation,
     readPage: (async (url, { budget }) => {
@@ -260,6 +299,7 @@ export async function runFixtureResearch(
     deps.workflowStorage ?? createWorkflowStorage({ path: ":memory:" });
   try {
     return await runCatalogResearch(input, {
+      scoreRoleDecisions: approveRoleDecisions,
       ...deps,
       workflowStorage: storage,
     });
@@ -271,7 +311,13 @@ export async function runFixtureResearch(
 }
 export const createFixtureIngestionWorkflow: typeof createCatalogIngestionWorkflow =
   (resolve, options) => {
-    const workflow = createCatalogIngestionWorkflow(resolve, options);
+    const workflow = createCatalogIngestionWorkflow(async (...args) => {
+      const resolved = await resolve(...args);
+      return {
+        ...resolved,
+        deps: { scoreRoleDecisions: approveRoleDecisions, ...resolved.deps },
+      };
+    }, options);
     const storage = createWorkflowStorage({
       path: ":memory:",
       onFailure: workflow.historyControl.recoverHistory,

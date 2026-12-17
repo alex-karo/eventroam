@@ -21,7 +21,10 @@ export const scheduleStatusMarcoCase: RegressionCaseDefinition = {
       kind: "captured-schedule-status-regression",
       note: "Source excerpts keep the original text from the production audit of 2026-11-14. Navigation and unrelated text are omitted. Saved catalog state and fixed Reader selections isolate schedule status. No live source fallback. Both source URLs are saved links so Research can inspect the excerpts without search.",
     },
-    input: refreshInput("event:3f7d7e45b34d4cdb70d1", "current"),
+    input: refreshInput("event:3f7d7e45b34d4cdb70d1", {
+      version: 1,
+      tasks: [{ target: "currentOrNext", fields: ["dates", "scheduleStatus"] }],
+    }),
     initial: {
       event: {
         id: "event:3f7d7e45b34d4cdb70d1",

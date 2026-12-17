@@ -8,7 +8,10 @@ import { createTestDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import { readResearchEvent } from "@/catalog/read/research";
 import {
+  approveRoleDecisions,
   fixtureChecks,
+  keep,
+  withAssignedKeeps,
   fixtureLocationPlan,
   fixtureDependencies,
   fixtureRoleGenerator,
@@ -151,10 +154,7 @@ test("normalization preserves instructions and order; shared selectors have stab
 function narrowFixture(
   scope: ScopeDefinition,
   replies: Partial<
-    Record<
-      "classification" | "links" | "general" | "editor" | "research",
-      GenerateRole
-    >
+    Record<"classification" | "links" | "general" | "research", GenerateRole>
   > = {},
 ) {
   const { client } = createTestDatabase();
@@ -181,7 +181,7 @@ function narrowFixture(
           .currentOrNextEdition
           ? { ...answer.currentOrNextEdition!, fields: {} }
           : null;
-        return answer;
+        return withAssignedKeeps(answer, data.assignment.fields);
       },
       ...replies,
     }),
@@ -221,18 +221,18 @@ function narrowFixture(
   };
 }
 
-test("description-only scope reaches Reader, Research, owner and Editor without Edition or other owners", async () => {
+test("description-only scope reaches Reader, Research, the assigned specialist without Edition or other owners", async () => {
   const f = narrowFixture(descriptionScope, {
-    classification: async (_role, prompt) => ({
+    classification: async () => ({
       description: set("Music and arts in an outdoor setting."),
       previousEdition: null,
       currentOrNextEdition: null,
-      checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
       unresolved: [],
     }),
   });
   const before = readResearchEvent(f.client, f.event.id)!;
-  const result = await f.run();
+  const scoreRoleDecisions = vi.fn(approveRoleDecisions);
+  const result = await f.run({ scoreRoleDecisions });
   expect(result.errors).toEqual([]);
   expect(result).toMatchObject({
     schemaVersion: 9,
@@ -260,14 +260,8 @@ test("description-only scope reaches Reader, Research, owner and Editor without 
     publicationState: before.publicationState,
   });
   const roles = f.generateRole.mock.calls.map(([role]) => role);
-  expect(roles).toEqual([
-    "reader",
-    "research",
-    "general",
-    "classification",
-    "editor",
-  ]);
-  for (const role of ["reader", "research", "classification", "editor"]) {
+  expect(roles).toEqual(["reader", "research", "general", "classification"]);
+  for (const role of ["reader", "research", "classification"]) {
     const input = JSON.parse(
       f.generateRole.mock.calls.find(([name]) => name === role)![1],
     );
@@ -278,6 +272,17 @@ test("description-only scope reaches Reader, Research, owner and Editor without 
   const owner = JSON.parse(
     f.generateRole.mock.calls.find(([role]) => role === "classification")![1],
   );
+  expect(scoreRoleDecisions).toHaveBeenCalledOnce();
+  const [[decisionInput, questions]] = scoreRoleDecisions.mock.calls;
+  expect(decisionInput.input).toContain(descriptionScope.tasks[0].instruction);
+  expect(Object.keys(questions)).toContain(
+    "event.fields.description.custom-instruction",
+  );
+  expect(
+    Object.keys(questions).every((key) =>
+      key.startsWith("event.fields.description."),
+    ),
+  ).toBe(true);
   expect(owner).not.toHaveProperty("vocabulary");
   expect(owner).not.toHaveProperty("targets");
   expect(owner).not.toHaveProperty("history");
@@ -295,10 +300,9 @@ test("ticket-link-only updates a saved Edition without Tickets or Location", asy
       tasks: [{ target: "currentOrNext", fields: ["links.tickets"] }],
     },
     {
-      links: async (_role, prompt) => ({
+      links: async () => ({
         event: { socials: {} },
         currentOrNextEdition: { tickets: set("https://example.org/tickets") },
-        checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
         unresolved: [],
       }),
     },
@@ -320,7 +324,6 @@ test("ticket-link-only updates a saved Edition without Tickets or Location", asy
     "research",
     "general",
     "links",
-    "editor",
   ]);
   expect(f.generateLocation).not.toHaveBeenCalled();
 });
@@ -337,10 +340,10 @@ test.each([
         tasks: [{ target: "event", fields: ["description"], required }],
       },
       {
-        classification: async (_role, prompt) => ({
+        classification: async () => ({
           previousEdition: null,
           currentOrNextEdition: null,
-          checks: fixtureChecks(JSON.parse(prompt).assignedChecks, finding),
+          description: { ...keep(), finding },
           unresolved: [],
         }),
       },
@@ -409,7 +412,7 @@ test("two selected slots call Location only for its assigned slot", async () => 
         evidenceIds: ["s1-e1"],
         fields: {},
       };
-      answer.currentOrNextEdition!.fields = {};
+      answer.currentOrNextEdition!.fields = { dates: keep() };
       answer.checks = fixtureChecks(JSON.parse(prompt).assignedChecks);
       return answer;
     },
@@ -576,8 +579,8 @@ test.each([
   { field: null, blocker: null, expected: "partial" },
   {
     field: "coordinates",
-    blocker: "A useful travel page could not be read.",
-    expected: "partial",
+    blocker: "The complete source does not name a precise point.",
+    expected: "success",
   },
 ])(
   "native Location question $field with blocker $blocker gives $expected",
@@ -594,7 +597,9 @@ test.each([
         return {
           ...base,
           checks: base.checks.map((c) =>
-            c.check.endsWith(".location") ? { ...c, blocker } : c,
+            c.check.endsWith(".location")
+              ? { ...c, blocker, blockerBasis: null }
+              : c,
           ),
         };
       },

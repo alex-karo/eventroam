@@ -95,6 +95,16 @@ export const sourceStaleLanguageOtherProgrammeCase: RegressionCaseDefinition = {
   evaluate(context) {
     const { report, changes } = context;
     return [
+      // snow-home.md identifies Student as one of two separate festivals.
+      check(
+        "catalog.edition.2027.terms.festival",
+        changes.edition(
+          { key: "2027" },
+          "terms",
+          (terms) => terms?.includes("validation:festival") === true,
+        ),
+        "Classify the 2027 Snow Meadow Student programme as a festival",
+      ),
       check(
         "catalog.edition.2027.links.set.1",
         changes.edition(

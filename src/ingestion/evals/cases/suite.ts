@@ -15,12 +15,12 @@ import { scopeCurrentReplacementCase } from "./scope-current-replacement/case";
 import { scopeCurrentAmbiguousCase } from "./scope-current-ambiguous/case";
 import { scopeFullHistoryCase } from "./scope-full-history/case";
 import { scopeFullUnfinishedHistoryCase } from "./scope-full-unfinished-history/case";
-import { editorWrongYearCase } from "./editor/wrong-year";
-import { editorDayTicketCase } from "./editor/day-ticket";
-import { editorClearCase } from "./editor/clear";
-import { editorUnavailableCase } from "./editor/unavailable";
-import { editorValidUpdateCase } from "./editor/valid-update";
-import { editorDescriptionContextCase } from "./size-history/editor";
+import { editorWrongYearCase } from "./validation/wrong-year";
+import { editorDayTicketCase } from "./validation/day-ticket";
+import { editorClearCase } from "./validation/clear";
+import { editorUnavailableCase } from "./validation/unavailable";
+import { editorValidUpdateCase } from "./validation/valid-update";
+import { editorDescriptionContextCase } from "./size-history/validation";
 import { sizeEvidenceCase } from "./size-evidence/case";
 import { sizeHistoricalAndUnknownCase } from "./size-history/case";
 import { descriptionAnnouncedMoveCase } from "./size-history/announced-move";
@@ -40,8 +40,8 @@ import { narrowCurrentNoncomparableCase } from "./narrow-current/noncomparable";
 import { narrowCurrentNoneCase } from "./narrow-current/none";
 import { narrowCurrentPartialTicketsCase } from "./narrow-current/partial-tickets";
 import { currentIdentityContradictionCase } from "./narrow-current/identity-conflict";
-import { editorRecoveredWebsiteCase } from "./editor/recovered-website";
-import { editorUnknownCurrencyCase } from "./editor/unknown-currency";
+import { editorRecoveredWebsiteCase } from "./validation/recovered-website";
+import { editorUnknownCurrencyCase } from "./validation/unknown-currency";
 import { locationCemeteryCase } from "./location/cemetery";
 import { locationBridgeCase } from "./location/bridge";
 import { locationCentralParkCase } from "./location/central-park";
@@ -57,8 +57,7 @@ import { locationDonorInheritanceCase } from "./location/donor-inheritance";
 import { locationOfficialVenuePointCase } from "./location/official-venue-point";
 import { searchConcretePlaceCase } from "./search-policy/concrete-place";
 import { searchWithheldPlaceCase } from "./search-policy/withheld-place";
-import { editorUncitedQualificationCase } from "./editor/uncited-qualification";
-import { jazzPipelineCase, jazzEditorCase } from "./schedule-status/jazz";
+import { jazzPipelineCase, jazzValidationCase } from "./schedule-status/jazz";
 import { scheduleStatusMarcoCase } from "./schedule-status/marco";
 import { scheduleStatusPostponedCase } from "./schedule-status/postponed";
 import { wackenAddCase } from "./wacken/add";
@@ -123,9 +122,8 @@ export const evalCases: readonly CaseDefinition[] = [
   locationOfficialVenuePointCase,
   searchConcretePlaceCase,
   searchWithheldPlaceCase,
-  editorUncitedQualificationCase,
   jazzPipelineCase,
-  jazzEditorCase,
+  jazzValidationCase,
   scheduleStatusMarcoCase,
   scheduleStatusPostponedCase,
   wackenAddCase,

@@ -59,6 +59,13 @@ export function roskilde(context: MainContext) {
         "https://www.roskilde-festival.dk/billetter",
       ]),
       basePrice(next, "DKK", [265000]),
+      fact(
+        "next.fullProgrammeOffer",
+        next?.priceDetails.some(
+          ({ amount, currency }) => amount === 2650 && currency === "DKK",
+        ) || undefined,
+        [true],
+      ),
     ],
     // Neither pages nor fixed geocoding responses state a region.
     correctness: [

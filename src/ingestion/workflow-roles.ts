@@ -1,9 +1,9 @@
+import { generalValidation, specialistValidation } from "./roles/validation";
 import { z } from "zod";
 import type { CatalogAttempt } from "./attempt";
 import type { IngestionData } from "./contracts";
 import { refreshScope } from "./roles/assignment";
 import { assignedGroups } from "./groups";
-import { repairDiagnostic } from "./repairs";
 import { editionEligibility } from "./research/guards";
 import { runClassification } from "./roles/classification/agent";
 import { runGeneral } from "./roles/general/agent";
@@ -33,20 +33,6 @@ function workflowRoleRuntime(
     deps: owned.deps,
     signal,
     tracing: owned.trace?.tracing,
-    capture: owned.repairs.capture,
-  };
-}
-
-export function workflowRoleOptions(
-  owned: CatalogAttempt,
-  data: IngestionData,
-  signal: AbortSignal,
-): RoleOptions {
-  return {
-    ...workflowRoleRuntime(owned, signal),
-    input: owned.input,
-    context: data.context!,
-    corpus: data.corpus!,
   };
 }
 
@@ -58,38 +44,28 @@ export async function selectGeneralTargets(
   if (data.outcome === "failed") {
     return null;
   }
-  const options = workflowRoleOptions(owned, data, signal);
+  const options: RoleOptions = {
+    ...workflowRoleRuntime(owned, signal),
+    input: owned.input,
+    context: data.context!,
+    corpus: data.corpus!,
+  };
   const { input, context, corpus } = options;
-  const savedEvent = context.catalog.at(0);
-  data.general = await owned.track(runGeneral(options));
-  try {
-    const result = await owned.track(
-      owned.repairs.general(
-        {
-          corpus,
-          currentDate: context.currentDate,
-          terms: context.terms,
-          input,
-          savedEvent,
-        },
-        signal,
-      ),
-    );
-    if (result?.revisedOutput) {
-      data.general = {
-        ...data.general,
-        ...(data.general.status === "failed" && { responseFailed: true }),
-        status: "success",
-        output: result.revisedOutput,
-        errors: [],
-      };
-    }
-    data.researchValidation = result?.targets ?? null;
-  } catch (error) {
-    data.errors.push(repairDiagnostic(error));
-    data.outcome = "failed";
-    return data.general;
-  }
+  const validationContext = {
+    corpus,
+    currentDate: context.currentDate,
+    terms: context.terms,
+    input,
+    savedEvent: context.catalog.at(0),
+  };
+  const validation = generalValidation(owned.repairs, validationContext);
+  data.general = await owned.track(
+    runGeneral({
+      ...options,
+      validation,
+    }),
+  );
+  data.researchValidation = validation.targets;
   if (!data.researchValidation) {
     data.errors.push(...data.general.errors);
     data.outcome = "failed";
@@ -174,16 +150,7 @@ const specialistRunners = {
       corpus: selection.corpus,
       currentDate: selection.currentDate,
     }),
-  classification: (options, selection) =>
-    runClassification(options, {
-      targets: selection.targets,
-      savedEvent: selection.savedEvent,
-      savedEditions: selection.savedEditions,
-      groups: selection.groups,
-      corpus: selection.corpus,
-      currentDate: selection.currentDate,
-      terms: selection.terms,
-    }),
+  classification: runClassification,
   links: (options, selection) =>
     runLinks(options, {
       targets: selection.targets,
@@ -223,7 +190,16 @@ export async function runSpecialistBranch(
   }
   try {
     const execution = await owned.track<RoleExecution>(
-      specialistRunners[role](workflowRoleRuntime(owned, signal), selection),
+      specialistRunners[role](
+        {
+          ...workflowRoleRuntime(owned, signal),
+          validation: specialistValidation(owned.repairs, role, {
+            ...selection,
+            input: owned.input,
+          }),
+        },
+        selection,
+      ),
     );
     specialistBranchJson.parse(execution);
     return execution;
@@ -254,21 +230,16 @@ export async function runLocationBranch(
   try {
     const execution = await owned.track(
       resolveLocation(
-        buildLocationInput({
-          homeScope: owned.input.homeScope,
-          targets: selection.targets,
-          corpus: selection.corpus,
-          currentDate: selection.currentDate,
-          groups: selection.groups,
-          savedEditions: selection.savedEditions,
-          savedEvent: selection.savedEvent,
-        }),
+        buildLocationInput({ ...selection, homeScope: owned.input.homeScope }),
         owned.budget,
         owned.config,
-        owned.deps,
+        { ...owned.deps, savedCorpus: selection.corpus },
         owned.trace?.tracing,
         signal,
-        owned.repairs.captureLocation,
+        specialistValidation(owned.repairs, "location", {
+          ...selection,
+          input: owned.input,
+        }),
       ),
     );
     specialistBranchJson.parse(execution);

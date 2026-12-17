@@ -56,14 +56,19 @@ export function providerPrompt(
     role: string;
     content: string | { text?: string }[];
   }[];
-  const content = messages.findLast(
-    (message) => message.role === "user",
-  )!.content;
-  return JSON.parse(
-    typeof content === "string"
-      ? content
-      : content.map((part) => part.text ?? "").join(""),
-  );
+  for (const { role, content } of messages.toReversed()) {
+    if (role !== "user") {
+      continue;
+    }
+    const text =
+      typeof content === "string"
+        ? content
+        : content.map((part) => part.text ?? "").join("");
+    if (text.startsWith("{")) {
+      return JSON.parse(text);
+    }
+  }
+  throw new Error("Missing JSON user prompt");
 }
 export function providerRole(body: ObjectValue) {
   const fields = (
@@ -81,9 +86,6 @@ export function providerRole(body: ObjectValue) {
   if (fields.decision) {
     return "location";
   }
-  if (fields.decisions) {
-    return "editor";
-  }
   if (fields.event) {
     return "links";
   }
@@ -94,7 +96,7 @@ export function providerRole(body: ObjectValue) {
 }
 
 /** Fill optional transport slots with null, as required by strict provider schemas. */
-export function modelWireFixture(value: unknown, schema: ObjectValue): unknown {
+function modelWireFixture(value: unknown, schema: ObjectValue): unknown {
   if (value == null) {
     return value;
   }
@@ -143,6 +145,11 @@ export function modelWireFixture(value: unknown, schema: ObjectValue): unknown {
     ),
   );
 }
+export function providerAnswer(value: unknown, schema: ObjectValue) {
+  const fields = schema.properties as ObjectValue;
+  return modelWireFixture(fields.result ? { result: value } : value, schema);
+}
+
 /** Encode a direct role answer for the offline HTTP provider. */
 export async function fixtureRoleForProvider(
   body: ObjectValue,
@@ -170,8 +177,5 @@ export async function fixtureRoleForProvider(
   const schema = (
     body.response_format as { json_schema: { schema: ObjectValue } }
   ).json_schema.schema;
-  return modelWireFixture(
-    role === "general" ? { result: answer } : answer,
-    schema,
-  ) as ObjectValue;
+  return providerAnswer(answer, schema) as ObjectValue;
 }

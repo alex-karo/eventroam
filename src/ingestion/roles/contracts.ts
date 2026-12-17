@@ -17,10 +17,17 @@ export const reasonSchema = z
     "Explain the decision in 1-3 short sentences, normally under 2000 characters.",
   );
 export const supportSchema = z.array(z.string().min(1)).max(100);
+const finding = z.enum(["verified", "unfinished"]);
 export const changeSupport = {
+  finding,
+  sourceIds: supportSchema.optional(),
   reason: reasonSchema,
   evidenceIds: supportSchema,
 };
+export const keepChange = z.strictObject({
+  action: z.literal("keep"),
+  ...changeSupport,
+});
 const setChange = <T extends z.ZodType>(value: T) =>
   z.strictObject({ action: z.literal("set"), value, ...changeSupport });
 const clearChange = z.strictObject({
@@ -30,30 +37,32 @@ const clearChange = z.strictObject({
 export function change<T extends z.ZodType>(
   value: T,
   clearable: false,
-): ReturnType<typeof setChange<T>>;
+): z.ZodUnion<[ReturnType<typeof setChange<T>>, typeof keepChange]>;
 export function change<T extends z.ZodType>(
   value: T,
   clearable?: true,
-): z.ZodUnion<[ReturnType<typeof setChange<T>>, typeof clearChange]>;
+): z.ZodUnion<
+  [ReturnType<typeof setChange<T>>, typeof clearChange, typeof keepChange]
+>;
 export function change<T extends z.ZodType>(value: T, clearable = true) {
   const set = setChange(value);
-  return clearable ? z.union([set, clearChange]) : set;
+  return clearable
+    ? z.union([set, clearChange, keepChange])
+    : z.union([set, keepChange]);
 }
 export const checkFindingSchema = z.strictObject({
   check: z.string().min(1).max(100),
-  finding: z
-    .enum(["verified", "unfinished"])
-    .describe(
-      "Verified means interpretation of the supplied evidence is settled, including an unchanged or unknown value when no change is supported. Unfinished needs a concrete unresolved conflict or candidate applicability. Source acquisition limits are recorded separately.",
-    ),
+  finding,
   explanation: reasonSchema.describe(
     "State the check result in one short sentence. Add detail only for a conflict or a required next action. Do not repeat proposal reasons or list missing optional facts.",
   ),
   evidenceIds: supportSchema,
   sourceIds: z.array(z.string()).max(100),
 });
-export const checksSchema = z.array(checkFindingSchema).max(40);
 export type CheckFinding = z.infer<typeof checkFindingSchema>;
+export const globalQuestionsSchema = z
+  .array(researchQuestionSchema.pick({ message: true }))
+  .max(30);
 export const questionsSchema = z.array(researchQuestionSchema).max(30);
 
 export function assignedChecksSchema(keys: readonly string[]) {

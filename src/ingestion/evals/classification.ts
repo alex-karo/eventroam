@@ -218,7 +218,7 @@ export async function scoreClassification(
   const proposal = output?.currentOrNextEdition?.classification;
   const classification = checkClassificationTerms(
     fixture,
-    proposal?.value,
+    proposal?.action === "set" ? proposal.value : undefined,
     terms,
   );
   const { description, shortDescription } = output ?? {};
@@ -235,7 +235,8 @@ export async function scoreClassification(
     "citationRequirement" in fixture ? fixture.citationRequirement : undefined;
   if (
     citationRequirement &&
-    proposal?.value.includes(citationRequirement.termId)
+    proposal?.action === "set" &&
+    proposal.value.includes(citationRequirement.termId)
   ) {
     const cited = evidence.filter(({ id }) =>
       proposal.evidenceIds.includes(id),

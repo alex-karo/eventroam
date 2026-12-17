@@ -1,6 +1,11 @@
 import { catalogEditApproval } from "../../../mastra/catalog-assistant/edit-approval";
 import { fixtureRoleForProvider } from "../../ingestion-provider";
-import { fixtureDescriptionRole, fixtureTargets, set } from "../../ingestion";
+import {
+  approveRoleDecisions,
+  fixtureDescriptionRole,
+  fixtureTargets,
+  set,
+} from "../../ingestion";
 import Database from "better-sqlite3";
 import { createCatalogAssistant } from "../../../mastra/catalog-assistant";
 import { createAssistantLogging } from "../../../mastra/catalog-assistant/logging";
@@ -140,6 +145,7 @@ export async function createFixtureMastra() {
         deps: {
           client,
           observabilityStore,
+          scoreRoleDecisions: approveRoleDecisions,
           config: {
             apiKey: "fixture-api-key",
             model: "fixture/offline-model",

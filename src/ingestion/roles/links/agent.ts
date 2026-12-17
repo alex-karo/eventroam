@@ -1,7 +1,7 @@
 import { evidencePacket } from "../../evidence/contracts";
-import { fieldAssignments, specialistChecks } from "../assignment";
-import { roleEvidenceTopics, assignedChecksSchema } from "../contracts";
-import { invokeRole } from "../invoke";
+import { fieldAssignments } from "../assignment";
+import { roleEvidenceTopics } from "../contracts";
+import { invokeSpecialist } from "../invoke";
 import { z } from "zod";
 import {
   editionChronology,
@@ -45,7 +45,7 @@ export function runLinks(
     ) as Record<keyof typeof event.shape.socials.shape, true>,
   );
   const permissions = { fields: assigned.map((g) => g.path) };
-  return invokeRole({
+  return invokeSpecialist({
     ...roleInvocationOptions(options, "links"),
     referenceCorpus: corpus,
     role: "links",
@@ -53,7 +53,6 @@ export function runLinks(
     instructions: linksInstructions,
     input: {
       assignment: fieldAssignments(assigned, options.homeScope),
-      assignedChecks: specialistChecks("links", groups),
       targets: targetContext(targets, savedEditions, currentDate, (saved) => ({
         ...editionChronology(saved),
         links: saved.links,
@@ -65,7 +64,6 @@ export function runLinks(
       }),
     },
     schema: linksOutputSchema.extend({
-      checks: assignedChecksSchema(specialistChecks("links", groups)),
       event: has("links.website")
         ? event.extend({ socials })
         : event.omit({ website: true }).extend({ socials }),

@@ -1,6 +1,6 @@
 import { createWorkflowStorage } from "../ingestion/runtime/workflow-storage";
 import {
-  runFixtureResearch,
+  approveRoleDecisions,
   fixtureRoleGenerator,
   fixtureTargets,
   set,
@@ -30,8 +30,6 @@ export type TraceFixtureScenario =
   | "mistaken"
   | "recovered"
   | "invalid"
-  | "invalid_editor"
-  | "rejected_editor"
   | "invalid_dates"
   | "dates"
   | "unchanged"
@@ -150,13 +148,12 @@ export async function runTraceFixture(
         ...general,
         checks: fixtureChecks(
           prompt.assignedChecks,
-          ["partial", "rejected_editor"].includes(scenario)
-            ? "unfinished"
-            : "verified",
+          scenario === "partial" ? "unfinished" : "verified",
         ),
-        unresolved: ["partial", "rejected_editor"].includes(scenario)
-          ? [{ message: "Current edition blocked" }]
-          : [],
+        unresolved:
+          scenario === "partial"
+            ? [{ message: "Current edition blocked" }]
+            : [],
       };
     },
     reader: async (_role: unknown, raw: string) => {
@@ -201,10 +198,7 @@ export async function runTraceFixture(
       researchRequests += 1;
     }
     const toolCall = role === "research" && researchRequests === 1;
-    const candidate =
-      role === "editor" && scenario === "invalid_editor"
-        ? { decisions: [], event: { target: { eventId: "other-event" } } }
-        : await fixtureRoleForProvider(body, responses);
+    const candidate = await fixtureRoleForProvider(body, responses);
     if (role === "research" && researchRequests === 2 && ending === "http") {
       return Response.json(
         { error: { message: TRACE_TRANSPORT } },
@@ -244,9 +238,7 @@ export async function runTraceFixture(
                 }
               : {
                   role: "assistant",
-                  content: JSON.stringify(
-                    rejectedEditorFixture(candidate, role, scenario),
-                  ),
+                  content: JSON.stringify(candidate),
                 },
             finish_reason: toolCall ? "tool_calls" : "stop",
           },
@@ -273,7 +265,7 @@ export async function runTraceFixture(
   };
   const workflowStorage = createWorkflowStorage({ path: ":memory:" });
   try {
-    const result = await (injected ? runFixtureResearch : runCatalogResearch)(
+    const result = await runCatalogResearch(
       {
         mode: scenario === "skipped" ? "add" : "refresh",
         ...(scenario === "skipped"
@@ -286,6 +278,7 @@ export async function runTraceFixture(
       {
         client,
         workflowStorage,
+        scoreRoleDecisions: approveRoleDecisions,
         config,
         experimentId: modelText.experimentId,
         readPage: async (url, { budget }) => {
@@ -426,26 +419,6 @@ function fixtureCost(
     selected = request === 0 ? 0 : stepCosts[request - 1];
   }
   return selected == null ? {} : { cost: selected };
-}
-
-function rejectedEditorFixture(
-  candidate: Record<string, unknown>,
-  role: string,
-  scenario: TraceFixtureScenario,
-) {
-  if (role !== "editor" || scenario !== "rejected_editor") {
-    return candidate;
-  }
-  return {
-    ...candidate,
-    decisions: {
-      ...(candidate.decisions as Record<string, unknown>),
-      item: {
-        decision: "reject",
-        note: "Research concerns a different same-name festival",
-      },
-    },
-  };
 }
 
 function fixtureAgentSteps(scenario: TraceFixtureScenario) {

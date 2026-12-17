@@ -6,10 +6,11 @@ import { syncTaxonomy } from "@/catalog/write/sync-taxonomy";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import {
+  approveRoleDecisions,
   fixtureChecks,
+  withAssignedKeeps,
   fixtureDependencies,
   fixtureLocationPlan,
-  fixtureReview,
   fixtureTargets,
   runFixtureResearch,
   set,
@@ -43,6 +44,7 @@ function generalWith(
     targets.observedEventName = "Example Conf";
     targets.checks = fixtureChecks(assignedChecks);
     targets.currentOrNextEdition!.fields = fields;
+    withAssignedKeeps(targets, assignment.fields);
     return targets;
   };
 }
@@ -111,12 +113,15 @@ test("a reclaimed IT add job ignores a festival homonym and keeps its catalog an
           attendanceMode: set("hybrid"),
           languages: set(["en"]),
         }),
-        links: async (_role: string, prompt: string) => ({
-          event: { website: set("https://example.org/"), socials: {} },
-          currentOrNextEdition: {},
-          checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
-          unresolved: [],
-        }),
+        links: async (_role: string, prompt: string) =>
+          withAssignedKeeps(
+            {
+              event: { website: set("https://example.org/"), socials: {} },
+              currentOrNextEdition: {},
+              unresolved: [],
+            },
+            JSON.parse(prompt).assignment,
+          ),
       }),
     },
   );
@@ -237,18 +242,12 @@ const updatedAdmission = [
 
 test.each([
   {
-    name: "conditions without a price rejected by Editor",
+    name: "conditions without a price rejected by Decider",
     variants: [{ label: "Group pass", terms: "Buy at least 3 tickets." }],
     basePrice: null,
     expected: { priceKind: "exact", priceDetails: [savedAdmission] },
     replaces: false,
-    review: [
-      {
-        path: ticketsPath,
-        decision: "reject" as const,
-        note: "The source gives a group condition without a price.",
-      },
-    ],
+    invalid: "admission:",
   },
   {
     name: "a structured amount without a currency",
@@ -299,7 +298,7 @@ test.each([
   },
 ])(
   "conference ticket update with $name",
-  async ({ variants, basePrice, expected, replaces, invalid, review = [] }) => {
+  async ({ variants, basePrice, expected, replaces, invalid }) => {
     const { client } = testDatabase();
     const fx = testFixtures(client);
     const event = fx.event({ homeScope: "it", canonicalName: "Example Conf" });
@@ -314,6 +313,10 @@ test.each([
       priceCoverage: "full_programme",
       priceDetails: [savedAdmission],
     });
+    const tickets = vi.fn<GenerateRole>(async () => ({
+      currentOrNextEdition: { tickets: set({ variants, basePrice }) },
+      unresolved: [],
+    }));
     const report = await runFixtureResearch(
       {
         mode: "refresh",
@@ -326,21 +329,29 @@ test.each([
         client,
         ...dependencies({
           general: generalWith({}),
-          tickets: async (_role: string, prompt: string) => ({
-            currentOrNextEdition: { tickets: set({ variants, basePrice }) },
-            checks: fixtureChecks(JSON.parse(prompt).assignedChecks),
-            unresolved: [],
-          }),
-          editor: async (_role: string, prompt: string) =>
-            fixtureReview(JSON.parse(prompt), ...review),
+          tickets,
         }),
+        scoreRoleDecisions: async (state, questions, opts) => {
+          const result = await approveRoleDecisions(state, questions, opts);
+          const admission = `${ticketsPath}.offer-0.admission`;
+          if (
+            "scores" in result &&
+            invalid === "admission:" &&
+            questions[admission]
+          ) {
+            result.scores[admission] = 0;
+          }
+          return result;
+        },
       },
     );
+    expect(tickets).toHaveBeenCalledOnce();
     if (invalid) {
       expect(report.repairs).toContainEqual(
         expect.objectContaining({
           path: ticketsPath,
           trigger: "validation",
+          returned: false,
           note: expect.stringContaining(invalid),
         }),
       );
@@ -422,23 +433,18 @@ test("classification reports an unlisted track, then resolves the synced term an
     true,
   );
   const classification: GenerateRole = async (_role, prompt) => {
-    const { vocabulary, assignedChecks } = JSON.parse(prompt);
+    const { vocabulary } = JSON.parse(prompt);
     const known = vocabulary.technologies.some(
       (term: { slug: string }) => term.slug === "kubernetes",
     );
-    const checks = fixtureChecks(assignedChecks);
-    if (!known) {
-      Object.assign(checks[0], {
-        explanation: "Kubernetes has no vocabulary term.",
-        evidenceIds: ["s1-e1"],
-      });
-    }
     return {
       previousEdition: null,
       currentOrNextEdition: {
-        classification: set({ technologies: known ? ["C#", "K8s"] : ["C#"] }),
+        classification: set(
+          { technologies: known ? ["C#", "K8s"] : ["C#"] },
+          known ? undefined : "Kubernetes has no vocabulary term.",
+        ),
       },
-      checks,
       unresolved: [],
     };
   };
@@ -508,7 +514,10 @@ test("an Edition can move from Spain to Portugal and publish with no attendance 
     {
       client,
       ...dependencies({
-        general: generalWith(fixtureTargets().currentOrNextEdition!.fields),
+        general: generalWith(
+          fixtureTargets(null, currentFields("year", "dates"))
+            .currentOrNextEdition!.fields,
+        ),
       }),
       geocodingClient,
       generateLocation: async (prompt, ctx) => {

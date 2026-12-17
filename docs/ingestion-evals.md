@@ -14,16 +14,17 @@ Evals measure catalog quality and protect specific workflow behavior. They use f
 
 `pnpm run catalog:eval --help` lists options. The default runs each main case once. Main runs the complete ingestion flow in a fresh in-memory catalog. Workflow regressions use dry runs. Isolated Location, Reader, and Classification cases use fixed inputs. Pages, searches, date, taxonomy, and geocoding come from fixed fixtures. Only model calls use the network and can incur charges. Run the model-backed cases through the CLI. CI runs automated tests and excludes eval sources and the eval CLI from application coverage.
 
-Set `OPENROUTER_API_KEY` for the default agent model. The Classification group and `--all` also need this key for the separate description scorer, even when another provider runs the agents. With another agent provider, main runs can use the key to include description format scores.
+Set `OPENROUTER_API_KEY` for the default agent model and for [role validation](ingestion-process.md#validate-the-proposal) in workflow cases. Workflow validation uses that key even when the agents use another provider. The isolated Classification group also needs it for the separate description format scorer.
 
 If the eval records logs or traces, check the [DuckDB prerequisites](#usage-and-storage-failures) before you run it.
 
 ```sh
 pnpm run catalog:eval
 pnpm run catalog:eval --all
+pnpm run catalog:eval --all --serial
 pnpm run catalog:eval --group regression/pipeline
 pnpm run catalog:eval --case wacken-add
-pnpm run catalog:eval --editor-only
+pnpm run catalog:eval --group regression/validation
 pnpm run catalog:eval --location-only
 pnpm run catalog:eval --group regression/reader
 pnpm run catalog:eval --group regression/classification
@@ -38,16 +39,16 @@ Cases form six separate experiment groups. Use CLI help for the current selectio
 | --- | --- |
 | `main/pipeline` | Catalog quality and scenario success |
 | `regression/pipeline` | Targeted workflow behavior |
-| `regression/editor` | Editor review of fixed handoffs with optional live Location |
+| `regression/validation` | Role validation of fixed handoffs with optional live Location |
 | `regression/location` | Direct Location execution |
 | `regression/reader` | Full-page extraction, literal binding and evidence context |
 | `regression/classification` | Direct Edition classification and both festival descriptions |
 
-Use repeated `--group GROUP` or `--case ID` flags for a selection. A case selection without a mode flag can span groups. Use one of `--all`, `--group`, `--editor-only`, or `--location-only`; an incompatible case selection fails before provider setup. `--repeat N` accepts 1–20 and applies equally to all selected cases. Location retains separate completion, correction, and preservation summaries. Its positive cases require the declared changes; keep-only output cannot pass them. The provider adapter tests cover raw Geoapify parsing; eval fixtures cover normalized client responses.
+Use repeated `--group GROUP` or `--case ID` flags for a selection. A case selection without a mode flag can span groups. Use one of `--all`, `--group`, or `--location-only`; an incompatible case selection fails before provider setup. `--repeat N` accepts 1–20 and applies equally to all selected cases. `--serial` runs one case at a time. Each case uses the normal workflow. Location retains separate completion, correction, and preservation summaries. Its positive cases require the declared changes; keep-only output cannot pass them. The provider adapter tests cover raw Geoapify parsing; eval fixtures cover normalized client responses.
 
 ### Model settings
 
-`--model X` selects X for all eight agents, including direct Location, and overrides `CATALOG_LOCATION_MODEL`. Without it, Research and Editor use `OPENROUTER_MODEL` or the default; Location uses `CATALOG_LOCATION_MODEL` or falls back to the same model. Experiments save resolved stage models, prompt versions, workflow revision, reasoning effort, service tier, and limits. Reader uses medium reasoning effort for literal extraction. Tickets, Classification and Links use the configured effort. Research, General, Editor and Location use medium when the configured effort is low; other explicit settings stay unchanged. Native call logs retain the effective settings. Injected handoffs do not claim Research usage.
+`--model X` selects X for all seven agents, including direct Location, and overrides `CATALOG_LOCATION_MODEL`. Without it, Research uses `OPENROUTER_MODEL` or the default; Location uses `CATALOG_LOCATION_MODEL` or falls back to the same model. Experiments save resolved stage models, prompt versions, workflow revision, reasoning effort, service tier, and limits. Reader uses medium reasoning effort for literal extraction. Tickets, Classification and Links use the configured effort. Research, General, and Location use medium when the configured effort is low; other explicit settings stay unchanged. Native call logs retain the effective settings. Injected handoffs do not claim Research usage.
 
 To run all selected agents through OpenCode Go, set `OPENCODE_GO_KEY` and use
 `--model opencode-go/gpt-6-luna`. For example:
@@ -65,7 +66,7 @@ pnpm run catalog:eval --case reader-date-correction --model codex/gpt-6-luna
 pnpm run catalog:eval --case classification-river-format-change --model codex/gpt-6-luna
 ```
 
-The command reads the current access token from `${CODEX_HOME}/auth.json`, or `~/.codex/auth.json` by default. It starts a private [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) container through `compose.codex.yaml` on an available loopback port with a generated client key. No separate proxy login, key, or start command is needed. Mastra continues to run fixture tools and validate structured output. PPLX Decider continues to use OpenRouter and `OPENROUTER_API_KEY`; the second command needs this key.
+The command reads the current access token from `${CODEX_HOME}/auth.json`, or `~/.codex/auth.json` by default. It starts a private [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) container through `compose.codex.yaml` on an available loopback port with a generated client key. No separate proxy login, key, or start command is needed. Mastra continues to run fixture tools and validate structured output. PPLX Decider uses OpenRouter. The second command needs `OPENROUTER_API_KEY` for the independent description format scorer. Workflow cases also need the key for role validation.
 
 Start a local Docker engine with Docker Compose installed before you run the command. On the first run, Compose pulls the CLIProxyAPI 8.0.64 image, pinned by digest for arm64 and amd64. Later runs use the cached image. The command starts and removes its own Compose project; no separate `docker compose up` command is needed.
 
@@ -104,9 +105,11 @@ Failed scenarios, task/scorer errors, or missing required scores cause exit code
 
 Experiment names use `<branch> · <group> · <model>` and append `--label` when supplied. For example, `feature/location · main/pipeline · openai/gpt-6-luna · before`. The isolated Location group uses its resolved model. Detached HEAD uses the first eight commit characters instead of a branch. Each experiment saves the full commit, branch, dirty flag and label in metadata. The dirty flag includes tracked and untracked files. It does not save their contents. Names can repeat; IDs stay unique. Branch, commit, dirty state, label and model do not change dataset identity.
 
-The CLI shows counts, metrics, N/A applicability, failed checks, experiment IDs, and duration. For each main pipeline result, it also shows the proposal, Editor decision, any rejection reason, and catalog result for each Event description.
+The CLI shows counts, metrics, N/A applicability, failed checks, experiment IDs, and duration. For each main pipeline result, it also shows the proposed action, any validation note, and the catalog result for each Event description.
 
-Main festival cases send the stored texts and a fixed reference for the current festival format to PPLX Decider in one request. The EuroPython case checks that both descriptions were saved. Read them against the organizer’s programme and FAQ. This case uses no model description score. It saves the model ID and the probability of a match for each text in `output.descriptionFormat`. The CLI shows each probability beside the Editor decision. Each numeric result counts as one required fact. A result of 80% or higher satisfies the fact. A result below 80% counts as missing and fails the case without adding a factual error.
+The main festival scorer sends the stored texts and a fixed reference for the current festival format to PPLX Decider after ingestion. This is separate from pipeline role validation. The scorer saves the model ID and the probability of a format match for each text in `output.descriptionFormat`. Each numeric result counts as one required fact. A result of 80% or higher satisfies the fact. A result below 80% counts as missing and fails the case without adding a factual error.
+
+The EuroPython case checks that both saved descriptions omit the Event name. Read them against the organizer’s programme and FAQ. EuroPython has no separate model description score.
 
 Empty texts are `missing`. Cases without a reference are `not_applicable`. If the OpenRouter key is absent or the request fails, the affected decisions are `unavailable`. These statuses do not contribute to required completeness. Use the [score definitions](#keep-completeness-and-errors-separate) to interpret the scores.
 
@@ -118,9 +121,11 @@ Start `pnpm run catalog:studio`, open `http://127.0.0.1:4111`, and choose **Expe
 
 ### Usage and storage failures
 
-Duration is separate from quality. Set `CATALOG_TRACING=true` to collect native tokens and cost. Eval traces and metrics carry the experiment ID, and saved result rows link to their real trace. Concurrent cases share one DuckDB store for the full CLI run; the CLI closes it after all cases finish. Studio shows the native Tokens/Cost summary when metrics are available; evals add no usage totals or metric queries.
+Duration is separate from quality. Set `CATALOG_TRACING=true` to collect native tokens and cost. Eval traces and metrics carry the experiment ID, and saved result rows link to their real trace. Concurrent cases in one CLI run share a DuckDB store. The CLI closes it after all cases finish. Use a separate DuckDB file for each concurrent CLI process. Studio shows the native Tokens/Cost summary when metrics are available; evals add no usage totals or metric queries.
 
 If logging or tracing is enabled and the CLI uses Studio's DuckDB file, close Studio before the eval run. Reopen it after the CLI finishes. To inspect the diagnostics, point Studio's `CATALOG_OBSERVABILITY_DATABASE_PATH` at the file used by the CLI. See [execution metrics](ingestion-process.md#execution-metrics) for how to read the data. Missing metrics are unknown.
+
+To compare role validation before and after a code change, use the same dataset revisions, cases, agent settings and repeat count. Compare factual errors, missed facts and failed runs before comparing duration and cost. Open `validate-role-output` in each workflow trace to find the owner, rule scores and threshold. The CLI counts accepted revisions, supported omissions, partial retention, and failed return attempts from the saved repair records. Compare these counts with the stored catalog facts and the failed rule in the trace. Use trace metrics for actual provider calls and known cost. Report budget counts can include fixed replies.
 
 Experiment storage write failures retain Mastra's native errors or warnings; no custom retry, recovery, post-run storage check, or JSON fallback is added. For this exceptional case, scores can be incomplete and the exit code might not indicate failure.
 
@@ -132,7 +137,7 @@ The [archived `SQLITE_BUSY_SNAPSHOT` issue](archive/known-issues/2026-10-27-mast
 
 ## Separate case purpose from source origin
 
-Main cases measure the final catalog after the full Research → General → specialists, including Location → Editor → writer flow. Each attempt starts from a fresh disposable catalog. Regression cases check a specific behavior through the pipeline, an Editor handoff, or direct Location, Reader, or Classification execution. Keep their results separate; do not combine them into one quality average.
+Main cases measure the final catalog after the full Research → General → specialists → validation → writer flow. Each attempt starts from a fresh disposable catalog. Regression cases check a specific behavior through the pipeline, a fixed role handoff, or direct Location, Reader, or Classification execution. Keep their results separate; do not combine them into one quality average.
 
 Source origin is a different property. Both main and regression cases can use captured or synthetic sources. Fill, verify and correct are separate tasks, even when they use the same pages. The Afro Nation Portugal pipeline regression expects a source failure, an unresolved question, and no catalog changes.
 
@@ -148,9 +153,11 @@ Use explicit TypeScript evaluators with shared helpers. Keep expected alternativ
 
 You can write unit tests for shared eval utilities, such as fixture loaders or scoring helpers. Use small, independent inputs for those tests. Do not add unit tests for individual eval cases. To verify a case, run it with `pnpm run catalog:eval --case <id>` and inspect the saved checks.
 
-Create a TypeScript case module in `src/ingestion/evals/cases/`. Export a named case definition with its `fixture`, `moduleUrl: import.meta.url` and `evaluate` function. Use `MainCaseDefinition` for a main case, `RegressionCaseDefinition` for a workflow or Editor case, and `LocationCaseDefinition` for a direct Location case. A main case also declares its `descriptionReference`. Keep the checks in the case module or in an adjacent file. Add the exported definition once to the [suite registry](../src/ingestion/evals/cases/suite.ts). The loader and scorer use this same entry.
+Create a TypeScript case module in `src/ingestion/evals/cases/`. Export a named case definition with its `fixture`, `moduleUrl: import.meta.url` and `evaluate` function. Use `MainCaseDefinition` for a main case, `RegressionCaseDefinition` for a workflow or fixed-role case, and `LocationCaseDefinition` for a direct Location case. A main case also declares its `descriptionReference`. Keep the checks in the case module or in an adjacent file. Add the exported definition once to the [suite registry](../src/ingestion/evals/cases/suite.ts). The loader and scorer use this same entry.
 
-Save source text as Markdown. Set each `markdownFile` path relative to the case module. Use `sourceReplay()` for page metadata and `refreshInput()` for standard workflow inputs. Use `fixedHandoff()` to define an Editor handoff. Use `emptyTicketsReply()` and `emptyLinksReply()` when those roles have nothing to propose. See the [fixture helpers](../src/ingestion/evals/cases/fixture.ts), [Editor helpers](../src/ingestion/evals/cases/editor/fixture.ts) and [empty replies](../src/ingestion/evals/cases/empty-replies.ts).
+Save source text as Markdown. Set each `markdownFile` path relative to the case module. Use `sourceReplay()` for page metadata and `refreshInput()` for standard workflow inputs. Use `fixedHandoff()` to replay role replies. Use `emptyTicketsReply()` and `emptyLinksReply()` when those roles have nothing to propose. See the [fixture helpers](../src/ingestion/evals/cases/fixture.ts), [fixed handoff helpers](../src/ingestion/evals/cases/validation/fixture.ts) and [empty replies](../src/ingestion/evals/cases/empty-replies.ts).
+
+Fixed proposal replies use the same local and Decider checks as live replies. They skip group repair rounds. A blocked change follows the validator's rejection and partial retention rules.
 
 Use `candidate()`, `forward()` and `reverse()` for saved geocoding replies. Keep the original query, reply values, candidate order and provenance. See the [geocoding helpers](../src/ingestion/evals/cases/geocoding.ts).
 
@@ -177,11 +184,11 @@ For example, omitting a checked Instagram link lowers additional completeness. A
 
 Publication, identity, protected records and execution have separate conditions. High completeness cannot compensate for a failed condition.
 
-Regressions use the same pass/fail check format as main conditions. They expose `scenario-success`: all checks must pass. Workflow, Editor and Location regressions save `checks` and `passed`, without intermediate percentages or separate diagnostic categories. Reader also exposes evidence recall and literal validity, as described [below](#isolated-reader-cases). The CLI and Mastra reason show failed-check messages.
+Regressions use the same pass/fail check format as main conditions. They expose `scenario-success`: all checks must pass. Workflow, fixed-role, and Location regressions save `checks` and `passed`, without intermediate percentages or separate diagnostic categories. Reader also exposes evidence recall and literal validity, as described [below](#isolated-reader-cases). The CLI and Mastra reason show failed-check messages.
 
-Workflow, Editor and Location regression checks cover catalog mutations, source-check results, tool use, and Location decisions. Use plain TypeScript conditions and small helpers. Case definitions hold inputs, source references, geocoding responses and captured role results. The loader validates the fixture and fixed source selections before model calls. Dataset revisions include the check code. Saved outputs retain each check's result and message. Expected values do not enter model input.
+Workflow, fixed-role, and Location regression checks cover catalog mutations, source-check results, tool use, and Location decisions. Use plain TypeScript conditions and small helpers. Case definitions hold inputs, source references, geocoding responses and captured role results. The loader validates the fixture and fixed source selections before model calls. Dataset revisions include the check code. Saved outputs retain each check's result and message. Expected values do not enter model input.
 
-Editor handoff fixtures use schema version 7. Each fixture fixes the ordered page reads, Reader outputs, collection result and proposals from General, Tickets, Classification and Links. A fixture can also fix the Location reply. Store Classification proposals with the same vocabulary slugs as model replies. Store fixed Reader quotes and context as segment IDs or inclusive ranges. Replay resolves each selection against the saved Markdown using the same code as Reader. The source order and the order of evidence items determine the evidence IDs. Collection saves the resulting source artifacts. Editor uses the configured model. Location uses the configured model when its assignment applies and its reply is absent from the fixture. A Location group can return when its owner has a live conversation. The scorer checks Editor completion and the final case results. A case that expects an early refusal checks that Editor did not run. The workflow checks return eligibility and applies final decisions before writing. Controlled workflow tests cover specialist continuation and malformed replies. Before provider setup, the loader checks source order, unique destinations, captured roles, segment selections and references within each role's evidence packet.
+Fixed role handoff fixtures use schema version 8. Give the action, reason, finding and evidence IDs in each field decision for General, Tickets, Classification and Links. A fixture supplies the ordered page reads, Reader outputs, collection result, and replies for General and any assigned Tickets, Classification, and Links roles. An assigned Location can use a fixed reply or run live. Use an explicit ingestion scope for a case that checks only specific fields. Store Classification terms as vocabulary slugs. Store Reader quotes and context as segment IDs or ranges. Replay binds the exact saved passages. The validators check the fixed replies with Decider and can drop unsupported proposals. A fixed reply cannot receive a return. Before provider setup, the loader checks source order, unique destinations, segment selections, and references within each role's evidence.
 
 Pipeline checks use dry-run changes. Description regression checks assess the resulting changed Event texts. The report keeps original proposals for diagnosis. Match saved Editions by their declared key or year, and new Editions through writer references. A correct value already in the seed does not satisfy a required mutation. Check individual offer or link fields when other fields are outside the case boundary. Direct Location checks distinguish changed coordinates, preserved coordinates, point actions and unresolved questions. Completion and correction require an actual change; preservation requires the saved point and precision to stay unchanged.
 
@@ -193,11 +200,11 @@ Accept source-supported URL, address, classification and price alternatives. URL
 
 Link alternatives are choices. Extra or duplicate official links of a checked kind fail.
 
-Each returned priced ticket offer in main must match a declared amount and currency pair. Missing offers do not lower completeness. Labels, terms, availability and duplicate offers are normally unchecked. A case can explicitly accept an unpriced offer with source-supported availability; otherwise an offer without a price fails its price check. Full-programme base price is a separate additional fact. A case can declare supported alternatives for its price kind and amount, including a displayed price and a total with mandatory admission fees. Keep exact values and case-specific conditions with the main case. Targeted regressions can check labels or availability for their specific task.
+Each returned priced ticket offer in main must match a declared amount and currency pair. A case can require specific offers as scenario conditions. Wacken requires Louder, Younger with its age limit, and the standalone EUR 1399 Pit Ticket. Its EUR 1049 upgrade requires a separate admission ticket and fails the offer check. Rise accepts a free companion ticket when the label or terms identify the disability accommodation. A case can accept an unpriced offer with source-supported availability. Full-programme base price is a separate fact. Cases can accept the displayed price and the total with mandatory admission fees. Keep exact values and case-specific conditions with the main case.
 
 Main requires `scheduled` for its dated festival announcements. Ingestion uses `announced` without a complete programme date range and `scheduled` with a complete current range, including replacement or provisional dates. An active cancellation uses `cancelled`; a postponement with no complete replacement range uses `postponed`, even when old dates remain saved. `dateState` records the certainty of the stored range. Saved Edition preservation does not treat `announced` and `scheduled` as interchangeable.
 
-The `schedule-status-*` regressions use Jazz in the Park and Marco Polo Fest source excerpts from the production audit of 2026-11-14. They check that current dates remain `scheduled` after Editor review, including `EventRescheduled` metadata and a replacement announcement after a postponement notice. The Jazz excerpt keeps the programme heading and closure statement with the metadata. The fixed Jazz Editor case also requires approval of the supported status proposals. Marco requires a successful read of the supplied replacement announcement URL. A synthetic case checks that saved old dates do not qualify a postponed Edition with no replacement dates and remain unchanged. These cases fix Reader passages; the Jazz Editor case also fixes the specialist proposals.
+The `schedule-status-*` regressions use Jazz in the Park and Marco Polo Fest source excerpts from the production audit of 2026-11-14. They check that current dates remain `scheduled` after validation, including `EventRescheduled` metadata and a replacement announcement after a postponement notice. The Jazz excerpt keeps the programme heading and closure statement with the metadata. Marco requires a successful read of the supplied replacement announcement URL. A synthetic case checks that saved old dates do not qualify a postponed Edition with no replacement dates and remain unchanged. These cases fix Reader passages. The Jazz validation case supplies General's status proposals for both Editions.
 
 ## Keep the check boundary explicit
 
@@ -253,7 +260,7 @@ Set `OPENROUTER_API_KEY` for the separate description format scorer. Then run `p
 
 To run Classification through OpenCode Go, also set `OPENCODE_GO_KEY` and add `--model opencode-go/gpt-6-luna` to the command.
 
-The case requires the expected category IDs in any order without extra or duplicate IDs. Both replacement texts must omit the festival name. The short text must have one or two sentences. Each text must score at least 80% against the current format in PPLX Decider. A missing text or unavailable decision fails this case. The CLI prints the categories and both results. The experiment stores the Classification execution and checks. Research, Reader, Editor, and the catalog writer do not run.
+The case requires the expected category IDs in any order without extra or duplicate IDs. Both replacement texts must omit the festival name. The short text must have one or two sentences. Each text must score at least 80% against the current format in PPLX Decider. A missing text or unavailable decision fails this case. The CLI prints the categories and both results. The experiment stores the Classification execution and checks. Research, Reader and the catalog writer do not run.
 
 ## Review failures before changing expectations
 

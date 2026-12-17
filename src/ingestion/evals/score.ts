@@ -1,5 +1,4 @@
 import { check, scenarioResult } from "./checks";
-import { reviewOutput } from "../roles/editor/contracts";
 import { hasHostFailure } from "../runs";
 import type { CatalogResearchResult } from "../contracts";
 import type { RegressionPipelineEvalCase, LocationEvalCase } from "./fixtures";
@@ -19,16 +18,6 @@ export function scoreCase(
       !hasHostFailure(result),
       "Host workflow or run persistence failed",
     ),
-    ...(item.roleHandoff && item.id !== "editor-unavailable"
-      ? [
-          check(
-            "editor.status",
-            result.editorStatus === "success" &&
-              reviewOutput.safeParse(result.editorResponse?.object).success,
-            "Complete Editor review with a valid reply",
-          ),
-        ]
-      : []),
     ...checkRegressionCase(item, result, toolCalls),
   ]);
 }

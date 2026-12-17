@@ -5,20 +5,30 @@ import { join } from "node:path";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import { runCatalogResearch } from "./workflow";
+import type { ResearchDependencies } from "./contracts";
 import { createWorkflowStorage } from "./runtime/workflow-storage";
 import type { GenerateRole } from "./roles/invoke";
 import type { CollectionOutput } from "./roles/research/contracts";
 import { locationTextFields } from "./roles/location/contracts";
-import { fixtureReview, wholeNumberedPage } from "@/test/ingestion";
+import {
+  approveRoleDecisions,
+  fixtureChecks,
+  set,
+  keep,
+  withAssignedKeeps,
+  wholeNumberedPage,
+} from "@/test/ingestion";
 
 afterEach(() => vi.unstubAllEnvs());
 async function fixture(
   options: {
     invalidTickets?: boolean;
+    sourceRequiresJavaScript?: boolean;
     sourceUnavailable?: boolean;
     uncertainIdentity?: boolean;
-    unfinishedCheck?: string;
+    unfinishedClassification?: boolean;
     research?: (output: CollectionOutput) => CollectionOutput;
+    scoreRoleDecisions?: ResearchDependencies["scoreRoleDecisions"];
   } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "eventroam-workflow-source-"));
@@ -79,13 +89,6 @@ async function fixture(
       };
       return options.research?.(output) ?? output;
     }
-    const checks = (input.assignedChecks ?? []).map((check: string) => ({
-      check,
-      finding: check === options.unfinishedCheck ? "unfinished" : "verified",
-      explanation: "Fixture completes interpretation",
-      evidenceIds: [],
-      sourceIds: [],
-    }));
     const evidenceIds =
       input.corpus?.evidence.map((item: { id: string }) => item.id) ?? [];
     if (role === "general") {
@@ -96,39 +99,36 @@ async function fixture(
           unresolved: [{ message: "Confirm the Event identity." }],
         };
       }
-      return {
-        decision: "targets",
-        eventId: event.id,
-        observedEventName: "Example Festival",
-        reason: "Same official festival",
-        evidenceIds,
-        previousEdition: null,
-        currentOrNextEdition: {
-          editionKey: "2027",
-          reason: "Official new Edition",
+      return withAssignedKeeps(
+        {
+          decision: "targets",
+          eventId: event.id,
+          observedEventName: "Example Festival",
+          reason: "Same official festival",
           evidenceIds,
-          fields: {
-            year: {
-              action: "set",
-              value: 2027,
-              reason: "Official year",
-              evidenceIds,
-            },
-            dates: {
-              action: "set",
-              value: {
-                startsOn: "2027-07-01",
-                endsOn: "2027-07-03",
-                state: "confirmed",
-              },
-              reason: "Official dates",
-              evidenceIds,
+          previousEdition: null,
+          currentOrNextEdition: {
+            editionKey: "2027",
+            reason: "Official new Edition",
+            evidenceIds,
+            fields: {
+              year: set(2027, "Official year", evidenceIds),
+              dates: set(
+                {
+                  startsOn: "2027-07-01",
+                  endsOn: "2027-07-03",
+                  state: "confirmed",
+                },
+                "Official dates",
+                evidenceIds,
+              ),
             },
           },
+          checks: fixtureChecks(input.assignedChecks),
+          unresolved: [],
         },
-        checks,
-        unresolved: [],
-      };
+        input.assignment.fields,
+      );
     }
     if (role === "tickets") {
       await started;
@@ -136,9 +136,8 @@ async function fixture(
         ? { invalid: true }
         : {
             currentOrNextEdition: {
-              tickets: {
-                action: "set",
-                value: {
+              tickets: set(
+                {
                   variants: [
                     { label: "Full pass", amount: 100, currency: "EUR" },
                   ],
@@ -150,11 +149,10 @@ async function fixture(
                     coverage: "full_programme",
                   },
                 },
-                reason: "Official full pass",
+                "Official full pass",
                 evidenceIds,
-              },
+              ),
             },
-            checks,
             unresolved: [],
           };
     }
@@ -162,28 +160,37 @@ async function fixture(
       classificationStarted();
       return {
         previousEdition: null,
-        currentOrNextEdition: {},
-        checks,
+        currentOrNextEdition: {
+          classification: {
+            ...keep("Fixture completes interpretation"),
+            finding: options.unfinishedClassification
+              ? "unfinished"
+              : "verified",
+          },
+        },
+        description: keep(),
+        shortDescription: keep(),
         unresolved: [],
       };
     }
     if (role === "links") {
-      return {
-        event: {
-          website: {
-            action: "set",
-            value: "https://example.org/",
-            reason: "Official website",
-            evidenceIds,
+      return withAssignedKeeps(
+        {
+          event: {
+            website: set(
+              "https://example.org/",
+              "Official website",
+              evidenceIds,
+            ),
+            socials: {},
           },
-          socials: {},
+          currentOrNextEdition: {},
+          unresolved: [],
         },
-        currentOrNextEdition: {},
-        checks,
-        unresolved: [],
-      };
+        input.assignment,
+      );
     }
-    return fixtureReview(input);
+    throw new Error(`Unexpected role: ${role}`);
   };
   try {
     const result = await runCatalogResearch(
@@ -192,6 +199,7 @@ async function fixture(
         client: db.client,
         workflowStorage: storage,
         todayUtc: "2026-10-31",
+        scoreRoleDecisions: options.scoreRoleDecisions ?? approveRoleDecisions,
         generateRole: generate,
         readPage: async (url) =>
           options.sourceUnavailable
@@ -209,9 +217,12 @@ async function fixture(
                 finalUrl: url,
                 retrievedAt: "2026-10-31T00:00:00Z",
                 status: "ok",
+                ...(options.sourceRequiresJavaScript
+                  ? { reasonCode: "javascript_required" }
+                  : {}),
                 method: "http",
                 markdown:
-                  "# Example Festival 2027\n1–3 July 2027, Lisbon, Portugal. Full pass EUR 100. [Website](https://example.org/)",
+                  "# Example Festival 2027\n1–3 July 2027, Lisbon, Portugal. Full pass EUR 100. [Website](https://example.org/) [Travel](https://example.org/travel)",
               },
         searchWeb: async () => {
           throw new Error("Unexpected discovery");
@@ -256,7 +267,8 @@ it("runs independent specialists in parallel and applies one reviewed complete b
   expect(result.modelResponse?.object).toHaveProperty("decision", "targets");
   expect(result.researchStatus).toBe("success");
   expect(calls.filter((role) => role === "reader")).toHaveLength(1);
-  expect(calls.indexOf("editor")).toBeGreaterThan(calls.indexOf("location"));
+  expect(calls).toContain("location");
+  expect(result.editorStatus).toBe("not_run");
   const prices = result.operations.find(
     (operation) => operation.kind === "replacePriceBlock",
   );
@@ -264,29 +276,65 @@ it("runs independent specialists in parallel and applies one reviewed complete b
     { label: "Full pass", amount: 100, currency: "EUR" },
   ]);
 });
-it("retains partial collection and prevents writes after General declines identity", async () => {
-  const { result, calls } = await fixture({ uncertainIdentity: true });
-  expect(result.outcome).toBe("failed");
-  expect(result.researchStatus).toBe("partial");
-  expect(result.modelResponse?.object).toHaveProperty("decision", "uncertain");
-  expect(result.sourceSummaries.length).toBeGreaterThan(0);
-  expect(result.operations).toEqual([]);
-  expect(result.receipts).toEqual([]);
-  expect(result.changes).toEqual([]);
-  expect(result.references).toEqual({});
-  expect(calls).toEqual(["reader", "research", "general"]);
-});
+it.each(["general", "decider"] as const)(
+  "retains partial collection and prevents writes when %s declines identity",
+  async (rejectedBy) => {
+    const identity = "identity.event-identity";
+    const scoreRoleDecisions = vi.fn<typeof approveRoleDecisions>(
+      async (_state, questions) => ({
+        model: "fixture",
+        scores: Object.fromEntries(
+          Object.keys(questions).map((key) => [key, key === identity ? 0 : 1]),
+        ),
+      }),
+    );
+    const { result, calls } = await fixture({
+      uncertainIdentity: rejectedBy === "general",
+      scoreRoleDecisions,
+    });
+    expect(result).toMatchObject({
+      outcome: "failed",
+      researchStatus: "partial",
+      unresolved: expect.arrayContaining([
+        expect.objectContaining({ field: "identity" }),
+      ]),
+      operations: [],
+      receipts: [],
+      changes: [],
+      references: {},
+    });
+    expect(result.modelResponse?.object).toHaveProperty(
+      "decision",
+      rejectedBy === "general" ? "uncertain" : "targets",
+    );
+    expect(result.sourceSummaries.length).toBeGreaterThan(0);
+    expect(calls).toEqual(["reader", "research", "general"]);
+    expect(scoreRoleDecisions).toHaveBeenCalledTimes(
+      rejectedBy === "general" ? 0 : 1,
+    );
+    if (rejectedBy === "decider") {
+      expect(Object.keys(scoreRoleDecisions.mock.calls[0][1])).toEqual(
+        expect.arrayContaining([
+          identity,
+          "currentOrNextEdition.edition-selection",
+        ]),
+      );
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({ code: "invalid_plan", field: "identity" }),
+      );
+    }
+  },
+);
 
 it("waits for branches and prevents all writes on invalid required output", async () => {
   const { result, calls } = await fixture({ invalidTickets: true });
   expect(result.outcome).toBe("failed");
   expect(calls).toContain("classification");
   expect(calls).toContain("location");
-  expect(calls).not.toContain("editor");
   expect(result.operations).toEqual([]);
 });
 
-it("keeps a long source blocker partial even when specialists verify their checks", async () => {
+it("keeps a long source blocker partial even when specialists verify their fields", async () => {
   const explanation = "The official travel page is blocked. ".repeat(12).trim();
   const question = {
     message: "Which official travel domain should be used? ".repeat(12).trim(),
@@ -295,7 +343,14 @@ it("keeps a long source blocker partial even when specialists verify their check
     research: (output) => ({
       checks: output.checks.map((check) =>
         check.check === "currentOrNextEdition.fields.location"
-          ? { ...check, blocker: explanation }
+          ? {
+              ...check,
+              blocker: explanation,
+              blockerBasis: {
+                kind: "unread_lead",
+                url: "https://example.org/travel",
+              },
+            }
           : check,
       ),
       unresolved: [question],
@@ -305,6 +360,8 @@ it("keeps a long source blocker partial even when specialists verify their check
   expect(result.researchStatus).toBe("partial");
   expect(result.unresolved).toContainEqual(question);
   expect(result.unresolved).toContainEqual({
+    field: "currentOrNextEdition.fields.location",
+    editionKey: "2027",
     message: `currentOrNextEdition.fields.location: ${explanation}`,
   });
   expect(
@@ -334,7 +391,7 @@ it("does not treat a specialist finding as a completed missing collection check"
 
 it("keeps a semantic check unfinished without an acquisition blocker", async () => {
   const { result } = await fixture({
-    unfinishedCheck: "currentOrNextEdition.fields.classification",
+    unfinishedClassification: true,
   });
   expect(result.errors).toEqual([]);
   expect(result.researchStatus).toBe("partial");
@@ -356,30 +413,55 @@ it("rejects repeated collection keys before interpretation", async () => {
   expect(result.operations).toEqual([]);
 });
 
-it("retains an unfinished collection cause without a source or a separate owner question", async () => {
-  const explanation = "All relevant source requests are blocked.";
-  const { result, calls } = await fixture({
+it.each([
+  {
     sourceUnavailable: true,
-    research: (output) => ({
-      checks: output.checks.map((check) =>
-        check.check === "currentOrNextEdition.fields.tickets"
-          ? {
-              check: check.check,
-              sourceIds: [],
-              blocker: explanation,
-            }
-          : check,
-      ),
-      unresolved: [],
-    }),
-  });
-  expect(result.outcome).toBe("failed");
-  expect(result.researchStatus).toBe("failed");
-  expect(calls).not.toContain("general");
-  expect(result.unresolved).toContainEqual({
-    message: `currentOrNextEdition.fields.tickets: ${explanation}`,
-  });
-});
+    sourceRequiresJavaScript: false,
+    outcome: "failed",
+    researchStatus: "failed",
+  },
+  {
+    sourceUnavailable: false,
+    sourceRequiresJavaScript: true,
+    outcome: "created",
+    researchStatus: "partial",
+  },
+])(
+  "keeps a cited collection blocker in a $researchStatus report",
+  async ({
+    sourceUnavailable,
+    sourceRequiresJavaScript,
+    outcome,
+    researchStatus,
+  }) => {
+    const explanation = "The ticket checkout could not be read.";
+    const { result, calls } = await fixture({
+      sourceUnavailable,
+      sourceRequiresJavaScript,
+      research: (output) => ({
+        checks: output.checks.map((check) =>
+          check.check === "currentOrNextEdition.fields.tickets"
+            ? {
+                check: check.check,
+                sourceIds: ["s1"],
+                blocker: explanation,
+                blockerBasis: { kind: "source_limit", sourceId: "s1" },
+              }
+            : check,
+        ),
+        unresolved: [],
+      }),
+    });
+    expect(result.outcome).toBe(outcome);
+    expect(calls.includes("general")).toBe(!sourceUnavailable);
+    expect(result.researchStatus).toBe(researchStatus);
+    expect(result.unresolved).toContainEqual({
+      field: "currentOrNextEdition.fields.tickets",
+      ...(!sourceUnavailable && { editionKey: "2027" }),
+      message: `currentOrNextEdition.fields.tickets: ${explanation}`,
+    });
+  },
+);
 
 it("rejects an unknown collection source before interpretation or writes", async () => {
   const { result, calls } = await fixture({

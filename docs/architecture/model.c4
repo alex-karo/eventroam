@@ -112,31 +112,19 @@ model {
           description 'Reader gets one saved page with numbered segments. It selects segments and reports what the page covers. Code uses the segment IDs to copy the exact passages from that page.'
           link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/roles/reader/agent.ts 'Reader and passage binding'
         }
-        proposalReview = stage 'Proposals and review' {
-          summary 'General selects targets. Specialists propose facts. Editor reviews them.'
-          description 'General confirms the Event and selects target Editions. Assigned specialists propose changes in parallel. Editor checks the proposals against evidence and saved values. Operation preparation uses approved changes.'
+        proposalReview = stage 'Proposals and validation' {
+          summary 'General and specialists propose facts. Validators check them.'
+          description 'General confirms the Event and selects target Editions. Assigned specialists propose changes in parallel. They can look up evidence in saved pages. Role validators check proposals and revisions. Operation preparation checks the combined plan.'
           link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/workflow.ts 'Ingestion workflow'
-          link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/proposals.ts 'Assemble proposals and apply review'
+          link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/proposals.ts 'Assemble proposals and remove failed groups'
         }
         proposals = stage 'Parallel specialists' {
-          description 'After General selects targets, assigned specialists use the same frozen evidence and return separate proposals.'
+          description 'After General selects targets, assigned specialists use the frozen evidence and can search saved pages for facts in their assignments.'
           link https://github.com/alex-karo/eventroam/tree/main/src/ingestion/roles 'Specialist roles'
-        }
-        editor = stage 'Editor' {
-          summary 'Check evidence and saved values. Return disputed fields when eligible.'
-          description '''
-            Validation joins the assigned results and can send a group back to its owner before review. A missing or failed required result stops the run.
-            Editor can search saved pages. It approves supported field proposals and returns disputed groups while an owner can revise them and a return remains. If a return is unavailable, it approves or rejects the field. It can also return a missing field when the evidence supports a specific correction.
-            A rejected identity stops the item. A rejected Edition premise removes the target and its dependent changes. A rejected or unresolved optional fact keeps its saved value.
-          '''
-          link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/proposals.ts 'Assemble proposals and apply review'
-          link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/roles/editor/agent.ts 'Editor inputs and evidence'
-          link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/roles/editor/review.ts 'Allowed decisions'
-          link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/roles/editor/prompt.ts 'Review and return rules'
         }
         planner = stage 'Operation preparation' {
           summary 'Prepare catalog operations.'
-          description 'Prepares catalog operations from approved changes and checks publication rules.'
+          description 'Checks the combined proposal and publication rules, then prepares catalog operations.'
           link https://github.com/alex-karo/eventroam/blob/main/src/ingestion/catalog-plan.ts 'Catalog plan'
         }
       }

@@ -1,3 +1,5 @@
+import { check } from "../../checks";
+import { descriptionFields } from "../../description-format";
 import type { MainCaseDefinition } from "../../main";
 import { basePrice } from "../../main/checks";
 import { fillConditions } from "../../main/context";
@@ -144,13 +146,17 @@ export const euroPythonCase = {
         ),
         fact(
           "next.combinedPass",
-          /combined/i.test(next?.priceQualification ?? "") ||
-            next?.priceDetails.some(
-              (offer) =>
-                offer.amount === 450 &&
-                offer.currency === "EUR" &&
-                /combined/i.test(`${offer.label} ${offer.terms ?? ""}`),
-            ),
+          next?.priceDetails.some(
+            (offer) =>
+              offer.amount === 450 &&
+              offer.currency === "EUR" &&
+              /combined/i.test(`${offer.label} ${offer.terms ?? ""}`),
+          ),
+          [true],
+        ),
+        fact(
+          "next.noLateCombinedPrice",
+          next?.priceDetails.every(({ amount }) => amount !== 675),
           [true],
         ),
         fact(
@@ -179,6 +185,13 @@ export const euroPythonCase = {
         ...context.conditions,
         ...researchDidNotFail(report),
         ...fillConditions(context),
+        ...descriptionFields.map((field) =>
+          check(
+            `event.${field}.name`,
+            !/\bEuroPython\b/i.test(event?.[field] ?? ""),
+            "Omit EuroPython from the Event description",
+          ),
+        ),
       ],
     };
   },

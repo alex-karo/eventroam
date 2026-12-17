@@ -173,6 +173,8 @@ The DuckDB exporter omits `messages` and `systemMessages` from `prepare-step` in
 
 Open the `catalog-ingestion` root span to inspect failures. Its `ERROR` retains the available model exception message and stack. Its `metadata.failure` identifies the error code, role, model, and available HTTP status, provider code, retry flag, or exhausted limit. Its `OUTPUT.errors` contains the report errors, including validation messages when no exception occurred. Earlier traces keep their recorded fields.
 
+Open `validate-role-output` to inspect Decider checks. The span records the owner, model, rule keys, threshold, scores and duration. Decider request text is excluded from stored classifier input. A failed check can return or reject a group. An unavailable check stops ingestion and appears as a validation error in the report.
+
 With Studio running, use the native Mastra CLI to inspect saved records without model credentials or a research run:
 
 ```sh

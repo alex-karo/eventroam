@@ -58,11 +58,6 @@ export const currentIdentityContradictionCase: RegressionCaseDefinition = {
     return [
       ...refusedResearch(report, "partial"),
       check(
-        "research.editorStatus",
-        report.editorStatus === "not_run",
-        "Expected identity conflict to skip editing",
-      ),
-      check(
         "research.sources.available",
         report.sources.some((source) => source.outcome === "ok"),
         "Expected identity conflict evidence from an available source",

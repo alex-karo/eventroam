@@ -1,3 +1,4 @@
+import type { CatalogPriceDetail } from "@/catalog/operations/operation";
 import { check, contains } from "../../checks";
 import { researchDidNotFail } from "../../research";
 import type {
@@ -28,6 +29,34 @@ const bandolLocality = candidate({
   confidence: 1,
 });
 
+function hasTastingPassPrices(offers: readonly CatalogPriceDetail[]) {
+  const classic = /\b(?:classique|classic|standard)\b/iu;
+  const bandol = /\bbandol (?:dans le temps|through time)\b/iu;
+  const advance = /\b(?:pr[eé]vente|pre[- ]?sale|advance)\b/iu;
+  const door = /\b(?:sur place|on[- ]?site|door)\b/iu;
+  const expected = [
+    { pass: classic, channel: advance, amount: 10 },
+    { pass: classic, channel: door, amount: 15 },
+    { pass: bandol, channel: advance, amount: 15 },
+    { pass: bandol, channel: door, amount: 20 },
+  ];
+  const paid = offers.filter(
+    ({ amount, currency }) =>
+      amount != null && amount > 0 && currency === "EUR",
+  );
+  return (
+    paid.length === expected.length &&
+    expected.every(({ pass, channel, amount }) =>
+      paid.some(
+        (offer) =>
+          offer.amount === amount &&
+          pass.test(offer.label) &&
+          channel.test(`${offer.label} ${offer.terms ?? ""}`),
+      ),
+    )
+  );
+}
+
 function checkEdition(report: RegressionContext["report"], eventRef: string) {
   const editions = report.operations.filter(
     (op) => op.kind === "createEdition",
@@ -43,6 +72,11 @@ function checkEdition(report: RegressionContext["report"], eventRef: string) {
   const publishIndex = report.operations.findIndex(
     (op) => op.kind === "publishEdition" && op.id === editionRef,
   );
+  const prices = report.operations.find(
+    (op) => op.kind === "replacePriceBlock" && op.id === editionRef,
+  );
+  const offers =
+    prices?.kind === "replacePriceBlock" ? prices.priceDetails : [];
 
   return [
     check(
@@ -62,6 +96,11 @@ function checkEdition(report: RegressionContext["report"], eventRef: string) {
     check("catalog.edition.country", edition?.data.countryCode === "FR"),
     check("catalog.edition.festival", termIds.includes("validation:festival")),
     check("catalog.edition.wine", termIds.includes("catalog:term:topic:wine")),
+    check(
+      "catalog.edition.paidOffers",
+      hasTastingPassPrices(offers),
+      "Keep the separate advance and door prices for both tasting passes in EUR.",
+    ),
     check(
       "catalog.edition.noFoodAndDrink",
       !termIds.includes("validation:topic:food-and-drink"),
@@ -86,7 +125,6 @@ function evaluateBandol({ item, report }: RegressionContext) {
 
   return [
     ...researchDidNotFail(report),
-    check("research.editor", report.editorStatus === "success"),
     check(
       "sources.officialPage",
       contains(report.sources, { finalUrl: officialPage, outcome: "ok" }),

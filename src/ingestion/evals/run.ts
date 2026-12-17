@@ -46,7 +46,7 @@ import {
   type EvalSuite,
 } from "./fixtures";
 import { scoreCase } from "./score";
-import { editorFixtureRoles } from "./editor-fixture";
+import { validationFixtureRoles } from "./validation-fixture";
 import { fixedReader } from "./fixed-reader";
 import { check, scenarioResult, type ScenarioResult } from "./checks";
 import { createEvalScorers } from "./scorers";
@@ -126,6 +126,7 @@ export type EvalOptions = EvalSelection & {
   model?: string;
   label?: string;
   repeat?: number;
+  serial?: boolean;
 };
 
 export type EvalCaseOutput = {
@@ -357,7 +358,7 @@ async function executeCase(
           geocodingClient: fixedGeocoding(item),
           ...fixedSources(item, item.todayUtc ?? suite.todayUtc, calls),
           readSource: fixedReader(item),
-          generateRoles: editorFixtureRoles(item),
+          generateRoles: validationFixtureRoles(item),
           generateLocation: fixedLocation
             ? async () => structuredClone(fixedLocation)
             : undefined,
@@ -482,7 +483,7 @@ export async function runCatalogEvals(options: EvalOptions = {}) {
         name,
         metadata: { ...metadata, ...ready.definition.metadata },
         scorers,
-        maxConcurrency: 3,
+        maxConcurrency: options.serial ? 1 : 3,
         beforeAll: (args) => {
           experimentId = args.experimentId;
         },

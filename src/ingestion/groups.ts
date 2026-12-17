@@ -5,8 +5,11 @@ import type {
   EventScopeField,
   EditionScopeField,
 } from "./scope";
-import { editionSlotNames, type ResearchQuestion } from "./research/contracts";
-import { generalFieldsSchema, type Targets } from "./roles/general/contracts";
+import { editionSlotNames } from "./research/contracts";
+import {
+  generalFieldsSchema,
+  type ValidatedTargets,
+} from "./roles/general/contracts";
 import { linksOutputSchema } from "./roles/links/contracts";
 
 type EditionSlot = (typeof editionSlotNames)[number];
@@ -16,7 +19,7 @@ export type ProposalGroup = Readonly<
   {
     path: string;
     rawPath: string;
-    field: EventScopeField | EditionScopeField;
+    field: EventScopeField | EditionScopeField | "selection";
     homeScope?: HomeScope;
     temporal?: boolean;
     required?: boolean;
@@ -26,11 +29,10 @@ export type ProposalGroup = Readonly<
     | {
         owner: Exclude<GroupOwner, "location">;
         target: "event" | EditionSlot;
-        check: string;
+        check?: string;
       }
   )
 >;
-export type ReturnRequest = { group: ProposalGroup; note: string };
 export const MAX_GROUP_RETURNS = 3;
 
 const temporalFields = new Set(["year", "dates", "scheduleStatus"]);
@@ -44,7 +46,6 @@ const eventGroups: ProposalGroup[] = [
     path: `event.fields.${field}`,
     rawPath: field,
     field: field as "description" | "shortDescription",
-    check: `event.fields.${field}`,
   })),
   {
     owner: "links",
@@ -52,7 +53,6 @@ const eventGroups: ProposalGroup[] = [
     path: "event.fields.links.website",
     rawPath: "event.website",
     field: "links.website",
-    check: "event.fields.links.website",
   },
   ...Object.keys(socials).map((field): ProposalGroup => ({
     owner: "links",
@@ -60,7 +60,6 @@ const eventGroups: ProposalGroup[] = [
     path: socialPath + field,
     rawPath: `event.socials.${field}`,
     field: `links.socials.${field}` as EventScopeField,
-    check: socialPath + field,
   })),
 ];
 
@@ -79,7 +78,6 @@ function editionGroups(target: EditionSlot): ProposalGroup[] {
         path,
         rawPath: path,
         field: field as EditionScopeField,
-        check: path,
         temporal: temporalFields.has(field),
         ...((field === "languages" || field === "attendanceMode") && {
           homeScope: "it",
@@ -92,7 +90,6 @@ function editionGroups(target: EditionSlot): ProposalGroup[] {
       path: `${fields}.classification`,
       rawPath: `${target}.classification`,
       field: "classification",
-      check: `${fields}.classification`,
     },
     {
       owner: "location",
@@ -110,7 +107,6 @@ function editionGroups(target: EditionSlot): ProposalGroup[] {
         path: `${fields}.tickets`,
         rawPath: `${target}.tickets`,
         field: "tickets",
-        check: `${fields}.tickets`,
       },
       {
         owner: "links",
@@ -118,7 +114,6 @@ function editionGroups(target: EditionSlot): ProposalGroup[] {
         path: `${fields}.links.tickets`,
         rawPath: `${target}.tickets`,
         field: "links.tickets",
-        check: `${fields}.links.tickets`,
       },
     );
   }
@@ -186,68 +181,18 @@ export function scopeGroups(scope: ScopeRequest | undefined): ProposalGroup[] {
 
 export function assignedGroups(
   scope: ScopeRequest | undefined,
-  targets?: Pick<Targets, EditionSlot>,
+  targets?: Pick<ValidatedTargets, EditionSlot>,
 ): ProposalGroup[] {
   return scopeGroups(scope).filter(
-    ({ target }) => target === "event" || Boolean(targets?.[target]),
+    ({ target, field }) =>
+      target === "event" ||
+      (targets?.[target] &&
+        (!targets[target].yearCorrectionOnly || field === "year")),
   );
 }
 
 export function isSocialLinkField(field: string) {
   return field.startsWith(socialPath) || Object.hasOwn(socials, field);
-}
-
-export function questionMatchesGroup(
-  question: { field?: unknown; editionKey?: unknown },
-  group: ProposalGroup,
-  editionKey?: string,
-) {
-  if (question.field === group.path || question.field === group.rawPath) {
-    return true;
-  }
-  if (question.editionKey !== undefined) {
-    if (
-      typeof question.editionKey !== "string" ||
-      question.editionKey !== editionKey
-    ) {
-      return false;
-    }
-  }
-  const shortField =
-    question.field === group.field ||
-    question.field === group.field.split(".").at(-1);
-  return (
-    shortField &&
-    (group.target === "event" ||
-      (editionKey !== undefined && question.editionKey === editionKey))
-  );
-}
-
-/** Resolve role-local field names before questions from different owners meet. */
-export function canonicalQuestions(
-  questions: readonly ResearchQuestion[],
-  owner: GroupOwner,
-  targets?: Pick<Targets, EditionSlot>,
-): ResearchQuestion[] {
-  const groups = proposalGroups.filter((group) => group.owner === owner);
-  return questions.map((question) => {
-    const matches = groups.filter(
-      (group) =>
-        questionMatchesGroup(
-          question,
-          group,
-          group.target === "event"
-            ? undefined
-            : targets?.[group.target]?.editionKey,
-        ) ||
-        (question.editionKey === undefined &&
-          (question.field === group.field ||
-            question.field === group.field.split(".").at(-1))),
-    );
-    return matches.length === 1
-      ? { ...question, field: matches[0].path }
-      : question;
-  });
 }
 
 export function record(value: unknown): Record<string, unknown> | undefined {

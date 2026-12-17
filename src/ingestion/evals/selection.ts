@@ -8,7 +8,7 @@ export type SelectedEvalCase =
 export const evalGroups = [
   "main/pipeline",
   "regression/pipeline",
-  "regression/editor",
+  "regression/validation",
   "regression/location",
   "regression/reader",
   "regression/classification",
@@ -16,7 +16,6 @@ export const evalGroups = [
 export type EvalGroup = (typeof evalGroups)[number];
 export type EvalSelection = {
   all?: boolean;
-  editorOnly?: boolean;
   locationOnly?: boolean;
   caseIds?: string[];
   groups?: EvalGroup[];
@@ -32,7 +31,7 @@ export function caseGroup(item: SelectedEvalCase): EvalGroup {
     return "regression/location";
   }
   if (item.roleHandoff) {
-    return "regression/editor";
+    return "regression/validation";
   }
   return item.suite === "main" ? "main/pipeline" : "regression/pipeline";
 }
@@ -41,16 +40,11 @@ export function selectEvalCases(
   options: EvalSelection,
 ) {
   if (
-    [
-      options.all,
-      options.editorOnly,
-      options.locationOnly,
-      !!options.groups?.length,
-    ].filter(Boolean).length > 1
+    [options.all, options.locationOnly, !!options.groups?.length].filter(
+      Boolean,
+    ).length > 1
   ) {
-    throw new Error(
-      "Use one of --all, --editor-only, --location-only, or --group",
-    );
+    throw new Error("Use one of --all, --location-only, or --group");
   }
   if (
     options.caseIds?.some((id) => !suite.cases.some((item) => item.id === id))
@@ -60,9 +54,6 @@ export function selectEvalCases(
   const selected = suite.cases.filter((item) => {
     if (options.caseIds?.length && !options.caseIds.includes(item.id)) {
       return false;
-    }
-    if (options.editorOnly) {
-      return "roleHandoff" in item && !!item.roleHandoff;
     }
     if (options.locationOnly) {
       return "location" in item && !!item.location;

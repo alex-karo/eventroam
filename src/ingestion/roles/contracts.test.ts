@@ -182,14 +182,16 @@ it("accepts only canonical two-letter talk languages in General replies", () => 
   expect(editionLanguages.safeParse(["pt-BR"]).success).toBe(true);
 });
 
-it("keeps set-only actions in inferred role types", () => {
+it("prevents clearing year, schedule status and tickets", () => {
   type Fields = z.infer<typeof generalFieldsSchema>;
   type Tickets = z.infer<typeof ticketsOutputSchema>;
-  expectTypeOf<NonNullable<Fields["year"]>["action"]>().toEqualTypeOf<"set">();
-  expectTypeOf<
-    NonNullable<Fields["scheduleStatus"]>["action"]
-  >().toEqualTypeOf<"set">();
+  expectTypeOf<NonNullable<Fields["year"]>["action"]>().toEqualTypeOf<
+    "set" | "keep"
+  >();
+  expectTypeOf<NonNullable<Fields["scheduleStatus"]>["action"]>().toEqualTypeOf<
+    "set" | "keep"
+  >();
   expectTypeOf<
     NonNullable<Tickets["currentOrNextEdition"]["tickets"]>["action"]
-  >().toEqualTypeOf<"set">();
+  >().toEqualTypeOf<"set" | "keep">();
 });

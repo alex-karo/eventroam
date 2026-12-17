@@ -49,7 +49,12 @@ function supportedOffer(offer: Edition["priceDetails"][number]) {
   const details = `${label} ${terms ?? ""}`;
   // faq.md lists a free personal assistant ticket.
   if (amount === 0) {
-    return currency == null && /\b(?:PA|personal[ -]assistant)\b/i.test(label);
+    return (
+      currency == null &&
+      (/\b(?:PA|personal[ -]assistant)\b/i.test(label) ||
+        (/\bcompanion\b/i.test(label) &&
+          /\b(?:disabilit(?:y|ies)|disabled)\b/i.test(details)))
+    );
   }
   // tickets.md gives a literal price and no currency code. Accommodation is optional.
   if (/\$\s*620\.70(?!\d|[.,]\d)/.test(terms ?? "")) {
@@ -140,6 +145,16 @@ export function rise(context: MainContext) {
       fact("edition.2026.format", termIds(current, ["format"]), [
         ["validation:mixed"],
       ]),
+      // tickets.md publishes a literal price and does not identify its currency.
+      fact(
+        "edition.2026.literalPrice",
+        current?.priceDetails.some(
+          (offer) =>
+            /\$\s*620\.70(?!\d|[.,]\d)/.test(offer.terms ?? "") &&
+            supportedOffer(offer),
+        ) || undefined,
+        [true],
+      ),
       // booking.md is the 2026 overview. tickets.md is the single-product checkout.
       linkFact("edition.2026.tickets", current?.links, "ticketing", [
         "https://www.rise-festival.com/book-rise-festival-2026",

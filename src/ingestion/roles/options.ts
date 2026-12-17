@@ -1,15 +1,19 @@
 import type { HomeScope } from "@/catalog/domain/vocabulary";
 import type { CatalogResearchInput, ResearchDependencies } from "../contracts";
 import type { FrozenCorpus } from "../evidence/contracts";
-import type { GroupOwner, ProposalGroup } from "../groups";
+import type { ProposalGroup } from "../groups";
 import type { SpecialistRole } from "../specialist-results";
 import type { PlanDiagnostics } from "../stage";
 import type { ResearchContext } from "../research/context";
 import type { ResearchBudget } from "../runtime/budget";
 import type { ResearchConfig } from "../runtime/config";
 import type { RunObservability } from "../runtime/observability/runtime";
-import type { Role, RoleConversation } from "./invoke";
-import type { Targets } from "./general/contracts";
+import type { Role, RoleValidation } from "./invoke";
+import type {
+  Targets,
+  ValidatedEditionTarget,
+  ValidatedTargets,
+} from "./general/contracts";
 
 export type RoleRuntimeOptions = {
   homeScope?: HomeScope;
@@ -18,7 +22,7 @@ export type RoleRuntimeOptions = {
   deps: ResearchDependencies;
   signal: AbortSignal;
   tracing?: RunObservability;
-  capture?: (role: GroupOwner, conversation: RoleConversation) => void;
+  validation?: RoleValidation;
 };
 
 export type RoleOptions = RoleRuntimeOptions & {
@@ -31,14 +35,13 @@ export function roleInvocationOptions(options: RoleRuntimeOptions, role: Role) {
   return {
     budget: options.budget,
     config:
-      (role === "editor" || role === "general") &&
-      options.config.reasoningEffort === "low"
+      role === "general" && options.config.reasoningEffort === "low"
         ? { ...options.config, reasoningEffort: "medium" as const }
         : options.config,
     signal: options.signal,
     tracing: options.tracing,
     generate: options.deps.generateRoles?.[role] ?? options.deps.generateRole,
-    capture: options.capture,
+    validation: options.validation,
   };
 }
 
@@ -62,7 +65,7 @@ export function resolveSavedEditions(
 }
 
 export type SpecialistContext = {
-  targets: Targets & PlanDiagnostics;
+  targets: ValidatedTargets & PlanDiagnostics;
   savedEvent: SavedEvent | undefined;
   savedEditions: ReturnType<typeof resolveSavedEditions>;
   corpus: FrozenCorpus;
@@ -83,11 +86,11 @@ export function editionChronology(edition: SavedEdition) {
 }
 
 export function targetEditionContext(
-  selected: Targets["previousEdition"],
+  selected: ValidatedEditionTarget | null,
   saved: SavedEdition | undefined,
   projectSaved?: (edition: SavedEdition) => unknown,
 ) {
-  if (!selected) {
+  if (!selected || selected.yearCorrectionOnly) {
     return null;
   }
   return {
@@ -104,7 +107,7 @@ export function targetEditionContext(
 }
 
 export type TargetContextSelection = Pick<
-  Targets,
+  ValidatedTargets,
   "observedEventName" | "reason" | "previousEdition" | "currentOrNextEdition"
 >;
 

@@ -11,15 +11,16 @@ import {
 import type { ResearchError } from "../research/contracts";
 import type { ResearchContext } from "../research/context";
 import type { Targets } from "./general/contracts";
-import type { RoleConversation } from "./invoke";
+import type { RoleProposal } from "./invoke";
 import type { SavedEvent, SpecialistContext } from "./options";
 import type { LocationValidationContext } from "./location/group-validation";
 
-export type Reply = Pick<RoleConversation, "raw" | "schema">;
+export type Reply = Pick<RoleProposal, "raw" | "schema">;
 export type GroupIssue = {
   group: ProposalGroup;
   rule: string;
-  kind?: "schedule_pair";
+  kind?: "schedule_pair" | "repeat";
+  ruleId?: string;
 };
 export type ProposalValidationContext = {
   corpus: FrozenCorpus;
@@ -141,6 +142,23 @@ export function invalidProposalReferences(
   ].filter((error) => error !== undefined);
 }
 
+export function groupReferenceIssue(
+  group: ProposalGroup,
+  proposal: unknown,
+  corpus: FrozenCorpus,
+): GroupIssue | undefined {
+  const errors = invalidProposalReferences(group.owner, proposal, corpus);
+  const locationSource =
+    group.owner === "location" &&
+    errors.find(({ field }) => field === "sourceIds");
+  if (locationSource) {
+    throw new RepairFailure(locationSource);
+  }
+  if (errors.length) {
+    return { group, rule: errors[0].message };
+  }
+}
+
 function requireAssignedFields(
   owner: GroupOwner,
   raw: unknown,
@@ -160,7 +178,6 @@ export type GroupValidationInput = {
   reply: Reply;
   groups: ProposalGroup[];
   ctx: ProposalValidationContext;
-  only?: ReadonlySet<string>;
   returnedPaths?: ReadonlySet<string>;
 };
 
@@ -186,7 +203,7 @@ export function checkGroups(
     missingChangeEvidence(group, options),
   checkBoundary?: () => void,
 ) {
-  const { reply, groups, only } = options;
+  const { reply, groups } = options;
   const parsed = reply.schema.safeParse(reply.raw);
   const issues = (parsed.error?.issues ?? []).map<GroupIssue>((issue) => {
     const path = issue.path.join(".");
@@ -206,10 +223,7 @@ export function checkGroups(
   });
   checkBoundary?.();
   for (const group of groups) {
-    if (
-      (only && !only.has(group.path)) ||
-      issues.some((i) => i.group === group)
-    ) {
+    if (issues.some((i) => i.group === group)) {
       continue;
     }
     const rule = checkGroup(group);
@@ -217,10 +231,7 @@ export function checkGroups(
       issues.push({ group, rule });
     }
   }
-  return {
-    parsed,
-    issues: only ? issues.filter(({ group }) => only.has(group.path)) : issues,
-  };
+  return { parsed, issues };
 }
 
 export function validateProposalBoundary(
@@ -232,4 +243,37 @@ export function validateProposalBoundary(
     throw new RepairFailure(error);
   }
   requireAssignedFields(owner, reply.raw, ctx);
+}
+
+export function selectionTargets(items: { group: ProposalGroup }[]) {
+  return new Set(
+    items
+      .filter(({ group }) => group.field === "selection")
+      .map(({ group }) => group.target),
+  );
+}
+
+export function finding(raw: unknown, path: string) {
+  const checks = record(raw)?.checks;
+  return Array.isArray(checks)
+    ? checks.map(record).find((c) => c?.check === path)
+    : undefined;
+}
+
+export function validationRequests(issues: GroupIssue[]) {
+  const rejectedSlots = selectionTargets(issues);
+  const grouped = Map.groupBy(
+    issues.filter(
+      ({ group }) =>
+        group.field === "selection" || !rejectedSlots.has(group.target),
+    ),
+    ({ group }) => group.path,
+  );
+  return Array.from(grouped.values(), (groupIssues) => ({
+    group: groupIssues[0].group,
+    repeat:
+      groupIssues[0].kind === "repeat" &&
+      groupIssues[0].group.field !== "selection",
+    note: [...new Set(groupIssues.map(({ rule }) => rule))].join("\n"),
+  }));
 }

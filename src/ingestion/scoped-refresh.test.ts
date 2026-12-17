@@ -4,6 +4,7 @@ import { testFixtures } from "@/test/fixtures";
 import { readResearchEvent } from "@/catalog/read/research";
 import { studioIngestionInputSchema } from "./invocation";
 import {
+  approveRoleDecisions,
   fixtureDependencies,
   fixtureTargets,
   fixtureDescriptionRole,
@@ -67,6 +68,77 @@ function noWrites(f: ReturnType<typeof fixture>) {
   expect(f.client.prepare("SELECT * FROM catalog_changes").all()).toEqual([]);
 }
 afterEach(() => vi.restoreAllMocks());
+
+test("fixed role answers check proposed and unchanged fields together", async () => {
+  const f = fixture();
+  const website = "https://fixture.example/festival";
+  f.general.currentOrNextEdition = fixtureTargets().currentOrNextEdition;
+  f.deps.readPage.mockImplementation(async (url, options) => ({
+    ...(await fixtureDependencies().readPage(url, options)),
+    markdown: `Fixture Fest takes place on July 1–3, 2027 at Dock Hall. The Friday pass costs €60. [Official website](${website})`,
+  }));
+  const score = vi.fn(approveRoleDecisions);
+  const result = await runCatalogResearch(f.input, {
+    ...f.deps,
+    scoreRoleDecisions: score,
+    generateRoles: {
+      ...f.deps.generateRoles,
+      links: async () => ({
+        event: { website: set(website), socials: {} },
+        currentOrNextEdition: {},
+        unresolved: [],
+      }),
+      tickets: async () => ({
+        currentOrNextEdition: {
+          tickets: set({
+            basePrice: null,
+            variants: [{ label: "Friday pass", amount: 60, currency: "EUR" }],
+          }),
+        },
+        unresolved: [],
+      }),
+    },
+    generateLocation: async (raw) => {
+      const plan = fixtureLocationPlan(JSON.parse(raw));
+      const { decision } = plan;
+      const slot = decision.status === "ready" && decision.currentOrNextEdition;
+      if (!slot) {
+        throw new Error("Expected a Location proposal for the current Edition");
+      }
+      slot.fields.venueName = { action: "set", value: "Dock Hall", reason };
+      slot.evidenceIds = ["s1-e1"];
+      return plan;
+    },
+  });
+
+  expect(result.errors).toEqual([]);
+  const batches = score.mock.calls.map(([, questions]) =>
+    Object.keys(questions),
+  );
+  for (const pair of [
+    [
+      "currentOrNextEdition.fields.dates.programme-dates",
+      "currentOrNextEdition.fields.displayName.supported-omission",
+    ],
+    [
+      "event.fields.links.website.official-destination",
+      "event.fields.links.socials.instagram.supported-omission",
+    ],
+    [
+      "currentOrNextEdition.fields.location.edition-venue",
+      "currentOrNextEdition.fields.location.edition-locality",
+    ],
+    [
+      "currentOrNextEdition.fields.tickets.offer-0.admission",
+      "currentOrNextEdition.fields.tickets.coverage",
+    ],
+  ]) {
+    expect(
+      batches.filter((batch) => pair.some((key) => batch.includes(key))),
+    ).toEqual([expect.arrayContaining(pair)]);
+  }
+});
+
 test.each([
   ["full", "targets", ["FR", "CA"], false],
   ["full", "uncertain", ["CA"], false],
@@ -84,7 +156,6 @@ test.each([
         })
       : f.old;
     const before = readResearchEvent(f.client, f.event.id);
-    const editor = vi.fn();
     const question = { message: "Confirm the intended festival." };
     const festivalCountries = countryCodes.map((countryCode) => ({
       countryCode,
@@ -117,7 +188,6 @@ test.each([
                   unresolved: [question],
                 },
           classification,
-          editor,
         },
       },
     );
@@ -145,7 +215,6 @@ test.each([
       ]);
     }
     expect(classification).not.toHaveBeenCalled();
-    expect(editor).not.toHaveBeenCalled();
     expect(readResearchEvent(f.client, f.event.id)).toEqual(before);
     noWrites(f);
   },
@@ -173,7 +242,6 @@ test.each([
     });
     expect(result).toMatchObject({
       outcome: "updated",
-      editorStatus: "success",
       locationStatus: "not_run",
       errors: [],
     });
@@ -230,15 +298,13 @@ test.each(["full", "current"] as const)(
   },
 );
 test.each(["AU", "GB", null])(
-  "Location country %s conflicts with the saved country before Editor",
+  "Location country %s conflicts with the saved country",
   async (countryCode) => {
     const f = fixture();
     f.general.currentOrNextEdition = fixtureTargets().currentOrNextEdition;
     const before = readResearchEvent(f.client, f.event.id);
-    const editor = vi.fn();
     const result = await runCatalogResearch(f.input, {
       ...f.deps,
-      generateRoles: { ...f.deps.generateRoles, editor },
       generateLocation: async (raw) => {
         const plan = fixtureLocationPlan(JSON.parse(raw));
         if (plan.decision.status !== "ready") {
@@ -256,7 +322,6 @@ test.each(["AU", "GB", null])(
     expect(result.errors).toContainEqual(
       expect.objectContaining({ code: "country_conflict" }),
     );
-    expect(editor).not.toHaveBeenCalled();
     expect(readResearchEvent(f.client, f.event.id)).toEqual(before);
     noWrites(f);
   },
@@ -381,7 +446,6 @@ test("Studio rejects a current-scope Event link proposal", async () => {
   const links = {
     event: { website: set("https://fixture.example/festival"), socials: {} },
     currentOrNextEdition: {},
-    checks: [],
     unresolved: [],
   };
   const deps = {
@@ -428,7 +492,7 @@ test.each(["verified", "unfinished"] as const)(
     const f = fixture();
     const before = readResearchEvent(f.client, f.event.id);
     f.general.checks = fixtureChecks(
-      ["identity", "currentAnnouncement", "currentOrNextEdition.fields.dates"],
+      ["identity", "currentAnnouncement"],
       finding,
     );
     if (finding === "unfinished") {
@@ -463,11 +527,7 @@ test.each(["previousCompletedEdition", "latestCompletedEdition"])(
     const before = readResearchEvent(f.client, f.event.id);
     const question = { message: "Which historical Edition took place?" };
     f.general.checks = [
-      ...fixtureChecks([
-        "identity",
-        "currentAnnouncement",
-        "currentOrNextEdition.fields.dates",
-      ]),
+      ...fixtureChecks(["identity", "currentAnnouncement"]),
       ...fixtureChecks([check], "unfinished"),
     ];
     f.general.unresolved = [question];
@@ -489,12 +549,10 @@ test.each(["previousCompletedEdition", "latestCompletedEdition"])(
 test.each([
   [undefined, "identity"],
   ["identity", "identity"],
-  ["country", "country"],
 ])(
   "an identity refusal labels a %s question as %s without changing the model reply",
   async (field, expectedField) => {
     const f = fixture();
-    const editor = vi.fn();
     const question = {
       ...(field && { field }),
       editionKey: "source-row",
@@ -509,7 +567,7 @@ test.each([
       { ...f.input, scope: "current" },
       {
         ...f.deps,
-        generateRoles: { general: async () => output, editor },
+        generateRoles: { general: async () => output },
       },
     );
     expect(result.outcome).toBe("failed");
@@ -520,7 +578,6 @@ test.each([
       editionKey: "source-row",
       message: "Confirm the Event",
     });
-    expect(editor).not.toHaveBeenCalled();
     noWrites(f);
   },
 );
@@ -552,7 +609,6 @@ test.each([true, false])(
                   },
                 }
               : {},
-            checks: [],
             unresolved: [],
           }),
         },
@@ -629,9 +685,9 @@ test("full refresh assigns Event descriptions and links without selected targets
   expect(result.locationStatus).toBe("not_run");
   expect(classification).toHaveBeenCalledOnce();
   expect(JSON.parse(classification.mock.calls[0][1])).toMatchObject({
-    assignedChecks: [
-      "event.fields.description",
-      "event.fields.shortDescription",
+    assignment: [
+      expect.objectContaining({ key: "event.fields.description" }),
+      expect.objectContaining({ key: "event.fields.shortDescription" }),
     ],
     savedDescriptions: {
       description: "Saved",
@@ -643,14 +699,14 @@ test("full refresh assigns Event descriptions and links without selected targets
   );
   expect(specialistCalls.map(([role]) => role)).toEqual(["links"]);
   expect(JSON.parse(specialistCalls[0][1])).toMatchObject({
-    assignedChecks: [
-      "event.fields.links.website",
-      "event.fields.links.socials.instagram",
-      "event.fields.links.socials.facebook",
-      "event.fields.links.socials.youtube",
-      "event.fields.links.socials.tiktok",
-      "event.fields.links.socials.x",
-      "event.fields.links.socials.other",
+    assignment: [
+      expect.objectContaining({ key: "event.fields.links.website" }),
+      expect.objectContaining({ key: "event.fields.links.socials.instagram" }),
+      expect.objectContaining({ key: "event.fields.links.socials.facebook" }),
+      expect.objectContaining({ key: "event.fields.links.socials.youtube" }),
+      expect.objectContaining({ key: "event.fields.links.socials.tiktok" }),
+      expect.objectContaining({ key: "event.fields.links.socials.x" }),
+      expect.objectContaining({ key: "event.fields.links.socials.other" }),
     ],
     savedEventLinks: [
       { kind: "official_site", url: "https://fixture.example/festival" },

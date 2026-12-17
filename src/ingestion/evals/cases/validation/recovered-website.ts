@@ -2,7 +2,6 @@ import { officialWebsite } from "../../changes";
 import type { RegressionCaseDefinition } from "../../regression";
 import { researchDidNotFail, editionSlots } from "../../research";
 import { fixedHandoff, readerSelection, passage, setField } from "./fixture";
-import { emptyTicketsReply } from "../empty-replies";
 import { refreshInput, sourceReplay } from "../fixture";
 
 const eventId = "search-policy-event";
@@ -15,13 +14,19 @@ export const editorRecoveredWebsiteCase: RegressionCaseDefinition = {
     id: "editor-recovered-website",
     suite: "regression",
     origin: "synthetic",
-    task: "Check editor recovered website",
+    task: "Validate replacing a saved namesake website",
     todayUtc: "2026-10-15",
     provenance: {
-      kind: "captured-research-editor-regression",
-      note: "Captured domain proposals test approval of the GB replacement despite the saved Australian namesake URL. Fixed source-backed Reader passages include both identities and the UK programme. Research and Reader do not call a model; Editor and eligible Location still run.",
+      kind: "captured-role-validation",
+      note: "Captured proposals test the UK replacement for the saved Australian namesake URL. Fixed Reader passages include both identities and the UK programme.",
     },
-    input: refreshInput(eventId, "full"),
+    input: refreshInput(eventId, {
+      version: 1,
+      tasks: [
+        { target: "event", fields: ["links.website"] },
+        { target: "currentOrNext", fields: ["year"] },
+      ],
+    }),
     initial: {
       event: {
         id: eventId,
@@ -63,7 +68,7 @@ export const editorRecoveredWebsiteCase: RegressionCaseDefinition = {
       ),
     ],
     roleHandoff: fixedHandoff(
-      "Exact search-wrong-official research from narrow-current-main-merge.json; openai/gpt-6-luna, narrow-current-focused-search-v1; provider wire-null omission normalized, findings unchanged. Adapted to fixed domain roles. Fixed Reader selections use source-backed artifacts from the standard-tier 2026-11-02 run. Some excerpts extend to source segment boundaries. Captures: 5550e1f9-71d5-4c92-9a11-b608a2cd0606:s1, d49da0ea-52fe-4649-ada1-711ae62fe65a:s3. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings; they make no new claim of complete research. No model is called for Research, Reader or the captured specialists. Editor and eligible Location still run. Page-coverage lists are empty because these fixed inputs test Editor, not Research navigation.",
+      "Exact search-wrong-official research from narrow-current-main-merge.json; openai/gpt-6-luna, narrow-current-focused-search-v1; provider wire-null omission normalized, findings unchanged. Adapted to fixed domain roles. Fixed Reader selections use source-backed artifacts from the standard-tier 2026-11-02 run. Some excerpts extend to source segment boundaries. Captures: 5550e1f9-71d5-4c92-9a11-b608a2cd0606:s1, d49da0ea-52fe-4649-ada1-711ae62fe65a:s3. Collection reads only the fixed pages. Captured proposals have explicit citations and retain their unchecked findings; they make no new claim of complete research. Research, Reader and captured specialist replies are fixed. The role validators and eligible Location still run. Page-coverage lists are empty because these fixed inputs test role validation.",
       [
         {
           url: homePage,
@@ -135,50 +140,7 @@ export const editorRecoveredWebsiteCase: RegressionCaseDefinition = {
                 "The official programme identifies this as Harbor Echo Castlewellan 2027.",
                 ["s2-e2", "s2-e3"],
               ),
-              dates: setField(
-                {
-                  startsOn: "2027-01-23",
-                  endsOn: "2027-01-30",
-                  state: "confirmed",
-                },
-                "The official programme confirms the festival dates as 23–30 January 2027.",
-                ["s2-e2", "s2-e3"],
-              ),
-              scheduleStatus: setField(
-                "scheduled",
-                "The official programme publishes the 2027 programme and confirmed dates.",
-                ["s2-e2", "s2-e3"],
-              ),
-              displayName: setField(
-                "Harbor Echo Castlewellan 2027",
-                "This is the edition heading on the official programme.",
-                ["s2-e2", "s2-e3"],
-              ),
             },
-          },
-          checks: [],
-          unresolved: [],
-        },
-        tickets: emptyTicketsReply(),
-        classification: {
-          description: setField(
-            "An outdoor music festival held at Castlewellan Grounds in Northern Ireland.",
-            "The official programme describes outdoor music at Castlewellan Grounds.",
-            ["s2-e1", "s2-e2"],
-          ),
-          previousEdition: null,
-          currentOrNextEdition: {
-            classification: setField(
-              {
-                eventType: "festival",
-                format: "openair",
-                topics: ["music"],
-                genres: [],
-                cultures: [],
-              },
-              "The official programme describes a festival with a confirmed outdoor music programme. These supported terms form the classification for this edition.",
-              ["s2-e2"],
-            ),
           },
           checks: [],
           unresolved: [],
@@ -192,8 +154,7 @@ export const editorRecoveredWebsiteCase: RegressionCaseDefinition = {
               ["s2-e1"],
             ),
           },
-          currentOrNextEdition: {},
-          checks: [],
+          currentOrNextEdition: null,
           unresolved: [],
         },
       },

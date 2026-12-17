@@ -18,11 +18,12 @@ const assignedKeys = ["identity", "currentOrNextEdition.fields.tickets"];
 const collectionOutputSchema = buildCollectionOutputSchema(assignedKeys);
 const final = {
   checks: [
-    { check: "identity", blocker: null, sourceIds: ["s1"] },
+    { check: "identity", blocker: null, blockerBasis: null, sourceIds: ["s1"] },
     {
       check: "currentOrNextEdition.fields.tickets",
       sourceIds: ["s2"],
       blocker: "Ticket page is blocked.",
+      blockerBasis: { kind: "source_limit", sourceId: "s2" },
     },
   ],
   unresolved: [{ message: "Which official domain is correct?" }],

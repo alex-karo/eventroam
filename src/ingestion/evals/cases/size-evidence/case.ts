@@ -16,7 +16,13 @@ export const sizeEvidenceCase: RegressionCaseDefinition = {
     suite: "regression",
     origin: "synthetic",
     task: "Check size evidence case",
-    input: refreshInput("size-event", "full"),
+    input: refreshInput("size-event", {
+      version: 1,
+      tasks: [
+        { target: "latestCompleted", fields: ["dates", "sizeEstimate"] },
+        { target: "currentOrNext", fields: ["dates", "sizeEstimate"] },
+      ],
+    }),
     provenance: {
       kind: "synthetic-size-regression",
       note: "Checks participant estimates against venue capacity and repeated admissions. No live HTTP or search fallback.",

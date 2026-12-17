@@ -22,9 +22,9 @@ export function logPreparation(
   const operations =
     accepted && "operations" in result.value ? result.value.operations : [];
   const message = {
-    continue: "Editorial plan prepared",
-    skip: "Editorial plan skipped",
-    reject: "Editorial plan rejected",
+    continue: "Plan prepared",
+    skip: "Plan skipped",
+    reject: "Plan rejected",
   }[result.status];
   log?.[result.status === "reject" ? "warn" : "info"](message, {
     stage: "validation",

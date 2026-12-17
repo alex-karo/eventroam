@@ -48,7 +48,6 @@ export const sizeHistoricalAndUnknownCase: RegressionCaseDefinition = {
     const edition = editionByKey(data, "historical");
     return [
       ...descriptionChecks(
-        context,
         changedDescriptions(context),
         /workshops?|camping|danc/i,
         /free camping|nonstop|non-stop/i,
