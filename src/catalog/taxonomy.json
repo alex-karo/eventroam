@@ -496,6 +496,14 @@
   },
   {
     "facet": "topic",
+    "slug": "sre-observability",
+    "name": "SRE & Observability",
+    "homeScope": "it",
+    "parentSlug": "cloud-devops",
+    "description": "Keeping production services reliable or understanding their behaviour. Covers service-level objectives, service incident response, and using metrics, logs, or traces to detect and diagnose problems."
+  },
+  {
+    "facet": "topic",
     "slug": "data-databases",
     "name": "Data & Databases",
     "homeScope": "it",

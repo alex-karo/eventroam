@@ -72,6 +72,7 @@ The topic covers testing a business idea, launching a product, finding first cus
 | Software Engineering | Mobile Development | `mobile-development` | Building apps for phones and other mobile devices |
 | Software Engineering | Embedded Software | `embedded-software` | Building firmware or software for embedded devices |
 | Cloud & DevOps | Platform Engineering | `platform-engineering` | Building and operating internal developer platforms with shared services and self-service tools |
+| Cloud & DevOps | SRE & Observability | `sre-observability` | Keeping production services reliable or understanding their behaviour |
 | Data & Databases | Data Engineering | `data-engineering` | Building and operating data pipelines for ingestion, streaming, transformation, and quality checks |
 | AI & Machine Learning | Machine Learning | `machine-learning` | Learning methods, training, tuning, or evaluating models |
 | AI & Machine Learning | Applied AI | `applied-ai` | Integrating models into products or work processes, or evaluating how the resulting application works |
@@ -79,6 +80,10 @@ The topic covers testing a business idea, launching a product, finding first cus
 Assign the most specific topics the programme supports. An Edition can have two sibling topics if each has evidence. Save the parent on its own when the evidence supports only that broad topic. Selecting the parent finds Editions with either a direct assignment or a narrower topic. Selecting a child finds only Editions tagged with that child. A language such as JavaScript does not establish frontend or backend. Appdevcon 2026 supports Mobile Development and the Android and iOS technologies. [Appdevcon programme](https://appdevcon.nl/schedule-2026/)
 
 A track on training an embedding model supports Machine Learning. A track on using embeddings in a search product supports Applied AI. An Edition with dedicated tracks in both areas gets both topics. An AI track with no narrower focus can keep the broad AI & Machine Learning topic. A normal classification refresh can make it more specific when the programme supports it. [Examples from conference programmes](research/2026-12-01-it-taxonomy-coverage.md#ai-programmes)
+
+### SRE & Observability
+
+Assign **SRE & Observability** when the organizer names site reliability engineering, observability, or a related practice as a main focus or dedicated track of this Edition. The programme must cover keeping production services reliable or understanding their behaviour. Qualifying subjects include setting service-level objectives, responding to service failures, and using metrics, logs, or traces to detect and diagnose problems. For example, a track on instrumenting production services supports **SRE & Observability**. A track on building self-service tools for developers supports **Platform Engineering**. If the programme supports both topics, assign both. [SREday Warsaw 2027](https://sreday.com/2027-warsaw-q1/) · [DevOpsCon Observability & Reliability track](https://devopscon.io/monitoring-traceability-diagnostics/)
 
 ## Technologies and search
 
