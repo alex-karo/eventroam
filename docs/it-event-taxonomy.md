@@ -35,6 +35,7 @@ Use the full venue programme for the Edition range, including related in-person 
 | Label | Slug | Programme focus |
 | --- | --- | --- |
 | General Tech | `general-tech` | The technology industry across fields, for audiences in several disciplines |
+| Tech Startups | `tech-startups` | Starting and growing technology companies, including scaleups |
 | Software Engineering | `software-engineering` | Software development and architecture |
 | Cloud & DevOps | `cloud-devops` | Cloud infrastructure, delivery, platform operations, and reliability |
 | Data & Databases | `data-databases` | Data engineering, storage, databases, and analytics |
@@ -55,6 +56,12 @@ Use the full venue programme for the Edition range, including related in-person 
 Assign a topic or technology from the vocabulary when the organizer's evidence applies to this Edition. Last year's track, a sponsor name or one talk in a general programme does not establish a new focus. Keep the Edition's saved terms when fresh evidence gives no reason to change them. For example, the UXDX EMEA 2026 programme supports both Product Management and UX & UI Design. EuroSTAR identifies software testing as its focus. A visitor can find it under Testing & QA even if the Edition has no technology tag. [UXDX agenda](https://uxdx.com/berlin/2026/agenda/) · [EuroSTAR](https://conference.eurostarsoftwaretesting.com/)
 
 Use **General Tech** when the organizer presents the conference as a gathering across the technology industry. Web Summit brings founders, investors, policymakers and other professions together. Its Lisbon 2026 programme also supports Software Engineering, AI & Machine Learning and Security through dedicated tracks. QCon London has many tracks within software engineering. Track count alone does not establish General Tech. A new Edition can have empty topics when its focus is unknown. [Web Summit audience](https://about.websummit.com/) · [Web Summit programme](https://websummit.com/schedule/date/2026-11-12/page/10/) · [QCon London recap](https://qconlondon.com/recap/mar2026)
+
+### Tech Startups
+
+Assign **Tech Startups** when the organizer names starting or growing technology companies as a main focus of this Edition or announces a dedicated programme on that subject. A dedicated programme must offer talks, panels, or workshops that attendees can book or attend without an invitation or selection. Use the organizer's announcement for this Edition if the full schedule is still in preparation and the announcement establishes the subject and access.
+
+The topic covers testing a business idea, launching a product, finding first customers, raising capital, and entering new markets. Startup pitches, exhibitor lists, investor meetings, and networking alone are insufficient. Add **General Tech** or **Product Management** when the Edition also meets the rule for that topic. Assess a separately listed co-located conference by its own programme. [TechChill 2027](https://www.techchill.co/faq) · [South Summit Madrid 2027](https://www.southsummit.io/content/madrid-what-to-do) · [4YFN 2027 programme tracks](https://www.4yfn.com/call-for-speakers/)
 
 ### Narrower topics
 

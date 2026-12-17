@@ -60,6 +60,11 @@ export const topicStyles: readonly MapSymbol[] = [
     path: "M8 3h8v3h3v3h2v6h-2v3h-3v3H8v-3H5v-3H3V9h2V6h3Zm1 6h6v6H9Z",
   },
   {
+    slug: "tech-startups",
+    color: "#8a5529",
+    path: "M4 4v16h16M8 15l4-4 3 3 5-7m-5 0h5v5",
+  },
+  {
     slug: "software-engineering",
     color: "#255680",
     path: "m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18",

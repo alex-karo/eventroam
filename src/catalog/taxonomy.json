@@ -435,6 +435,13 @@
   },
   {
     "facet": "topic",
+    "slug": "tech-startups",
+    "name": "Tech Startups",
+    "homeScope": "it",
+    "description": "Starting and growing technology companies, including scaleups. Use for a main focus or a dedicated programme that attendees can join without selection. Startup pitches, exhibitor lists, and networking alone are insufficient."
+  },
+  {
+    "facet": "topic",
     "slug": "software-engineering",
     "name": "Software Engineering",
     "homeScope": "it",
