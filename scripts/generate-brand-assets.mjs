@@ -215,6 +215,13 @@ for (const [name, content] of Object.entries({
     description: "Dates, places, and event details.\nExplore the list and map.",
     domain: "festivals.eventroam.org",
   },
+  it: {
+    heading: "Find your",
+    emphasis: "next IT conference.",
+    description:
+      "Browse conferences worldwide.\nFilter by date, topic, or technology.",
+    domain: "it.eventroam.org",
+  },
 })) {
   await writeFile(
     new URL(`public/social/${name}.png`, root),

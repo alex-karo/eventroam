@@ -44,7 +44,6 @@ export async function generateMetadata({
     );
   }
   const it = site === "it";
-  const image = it ? "eventroam" : "festivals";
   const params = paramsFromRecord(await searchParams);
   const { client } = openReadDatabase();
   let vocabulary;
@@ -61,10 +60,10 @@ export async function generateMetadata({
     return pageMetadata(
       `${catalogLabels[site].title} | Eventroam`,
       it
-        ? "Find IT conferences by date, topic, and technology. Explore venues on the map and check dates and tickets."
+        ? "Find IT conferences worldwide. Filter by date, topic, or technology, browse the map, and check venues and ticket links."
         : "Find festivals by date, topic, music genre, format, duration, and estimated size. Explore the map and list, with links to published editions.",
       `${origins[site]}/${query}`,
-      { index: !normalized, image },
+      { index: !normalized, image: site },
     );
   } catch {
     return pageMetadata(
@@ -73,7 +72,7 @@ export async function generateMetadata({
         ? "Check or clear the conference filters."
         : "Check the festival filters or clear them to return to festival discovery.",
       `${origins[site]}/`,
-      { index: false, image },
+      { index: false, image: site },
     );
   }
 }

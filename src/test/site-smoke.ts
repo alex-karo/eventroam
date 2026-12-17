@@ -108,7 +108,12 @@ function checkMetadata(html: string, url: string, title: string) {
     $("meta[name='description']").attr("content"),
   );
   const origin = new URL(url).origin;
-  const image = `${origin}/social/${origin === festivals ? "festivals" : "eventroam"}.png`;
+  const images: Record<string, string> = {
+    [apex]: "eventroam",
+    [festivals]: "festivals",
+    [it]: "it",
+  };
+  const image = `${origin}/social/${images[origin]}.png`;
   assert.equal($("meta[property='og:image']").attr("content"), image);
   assert.equal($("meta[name='twitter:image']").attr("content"), image);
   assert.equal($("meta[property='og:image:width']").attr("content"), "1200");
@@ -118,11 +123,12 @@ function checkMetadata(html: string, url: string, title: string) {
     "image/png",
   );
   assert.equal($("meta[property='og:site_name']").attr("content"), "Eventroam");
-  assert($("meta[property='og:image:alt']").attr("content"));
-  assert.equal(
-    $("meta[name='twitter:image:alt']").attr("content"),
-    $("meta[property='og:image:alt']").attr("content"),
-  );
+  const imageAlt = $("meta[property='og:image:alt']").attr("content");
+  assert(imageAlt);
+  if (origin === it) {
+    assert.match(imageAlt, /IT conference/);
+  }
+  assert.equal($("meta[name='twitter:image:alt']").attr("content"), imageAlt);
   assert.equal($("link[rel='icon'][href^='/favicon.ico']").length, 1);
   assert.equal($("link[rel='icon'][href^='/icon.svg']").length, 1);
   assert.equal(
@@ -207,6 +213,10 @@ async function checkITPortal(
     "IT conferences | Eventroam",
   );
   checkDiscoveryPage(conferenceRoot, it, "IT conferences");
+  assert.match(
+    conferenceRoot("meta[name=description]").attr("content") ?? "",
+    /IT conferences worldwide/,
+  );
   const conferenceList = load(await get(it, "/?from=2027-03-01&to=2027-03-31"));
   assert.deepEqual(
     conferenceList("#edition-results [data-testid='result-name']")
@@ -283,7 +293,7 @@ async function checkITPortal(
   );
   assert(conferenceHistory(`a[href="${venuePath}"]`).length > 0);
   const conference = checkMetadata(
-    await get(it, venuePath),
+    await get(it, `${venuePath}?utm_source=smoke`),
     it + venuePath,
     "Fictional Cloud QA 2027 | Scheduled" +
       (isPastEdition(
@@ -301,6 +311,10 @@ async function checkITPortal(
     assert(!page("main").text().includes(fallback));
     assert(page("meta[name=description]").attr("content")?.includes(fallback));
   }
+  assert.match(
+    conference("meta[name=description]").attr("content") ?? "",
+    /Helsinki, Finland/,
+  );
   checkCatalogFooters(conferenceHistory, conference);
   assert.match(
     conference(".edition-facts").text(),
@@ -583,6 +597,7 @@ async function main() {
         ["/social/avatar.png", "image/png"],
         ["/social/eventroam.png", "image/png"],
         ["/social/festivals.png", "image/png"],
+        ["/social/it.png", "image/png"],
       ]) {
         const asset = await httpGet(port, origin, path);
         assert.equal(asset.status, 200, `${origin}${path}`);
