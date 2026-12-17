@@ -4,6 +4,7 @@ import { testFixtures } from "@/test/fixtures";
 import { readResearchEvent } from "@/catalog/read/research";
 import { studioIngestionInputSchema } from "./invocation";
 import {
+  approveRoleDecisions,
   fixtureDependencies,
   fixtureTargets,
   fixtureDescriptionRole,
@@ -67,6 +68,77 @@ function noWrites(f: ReturnType<typeof fixture>) {
   expect(f.client.prepare("SELECT * FROM catalog_changes").all()).toEqual([]);
 }
 afterEach(() => vi.restoreAllMocks());
+
+test("fixed role answers check proposed and unchanged fields together", async () => {
+  const f = fixture();
+  const website = "https://fixture.example/festival";
+  f.general.currentOrNextEdition = fixtureTargets().currentOrNextEdition;
+  f.deps.readPage.mockImplementation(async (url, options) => ({
+    ...(await fixtureDependencies().readPage(url, options)),
+    markdown: `Fixture Fest takes place on July 1–3, 2027 at Dock Hall. The Friday pass costs €60. [Official website](${website})`,
+  }));
+  const score = vi.fn(approveRoleDecisions);
+  const result = await runCatalogResearch(f.input, {
+    ...f.deps,
+    scoreRoleDecisions: score,
+    generateRoles: {
+      ...f.deps.generateRoles,
+      links: async () => ({
+        event: { website: set(website), socials: {} },
+        currentOrNextEdition: {},
+        unresolved: [],
+      }),
+      tickets: async () => ({
+        currentOrNextEdition: {
+          tickets: set({
+            basePrice: null,
+            variants: [{ label: "Friday pass", amount: 60, currency: "EUR" }],
+          }),
+        },
+        unresolved: [],
+      }),
+    },
+    generateLocation: async (raw) => {
+      const plan = fixtureLocationPlan(JSON.parse(raw));
+      const { decision } = plan;
+      const slot = decision.status === "ready" && decision.currentOrNextEdition;
+      if (!slot) {
+        throw new Error("Expected a Location proposal for the current Edition");
+      }
+      slot.fields.venueName = { action: "set", value: "Dock Hall", reason };
+      slot.evidenceIds = ["s1-e1"];
+      return plan;
+    },
+  });
+
+  expect(result.errors).toEqual([]);
+  const batches = score.mock.calls.map(([, questions]) =>
+    Object.keys(questions),
+  );
+  for (const pair of [
+    [
+      "currentOrNextEdition.fields.dates.programme-dates",
+      "currentOrNextEdition.fields.displayName.supported-omission",
+    ],
+    [
+      "event.fields.links.website.official-destination",
+      "event.fields.links.socials.instagram.supported-omission",
+    ],
+    [
+      "currentOrNextEdition.fields.location.edition-venue",
+      "currentOrNextEdition.fields.location.edition-locality",
+    ],
+    [
+      "currentOrNextEdition.fields.tickets.offer-0.admission",
+      "currentOrNextEdition.fields.tickets.coverage",
+    ],
+  ]) {
+    expect(
+      batches.filter((batch) => pair.some((key) => batch.includes(key))),
+    ).toEqual([expect.arrayContaining(pair)]);
+  }
+});
+
 test.each([
   ["full", "targets", ["FR", "CA"], false],
   ["full", "uncertain", ["CA"], false],

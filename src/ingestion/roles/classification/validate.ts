@@ -81,12 +81,20 @@ function termRule(edit: ClassificationEdit, previous: boolean): SemanticRule {
   };
 }
 
-const omittedTermsRule: SemanticRule = {
-  id: "edition-terms-omission",
+const omittedEventTypeRule: SemanticRule = {
+  id: "edition-event-type-omission",
   question:
-    "Is keeping the saved classification justified for this selected Edition? Answer yes unless official passages clearly support a missing or changed event type or main programme setting under the supplied vocabulary. An official statement can describe the type of several distinct Events when it explicitly applies to each. Neither a different Event's programme nor uncertainty about optional facets requires changing this Edition.",
+    "Check only the eventType value for this Edition. A term mentioned in reason is not a proposed value. Is it appropriate to keep the saved event type or leave it empty? Answer yes unless official passages clearly support a missing or changed event type in the supplied vocabulary. An official statement can describe the type of several distinct Events when it explicitly applies to each. A different Event's programme is insufficient.",
   correction:
-    "Reassess the missing or changed event type and main programme setting separately. Use the supplied official passages that apply to this Event and Edition. Propose only supported facet changes and keep the remaining facets unchanged.",
+    "Set eventType when an official passage clearly identifies the type of this Event and Edition. Cite the passage and keep the approved terms.",
+};
+
+const omittedFormatRule: SemanticRule = {
+  id: "edition-format-omission",
+  question:
+    "Check only the format value for this Edition. A setting mentioned in reason is not a proposed value. Is it appropriate to keep the saved format or leave it empty? Answer yes unless official passages clearly support a missing or changed setting for the main programme under the supplied vocabulary. Give direct main programme evidence priority over an Event name. Apply the role's continuity rules to earlier Edition evidence. For a past Edition, a general stage description and a recap that only identifies the Edition are insufficient unless the evidence connects the settings to that Edition.",
+  correction:
+    "Set format when an official passage clearly establishes the main programme setting for this Edition. Cite the passage and keep the approved terms.",
 };
 
 const omittedCurrentTopicsRule: SemanticRule = {
@@ -96,6 +104,12 @@ const omittedCurrentTopicsRule: SemanticRule = {
   correction:
     "Set the matching topic for a substantial, supported activity in the current or recurring programme. Cite the applicable passage. Keep approved facets. Leave topics empty if the sources only identify the Event, dates, admission or place.",
 };
+
+const omissionRuleIds = new Set([
+  omittedEventTypeRule.id,
+  omittedFormatRule.id,
+  omittedCurrentTopicsRule.id,
+]);
 
 export function classificationSemanticRules(
   group: ProposalGroup,
@@ -111,9 +125,8 @@ export function classificationSemanticRules(
       ? (proposal as ClassificationReplyChange)
       : undefined;
   const edits = change ? classificationTermEdits(change, saved, ctx.terms) : [];
-  const rules = edits.map((edit) =>
-    termRule(edit, group.target === "previousEdition"),
-  );
+  const previous = group.target === "previousEdition";
+  const rules = edits.map((edit) => termRule(edit, previous));
   if (
     group.required === false ||
     !ctx.targets?.[group.target] ||
@@ -121,42 +134,35 @@ export function classificationSemanticRules(
   ) {
     return rules;
   }
-  const hasTopics =
-    change?.value.topics?.length ??
-    saved?.terms.some((term) => term.facet === "topic");
-  if (
-    group.target === "currentOrNextEdition" &&
-    (ctx.input.homeScope ?? ctx.savedEvent?.homeScope) !== "it" &&
-    !hasTopics
-  ) {
-    rules.push(omittedCurrentTopicsRule);
+  if (!edits.some(({ field }) => field === "eventType")) {
+    const identity = ctx.corpus.evidence
+      .filter(
+        ({ topics }) =>
+          topics.includes("identity") && topics.includes("classification"),
+      )
+      .map(({ id }) => id);
+    rules.push({
+      ...omittedEventTypeRule,
+      question:
+        omittedEventTypeRule.question +
+        (previous ? previousEditionEvidence : ""),
+      correction: identity.length
+        ? `Check eventType against the exact wording in ${identity.join(", ")}. An organizer can state a shared type for several named Events with separate dates or tickets. Cite that statement and keep the approved terms.`
+        : omittedEventTypeRule.correction,
+    });
   }
-  if (edits.length) {
-    return rules;
+  if ((ctx.input.homeScope ?? ctx.savedEvent?.homeScope) !== "it") {
+    if (!edits.some(({ field }) => field === "format")) {
+      rules.push(omittedFormatRule);
+    }
+    const hasTopics =
+      change?.value.topics?.length ??
+      saved?.terms.some((term) => term.facet === "topic");
+    if (!previous && !hasTopics) {
+      rules.push(omittedCurrentTopicsRule);
+    }
   }
-  const omission =
-    group.target === "previousEdition"
-      ? {
-          ...omittedTermsRule,
-          question: omittedTermsRule.question + previousEditionEvidence,
-        }
-      : omittedTermsRule;
-  const identity = ctx.corpus.evidence
-    .filter(
-      ({ topics }) =>
-        topics.includes("classification") && topics.includes("identity"),
-    )
-    .map(({ id }) => id);
-  if (!identity.length) {
-    return [...rules, omission];
-  }
-  return [
-    ...rules,
-    {
-      ...omission,
-      correction: `Check eventType against the exact wording in ${identity.join(", ")}. If the organizer states a shared type for several named Events, set the matching eventType for the selected Event. Cite that statement. Separate dates or tickets can coexist with a shared type. Assess the setting independently.`,
-    },
-  ];
+  return rules;
 }
 
 export function retainedClassificationChange(
@@ -170,17 +176,18 @@ export function retainedClassificationChange(
   }
   const change = proposal as ClassificationReplyChange;
   const saved = ctx.savedEditions?.[group.target];
-  const edits = classificationTermEdits(change, saved, ctx.terms);
-  const ids = new Set(edits.map(classificationEditId));
-  if (
-    !ids.size ||
-    [...failed].some((id) => id !== omittedCurrentTopicsRule.id && !ids.has(id))
-  ) {
-    return;
-  }
-  const accepted = edits.filter(
-    (edit) => !failed.has(classificationEditId(edit)),
+  const editsByRule = new Map(
+    classificationTermEdits(change, saved, ctx.terms).map((edit) => [
+      classificationEditId(edit),
+      edit,
+    ]),
   );
+  for (const id of failed) {
+    if (!editsByRule.delete(id) && !omissionRuleIds.has(id)) {
+      return;
+    }
+  }
+  const accepted = [...editsByRule.values()];
   return accepted.length
     ? applyClassificationEdits(change, accepted, saved, ctx.terms)
     : undefined;

@@ -783,7 +783,9 @@ it.each(["omitted", "unchanged", "no evidence"] as const)(
   "checks edition classification without term changes: %s",
   async (kind) => {
     const path = classificationPath;
-    const score = rejectWhen((key) => key === `${path}.edition-terms-omission`);
+    const score = rejectWhen(
+      (key) => key === `${path}.edition-event-type-omission`,
+    );
     const f = fixture(undefined, score);
     const term = f.f.existingTerm("event_type", "festival");
     if (kind !== "no evidence") {
@@ -818,12 +820,103 @@ it.each(["omitted", "unchanged", "no evidence"] as const)(
         path,
         trigger: "validation",
         note: expect.stringMatching(
-          /edition-terms-omission:.*eventType.*s1-e1/,
+          /edition-event-type-omission:.*eventType.*s1-e1/,
         ),
       });
     }
   },
 );
+
+it.each([
+  ["format", "mixed-indoor-outdoor", "repaired"],
+  ["format", "openair", "fixed"],
+  ["eventType", "festival", "fixed"],
+] as const)(
+  "checks an unchanged %s (%s) beside approved terms: %s",
+  async (field, slug, outcome) => {
+    const rule =
+      field === "format"
+        ? "edition-format-omission"
+        : "edition-event-type-omission";
+    const score = rejectWhen((key) => key === `${classificationPath}.${rule}`);
+    const f = fixture(undefined, score);
+    const music = f.f.existingTerm("topic", "music");
+    const selected = f.f.existingTerm(
+      field === "format" ? "event_type" : "format",
+      field === "format" ? "festival" : "openair",
+    );
+    const missing = f.f.existingTerm(
+      field === "format" ? "format" : "event_type",
+      slug,
+    );
+    const setting =
+      slug === "mixed-indoor-outdoor"
+        ? "uses indoor and open-air stages"
+        : "takes place outdoors";
+    const quote = `The 2027 music festival ${setting}.`;
+    f.corpus.evidence = [passage(quote, ["classification"])];
+    const approved = {
+      topics: [music.slug],
+      [field === "format" ? "eventType" : "format"]: selected.slug,
+    };
+    const answer = classificationReply(
+      set({ ...approved, [field]: null }, quote),
+    );
+    const repaired = outcome === "repaired";
+    const { revise, validate } = f.role(
+      "classification",
+      answer,
+      repaired
+        ? classificationReply(set({ ...approved, [field]: missing.slug }))
+        : undefined,
+    );
+
+    const result = await validate();
+    const classification = result?.currentOrNextEdition?.classification;
+    const expected = repaired
+      ? [music.id, selected.id, missing.id]
+      : [music.id, selected.id];
+    expect(classification).toMatchObject({
+      value: expect.arrayContaining(expected),
+      finding: repaired ? "verified" : "unfinished",
+    });
+    expect(classification).toHaveProperty("value.length", expected.length);
+    expect(score.mock.calls[0][1]).toHaveProperty([
+      `${classificationPath}.${rule}`,
+    ]);
+    expect(score).toHaveBeenCalledTimes(repaired ? 2 : 1);
+    if (repaired) {
+      expect(revise).toHaveBeenCalledOnce();
+      expect(revise.mock.calls[0][0]).toMatchObject({
+        groups: [
+          {
+            path: classificationPath,
+            approved: { value: approved },
+            note: expect.stringContaining(rule),
+          },
+        ],
+      });
+    } else {
+      expect(f.repairs.records).toMatchObject([
+        { path: classificationPath, returned: false, retained: true },
+      ]);
+    }
+  },
+);
+
+it("checks a missing conference type without asking about festival format or topics", async () => {
+  const score = vi.fn(approveRoleDecisions);
+  const f = addFixture(score, "it");
+  f.corpus.evidence = [
+    passage("The 2027 event is a software conference.", ["classification"]),
+  ];
+  await f.role("classification", classificationReply()).validate();
+
+  const questions = Object.keys(score.mock.calls[0][1]);
+  expect(
+    questions.filter((key) => key.startsWith(`${classificationPath}.`)),
+  ).toEqual([`${classificationPath}.edition-event-type-omission`]);
+});
 
 it("keeps an approved festival type when a supported programme topic is missing", async () => {
   const path = classificationPath;

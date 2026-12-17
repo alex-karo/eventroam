@@ -223,6 +223,11 @@ export function repairInput(
   if (repairs.some(({ group }) => group.field === "selection")) {
     instructions.push(generalSelectionRepairInstruction);
   }
+  if (owner === "classification") {
+    instructions.push(
+      "When a group includes approved term changes, include them in your response and correct only the disputed terms.",
+    );
+  }
   const input = {
     instructions: instructions.join(" "),
     groups: repairs.map(
@@ -230,9 +235,7 @@ export function repairInput(
         group: { path, rawPath, required, instruction },
         entry: { original, note },
       }) => {
-        const approved =
-          (owner === "tickets" || owner === "location") &&
-          failed.get(path)?.retained;
+        const approved = failed.get(path)?.retained;
         return {
           path,
           field: rawPath,
