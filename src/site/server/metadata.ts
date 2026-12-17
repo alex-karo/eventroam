@@ -12,6 +12,12 @@ import {
 } from "@/site/event-description";
 import { editionPath, eventPath } from "@/site/site";
 
+const socialImageAlt = {
+  eventroam: "Eventroam. A catalog of structured data.",
+  festivals: "Eventroam. Find your next festival.",
+  it: "Eventroam. Find your next IT conference.",
+};
+
 export function pageMetadata(
   title: string,
   description: string,
@@ -19,17 +25,14 @@ export function pageMetadata(
   {
     index = true,
     image = "eventroam",
-  }: { index?: boolean; image?: "eventroam" | "festivals" } = {},
+  }: { index?: boolean; image?: keyof typeof socialImageAlt } = {},
 ): Metadata {
   const socialImage = {
     url: new URL(`/social/${image}.png`, url).href,
     width: 1200,
     height: 630,
     type: "image/png",
-    alt:
-      image === "festivals"
-        ? "Eventroam. Find your next festival."
-        : "Eventroam. A catalog of structured data.",
+    alt: socialImageAlt[image],
   };
   return {
     title,
@@ -55,7 +58,7 @@ export function eventMetadata(event: PublicEvent, origin: string): Metadata {
     `${event.name} | Eventroam`,
     startsWithName ? text : `${event.name}. ${text}`,
     `${origin}${eventPath(event.slug)}`,
-    { image: event.homeScope === "it" ? "eventroam" : "festivals" },
+    { image: event.homeScope },
   );
 }
 
@@ -77,15 +80,15 @@ export function editionMetadata(
     edition.dateState === "provisional" ? "Tentative dates. " : "";
   const postponement = edition.status === "postponed" ? " New dates TBA." : "";
   const dates = dateRange(edition.startsOn, edition.endsOn);
+  const preview = eventPreviewDescription(event);
   const text =
-    eventPreviewDescription(event) ??
-    (event.homeScope === "it"
-      ? eventDescription(event)
-      : `${placeName(edition)}.`);
+    event.homeScope === "it"
+      ? `${placeName(edition, true)}. ${preview ?? eventDescription(event)}`
+      : (preview ?? `${placeName(edition)}.`);
   return pageMetadata(
     `${event.name} ${edition.year} | ${status} | Eventroam`,
     `${name}, ${edition.year}. ${status}.${postponement} ${tentative}${dateLabel}: ${dates}. ${text}`,
     `${origin}${editionPath(event.slug, edition.key)}`,
-    { image: event.homeScope === "it" ? "eventroam" : "festivals" },
+    { image: event.homeScope },
   );
 }

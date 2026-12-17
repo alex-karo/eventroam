@@ -144,6 +144,8 @@ Map movement makes no catalog requests. The visit saves the follow setting and c
 - `components/catalog/` owns shared fact, ticket, link and history views.
 - `site/server/metadata.ts` and `structured-data.ts` build metadata and optional Event JSON-LD. `app/robots.ts` and `app/sitemap.ts` serve current crawler output.
 
+Each public site uses its own social card. Event and Edition links use the card for their home catalog.
+
 Each catalog serves its own discovery, public pages, and sitemap. A visible Event or Edition has one canonical URL on its home origin. A known old path or a request for the same public path on another supported host redirects permanently to that URL. IT omits online-only Editions from discovery, preview, history, details, and sitemap. Their old paths also return 404. A series with no visible Editions is absent. An unknown attendance mode does not hide an otherwise public Edition.
 
 Current behavior is implemented in the [site configuration](../src/site/site.ts), [detail pages](../src/features/event-details), [project presentation](../src/features/project-presentation), and [metadata code](../src/site/server/metadata.ts). Use [Testing](testing.md) for built-site HTTP checks.
