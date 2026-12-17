@@ -600,6 +600,79 @@ const approveDecisionQuestions = (questions: Record<string, string>) => ({
   scores: Object.fromEntries(Object.keys(questions).map((key) => [key, 1])),
 });
 
+it.each(["replacement", "same"])(
+  "keeps approved dates after an earlier rejection for the %s Edition",
+  async (edition) => {
+    const f = fixture(
+      "Example Fest has announced its next programme for 1–4 July 2027.",
+    );
+    const oldKey = "imported-old";
+    f.f.edition(f.event, {
+      editionKey: oldKey,
+      editionYear: 2026,
+      startsOn: "2026-07-01",
+      endsOn: "2026-07-03",
+      dateState: "confirmed",
+    });
+    const targets = fixtureTargets(f.event.id);
+    const current = targets.currentOrNextEdition!;
+    const selectedKey = edition === "same" ? oldKey : current.editionKey;
+    const finalDates = {
+      startsOn: "2027-07-01",
+      endsOn: "2027-07-04",
+      state: "confirmed" as const,
+    };
+    const dates = "currentOrNextEdition.fields.dates.programme-dates";
+    const previous = "previousEdition.edition-selection";
+    const { run, requests } = f.model("general", (body, index) =>
+      reply(body, {
+        ...targets,
+        currentOrNextEdition: {
+          ...current,
+          editionKey: index < 3 ? oldKey : selectedKey,
+          fields: {
+            ...current.fields,
+            dates: index < 3 ? current.fields.dates : set(finalDates),
+          },
+        },
+        checks: targets.checks.map((check) =>
+          check.check === "previousCompletedEdition"
+            ? { ...check, explanation: `Previous Edition finding ${index}` }
+            : check,
+        ),
+      }),
+    );
+    const result = await run({
+      async scoreRoleDecisions(state, questions) {
+        const decision = approveDecisionQuestions(questions);
+        const output = JSON.parse(state.output);
+        if (previous in questions && requests.length <= 2) {
+          decision.scores[previous] = 0;
+        }
+        if (
+          dates in questions &&
+          output.currentOrNextEdition?.fields.dates?.value?.endsOn !==
+            finalDates.endsOn
+        ) {
+          decision.scores[dates] = 0;
+        }
+        return decision;
+      },
+    });
+
+    expect(result.errors).toEqual([]);
+    expect(f.saved().editions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          editionKey: selectedKey,
+          startsOn: finalDates.startsOn,
+          endsOn: finalDates.endsOn,
+        }),
+      ]),
+    );
+  },
+);
+
 it.each(["corrected", "text only"])(
   "keeps approved Links after a malformed ticket link: %s",
   async (kind) => {

@@ -35,52 +35,56 @@ export type FailedChange = {
   ticketPrices?: Set<string>;
 };
 
-// The role input and Edition stay the same during a repair.
-function proposedFacts(group: ProposalGroup, raw: unknown) {
+function comparisonFacts(group: ProposalGroup, raw: unknown) {
   const proposal = atPath(raw, group.rawPath);
-  const check =
-    group.field === "selection"
-      ? finding(raw, group.check ?? group.path)
-      : undefined;
-  const schedule = group.field === "dates" || group.field === "scheduleStatus";
-  return JSON.stringify(
-    {
+  if (group.field === "selection") {
+    const check = finding(raw, group.check ?? group.path);
+    return {
       proposal,
       evidenceIds: check?.evidenceIds ?? [],
       sourceIds: check?.sourceIds ?? [],
-      ...(group.field === "selection" && {
-        outcome:
-          group.target === "currentOrNextEdition"
-            ? atPath(raw, "currentAnnouncementOutcome")
-            : undefined,
-        explanation: proposal == null ? check?.explanation : undefined,
-      }),
-      ...(schedule && {
-        dates: atPath(raw, `${group.target}.fields.dates`),
-        status: atPath(raw, `${group.target}.fields.scheduleStatus`),
-      }),
-    },
-    (key, value) => {
-      if (
-        key === "reason" ||
-        (key === "sourceIds" && Array.isArray(value) && !value.length) ||
-        key === "unresolved" ||
-        (key === "finding" && group.owner !== "location")
-      ) {
-        return undefined;
-      }
-      const unordered =
-        key === "evidenceIds" ||
-        key === "sourceIds" ||
-        (!group.instruction &&
-          (group.field === "classification" || key === "variants"));
-      return unordered && Array.isArray(value)
-        ? value.toSorted((left, right) =>
-            JSON.stringify(left).localeCompare(JSON.stringify(right)),
-          )
-        : value;
-    },
-  );
+      outcome:
+        group.target === "currentOrNextEdition"
+          ? atPath(raw, "currentAnnouncementOutcome")
+          : undefined,
+      explanation: proposal == null ? check?.explanation : undefined,
+    };
+  }
+  if (group.field === "dates" || group.field === "scheduleStatus") {
+    return {
+      dates: atPath(raw, `${group.target}.fields.dates`),
+      status: atPath(raw, `${group.target}.fields.scheduleStatus`),
+    };
+  }
+  return { proposal };
+}
+
+// Compare the facts within the same assignment and Edition, ignoring rewording.
+function proposedFacts(group: ProposalGroup, raw: unknown) {
+  const ignored = ["reason", "unresolved"];
+  if (group.owner !== "location") {
+    ignored.push("finding");
+  }
+  return JSON.stringify(comparisonFacts(group, raw), (key, value) => {
+    if (ignored.includes(key)) {
+      return undefined;
+    }
+    if (!Array.isArray(value)) {
+      return value;
+    }
+    if (key === "sourceIds" && !value.length) {
+      return undefined;
+    }
+    const references = key === "evidenceIds" || key === "sourceIds";
+    const unorderedFacts =
+      !group.instruction &&
+      (group.field === "classification" || key === "variants");
+    return references || unorderedFacts
+      ? value.toSorted((left, right) =>
+          JSON.stringify(left).localeCompare(JSON.stringify(right)),
+        )
+      : value;
+  });
 }
 
 function retainedChange(
@@ -179,13 +183,16 @@ export async function checkSemantics(
   repairInput?: unknown,
 ) {
   const repeated: GroupIssue[] = [];
-  const selected = groups.filter((group) => {
-    if (localIssues.some((issue) => issue.group.path === group.path)) {
-      return false;
+  const selected: ProposalGroup[] = [];
+  const locallyRejected = new Set(localIssues.map(({ group }) => group.path));
+  for (const group of groups) {
+    if (locallyRejected.has(group.path)) {
+      continue;
     }
     const previous = failed.get(group.path);
     if (!previous) {
-      return true;
+      selected.push(group);
+      continue;
     }
     const reason = previous.history.get(proposedFacts(group, reply.raw));
     if (reason) {
@@ -194,7 +201,7 @@ export async function checkSemantics(
         kind: "repeat",
         rule: "Repeated facts. Earlier validation feedback: " + reason,
       });
-      return false;
+      continue;
     }
     if (
       group.field !== "tickets" &&
@@ -205,10 +212,10 @@ export async function checkSemantics(
         group,
         rule: "The revision changed or dropped approved data. Copy the approved proposal fields exactly and correct only the disputed part.",
       });
-      return false;
+      continue;
     }
-    return true;
-  });
+    selected.push(group);
+  }
   const ticketGroup = selected.find(({ field }) => field === "tickets");
   const approvedTickets = ticketGroup && failed.get(ticketGroup.path)?.retained;
   const issues = await validateRoleSemantics(

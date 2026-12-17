@@ -223,12 +223,12 @@ function createLiveValidation(options: MastraReplyOptions) {
   async function firstReply(response: unknown, text?: string) {
     rawReply = response;
     rawText = text ?? null;
-    const result = await checkFirstReply(
+    const result = await checkLiveFirstReply(
       options,
       response,
       corrected ? `${prompt}\n${JSON.stringify(feedback)}` : prompt,
       signal,
-      corrected ? "corrected" : "initial",
+      corrected,
     );
     if ("next" in result) {
       rounds = result;
@@ -544,70 +544,126 @@ function proposalReferenceErrors(
   return invalidProposalReferences(role, raw, corpus);
 }
 
-async function checkFirstReply(
+async function prepareRoleReply(
+  options: RoleInvocation<unknown>,
+  response: unknown,
+  prompt: string,
+  mode: "initial" | "corrected" | "fixed",
+) {
+  const prepared = await options.prepare?.(response);
+  const raw = normalizeRoleWire(
+    options.role,
+    prepared ? prepared.raw : response,
+  );
+  return {
+    reply: {
+      raw,
+      schema: options.schema,
+      instructions: options.instructions,
+      input: prompt,
+      supplementalEvidence: options.supplementalEvidence,
+    },
+    location: prepared?.location,
+    correction: referenceCorrection(options, raw, mode),
+  };
+}
+
+function referenceCorrection(
+  options: RoleInvocation<unknown>,
+  raw: unknown,
+  mode: "initial" | "corrected" | "fixed",
+): Correction | undefined {
+  // General validates fixed replies and live corrections at the slot boundary.
+  if (
+    options.role === "general" &&
+    (mode === "fixed" || (mode === "corrected" && options.validation))
+  ) {
+    return;
+  }
+  const errors = proposalReferenceErrors(options.role, raw, options);
+  if (
+    errors.length &&
+    (!options.validation || errors.some(({ field }) => field !== "evidenceIds"))
+  ) {
+    return { status: "retry", instructions: referenceInstructions, errors };
+  }
+}
+
+function validatePlainReply<T>(options: RoleInvocation<T>, raw: unknown) {
+  return (
+    options.validateReply?.(raw) ??
+    validateSchema(options.schema, raw, options.role)
+  );
+}
+
+async function checkLiveFirstReply(
   options: RoleInvocation<unknown>,
   response: unknown,
   prompt: string,
   signal: AbortSignal,
-  mode: "initial" | "corrected" | "fixed",
-): Promise<
-  | (ReplyValidation<unknown> & { responseFailed?: true })
-  | ReturnType<RoleValidation["validate"]>
-> {
-  const { role, schema, instructions } = options;
-  const fixed = mode === "fixed";
-  if (
-    options.validation &&
-    response == null &&
-    !(fixed && role === "location")
-  ) {
-    const message = `${role}: no usable reply`;
-    if (fixed) {
-      failProposal(message);
-    }
+  corrected: boolean,
+): Promise<ReplyValidation<unknown> | ReturnType<RoleValidation["validate"]>> {
+  const { validation, role } = options;
+  if (validation && response == null) {
     return {
       status: "retry",
       instructions: "Return a JSON object in the required response schema.",
-      errors: [{ code: "invalid_candidate", stage: "validation", message }],
+      errors: [
+        {
+          code: "invalid_candidate",
+          stage: "validation",
+          message: `${role}: no usable reply`,
+        },
+      ],
     };
   }
-  const prepared = await options.prepare?.(response);
-  const raw = normalizeRoleWire(role, prepared ? prepared.raw : response);
-  // General validates fixed replies and live corrections at the slot boundary.
-  if (
-    role !== "general" ||
-    (!fixed && (mode === "initial" || !options.validation))
-  ) {
-    const errors = proposalReferenceErrors(role, raw, options);
-    if (
-      errors.length &&
-      (!options.validation ||
-        errors.some(({ field }) => field !== "evidenceIds"))
-    ) {
-      return { status: "retry", instructions: referenceInstructions, errors };
-    }
+  const { reply, location, correction } = await prepareRoleReply(
+    options,
+    response,
+    prompt,
+    corrected ? "corrected" : "initial",
+  );
+  if (correction) {
+    return correction;
   }
-  if (!options.validation) {
-    return options.validateReply?.(raw) ?? validateSchema(schema, raw, role);
+  return validation
+    ? validation.validate(reply, signal, {
+        location,
+        ...(corrected && { roundsUsed: 1 }),
+      })
+    : validatePlainReply(options, reply.raw);
+}
+
+async function checkFixedReply<T>(
+  options: RoleInvocation<T>,
+  response: unknown,
+  prompt: string,
+  signal: AbortSignal,
+): Promise<ReplyValidation<T> & { responseFailed?: true }> {
+  const { validation, role } = options;
+  if (role === "location" && !validation) {
+    return { status: "accepted", output: response as T };
   }
-  const reply = {
-    raw,
-    schema,
-    instructions,
-    input: prompt,
-    supplementalEvidence: options.supplementalEvidence,
-  };
-  if (!fixed) {
-    return options.validation.validate(reply, signal, {
-      location: prepared?.location,
-      ...(mode === "corrected" && { roundsUsed: 1 }),
-    });
+  if (validation && response == null && role !== "location") {
+    failProposal(`${role}: no usable reply`);
   }
-  const accepted = await validateFixedRoleReply(
-    options.validation,
+  const { reply, location, correction } = await prepareRoleReply(
+    options,
+    response,
+    prompt,
+    "fixed",
+  );
+  if (correction) {
+    return correction;
+  }
+  if (!validation) {
+    return validatePlainReply(options, reply.raw);
+  }
+  const { output, responseFailed } = await validateFixedRoleReply(
+    validation,
     reply,
     signal,
-    prepared?.location,
+    location,
   ).catch((error: unknown) => {
     if (
       role === "location" ||
@@ -622,7 +678,7 @@ async function checkFirstReply(
       message: "Ingestion workflow failed",
     });
   });
-  return { status: "accepted", ...accepted };
+  return { status: "accepted", output: output as T, responseFailed };
 }
 
 export async function invokeSpecialist<T>(
@@ -702,14 +758,7 @@ async function readFixedReply<T>(
       text: null,
       object: role === "location" ? raw : (raw ?? null),
     };
-    if (role === "location" && !options.validation) {
-      return { status: "accepted", output: raw as T } as const;
-    }
-    const result = await checkFirstReply(options, raw, prompt, signal, "fixed");
-    if ("next" in result) {
-      throw new Error("Fixed reply validation requested a correction");
-    }
-    return result as ReplyValidation<T> & { responseFailed?: true };
+    return checkFixedReply(options, raw, prompt, signal);
   };
   const initial = await read(options.input, tools);
   return canCorrect(initial, false, options.reserveRetry)

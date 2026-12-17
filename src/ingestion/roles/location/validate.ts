@@ -100,9 +100,42 @@ function validateText(
   }
   return country ?? input.countryBaseline;
 }
+const candidatePrecisions: Record<
+  NonNullable<RegisteredPoint["objectType"]>,
+  readonly RegisteredPoint["precision"][]
+> = {
+  venue: ["exact", "approximate", "region"],
+  locality: ["locality"],
+  region: ["region"],
+  unknown: ["region"],
+};
+
+function validateCandidateSelection(
+  point: RegisteredPoint,
+  precision: RegisteredPoint["precision"],
+  plan: LocationSlot,
+  target: LocationTarget,
+) {
+  if (!candidatePrecisions[point.objectType ?? "venue"].includes(precision)) {
+    throw new LocationValidationError(
+      `Point ${point.id} is a ${point.objectType} result and cannot use ${precision} precision. Keep supported place text. Select an eligible point, keep if none applies, or clear a disproved saved point.`,
+    );
+  }
+  if (
+    (precision === "exact" || precision === "approximate") &&
+    !placeValue(plan, target, "venueName") &&
+    !placeValue(plan, target, "venueAddress")
+  ) {
+    throw new LocationValidationError(
+      "A precise forward point needs a venue name or address for this Edition.",
+    );
+  }
+}
+
 function validateSelection(
   point: RegisteredPoint,
   precision: RegisteredPoint["precision"],
+  plan: LocationSlot,
   target: LocationTarget,
   targetId?: string,
 ) {
@@ -124,20 +157,14 @@ function validateSelection(
   ) {
     throw new LocationValidationError("Invalid source point or precision");
   }
-  if (point.kind !== "candidate") {
-    return;
+  if (point.kind === "candidate") {
+    validateCandidateSelection(point, precision, plan, target);
   }
-  if (
-    (point.objectType === "locality" && precision !== "locality") ||
-    (precision === "locality" && point.objectType !== "locality") ||
-    (point.objectType === "region" && precision !== "region") ||
-    (point.objectType === "unknown" &&
-      ["exact", "approximate"].includes(precision))
-  ) {
-    throw new LocationValidationError(
-      `Point ${point.id} is a ${point.objectType} result and cannot use ${precision} precision. Keep supported place text. Select an eligible point, keep if none applies, or clear a disproved saved point.`,
-    );
-  }
+}
+
+function boundedName(name: string) {
+  const word = "[\\p{L}\\p{M}\\p{N}]";
+  return `(?<!${word})${RegExp.escape(name)}(?!${word})`;
 }
 
 function matchesForwardLocality(
@@ -167,23 +194,43 @@ function matchesForwardLocality(
     value.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
   const town = normalize(locality);
   const aliases = names.map((name) => normalize(name ?? "")).filter(Boolean);
-  return (
-    aliases.includes(town) ||
-    evidence.some((item) => {
-      const entry = record(item);
-      if (
-        typeof entry?.id !== "string" ||
-        !plan.evidenceIds.includes(entry.id) ||
-        typeof entry.quote !== "string"
-      ) {
-        return false;
-      }
-      const quote = normalize(entry.quote);
-      return (
-        quote.includes(town) && aliases.some((alias) => quote.includes(alias))
-      );
-    })
+  if (aliases.includes(town)) {
+    return true;
+  }
+  if (!town || !aliases.length) {
+    return false;
+  }
+  const ownName = boundedName(town);
+  const otherName = aliases.map(boundedName).join("|");
+  // Both names need their own mention in the cited passage.
+  const mentions = new RegExp(
+    `${ownName}.*(?:${otherName})|(?:${otherName}).*${ownName}`,
+    "u",
   );
+  return evidence.some((item) => {
+    const entry = record(item);
+    return (
+      typeof entry?.id === "string" &&
+      plan.evidenceIds.includes(entry.id) &&
+      typeof entry.quote === "string" &&
+      mentions.test(normalize(entry.quote))
+    );
+  });
+}
+
+function requireRegisteredPoint(
+  { points }: PointContext,
+  id: string | undefined,
+  country: string | null,
+) {
+  const point = id ? points.get(id) : undefined;
+  if (!point) {
+    throw new LocationValidationError("Unknown Location point");
+  }
+  if (point.countryCode && country && point.countryCode !== country) {
+    throw new LocationValidationError("Point country conflicts with target");
+  }
+  return point;
 }
 
 function checkPoint(
@@ -194,48 +241,34 @@ function checkPoint(
   session: PointContext,
 ): RegisteredPoint | undefined {
   const coords = plan.coordinates;
-  if (coords.action === "clear" && target.saved?.latitude == null) {
-    throw new LocationValidationError(
-      `${slot}: Cannot clear absent coordinates`,
-    );
-  }
-  if (coords.action === "keep" || coords.action === "clear") {
-    return;
-  }
-  const id =
-    coords.action === "reusePrevious"
-      ? session.targets[slot]?.previousPointId
-      : coords.pointId;
-  const point = id ? session.points.get(id) : undefined;
-  if (!point) {
-    throw new LocationValidationError("Unknown Location point");
-  }
-  if (point.countryCode && country && point.countryCode !== country) {
-    throw new LocationValidationError("Point country conflicts with target");
-  }
-  if (coords.action === "reusePrevious") {
-    if (point.kind !== "previousPoint") {
-      throw new LocationValidationError("Invalid historical previousPoint");
+  const bound = session.targets[slot];
+  switch (coords.action) {
+    case "keep":
+      return;
+    case "clear":
+      if (target.saved?.latitude == null) {
+        throw new LocationValidationError(
+          `${slot}: Cannot clear absent coordinates`,
+        );
+      }
+      return;
+    case "reusePrevious": {
+      const point = requireRegisteredPoint(
+        session,
+        bound?.previousPointId,
+        country,
+      );
+      if (point.kind !== "previousPoint") {
+        throw new LocationValidationError("Invalid historical previousPoint");
+      }
+      return point;
     }
-    return point;
+    case "select": {
+      const point = requireRegisteredPoint(session, coords.pointId, country);
+      validateSelection(point, coords.precision, plan, target, bound?.targetId);
+      return point;
+    }
   }
-  validateSelection(
-    point,
-    coords.precision,
-    target,
-    session.targets[slot]?.targetId,
-  );
-  if (
-    point.kind === "candidate" &&
-    (coords.precision === "exact" || coords.precision === "approximate") &&
-    !placeValue(plan, target, "venueName") &&
-    !placeValue(plan, target, "venueAddress")
-  ) {
-    throw new LocationValidationError(
-      "A precise forward point needs a venue name or address for this Edition.",
-    );
-  }
-  return point;
 }
 
 function materializePoint(

@@ -1,5 +1,9 @@
 import { normalizeProposedAssignments } from "@/catalog/domain/classification";
-import { requireSupport, type FrozenCorpus } from "../../evidence/contracts";
+import {
+  requireSupport,
+  type Evidence,
+  type FrozenCorpus,
+} from "../../evidence/contracts";
 import { atPath, type ProposalGroup } from "../../groups";
 import { editionSlotNames } from "../../research/contracts";
 import { earlierEdition, proposedChronology } from "../../research/guards";
@@ -111,6 +115,40 @@ const omissionRuleIds = new Set([
   omittedCurrentTopicsRule.id,
 ]);
 
+function eventTypeOmissionRule(passages: Evidence[], previous: boolean) {
+  const identity = passages
+    .filter(({ topics }) => topics.includes("identity"))
+    .map(({ id }) => id);
+  return {
+    ...omittedEventTypeRule,
+    question:
+      omittedEventTypeRule.question + (previous ? previousEditionEvidence : ""),
+    correction: identity.length
+      ? `Check eventType against the exact wording in ${identity.join(", ")}. An organizer can state a shared type for several named Events with separate dates or tickets. Cite that statement and keep the approved terms.`
+      : omittedEventTypeRule.correction,
+  };
+}
+
+function editionOmissionRules(
+  edited: ReadonlySet<ClassificationEdit["field"]>,
+  passages: Evidence[],
+  previous: boolean,
+  isConference: boolean,
+  hasTopics: boolean,
+) {
+  const rules: SemanticRule[] = [];
+  if (!edited.has("eventType")) {
+    rules.push(eventTypeOmissionRule(passages, previous));
+  }
+  if (!isConference && !edited.has("format")) {
+    rules.push(omittedFormatRule);
+  }
+  if (!isConference && !previous && !hasTopics) {
+    rules.push(omittedCurrentTopicsRule);
+  }
+  return rules;
+}
+
 export function classificationSemanticRules(
   group: ProposalGroup,
   proposal: unknown,
@@ -127,42 +165,28 @@ export function classificationSemanticRules(
   const edits = change ? classificationTermEdits(change, saved, ctx.terms) : [];
   const previous = group.target === "previousEdition";
   const rules = edits.map((edit) => termRule(edit, previous));
-  if (
-    group.required === false ||
-    !ctx.targets?.[group.target] ||
-    !ctx.corpus.evidence.some(({ topics }) => topics.includes("classification"))
-  ) {
+  if (group.required === false || !ctx.targets?.[group.target]) {
     return rules;
   }
-  if (!edits.some(({ field }) => field === "eventType")) {
-    const identity = ctx.corpus.evidence
-      .filter(
-        ({ topics }) =>
-          topics.includes("identity") && topics.includes("classification"),
-      )
-      .map(({ id }) => id);
-    rules.push({
-      ...omittedEventTypeRule,
-      question:
-        omittedEventTypeRule.question +
-        (previous ? previousEditionEvidence : ""),
-      correction: identity.length
-        ? `Check eventType against the exact wording in ${identity.join(", ")}. An organizer can state a shared type for several named Events with separate dates or tickets. Cite that statement and keep the approved terms.`
-        : omittedEventTypeRule.correction,
-    });
+  const passages = ctx.corpus.evidence.filter(({ topics }) =>
+    topics.includes("classification"),
+  );
+  if (!passages.length) {
+    return rules;
   }
-  if ((ctx.input.homeScope ?? ctx.savedEvent?.homeScope) !== "it") {
-    if (!edits.some(({ field }) => field === "format")) {
-      rules.push(omittedFormatRule);
-    }
-    const hasTopics =
-      change?.value.topics?.length ??
-      saved?.terms.some((term) => term.facet === "topic");
-    if (!previous && !hasTopics) {
-      rules.push(omittedCurrentTopicsRule);
-    }
-  }
-  return rules;
+  const hasTopics =
+    change?.value.topics?.length ??
+    saved?.terms.some((term) => term.facet === "topic");
+  return [
+    ...rules,
+    ...editionOmissionRules(
+      new Set(edits.map(({ field }) => field)),
+      passages,
+      previous,
+      (ctx.input.homeScope ?? ctx.savedEvent?.homeScope) === "it",
+      Boolean(hasTopics),
+    ),
+  ];
 }
 
 export function retainedClassificationChange(

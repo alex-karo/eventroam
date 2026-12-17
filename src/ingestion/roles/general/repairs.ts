@@ -9,9 +9,10 @@ import { editionSlotNames } from "../../research/contracts";
 import { checkSemantics, type FailedChange } from "../failed-changes";
 import type { RoleProposal } from "../invoke";
 import { assignedChecksSchema } from "../contracts";
+import type { SavedEdition } from "../options";
 import {
   groupDiagnostic,
-  invalidProposalReferences,
+  groupReferenceIssue,
   RepairFailure,
   selectionTargets,
   type GroupIssue,
@@ -24,6 +25,7 @@ import {
   targetSchema,
   type GeneralOutput,
   type Targets,
+  type ValidatedEditionTarget,
   type ValidatedTargets,
 } from "./contracts";
 import { generalSelectionGroups, validateGeneralReply } from "./validate";
@@ -148,7 +150,33 @@ export async function checkGeneral(
       rule: "Make the currentAnnouncementOutcome agree with currentOrNextEdition. An eligible ongoing or future programme needs a selected Edition.",
     });
   }
-  return { targets, groups, issues: [...localIssues, ...semanticIssues] };
+  const allIssues = [...localIssues, ...semanticIssues];
+  state.clearAcceptedRejections(selected, allIssues);
+  return { targets, groups, issues: allIssues };
+}
+
+function yearCorrectionAfterDateRejection(
+  target: ValidatedEditionTarget,
+  rejected: readonly ProposalGroup[],
+  saved: SavedEdition | undefined,
+): ValidatedEditionTarget | null {
+  const { year, dates } = target.fields;
+  if (
+    rejected.some(({ field }) => field !== "dates") ||
+    (dates && dates.action !== "keep") ||
+    year?.action !== "set"
+  ) {
+    return null;
+  }
+  if (
+    saved?.dateState !== "confirmed" ||
+    year.value === saved.editionYear ||
+    !saved.endsOn ||
+    !saved.startsOn?.startsWith(`${year.value}-`)
+  ) {
+    return null;
+  }
+  return { ...target, fields: { year }, yearCorrectionOnly: true };
 }
 
 export function applyRejectedScheduleGroups(
@@ -157,12 +185,15 @@ export function applyRejectedScheduleGroups(
     input,
     savedEvent,
   }: Pick<ProposalValidationContext, "input" | "savedEvent">,
-  rejectedPaths: ReadonlySet<string>,
+  repairs: ProposalRepairs,
 ) {
+  const groups = assignedGroups(
+    input.effectiveScope ?? input.scope,
+    value,
+  ).filter(({ temporal }) => temporal);
+  const rejectedPaths = repairs.rejectedPaths(groups, value);
   const rejectedBySlot = Map.groupBy(
-    assignedGroups(input.effectiveScope ?? input.scope, value).filter(
-      (group) => group.temporal && rejectedPaths.has(group.path),
-    ),
+    groups.filter(({ path }) => rejectedPaths.has(path)),
     ({ target }) => target,
   );
   for (const slot of editionSlotNames) {
@@ -174,24 +205,55 @@ export function applyRejectedScheduleGroups(
     const saved = savedEvent?.editions.find(
       ({ editionKey }) => editionKey === target.editionKey,
     );
-    const { year, dates } = target.fields;
-    const keepYear =
-      rejected.every(({ field }) => field === "dates") &&
-      (!dates || dates.action === "keep") &&
-      year?.action === "set" &&
-      year.value !== saved?.editionYear &&
-      saved?.dateState === "confirmed" &&
-      saved.endsOn &&
-      saved.startsOn?.startsWith(`${year.value}-`);
     value.rejectedEditionKeys ??= [];
     value.rejectedEditionKeys.push(target.editionKey);
-    value[slot] = keepYear
-      ? { ...target, fields: { year }, yearCorrectionOnly: true }
-      : null;
-    if (!keepYear && slot === "currentOrNextEdition") {
+    value[slot] = yearCorrectionAfterDateRejection(target, rejected, saved);
+    if (!value[slot] && slot === "currentOrNextEdition") {
       value.currentAnnouncementOutcome = "unclear";
     }
   }
+}
+
+function selectionNotes(
+  correction: Record<string, unknown>,
+  slot: keyof typeof selectionCheck,
+) {
+  const check = selectionCheck[slot];
+  const matchesQuestion = (item: unknown) => {
+    const field = record(item)?.field;
+    return field === check || field === slot;
+  };
+  const checks = assignedChecksSchema([check]).safeParse(
+    Array.isArray(correction.checks)
+      ? correction.checks.filter(
+          (item: unknown) => record(item)?.check === check,
+        )
+      : [],
+  );
+  const questions = generalQuestionsSchema.safeParse(
+    Array.isArray(correction.unresolved)
+      ? correction.unresolved.filter(matchesQuestion)
+      : [],
+  );
+  if (checks.success && questions.success) {
+    return {
+      check,
+      matchesQuestion,
+      checks: checks.data,
+      questions: questions.data,
+    };
+  }
+}
+
+function slotAssignments(
+  { input }: ProposalValidationContext,
+  slot: keyof typeof selectionCheck,
+) {
+  return new Map<string, string>(
+    scopeGroups(input.effectiveScope ?? input.scope)
+      .filter(({ owner, target }) => owner === "general" && target === slot)
+      .map(({ field, path }) => [field, path]),
+  );
 }
 
 export function stageGeneralSlot(
@@ -219,45 +281,26 @@ export function stageGeneralSlot(
     };
   }
   const key = parsed.data?.editionKey;
-  const fields = scopeGroups(
-    ctx.input.effectiveScope ?? ctx.input.scope,
-  ).filter((item) => item.owner === "general" && item.target === slot);
+  const fields = slotAssignments(ctx, slot);
   if (
-    Object.keys(parsed.data?.fields ?? {}).some(
-      (field) => !fields.some((item) => item.field === field),
-    )
+    Object.keys(parsed.data?.fields ?? {}).some((field) => !fields.has(field))
   ) {
     return {
       group,
       rule: "Return only the fields assigned to this Edition slot.",
     };
   }
-  const check = selectionCheck[slot];
-  const matches = (item: unknown) => {
-    const field = record(item)?.field;
-    return field === check || field === slot;
-  };
-  const checks = assignedChecksSchema([check]).safeParse(
-    Array.isArray(correction.checks)
-      ? correction.checks.filter(
-          (item: unknown) => record(item)?.check === check,
-        )
-      : [],
-  );
-  const questions = generalQuestionsSchema.safeParse(
-    Array.isArray(correction.unresolved)
-      ? correction.unresolved.filter(matches)
-      : [],
-  );
-  if (!checks.success || !questions.success) {
+  const notes = selectionNotes(correction, slot);
+  if (!notes) {
     return {
       group,
       rule: "Return a valid selection check and any open question for this Edition slot.",
     };
   }
+  const { check, checks, questions, matchesQuestion } = notes;
   entry.revision = proposal;
   if (proposal === null) {
-    entry.omissionReason = checks.data[0]?.explanation;
+    entry.omissionReason = checks[0]?.explanation;
     if (!entry.omissionReason) {
       return {
         group,
@@ -265,13 +308,13 @@ export function stageGeneralSlot(
       };
     }
   }
-  const [referenceError] = invalidProposalReferences(
-    "general",
-    { proposal, checks: checks.data },
+  const references = groupReferenceIssue(
+    group,
+    { proposal, checks },
     ctx.corpus,
   );
-  if (referenceError) {
-    return { group, rule: referenceError.message };
+  if (references) {
+    return references;
   }
   const outcome = announcementOutcomeSchema.safeParse(
     slot === "currentOrNextEdition"
@@ -285,19 +328,19 @@ export function stageGeneralSlot(
     };
   }
   if (key !== previousKey) {
-    for (const field of fields) {
-      failed.delete(field.path);
+    for (const path of fields.values()) {
+      failed.delete(path);
     }
   }
   raw[slot] = parsed.data;
   raw.currentAnnouncementOutcome = outcome.data;
   raw.checks = [
     ...raw.checks.filter((item) => item.check !== check),
-    ...checks.data,
+    ...checks,
   ];
   raw.unresolved = [
-    ...raw.unresolved.filter((item) => !matches(item)),
-    ...questions.data,
+    ...raw.unresolved.filter((item) => !matchesQuestion(item)),
+    ...questions,
   ];
 }
 

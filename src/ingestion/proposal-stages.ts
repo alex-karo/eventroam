@@ -81,7 +81,10 @@ export function prepareSpecialistProposals(
     },
     points: data.location.points,
     returnedPaths: owned.repairs.returnedPaths,
-    rejectedPaths: owned.repairs.rejectedPaths,
+    rejectedPaths: owned.repairs.rejectedPaths(
+      selection.groups,
+      selection.targets,
+    ),
   });
   logPreparation(owned.trace?.log, data.prepared, selection.targets);
   if (data.prepared.status !== "continue") {

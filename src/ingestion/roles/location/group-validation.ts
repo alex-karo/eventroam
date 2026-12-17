@@ -100,13 +100,14 @@ function retainedLocationFields(
   const venueApproved =
     !failed.has(venueRule.id) && !hasSavedPoint && compatibleLocality;
   return {
-    venueName: keepAfterRejection,
-    venueAddress: keepAfterRejection,
-    locality: keepAfterRejection,
-    administrativeArea: keepAfterRejection,
-    countryCode: retainBoundCountry ? countryCode : keepAfterRejection,
-    ...(venueApproved && { venueName, venueAddress }),
-    ...(localityApproved && { locality, administrativeArea, countryCode }),
+    venueName: venueApproved ? venueName : keepAfterRejection,
+    venueAddress: venueApproved ? venueAddress : keepAfterRejection,
+    locality: localityApproved ? locality : keepAfterRejection,
+    administrativeArea: localityApproved
+      ? administrativeArea
+      : keepAfterRejection,
+    countryCode:
+      localityApproved || retainBoundCountry ? countryCode : keepAfterRejection,
   };
 }
 

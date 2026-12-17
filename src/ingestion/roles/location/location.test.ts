@@ -374,6 +374,42 @@ test("short point IDs are local and candidate precision follows its object", asy
   });
   expect(() => validateLocation(raw, input(), first)).toThrow("Unknown");
 });
+
+test("keeps locality text when a candidate name only occurs within that locality name", async () => {
+  const data = input();
+  data.evidence = [
+    { id: "e1", quote: "Festival takes place in Vila do Porto." },
+  ];
+  const session = createGeocodingSession(data, createResearchBudget(), {
+    client: async () => ({
+      ...forward,
+      candidates: [
+        { ...forward.candidates[0], label: "Porto", locality: "Porto" },
+      ],
+    }),
+  });
+  await session.forward({ query: "Vila do Porto", countryCode: "PT" });
+  const plan = output();
+  Object.assign(plan.decision.currentOrNextEdition.fields.locality, {
+    action: "set",
+    value: "Vila do Porto",
+  });
+  Object.assign(plan.decision.currentOrNextEdition.coordinates, {
+    action: "select",
+    pointId: "p1",
+    precision: "locality",
+  });
+  expect(validateLocation(plan, data, session)).toMatchObject({
+    slots: {
+      currentOrNextEdition: {
+        locality: { action: "set", value: "Vila do Porto" },
+        coordinates: { action: "keep" },
+      },
+    },
+    unresolved: [{ field: "coordinates" }],
+  });
+});
+
 test("a venue candidate cannot replace a saved point at locality precision", async () => {
   const data = pointInput();
   const session = createGeocodingSession(data, createResearchBudget(), {

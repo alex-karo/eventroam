@@ -138,7 +138,7 @@ export function generalValidation(
           );
           result = validateGeneral(checkedGeneralTargets(reply.raw), ctx);
           if (result.status === "continue") {
-            applyRejectedScheduleGroups(result.value, ctx, state.rejectedPaths);
+            applyRejectedScheduleGroups(result.value, ctx, state);
           }
         }
         targets = result;

@@ -8,6 +8,7 @@ import {
 } from "./groups";
 import type { ResearchError } from "./research/contracts";
 import { repairInput } from "./roles/assignment";
+import type { Targets } from "./roles/general/contracts";
 import {
   restoreRetainedChange,
   type FailedChange,
@@ -60,6 +61,7 @@ export type RepairRound = {
 export class ProposalRepairs {
   readonly failed = new Map<string, FailedChange>();
   readonly records: RepairRecord[] = [];
+  private readonly activeRejections = new Map<string, RepairRecord["target"]>();
 
   constructor(readonly semantics: SemanticRuntime) {}
 
@@ -71,13 +73,29 @@ export class ProposalRepairs {
     );
   }
 
-  get rejectedPaths() {
-    const latest = new Map(this.records.map((entry) => [entry.path, entry]));
+  rejectedPaths(groups: readonly ProposalGroup[], targets: Targets) {
     return new Set(
-      Array.from(latest.values())
-        .filter((entry) => entry.decision?.decision === "reject")
-        .map((entry) => entry.path),
+      groups
+        .filter(({ path, target }) => {
+          const rejected = this.activeRejections.get(path);
+          const editionKey =
+            target === "event" ? undefined : targets[target]?.editionKey;
+          return rejected && rejected.editionKey === editionKey;
+        })
+        .map(({ path }) => path),
     );
+  }
+
+  clearAcceptedRejections(
+    groups: readonly ProposalGroup[],
+    issues: GroupIssue[],
+  ) {
+    const disputed = new Set(issues.map(({ group }) => group.path));
+    for (const { path } of groups) {
+      if (!disputed.has(path)) {
+        this.activeRejections.delete(path);
+      }
+    }
   }
 
   private settleFailure(
@@ -96,10 +114,12 @@ export class ProposalRepairs {
     const retained = this.failed.get(group.path)?.retained;
     if (restoreRetainedChange(raw, group, retained)) {
       entry.retained = true;
+      this.activeRejections.delete(group.path);
       return;
     }
     discardGroup(raw, group, rule);
     entry.decision = { path: group.path, decision: "reject", note: rule };
+    this.activeRejections.set(group.path, entry.target);
   }
 
   rejectWithoutReturn(
@@ -119,13 +139,17 @@ export class ProposalRepairs {
   ): RepairRecord {
     const { owner, path, target: slot } = group;
     const previous = this.records.findLast((entry) => entry.path === path);
+    const rawKey = owner === "general" && atPath(raw, `${slot}.editionKey`);
     return {
       owner,
       path,
       target: {
         eventId: ctx.savedEvent?.id ?? null,
         ...(slot !== "event" && {
-          editionKey: ctx.targets?.[slot]?.editionKey,
+          editionKey:
+            typeof rawKey === "string"
+              ? rawKey
+              : ctx.targets?.[slot]?.editionKey,
         }),
       },
       trigger: "validation",
@@ -210,6 +234,8 @@ export class ProposalRepairs {
         const issue = issues.find(({ group }) => group.path === entry.path);
         if (issue) {
           entry.failure = groupDiagnostic(issue);
+        } else {
+          this.activeRejections.delete(entry.path);
         }
       }
       return issues;
