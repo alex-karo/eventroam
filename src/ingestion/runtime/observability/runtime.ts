@@ -15,7 +15,11 @@ import {
   createApplicationLogger,
   type ResearchLogLevel,
 } from "../logging";
-import { decisionClassifierId, decisionModel } from "../openrouter-decisions";
+import {
+  decisionClassifierId,
+  decisionInputCostPerMillion,
+  decisionModel,
+} from "../openrouter-decisions";
 import { traceText } from "../tracing/labels";
 import { createDiagnostics, type Diagnose } from "./diagnostics";
 import { formatDuckDBSpan } from "./span-payload";
@@ -71,9 +75,12 @@ export class ResearchObservabilityExporter extends MastraStorageExporter {
           ...metric,
           costContext: {
             ...costContext,
-            estimatedCost: 0,
+            estimatedCost:
+              metric.name === TokenMetrics.TOTAL_INPUT
+                ? (metric.value * decisionInputCostPerMillion) / 1_000_000
+                : 0,
             costUnit: "USD",
-            costMetadata: { source: "free_model_rate" },
+            costMetadata: { source: "openrouter_list_price" },
           },
         },
       });

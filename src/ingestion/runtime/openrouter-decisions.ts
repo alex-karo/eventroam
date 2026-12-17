@@ -2,7 +2,8 @@ import { setTimeout as wait } from "node:timers/promises";
 import { Classifier } from "@mastra/core/classifier";
 import type { ResearchBudget } from "./budget";
 
-export const decisionModel = "perplexity/pplx-decider-v1.3:free";
+export const decisionModel = "perplexity/pplx-decider-v1.2";
+export const decisionInputCostPerMillion = 0.02;
 export const decisionClassifierId = "openrouter-decisions";
 const requestFailed = "OpenRouter decision request failed";
 const requestTimedOut = "OpenRouter decision request timed out";

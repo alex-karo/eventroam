@@ -74,7 +74,7 @@ describe("readPage", () => {
     expect(request.url).toBe("https://openrouter.ai/api/alpha/decisions");
     const payload = await request.json();
     expect(payload).toMatchObject({
-      model: "perplexity/pplx-decider-v1.3:free",
+      model: "perplexity/pplx-decider-v1.2",
       state: {
         page: expect.stringContaining("Festival programme, 10 June"),
         html: "<main><a><img></a></main>",

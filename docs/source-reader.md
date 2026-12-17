@@ -34,7 +34,7 @@ The request asks whether the page has usable event information and whether a sub
 
 A successful Firecrawl HTML response has no minimum text length. The reader keeps its extracted content, including links from images with no ordinary body text. If fallback cannot run or fails, the direct page stays `ok` with `javascript_required`.
 
-The decision request counts as a model call and can take up to 5 seconds. Check `Source render decision` logs for the decision score and outcome. When tracing is on, the `openrouter-decisions` classifier span records the scores and reported token counts. The span omits the page input. The run metrics use a $0 estimate for the free model when Mastra has no rate for it.
+The decision request counts as a model call and can take up to 5 seconds. Check `Source render decision` logs for the decision score and outcome. When tracing is on, the `openrouter-decisions` classifier span records the scores and reported token counts. The span omits the page input. When Mastra has no rate for Decider V1.2, the run metrics estimate cost from the OpenRouter list price of $0.02 per million input tokens and $0 for output tokens.
 
 Lightpanda uses a fixed 10-second timeout. Firecrawl uses a fixed 30-second timeout. The run deadline cancels requests and rendering. A Lightpanda connection in progress can wait for its own timeout. If it connects after the deadline, the reader closes it before it loads the page.
 
