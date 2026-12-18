@@ -24,8 +24,8 @@ Codex uses SQL for common catalog and queue reads. The owner opens Studio to ins
 
 ## Acceptance criteria
 
-- Search returns distinct candidates for an ambiguous name or alias, including names with non-ASCII characters. A saved official link returns all matching owners. A current or former public URL on a configured public origin identifies its live owner, including a URL that the public site redirects to another host. Bounded results show how to read the next page. A response above the output limit asks the caller to reduce the page size.
-- An Event card lists its Editions. An Edition card identifies its parent and the owner of its displayed links. A routable record has its canonical public path and, if its public origin is configured, its URL. This includes cancelled and postponed Editions with public pages.
+- Search returns distinct candidates for an ambiguous name or alias, including names with non-ASCII characters. A saved official link returns all matching owners. A current or former public URL on a configured public origin identifies its live owner, including a URL with a trailing slash or a redirect to another host. Each Edition match returns its details once. Bounded results show how to read the next page. A response above the output limit asks the caller to reduce the page size.
+- An Event card lists its Editions. An Edition card identifies its parent and the owner of its displayed links. Cards return full saved text within the output limit. A routable record has its canonical public path and, if its public origin is configured, its URL. This includes cancelled and postponed Editions with public pages.
 - A direct edit with a stale version fails for that target. Existing calls without a version still work.
 - Recent batches can be found after a lost receipt. Status counts each job once and lists all its attempts separately, with the saved outcome or a clear indication of missing or unreadable report data. An invalid saved job request is marked as unreadable. Its ID, status, and the other jobs remain available.
 - Cancellation affects pending jobs only. A second cancellation reports zero additional cancellations.

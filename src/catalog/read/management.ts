@@ -144,7 +144,7 @@ function findUrlMatches(
   for (const alias of db
     .select()
     .from(urlAliases)
-    .where(eq(urlAliases.path, url.pathname))
+    .where(eq(urlAliases.path, url.pathname.replace(/\/$/, "")))
     .all()) {
     const event = eventById.get(alias.eventId);
     if (alias.scope !== event?.homeScope) {
@@ -223,51 +223,17 @@ export function searchCatalog(
           canonicalName: event.canonicalName,
           slug: event.slug,
           homeScope: event.homeScope,
-          publicationState: edition?.publicationState ?? event.publicationState,
-          version: edition?.version ?? event.version,
           ...(edition
-            ? {
-                edition: editionSummary(
-                  client,
-                  event,
-                  edition,
-                  routable,
-                  origins,
-                ),
-              }
-            : {}),
-          ...publicAddress(client, event, edition, routable, origins),
+            ? editionSummary(client, event, edition, routable, origins)
+            : {
+                publicationState: event.publicationState,
+                version: event.version,
+                ...publicAddress(client, event, undefined, routable, origins),
+              }),
         };
       });
     return pageResult(rows, offset, matches.size);
   })();
-}
-
-function shortenCard<T extends object>(card: T) {
-  const shortenedFields: string[] = [];
-  function shorten(value: unknown, path: string): unknown {
-    if (typeof value === "string" && value.length > 1024) {
-      const characters = Array.from(value);
-      if (characters.length <= 1024) {
-        return value;
-      }
-      shortenedFields.push(path);
-      return characters.slice(0, 1024).join("") + "…";
-    }
-    if (Array.isArray(value)) {
-      return value.map((item, index) => shorten(item, `${path}.${index}`));
-    }
-    if (value && typeof value === "object") {
-      return Object.fromEntries(
-        Object.entries(value).map(([key, item]) => [
-          key,
-          shorten(item, path ? `${path}.${key}` : key),
-        ]),
-      );
-    }
-    return value;
-  }
-  return { ...(shorten(card, "") as T), shortenedFields };
 }
 
 export function getCatalogRecord(
@@ -301,7 +267,7 @@ export function getCatalogRecord(
         (link) =>
           link.official && !facts.links.some((own) => own.kind === link.kind),
       );
-      return shortenCard({
+      return {
         kind: target.kind,
         ...facts,
         ...address,
@@ -314,7 +280,7 @@ export function getCatalogRecord(
           homeScope: event.homeScope,
           publicationState: event.publicationState,
         },
-      });
+      };
     }
     const children = db
       .select()
@@ -323,7 +289,7 @@ export function getCatalogRecord(
       .orderBy(asc(editions.editionYear), asc(editions.id))
       .all();
     const { offset = 0, limit = 20 } = target.editionsPage ?? {};
-    return shortenCard({
+    return {
       kind: target.kind,
       ...event,
       ...address,
@@ -337,6 +303,6 @@ export function getCatalogRecord(
         offset,
         children.length,
       ),
-    });
+    };
   })();
 }

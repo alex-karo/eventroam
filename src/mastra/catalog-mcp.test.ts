@@ -580,19 +580,44 @@ test("search and record cards identify both catalogs, current paths and inherite
     ),
   ).toEqual(expect.arrayContaining([festival.id, cancelled.id, conference.id]));
   expect(
+    (await callData("search_catalog", { query: official + "/" })).items,
+  ).toEqual([]);
+  for (const suffix of ["", "/"]) {
+    expect(
+      (
+        await callData("search_catalog", {
+          query: `https://eventroam.org/events/mcp-old-fete/2027${suffix}`,
+          homeScope: "festivals",
+        })
+      ).items,
+    ).toEqual([
+      {
+        kind: "edition",
+        id: cancelled.id,
+        eventId: festival.id,
+        canonicalName: festival.canonicalName,
+        slug: festival.slug,
+        homeScope: festival.homeScope,
+        editionKey: cancelled.editionKey,
+        editionYear: cancelled.editionYear,
+        displayName: cancelled.displayName,
+        startsOn: cancelled.startsOn,
+        endsOn: cancelled.endsOn,
+        scheduleStatus: cancelled.scheduleStatus,
+        publicationState: cancelled.publicationState,
+        version: cancelled.version,
+        publicPath: "/events/mcp-fete/2027",
+        publicUrl: "https://festivals.eventroam.org/events/mcp-fete/2027",
+      },
+    ]);
+  }
+  expect(
     (
       await callData("search_catalog", {
-        query: "https://eventroam.org/events/mcp-old-fete/2027",
-        homeScope: "festivals",
+        query: "https://festivals.eventroam.org/events/mcp-fete/",
       })
     ).items,
-  ).toMatchObject([
-    {
-      id: cancelled.id,
-      eventId: festival.id,
-      publicUrl: "https://festivals.eventroam.org/events/mcp-fete/2027",
-    },
-  ]);
+  ).toMatchObject([{ kind: "event", id: festival.id }]);
   expect(
     (
       await callData("search_catalog", {
@@ -608,8 +633,7 @@ test("search and record cards identify both catalogs, current paths and inherite
   });
   expect(card).toMatchObject({
     version: festival.version,
-    shortenedFields: ["description"],
-    description: "é".repeat(1024) + "…",
+    description: "é".repeat(1500),
     editions: {
       total: 2,
       nextOffset: 1,
