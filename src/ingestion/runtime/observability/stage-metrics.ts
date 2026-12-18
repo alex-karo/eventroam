@@ -66,13 +66,13 @@ export function ingestionStageMetrics(
       posthog.capture({
         distinctId: `ingestion:${runId}`,
         event,
+        options: { process_person_profile: false },
         properties: {
           ...properties,
           run_id: runId,
           mode: input.mode,
           scope: scopeLabel(input),
           dry_run: input.dryRun ?? true,
-          $process_person_profile: false,
         },
       });
     } catch {

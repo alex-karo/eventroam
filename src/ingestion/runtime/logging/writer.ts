@@ -32,7 +32,20 @@ class StderrTransport extends LoggerTransport {
     _encoding: BufferEncoding,
     callback: (error?: Error | null) => void,
   ) {
-    writeObservabilityStderr(String(chunk), this.failed);
+    try {
+      const line = String(chunk);
+      const record = JSON.parse(line) as { msg?: string };
+      const message = record.msg;
+      if (typeof message === "string") {
+        record.msg = omitProviderLogMessage(message);
+      }
+      writeObservabilityStderr(
+        record.msg === message ? line : `${JSON.stringify(record)}\n`,
+        this.failed,
+      );
+    } catch {
+      this.failed();
+    }
     callback();
   }
 }
@@ -65,6 +78,20 @@ export function omitProviderLogErrors(fields: Record<string, unknown>) {
     delete safeFields.err;
   }
   return safeFields;
+}
+
+/** Native Mastra messages can include the provider response and request ID. */
+export function omitProviderLogMessage(message: string): string {
+  if (/^Upstream LLM API error(?: from | \(model: |:)/.test(message)) {
+    return "Upstream LLM API error";
+  }
+  if (message.startsWith("Error executing model ")) {
+    return "Error executing model";
+  }
+  if (/^Model .* failed; falling back to /.test(message)) {
+    return "Model failed; falling back";
+  }
+  return message;
 }
 
 function containsProviderError(value: unknown) {

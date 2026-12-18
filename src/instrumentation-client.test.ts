@@ -118,17 +118,27 @@ async function observePageviews() {
     );
 }
 
+function expectOnlyConsentStorage() {
+  expect(
+    Object.keys(localStorage).filter(
+      (key) =>
+        key !== "eventroam.analytics.choice" &&
+        key !== "eventroam.analytics.choice_out_at",
+    ),
+  ).toEqual([]);
+  const optOutAt = localStorage.getItem("eventroam.analytics.choice_out_at");
+  if (optOutAt !== null) {
+    expect(optOutAt).toMatch(/^\d+$/);
+  }
+  expect(Object.keys(sessionStorage)).toEqual([]);
+  expect(document.cookie).toBe("");
+}
+
 function expectCookieless() {
   const page = client!.capture("$pageview");
   expect(page?.properties.distinct_id).toBe("$posthog_cookieless");
   expect(page?.properties.$process_person_profile).toBe(false);
-  expect(
-    Object.keys(localStorage).filter(
-      (key) => key !== "eventroam.analytics.choice",
-    ),
-  ).toEqual([]);
-  expect(Object.keys(sessionStorage)).toEqual([]);
-  expect(document.cookie).toBe("");
+  expectOnlyConsentStorage();
 }
 
 test("pending and rejected visitors get cookieless events with limited payloads", async () => {
@@ -686,9 +696,7 @@ test("full opt-out blocks capture from each mode and can be reversed", async () 
       client!.capture("discovery_filters_applied", { result_count: 3 }),
     ).toBeUndefined();
     expect(fetch).not.toHaveBeenCalled();
-    expect(document.cookie).toBe("");
-    expect(Object.keys(sessionStorage)).toEqual([]);
-    expect(Object.keys(localStorage)).toEqual(["eventroam.analytics.choice"]);
+    expectOnlyConsentStorage();
     expect(localStorage.getItem("eventroam.analytics.choice")).toBe("disabled");
     chooseAnalytics("rejected");
     expectCookieless();

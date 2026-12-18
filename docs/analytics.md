@@ -51,7 +51,7 @@ The banner covers the bottom of the viewport on every page. Scroll to reach link
 
 The SDK loads after the first page paint. Visitors can use the banner while it loads. Analytics keeps the entry page and its campaign if the visitor navigates within the site before the SDK is ready.
 
-Let the SDK handle consent transitions and page views. See the [analytics client](../src/site/analytics-client.ts) for consent behavior and SDK settings. Choices apply per origin and propagate to other open tabs. Rejection or full opt-out removes stored analytics identity. Keep search text, private evidence, query strings, and URL fragments out of analytics events.
+Let the SDK handle consent transitions and page views. See the [analytics client](../src/site/analytics-client.ts) for consent behavior and SDK settings. Choices apply per origin and propagate to other open tabs. Rejection or full opt-out removes stored analytics identity. The SDK can store the time of the last opt-out to coordinate consent across tabs. Keep search text, private evidence, query strings, and URL fragments out of analytics events.
 
 ## Current storage settings
 
