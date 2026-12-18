@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import "@/app/globals.css";
+import "./globals.css";
 import { AnalyticsBanner } from "@/site/analytics-banner";
 
 export const metadata: Metadata = {

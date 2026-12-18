@@ -5,7 +5,6 @@ import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { normalizeScope, scopeRequestSchema } from "../scope";
 import { addInputSchema } from "../add-input";
 import {
-  addJobNoteSchema,
   eventIdSchema,
   homeScopeSchema,
   ingestionTargetSchema,
@@ -28,24 +27,7 @@ export const addJobsInputSchema = z.strictObject({
 });
 
 type JobTarget = z.infer<typeof ingestionTargetSchema>;
-const storedDryRun = z.literal([0, 1]);
-
-/** Used at queue dispatch and again inside the attempt write transaction. */
-export function jobWorkflowInput(
-  row: Pick<IngestionJob, "mode" | "input" | "dry_run">,
-) {
-  const input = JSON.parse(row.input);
-  const target = ingestionTargetSchema.parse(
-    row.mode === "add" && input && typeof input === "object"
-      ? { ...addJobNoteSchema.parse(input), mode: row.mode }
-      : { mode: row.mode, input },
-  );
-  return {
-    ...target,
-    dryRun: storedDryRun.parse(row.dry_run) === 1,
-    republish: false,
-  };
-}
+export { jobWorkflowInput } from "./input";
 
 export type IngestionJob = {
   id: string;
