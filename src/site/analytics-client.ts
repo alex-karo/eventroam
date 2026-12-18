@@ -44,6 +44,9 @@ export function rememberAnalyticsEntry() {
 }
 
 export function startAnalytics() {
+  if (window.location.hostname === "stats.eventroam.org") {
+    return;
+  }
   if (started || !projectToken || !host) {
     return;
   }
@@ -241,6 +244,7 @@ function initializeAnalytics(posthog: PostHog, token: string, apiHost: string) {
 
 export function reportClientError(error: unknown) {
   if (
+    window.location.hostname === "stats.eventroam.org" ||
     !(error instanceof Error) ||
     "digest" in error ||
     getAnalyticsChoice() !== "accepted"

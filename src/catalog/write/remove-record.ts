@@ -266,6 +266,16 @@ export function removeCatalogRecord(
             subjectVersion: version + 1,
             changedFields: [
               { field: "deleted", oldValue: current.target, newValue: true },
+              ...(editionId
+                ? [
+                    {
+                      field: "event_id",
+                      oldPresent: true,
+                      oldValue: current.event.id,
+                      newValue: null,
+                    },
+                  ]
+                : []),
             ],
             operationKey,
             actor: "catalog-mcp",
