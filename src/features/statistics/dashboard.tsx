@@ -118,97 +118,128 @@ function Rows({
     </ul>
   );
 }
+type ChartPoint = {
+  day: string;
+  value: number | null;
+  coverage?: string;
+  incomplete?: boolean;
+};
+type ChartDay = Statistics["activity"]["days"][number];
+
+function pagePoint(day: ChartDay): ChartPoint {
+  return {
+    day: day.day,
+    value: day.pages.measured || !day.runs ? day.pages.total : null,
+    coverage: coverage(day.pages, day.runs),
+    incomplete: day.pages.measured < day.runs,
+  };
+}
+function ChartBar({
+  point,
+  max,
+}: Readonly<{ point: ChartPoint; max: number }>) {
+  const { day, value, coverage, incomplete } = point;
+  return (
+    <div
+      className={styles.chartSlot}
+      title={[`${day}: ${format(value)}`, coverage].filter(Boolean).join(" · ")}
+    >
+      {value === null ? (
+        <span className={styles.gap}>—</span>
+      ) : (
+        <span
+          className={styles.chartBar}
+          style={{
+            height: `${value === 0 ? 0 : Math.max(1, (100 * value) / max)}%`,
+            opacity: incomplete ? 0.55 : 1,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+function ChartBars({
+  points,
+  max,
+}: Readonly<{ points: ChartPoint[]; max: number }>) {
+  const dense = points.length > 30;
+  return (
+    <div className={styles.chart} aria-hidden="true">
+      <div className={styles.chartScale}>
+        <span>{format(max)}</span>
+        <span>{format(max / 2)}</span>
+        <span>0</span>
+      </div>
+      <div className={styles.chartScroll}>
+        <div style={{ minWidth: points.length * (dense ? 3 : 8) }}>
+          <div className={styles.chartBars} data-dense={dense}>
+            {points.map((point) => (
+              <ChartBar key={point.day} point={point} max={max} />
+            ))}
+          </div>
+          <div className={styles.chartDates}>
+            <span>{points[0]?.day}</span>
+            {points.length > 1 && <span>{points.at(-1)?.day}</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+function ChartValues({
+  points,
+  kind,
+}: Readonly<{ points: ChartPoint[]; kind: "runs" | "pages" }>) {
+  return (
+    <details className={styles.chartValues}>
+      <summary>Daily values</summary>
+      <div>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>{kind === "runs" ? "Runs" : "Pages read"}</th>
+              {kind === "pages" && <th>Measured runs</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {points.map((point) => (
+              <tr key={point.day}>
+                <td>{point.day}</td>
+                <td>{format(point.value)}</td>
+                {kind === "pages" && <td>{point.coverage}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
 function Chart({
   days,
   kind,
-}: Readonly<{
-  days: Statistics["activity"]["days"];
-  kind: "runs" | "pages";
-}>) {
-  const values = days.map((day) => {
-    if (kind === "runs") {
-      return day.runs;
-    }
-    return day.pages.measured || !day.runs ? day.pages.total : null;
-  });
-  const known = values.filter((value) => value !== null);
+}: Readonly<{ days: ChartDay[]; kind: "runs" | "pages" }>) {
+  const points =
+    kind === "pages"
+      ? days.map(pagePoint)
+      : days.map((day) => ({ day: day.day, value: day.runs }));
+  const known = points
+    .map((point) => point.value)
+    .filter((value) => value !== null);
   const peak = known.length ? Math.max(...known) : null;
-  const peakDay = peak ? days[values.indexOf(peak)] : null;
+  const peakDay = peak
+    ? points.find((point) => point.value === peak)?.day
+    : null;
   const max = Math.max(2, Math.ceil((peak ?? 0) / 2) * 2);
-  const dense = days.length > 30;
   return (
     <div>
       <p className={styles.chartPeak}>
         Peak recorded <b>{format(peak)}</b>
-        {peakDay && <span> · {peakDay.day}</span>}
+        {peakDay && <span> · {peakDay}</span>}
       </p>
-      <div className={styles.chart} aria-hidden="true">
-        <div className={styles.chartScale}>
-          <span>{format(max)}</span>
-          <span>{format(max / 2)}</span>
-          <span>0</span>
-        </div>
-        <div className={styles.chartScroll}>
-          <div style={{ minWidth: days.length * (dense ? 3 : 8) }}>
-            <div className={styles.chartBars} data-dense={dense}>
-              {days.map((day, i) => (
-                <div
-                  key={day.day}
-                  className={styles.chartSlot}
-                  title={[
-                    day.day + ": " + format(values[i]),
-                    kind === "pages" ? coverage(day.pages, day.runs) : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                >
-                  {values[i] === null ? (
-                    <span className={styles.gap}>—</span>
-                  ) : (
-                    <span
-                      className={styles.chartBar}
-                      style={{
-                        height: `${values[i] === 0 ? 0 : Math.max(1, (100 * values[i]) / max)}%`,
-                        opacity:
-                          kind === "pages" && day.pages.measured < day.runs
-                            ? 0.55
-                            : 1,
-                      }}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className={styles.chartDates}>
-              <span>{days[0]?.day}</span>
-              {days.length > 1 && <span>{days.at(-1)?.day}</span>}
-            </div>
-          </div>
-        </div>
-      </div>
-      <details className={styles.chartValues}>
-        <summary>Daily values</summary>
-        <div>
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>{kind === "runs" ? "Runs" : "Pages read"}</th>
-                {kind === "pages" && <th>Measured runs</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {days.map((day, i) => (
-                <tr key={day.day}>
-                  <td>{day.day}</td>
-                  <td>{format(values[i])}</td>
-                  {kind === "pages" && <td>{coverage(day.pages, day.runs)}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <ChartBars points={points} max={max} />
+      <ChartValues points={points} kind={kind} />
     </div>
   );
 }

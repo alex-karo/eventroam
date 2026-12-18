@@ -1,6 +1,7 @@
 import "server-only";
 import { openReadDatabase } from "@/db/connection";
-import { countQueue, readActivity } from "./activity";
+import { readActivity } from "./activity";
+import { countQueue } from "./queue";
 import { catalogHealth } from "./catalog";
 import type { Filters } from "./filters";
 

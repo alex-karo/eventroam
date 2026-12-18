@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { setImmediate } from "node:timers/promises";
 import { z } from "zod";
-import { jobWorkflowInput } from "@/ingestion/jobs/input";
+import { assignLegacy, loadAudit, summarizeChanges } from "./changes";
 import { scopeLabel } from "@/ingestion/scope";
 import {
   dayAge,
@@ -31,16 +31,6 @@ const reportSchema = z.object({
 });
 const sourceSchema = z.array(
   z.object({ outcome: z.string(), finalUrl: z.string() }),
-);
-const operationSchema = z.array(
-  z.object({
-    kind: z.string(),
-    operationKey: z.string(),
-    owner: z.object({ type: z.string() }).optional(),
-  }),
-);
-const receiptSchema = z.array(
-  z.object({ id: z.string(), version: z.number(), changed: z.boolean() }),
 );
 type Report = z.infer<typeof reportSchema>;
 
@@ -102,138 +92,6 @@ function qualifyingScope(mode: string, scope: unknown) {
     return false;
   }
   return ["full", "current"].includes(scopeLabel({ mode, scope }) ?? "");
-}
-
-export function countQueue(
-  client: Database.Database,
-  filters: Filters,
-  now: Date,
-) {
-  const rows = client
-    .prepare(
-      "SELECT mode,input,dry_run,status,created_at FROM ingestion_jobs WHERE dry_run=0 AND status IN ('pending','running')",
-    )
-    .all() as {
-    mode: string;
-    input: string;
-    dry_run: number;
-    status: "pending" | "running";
-    created_at: string;
-  }[];
-  const eventScope = client.prepare("SELECT home_scope FROM events WHERE id=?");
-  const result = { pending: 0, running: 0, delayed: 0, unknown: 0 };
-  for (const row of rows) {
-    let catalog: string | undefined;
-    try {
-      const target = jobWorkflowInput(row);
-      if (target.mode === "add") {
-        catalog = target.homeScope ?? "festivals";
-      } else {
-        const event = eventScope.get(target.input.eventId) as
-          { home_scope: string | null } | undefined;
-        catalog = event ? (event.home_scope ?? "festivals") : undefined;
-      }
-    } catch {
-      /* Invalid saved job target. */
-    }
-    if (!catalog) {
-      result.unknown++;
-    }
-    if (filters.catalog !== "all" && catalog !== filters.catalog) {
-      continue;
-    }
-    result[row.status]++;
-    if (
-      row.status === "pending" &&
-      now.getTime() - Date.parse(row.created_at) > 30 * 60_000
-    ) {
-      result.delayed++;
-    }
-  }
-  return result;
-}
-
-type Change = {
-  id: string;
-  run_id: string | null;
-  event_id: string | null;
-  edition_id: string | null;
-  parent: string | null;
-  subject_version: number;
-  operation_key: string;
-};
-function matchKey(change: Change) {
-  return JSON.stringify([
-    change.operation_key,
-    change.edition_id ? "edition" : "event",
-    change.edition_id ?? change.event_id,
-    change.subject_version,
-  ]);
-}
-function operationSubject(operation: z.infer<typeof operationSchema>[number]) {
-  if (operation.kind === "replaceLinks") {
-    return operation.owner?.type;
-  }
-  if (operation.kind.endsWith("Event")) {
-    return "event";
-  }
-  if (
-    operation.kind.endsWith("Edition") ||
-    ["replaceTerms", "replacePriceBlock"].includes(operation.kind)
-  ) {
-    return "edition";
-  }
-  return undefined;
-}
-function operationKeys(report: Report) {
-  const ops = operationSchema.safeParse(report.operations);
-  const receipts = receiptSchema.safeParse(report.receipts);
-  if (
-    !ops.success ||
-    !receipts.success ||
-    ops.data.length !== receipts.data.length
-  ) {
-    return [];
-  }
-  return ops.data.flatMap((operation, i) => {
-    const receipt = receipts.data[i];
-    const subject = operationSubject(operation);
-    return receipt.changed && subject
-      ? [
-          JSON.stringify([
-            operation.operationKey,
-            subject,
-            receipt.id,
-            receipt.version,
-          ]),
-        ]
-      : [];
-  });
-}
-
-function countChanges(changes: Change[]) {
-  const addedEvents = new Set(
-    changes
-      .filter((c) => c.event_id && c.subject_version === 1)
-      .map((c) => c.event_id),
-  );
-  const addedEditions = new Set(
-    changes
-      .filter((c) => c.edition_id && c.subject_version === 1)
-      .map((c) => c.edition_id),
-  );
-  const updatedEvents = new Set<string>();
-  const updatedEditions = new Set<string>();
-  for (const change of changes) {
-    const event = change.event_id ?? change.parent;
-    if (event && !addedEvents.has(event)) {
-      updatedEvents.add(event);
-    }
-    if (change.edition_id && !addedEditions.has(change.edition_id)) {
-      updatedEditions.add(change.edition_id);
-    }
-  }
-  return { addedEvents, addedEditions, updatedEvents, updatedEditions };
 }
 
 function readResearch(report: Report | undefined) {
@@ -299,89 +157,6 @@ function emptyDay(): Day {
   return { runs: 0, pages: tally() };
 }
 
-function loadAudit(client: Database.Database) {
-  const changes = client
-    .prepare(
-      `SELECT c.id,c.run_id,c.event_id,c.edition_id,d.event_id AS parent,c.subject_version,c.operation_key FROM catalog_changes c LEFT JOIN editions d ON d.id=c.edition_id`,
-    )
-    .all() as Change[];
-  const byRun = new Map<string, Change[]>();
-  const legacy = new Map<string, Change>();
-  for (const change of changes) {
-    if (change.run_id) {
-      appendChange(byRun, change.run_id, change);
-    } else {
-      legacy.set(matchKey(change), change);
-    }
-  }
-  return { byRun, legacy, owners: new Map<string, string | null>() };
-}
-type Audit = ReturnType<typeof loadAudit>;
-function appendChange(
-  byRun: Map<string, Change[]>,
-  id: string,
-  change: Change,
-) {
-  const rows = byRun.get(id) ?? [];
-  rows.push(change);
-  byRun.set(id, rows);
-}
-function assignLegacy(audit: Audit, run: Run, report: Report) {
-  for (const key of operationKeys(report)) {
-    if (audit.legacy.has(key)) {
-      audit.owners.set(
-        key,
-        audit.owners.has(key) && audit.owners.get(key) !== run.id
-          ? null
-          : run.id,
-      );
-    }
-  }
-}
-function summarizeChanges(
-  audit: Audit,
-  selected: Map<string, string | undefined>,
-) {
-  for (const [key, owner] of audit.owners) {
-    const change = audit.legacy.get(key);
-    if (owner && selected.has(owner) && change) {
-      appendChange(audit.byRun, owner, change);
-    }
-  }
-  const subjects = {
-    addedEvents: new Set<string | null>(),
-    updatedEvents: new Set<string>(),
-    addedEditions: new Set<string | null>(),
-    updatedEditions: new Set<string>(),
-  };
-  let changed = 0,
-    unchanged = 0;
-  for (const [id, outcome] of selected) {
-    const rows = audit.byRun.get(id) ?? [];
-    if (rows.length) {
-      changed++;
-      const counts = countChanges(rows);
-      for (const key of Object.keys(subjects) as (keyof typeof subjects)[]) {
-        counts[key].forEach((subject) => {
-          if (subject !== null) {
-            subjects[key].add(subject);
-          }
-        });
-      }
-    } else if (outcome === "unchanged") {
-      unchanged++;
-    }
-  }
-  return {
-    addedEvents: subjects.addedEvents.size,
-    updatedEvents: subjects.updatedEvents.size,
-    addedEditions: subjects.addedEditions.size,
-    updatedEditions: subjects.updatedEditions.size,
-    changed,
-    unchanged,
-  };
-}
-
 function emptyActivity() {
   const results: Record<Result, number> = {
     successful: 0,
@@ -417,6 +192,30 @@ function isLate(run: Run, input: RunInput, now: Date) {
       now.getTime() - Date.parse(run.started_at) > input.limits.durationMs)
   );
 }
+
+function readAttempt(
+  run: Run,
+  fetch: Database.Statement<[string], { report_json: string | null }>,
+  now: Date,
+) {
+  const input = inputSchema.safeParse(json(run.input_json));
+  if (!input.success || !["add", "refresh"].includes(run.mode)) {
+    return null;
+  }
+  const raw = fetch.get(run.id)?.report_json ?? null;
+  const parsed = reportSchema.safeParse(json(raw));
+  const report = parsed.success ? parsed.data : undefined;
+  const ended = Boolean(isLate(run, input.data, now));
+  return {
+    input: input.data,
+    day: lisbonDay(run.started_at),
+    report,
+    result: classifyRun(run, report, ended),
+    missing: !raw && ended,
+    unsupported: Boolean(raw && !report),
+  };
+}
+
 function addAttempt(
   activity: Activity,
   bucket: Day,
@@ -521,42 +320,27 @@ export async function readActivity(
   const daily = new Map<string, Day>();
   const activity = emptyActivity();
   // Fetch only a bounded set of report payloads per turn of the event loop.
-  const fetch = client.prepare(
+  const fetch = client.prepare<[string], { report_json: string | null }>(
     "SELECT report_json FROM ingestion_runs WHERE id=?",
   );
   for (let offset = 0; offset < runs.length; offset += 32) {
     for (const run of runs.slice(offset, offset + 32)) {
-      const input = inputSchema.safeParse(json(run.input_json));
-      if (!input.success || !["add", "refresh"].includes(run.mode)) {
+      const attempt = readAttempt(run, fetch, now);
+      if (!attempt) {
         continue;
       }
-      const day = lisbonDay(run.started_at);
-      const raw =
-        (fetch.get(run.id) as { report_json: string | null } | undefined)
-          ?.report_json ?? null;
-      const parsed = reportSchema.safeParse(json(raw));
-      const report = parsed.success ? parsed.data : undefined;
-      const ended = Boolean(isLate(run, input.data, now));
-      const result = classifyRun(run, report, ended);
-      if (report && audit.legacy.size > 0) {
-        assignLegacy(audit, run, report);
+      const { input, day, report, result, missing, unsupported } = attempt;
+      if (report) {
+        assignLegacy(audit, run.id, report);
       }
-      recordFreshness(latest, published, run, input.data, result, today);
-      if (!matches(filters, input.data, run, day, start, today)) {
+      recordFreshness(latest, published, run, input, result, today);
+      if (!matches(filters, input, run, day, start, today)) {
         continue;
       }
       selected.set(run.id, report?.outcome);
       const bucket = daily.get(day) ?? emptyDay();
       daily.set(day, bucket);
-      addAttempt(
-        activity,
-        bucket,
-        run,
-        report,
-        result,
-        !raw && ended,
-        Boolean(raw && !report),
-      );
+      addAttempt(activity, bucket, run, report, result, missing, unsupported);
     }
     await setImmediate();
   }

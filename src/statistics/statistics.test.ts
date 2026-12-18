@@ -5,7 +5,8 @@ import { testFixtures } from "@/test/fixtures";
 import { applyCatalogOperation } from "@/catalog/write/apply-operation";
 import type { CatalogOperation } from "@/catalog/operations/operation";
 import { ingestionJobs, ingestionRuns } from "@/db/schema";
-import { readActivity, countQueue, freshnessBuckets } from "./activity";
+import { readActivity, freshnessBuckets } from "./activity";
+import { countQueue } from "./queue";
 import { catalogHealth } from "./catalog";
 import {
   lisbonDay,
