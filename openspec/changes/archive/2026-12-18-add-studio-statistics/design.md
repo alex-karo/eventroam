@@ -28,23 +28,23 @@ Submit a GET form to `/`. Validate the three choices on the server. Reject inval
 
 ### Host and access
 
-The [deployment repository](../../../docs/infrastructure.md) owns DNS, TLS and Caddy. In `self-hosted/remote-server/caddy/Caddyfile`, require Basic Auth on every path of the new host. Reuse `EVENTROAM_STUDIO_USER` and `EVENTROAM_STUDIO_PASSWORD_HASH`. The MCP exception applies only to Studio. Keep credentials in Caddy and remove the Authorization header before proxying to `eventroam-web:3000`.
+The [deployment repository](../../../../docs/infrastructure.md) owns DNS, TLS and Caddy. In `self-hosted/remote-server/caddy/Caddyfile`, require Basic Auth on every path of the new host. Reuse `EVENTROAM_STUDIO_USER` and `EVENTROAM_STUDIO_PASSWORD_HASH`. The MCP exception applies only to Studio. Keep credentials in Caddy and remove the Authorization header before proxying to `eventroam-web:3000`.
 
-Caddy maps the host root to the internal Next.js route `/stats`. Preserve the query, the host and the paths of Next.js assets. The web service has no public port. Before reading statistics, check the exact host on the server. Return 404 for `/stats` on public and unknown hosts. Keep the private host outside the [public site list](../../../src/site/site.ts). Send `Cache-Control: private, no-store` for the page and its data. Exclude Statistics from indexing and public sitemaps.
+Caddy maps the host root to the internal Next.js route `/stats`. Preserve the query, the host and the paths of Next.js assets. The web service has no public port. Before reading statistics, check the exact host on the server. Return 404 for `/stats` on public and unknown hosts. Keep the private host outside the [public site list](../../../../src/site/site.ts). Send `Cache-Control: private, no-store` for the page and its data. Exclude Statistics from indexing and public sitemaps.
 
 ### Page and styles
 
 Use a Server Component in `src/app/stats/page.tsx` and React components in `src/features/statistics/`. Return all three sections on entry and on Refresh. Pass only aggregates to the view. Keep source text, identifiers, private links, prompts, reports and raw errors on the server.
 
-Place the public pages under a route group with their own [root layout](../../../src/app/(public)/layout.tsx). Keep their URLs. Load [globals.css](../../../src/app/(public)/globals.css) and the analytics banner only in that layout. Exclude the private host from [client instrumentation](../../../src/instrumentation-client.ts) and [error reporting](../../../src/app/global-error.tsx).
+Place the public pages under a route group with their own [root layout](../../../../src/app/(public)/layout.tsx). Keep their URLs. Load [globals.css](../../../../src/app/(public)/globals.css) and the analytics banner only in that layout. Exclude the private host from [client instrumentation](../../../../src/instrumentation-client.ts) and [error reporting](../../../../src/app/global-error.tsx).
 
 Give Statistics its own layout and local CSS modules. Define its base rules, colors, typography, spacing, controls and charts there. Use system fonts. Exclude public and Studio styles, shared theme variables, Tailwind utilities and map styles.
 
 ### Read model
 
-Use a server-only module in `src/statistics/` for filters, queries and calculations. Open the configured catalog database (`eventroam.sqlite`) with the [read-only connection](../../../src/db/connection.ts). Read catalog records, `ingestion_jobs`, `ingestion_runs` and `catalog_changes` from the [existing schema](../../../src/db/schema.ts). Store no statistics.
+Use a server-only module in `src/statistics/` for filters, queries and calculations. Open the configured catalog database (`eventroam.sqlite`) with the [read-only connection](../../../../src/db/connection.ts). Read catalog records, `ingestion_jobs`, `ingestion_runs` and `catalog_changes` from the [existing schema](../../../../src/db/schema.ts). Store no statistics.
 
-Keep the [web import boundaries](../../../docs/project-structure.md#boundaries). Share only pure input readers with ingestion. Keep job execution, writers and the Studio runtime out of the web service.
+Keep the [web import boundaries](../../../../docs/project-structure.md#boundaries). Share only pure input readers with ingestion. Keep job execution, writers and the Studio runtime out of the web service.
 
 Select attempts before reading report fields. For large periods, process reports in bounded batches and yield between batches so the web service can answer public requests.
 
@@ -66,9 +66,9 @@ Use `0` for a known zero and `—` for missing values or an empty denominator. S
 
 ### Jobs and attempts
 
-Count pending and running jobs with `dry_run = 0` once each. Share the target parsing rules from [jobWorkflowInput](../../../src/ingestion/jobs/store.ts) without importing the queue store. For Add, use the requested catalog. For Refresh, use the Event catalog. Follow the [ingestion default](../../../src/ingestion/runs.ts) of Festivals when the catalog is unset. Flag pending jobs older than 30 minutes from creation.
+Count pending and running jobs with `dry_run = 0` once each. Share the target parsing rules from [jobWorkflowInput](../../../../src/ingestion/jobs/store.ts) without importing the queue store. For Add, use the requested catalog. For Refresh, use the Event catalog. Follow the [ingestion default](../../../../src/ingestion/runs.ts) of Festivals when the catalog is unset. Flag pending jobs older than 30 minutes from creation.
 
-Select [attempts](../../../src/ingestion/runs.ts) with saved `dryRun = false` before calculating any activity metric. Count direct runs and retries separately. Use saved mode and homeScope. Follow the [report compatibility rules](../../../src/mastra/catalog-assistant/skills/catalog-sql/SKILL.md). Legacy attempts without a catalog belong to Festivals. Interpret reports only for versions 7–9. Keep row totals for unsupported or unreadable reports and reduce coverage for dependent measures.
+Select [attempts](../../../../src/ingestion/runs.ts) with saved `dryRun = false` before calculating any activity metric. Count direct runs and retries separately. Use saved mode and homeScope. Follow the [report compatibility rules](../../../../src/mastra/catalog-assistant/skills/catalog-sql/SKILL.md). Legacy attempts without a catalog belong to Festivals. Interpret reports only for versions 7–9. Keep row totals for unsupported or unreadable reports and reduce coverage for dependent measures.
 
 Mark a missing final report if the attempt has ended, a later attempt took its place, or its saved duration limit has passed without a report. A limit breach indicates a late report. It does not prove a failed write. Keep attempts still within the limit separate.
 
@@ -80,9 +80,9 @@ Show daily runs, Add and Refresh totals, mean recorded duration and the result d
 
 ### Saved results
 
-Count actual changes only for Apply. Each [audit row](../../../src/db/schema.ts) counts once. Use its run ID first, even if the report is missing. A later host failure does not undo a commit.
+Count actual changes only for Apply. Each [audit row](../../../../src/db/schema.ts) counts once. Use its run ID first, even if the report is missing. A later host failure does not undo a commit.
 
-For rows without a run ID, pair [operations](../../../src/catalog/operations/operation.ts) with changed receipts by position. Match the operation key, subject type, ID and version. The key alone can match different subjects. Exclude ambiguous matches. Resolve each Edition's parent through its Event ID. The [writer](../../../src/catalog/write/apply-operation.ts) records creation at version 1.
+For rows without a run ID, pair [operations](../../../../src/catalog/operations/operation.ts) with changed receipts by position. Match the operation key, subject type, ID and version. The key alone can match different subjects. Exclude ambiguous matches. Resolve each Edition's parent through its Event ID. The [writer](../../../../src/catalog/write/apply-operation.ts) records creation at version 1.
 
 - Show Added and Updated counts for Events and Editions. Count each subject once per category across the period.
 - A creation counts as Added even if the same run publishes the subject. Only a later run can count it as Updated. A change to an Edition also counts for its existing parent Event.
@@ -90,18 +90,18 @@ For rows without a run ID, pair [operations](../../../src/catalog/operations/ope
 
 ### Research
 
-Use the [saved report](../../../src/ingestion/contracts.ts) in `ingestion_runs.report_json`. Sum `budget.searches` for search attempts and count entries in `unresolved` for open questions. Count distinct successful final URLs in `sources` per attempt. Count failed fetches separately from unsupported reads. Show daily pages read and the mean per attempt with a known page count.
+Use the [saved report](../../../../src/ingestion/contracts.ts) in `ingestion_runs.report_json`. Sum `budget.searches` for search attempts and count entries in `unresolved` for open questions. Count distinct successful final URLs in `sources` per attempt. Count failed fetches separately from unsupported reads. Show daily pages read and the mean per attempt with a known page count.
 
 ### Catalog health
 
 Count Events and Editions by draft, published and withdrawn state. Include unassigned records only in All. Use published Events for freshness and geography. Count distinct countries and country/locality pairs across their published Editions. Count each Event once per country, even across many Editions. An Event can occur in more than one country.
 
-Use [public discovery](../../../src/catalog/read/discovery.ts) and the [local date rule](../../../src/site/server/initial-discovery.ts) before pagination, location selection or user filters. Upcoming includes ongoing Editions. Count published Events with and without a qualifying Edition. Use these Editions for completeness percentages.
+Use [public discovery](../../../../src/catalog/read/discovery.ts) and the [local date rule](../../../../src/site/server/initial-discovery.ts) before pagination, location selection or user filters. Upcoming includes ongoing Editions. Count published Events with and without a qualifying Edition. Use these Editions for completeness percentages.
 
 - Check both coordinates, known price including free admission, and at least one classification term.
 - Check the parent Event for an official site, a social link and a description. Count each Edition once per measure.
 
-For each published Event, use all retained Apply runs that count toward the [completion numerator](#jobs-and-attempts). Use [scopeLabel](../../../src/ingestion/scope.ts) on the saved input. Only Add, full refresh and current refresh qualify. Include successful and partial runs, even without changes. A failed or skipped run cannot reset the date. Use the latest qualifying finish date in Lisbon. Group counts and shares by age in calendar days.
+For each published Event, use all retained Apply runs that count toward the [completion numerator](#jobs-and-attempts). Use [scopeLabel](../../../../src/ingestion/scope.ts) on the saved input. Only Add, full refresh and current refresh qualify. Include successful and partial runs, even without changes. A failed or skipped run cannot reset the date. Use the latest qualifying finish date in Lisbon. Group counts and shares by age in calendar days.
 
 - 0–7, 8–30, 31–60, 61–89 and 90+ days. Only the last group is stale.
 - Unknown means no qualifying check in supported history. Show it as information.
