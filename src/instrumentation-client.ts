@@ -1,5 +1,7 @@
 import { applyAnalyticsUrlChoice } from "@/site/analytics";
 import { rememberAnalyticsEntry } from "@/site/analytics-client";
 
-applyAnalyticsUrlChoice();
-rememberAnalyticsEntry();
+if (window.location.hostname !== "stats.eventroam.org") {
+  applyAnalyticsUrlChoice();
+  rememberAnalyticsEntry();
+}

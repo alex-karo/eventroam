@@ -387,6 +387,79 @@ async function checkITPortal(
   );
 }
 
+async function checkStatistics(port: number) {
+  const statisticsOrigin = "https://stats.eventroam.org";
+  const statsResponse = await httpGet(
+    port,
+    statisticsOrigin,
+    "/stats?catalog=it&period=today&mode=refresh",
+  );
+  assert.equal(statsResponse.status, 200);
+  assert.match(
+    statsResponse.cacheControl ?? "",
+    /private.*no-store|no-store.*private/,
+  );
+  const statsPage = load(statsResponse.body);
+  assert.equal(statsPage("h1").text(), "Statistics");
+  assert.equal(
+    statsPage("section#overview, section#ingestion, section#catalog-health")
+      .length,
+    3,
+  );
+  assert.equal(
+    statsPage("select[name=catalog] option[selected]").attr("value"),
+    "it",
+  );
+  assert.equal(
+    statsPage("select[name=period] option[selected]").attr("value"),
+    "today",
+  );
+  assert.equal(
+    statsPage("select[name=mode] option[selected]").attr("value"),
+    "refresh",
+  );
+  assert.match(statsPage("meta[name=robots]").attr("content") ?? "", /noindex/);
+  assert(!statsResponse.body.includes("PRIVATE_VALUE"));
+  assert(!statsResponse.body.includes("Fictional Cloud QA"));
+  const styles = statsPage("link[rel=stylesheet]")
+    .map((_, link) => statsPage(link).attr("href"))
+    .get();
+  assert(styles.length > 0);
+  for (const style of styles) {
+    const css = await httpGet(port, statisticsOrigin, style);
+    assert.equal(css.status, 200);
+    assert(!/Space Grotesk|IBM Plex Mono|mapboxgl|--font-sans/.test(css.body));
+  }
+  const privateComponent = await httpGet(
+    port,
+    statisticsOrigin,
+    "/stats?_rsc",
+    { RSC: "1" },
+  );
+  assert.equal(privateComponent.status, 200);
+  assert.match(privateComponent.body, /Total events/);
+  assert(!privateComponent.body.includes("PRIVATE_VALUE"));
+  assert(!privateComponent.body.includes("Fictional Cloud QA"));
+  const invalid = (
+    await httpGet(port, statisticsOrigin, "/stats?period=private-value")
+  ).body;
+  assert.match(invalid, /Invalid filters/);
+  assert(!load(invalid)("main").text().includes("private-value"));
+  assert.match(
+    (await httpGet(port, statisticsOrigin, "/robots.txt")).body,
+    /Disallow: \//,
+  );
+  for (const origin of [apex, festivals, it, "https://unknown.example"]) {
+    const denied = await httpGet(port, origin, "/stats");
+    assert.equal(denied.status, 404, `${origin} must deny Statistics`);
+    assert(!denied.body.includes("Total events"));
+    // Next sends notFound in the Flight response when the RSC request has its cache key.
+    const component = await httpGet(port, origin, "/stats?_rsc", { RSC: "1" });
+    assert.match(component.body, /NEXT_HTTP_ERROR_FALLBACK;404/);
+    assert(!component.body.includes("Total events"));
+  }
+}
+
 async function main() {
   beginTestDatabase();
   const database = testDatabase();
@@ -436,6 +509,9 @@ async function main() {
   const port = await availablePort();
   // The deployment also copies public assets into the standalone output.
   await cp("public", ".next/standalone/public", { recursive: true });
+  await cp(".next/static", ".next/standalone/.next/static", {
+    recursive: true,
+  });
   const server = spawn(process.execPath, [".next/standalone/server.js"], {
     env: {
       ...process.env,
@@ -673,6 +749,7 @@ async function main() {
     );
     assert.equal(unknown.status, 404);
     assert(!unknown.body.includes("<urlset"));
+    await checkStatistics(port);
     await checkITPortal(port, get, conferences, published.editions[0].id);
     applyCatalogOperation(database.client, {
       kind: "withdrawEdition",

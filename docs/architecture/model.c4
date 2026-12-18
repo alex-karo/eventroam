@@ -48,11 +48,11 @@ model {
       summary 'Reads published records for the public sites.'
       description 'Serves eventroam.org and festivals.eventroam.org. Festival discovery and detail pages read published records.'
       link https://github.com/alex-karo/eventroam/blob/main/src/catalog/read/public-catalog.ts 'Public catalog queries'
-      link https://github.com/alex-karo/eventroam/blob/main/src/app/page.tsx 'src/app/page.tsx'
+      link https://github.com/alex-karo/eventroam/blob/main/src/app/(public)/page.tsx 'src/app/(public)/page.tsx'
 
       routes = module 'Public routes' {
         description 'Select the site by host and load data for pages and discovery endpoints.'
-        link https://github.com/alex-karo/eventroam/blob/main/src/app/page.tsx 'Home route'
+        link https://github.com/alex-karo/eventroam/blob/main/src/app/(public)/page.tsx 'Home route'
         link https://github.com/alex-karo/eventroam/blob/main/src/app/api/discovery/route.ts 'Discovery API'
         link https://github.com/alex-karo/eventroam/blob/main/src/site/server/public-request.ts 'Site and detail requests'
       }

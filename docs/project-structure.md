@@ -76,7 +76,7 @@ ESLint enforces these import boundaries. The writer runs without Next.js. Avoid 
 
 ## Styles
 
-Keep custom component styles in a `.module.css` file next to the component. Use existing utilities for simple styles. Keep rules that place components relative to each other in the feature or page that arranges them. Use `app/globals.css` for shared tokens, fonts, base rules, and the Tailwind and Mapbox imports.
+Keep custom component styles in a `.module.css` file next to the component. Use existing utilities for simple styles. Keep rules that place components relative to each other in the feature or page that arranges them. Use `app/(public)/globals.css` for public tokens, fonts, base rules, and the Tailwind and Mapbox imports. Statistics has a separate root layout and local styles.
 
 ## Ingestion ownership
 

@@ -26,6 +26,14 @@ Each host serves `/robots.txt` and `/sitemap.xml`. Use [routes and scope](projec
 
 After deployment, verify ownership of each public host in Google Search Console. Submit each host's sitemap and inspect representative root, Event, and Edition URLs. Check canonicals, indexing state, and structured-data reports. These account actions and real-data updates are separate from application checks.
 
+## Private statistics
+
+The owner opens `https://stats.eventroam.org/` with the Studio username and password. Caddy requires Basic Auth on each path of this host and proxies the page to the existing web service. Studio can stay offline. The web service reads `eventroam.sqlite` only.
+
+Select Catalog, Period and Mode, then select Refresh. The initial view covers both catalogs and the last seven Lisbon days, including today. Period and Mode affect Apply attempts only. Queue and catalog figures show current state. Freshness uses the latest successful or partial Add, full or current Apply check. Reports older than version 7, missing reports and unfinished attempts limit report coverage. Confirmed audit changes can still count with no report. Use Studio for detailed investigation and MCP for individual records.
+
+For deployment, check that the statistics DNS name resolves to the same ingress as Studio. Add the record if needed. Use the existing `EVENTROAM_STUDIO_USER` and `EVENTROAM_STUDIO_PASSWORD_HASH` Komodo variables. Deploy the web image with `/stats`, validate the new Caddy site and reload Caddy. Check TLS, valid and invalid credentials, the `/` page and its assets. Check that unauthenticated requests to every path return 401, including `/api/mcp/catalog/mcp`. Public catalog hosts must return 404 for `/stats`. Keep the statistics host out of public sitemaps and analytics.
+
 ## Application containers
 
 One Dockerfile has `web` and `studio` targets. See `Dockerfile` for the pinned Node base image. Dependencies come from `pnpm-lock.yaml` and are installed for the target Linux architecture. The website uses Next standalone output. Studio includes its UI, Mastra's production Node server, the migration command, and the taxonomy sync command. Run both catalog commands before startup.
