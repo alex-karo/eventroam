@@ -532,6 +532,12 @@ test("search and record cards identify both catalogs, current paths and inherite
       edition: cancelled,
     });
     fx.event({ canonicalName: "Fête legacy", slug: "mcp-legacy" });
+    for (let i = 0; i < 100; i++) {
+      fx.event({
+        canonicalName: "Wide MCP page " + "界".repeat(230),
+        slug: `mcp-wide-page-${i}`,
+      });
+    }
   } finally {
     client.close();
   }
@@ -544,6 +550,18 @@ test("search and record cards identify both catalogs, current paths and inherite
     nextOffset: 1,
     items: [expect.objectContaining({ kind: "event" })],
   });
+  const widePage = await callData("search_catalog", {
+    query: "Wide MCP page",
+    limit: 40,
+  });
+  expect(widePage).toMatchObject({ total: 100, nextOffset: 40 });
+  expect(widePage.items).toHaveLength(40);
+  const oversized = await call("search_catalog", {
+    query: "Wide MCP page",
+    limit: 100,
+  });
+  expect(oversized.isError).toBe(true);
+  expect(JSON.stringify(oversized)).toContain("Use a smaller page");
   expect(
     (
       await callData("search_catalog", {
@@ -1061,7 +1079,7 @@ test("job and attempt logs correlate with logging on and tracing off, including 
     expect(run).toMatchObject({
       trace: { state: "missing" },
       report: { state: "available" },
-      logs: { coverage: "session_id" },
+      logs: { state: "available" },
     });
     expect(run.logs.items).toEqual(
       expect.arrayContaining([

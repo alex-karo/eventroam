@@ -152,14 +152,10 @@ function timeline(spans: SpanRecord[]) {
   return { shortened: items.length < steps.length, steps: items };
 }
 
-function projectLog(log: LogRecord, id: string, legacyTraceId?: string) {
-  const applicationId = applicationSessionId(log.message, log.data);
-  if (applicationId !== id) {
-    return null;
-  }
+function projectLog(log: LogRecord, id: string) {
   if (
-    log.sessionId !== id &&
-    (!legacyTraceId || log.traceId !== legacyTraceId)
+    log.sessionId !== id ||
+    applicationSessionId(log.message, log.data) !== id
   ) {
     return null;
   }
@@ -187,29 +183,19 @@ async function logs(
   domain: Domain,
   id: string,
   { page = 0, perPage = 20 }: LogPage = {},
-  traceId?: string,
 ) {
-  const pagination = { page, perPage };
-  const query = (filters: { sessionId: string } | { traceId: string }) =>
-    domain.listLogs({
-      filters,
-      pagination,
-      orderBy: { field: "timestamp", direction: "ASC" },
-    });
-  let result = await query({ sessionId: id });
-  let legacyTraceId: string | undefined;
-  if (traceId && result.pagination?.total === 0) {
-    legacyTraceId = traceId;
-    result = await query({ traceId });
-  }
+  const result = await domain.listLogs({
+    filters: { sessionId: id },
+    pagination: { page, perPage },
+    orderBy: { field: "timestamp", direction: "ASC" },
+  });
   const items = result.logs.flatMap((log) => {
-    const projected = projectLog(log, id, legacyTraceId);
+    const projected = projectLog(log, id);
     return projected ? [projected] : [];
   });
   return {
     state:
       result.pagination?.total || result.logs.length ? "available" : "missing",
-    coverage: legacyTraceId ? "trace_only" : "session_id",
     incomplete: true,
     page,
     perPage,
@@ -305,12 +291,8 @@ export async function inspectIngestionRun(
   let trace: object = {
     state: snapshot.attempt ? "missing" : "not_applicable",
   };
-  let logTraceId: string | undefined;
   if (snapshot.attempt) {
     const report = snapshot.evidence.report;
-    if (report.state === "available") {
-      logTraceId = report.traceId;
-    }
     try {
       const result = await findTrace(
         domain,
@@ -318,10 +300,9 @@ export async function inspectIngestionRun(
         report.state === "available" ? report.traceId : undefined,
       );
       if (result) {
-        logTraceId = result.spans.find((span) => spanOwner(span, id))!.traceId;
         trace = {
           state: "available",
-          traceId: logTraceId,
+          traceId: result.spans.find((span) => spanOwner(span, id))!.traceId,
           ...timeline(result.spans),
         };
       }
@@ -331,7 +312,7 @@ export async function inspectIngestionRun(
   }
   let applicationLogs: object;
   try {
-    applicationLogs = await logs(domain, id, request.logsPage, logTraceId);
+    applicationLogs = await logs(domain, id, request.logsPage);
   } catch {
     applicationLogs = { state: "storage_unavailable", incomplete: true };
   }

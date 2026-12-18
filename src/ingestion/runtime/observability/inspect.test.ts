@@ -21,9 +21,6 @@ test("running attempt trace and native log pages use exact IDs and safe fields",
         traceId: "old-trace",
       }),
     );
-  client.exec(
-    "INSERT INTO ingestion_runs(id,mode,status,started_at,input_json) VALUES('unindexed','refresh','failed','2026-12-01','{}')",
-  );
   const storage = new DuckDBStore({ path: ":memory:" });
   await storage.init();
   try {
@@ -43,6 +40,17 @@ test("running attempt trace and native log pages use exact IDs and safe fields",
         },
         input: { prompt: "PRIVATE PROMPT" },
         error: { message: "PRIVATE ERROR", stack: "PRIVATE STACK" },
+      },
+    });
+    await domain.createSpan({
+      span: {
+        traceId: "old-trace",
+        spanId: "legacy-root",
+        name: "catalog-ingestion",
+        spanType: SpanType.WORKFLOW_RUN,
+        isEvent: false,
+        startedAt,
+        metadata: { ingestionRunId: "legacy" },
       },
     });
     await domain.batchCreateLogs({
@@ -82,13 +90,6 @@ test("running attempt trace and native log pages use exact IDs and safe fields",
           traceId: "old-trace",
           message: "Research finished",
           data: { runId: "legacy" },
-        },
-        {
-          logId: "unindexed-log",
-          timestamp: startedAt,
-          level: "info",
-          message: "Research finished",
-          data: { runId: "unindexed" },
         },
       ],
     });
@@ -134,20 +135,7 @@ test("running attempt trace and native log pages use exact IDs and safe fields",
       await inspectIngestionRun(client, { ingestionRunId: "legacy" }, storage),
     ).toMatchObject({
       report: { state: "available" },
-      trace: { state: "missing" },
-      logs: {
-        coverage: "trace_only",
-        incomplete: true,
-        items: [{ runId: "legacy" }],
-      },
-    });
-    expect(
-      await inspectIngestionRun(
-        client,
-        { ingestionRunId: "unindexed" },
-        storage,
-      ),
-    ).toMatchObject({
+      trace: { state: "available", traceId: "old-trace" },
       logs: { state: "missing", incomplete: true, items: [] },
     });
   } finally {
