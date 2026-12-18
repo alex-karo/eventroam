@@ -32,10 +32,15 @@ function coverage(value: Tally, total: number) {
 function measured(value: Tally) {
   return value.measured ? format(value.total) : "—";
 }
-function Info({ children }: Readonly<{ children: React.ReactNode }>) {
+function Info({
+  label,
+  children,
+}: Readonly<{ label: string; children: React.ReactNode }>) {
   return (
     <details className={styles.info}>
-      <summary aria-label="Metric details">i</summary>
+      <summary aria-label={`${label} details`}>
+        <span aria-hidden="true">i</span>
+      </summary>
       <div>{children}</div>
     </details>
   );
@@ -55,7 +60,7 @@ function Metric({
     <article className={styles.metric}>
       <div className={styles.metricLabel}>
         {label}
-        <Info>{explanation}</Info>
+        <Info label={label}>{explanation}</Info>
       </div>
       <strong>{value}</strong>
       {note && <small>{note}</small>}
@@ -75,7 +80,7 @@ function Panel({
     <article className={styles.panel}>
       <h3>
         {title}
-        <Info>{explanation}</Info>
+        <Info label={title}>{explanation}</Info>
       </h3>
       {children}
     </article>
@@ -126,43 +131,60 @@ function Chart({
     }
     return day.pages.measured || !day.runs ? day.pages.total : null;
   });
-  const max = Math.max(1, ...values.map((v) => v ?? 0));
+  const known = values.filter((value) => value !== null);
+  const peak = known.length ? Math.max(...known) : null;
+  const peakDay = peak ? days[values.indexOf(peak)] : null;
+  const max = Math.max(2, Math.ceil((peak ?? 0) / 2) * 2);
+  const dense = days.length > 30;
   return (
     <div>
+      <p className={styles.chartPeak}>
+        Peak recorded <b>{format(peak)}</b>
+        {peakDay && <span> · {peakDay.day}</span>}
+      </p>
       <div className={styles.chart} aria-hidden="true">
-        <div className={styles.chartBars}>
-          {days.map((day, i) => (
-            <div
-              key={day.day}
-              className={styles.chartSlot}
-              title={[
-                day.day + ": " + format(values[i]),
-                kind === "pages" ? coverage(day.pages, day.runs) : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            >
-              {values[i] === null ? (
-                <span className={styles.gap}>—</span>
-              ) : (
-                <span
-                  className={styles.chartBar}
-                  style={{
-                    height: `${Math.max(1, (100 * values[i]) / max)}%`,
-                    opacity:
-                      kind === "pages" && day.pages.measured < day.runs
-                        ? 0.55
-                        : 1,
-                  }}
-                />
-              )}
-            </div>
-          ))}
+        <div className={styles.chartScale}>
+          <span>{format(max)}</span>
+          <span>{format(max / 2)}</span>
+          <span>0</span>
         </div>
-      </div>
-      <div className={styles.chartDates}>
-        <span>{days[0]?.day}</span>
-        <span>{days.at(-1)?.day}</span>
+        <div className={styles.chartScroll}>
+          <div style={{ minWidth: days.length * (dense ? 3 : 8) }}>
+            <div className={styles.chartBars} data-dense={dense}>
+              {days.map((day, i) => (
+                <div
+                  key={day.day}
+                  className={styles.chartSlot}
+                  title={[
+                    day.day + ": " + format(values[i]),
+                    kind === "pages" ? coverage(day.pages, day.runs) : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                >
+                  {values[i] === null ? (
+                    <span className={styles.gap}>—</span>
+                  ) : (
+                    <span
+                      className={styles.chartBar}
+                      style={{
+                        height: `${values[i] === 0 ? 0 : Math.max(1, (100 * values[i]) / max)}%`,
+                        opacity:
+                          kind === "pages" && day.pages.measured < day.runs
+                            ? 0.55
+                            : 1,
+                      }}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className={styles.chartDates}>
+              <span>{days[0]?.day}</span>
+              {days.length > 1 && <span>{days.at(-1)?.day}</span>}
+            </div>
+          </div>
+        </div>
       </div>
       <details className={styles.chartValues}>
         <summary>Daily values</summary>

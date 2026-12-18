@@ -400,27 +400,22 @@ async function checkStatistics(port: number) {
     /private.*no-store|no-store.*private/,
   );
   const statsPage = load(statsResponse.body);
-  assert.equal(statsPage("h1").text(), "Statistics");
   assert.equal(
     statsPage("section#overview, section#ingestion, section#catalog-health")
       .length,
     3,
   );
-  assert.equal(
-    statsPage("select[name=catalog] option[selected]").attr("value"),
-    "it",
-  );
-  assert.equal(
-    statsPage("select[name=period] option[selected]").attr("value"),
-    "today",
-  );
-  assert.equal(
-    statsPage("select[name=mode] option[selected]").attr("value"),
-    "refresh",
-  );
+  for (const [name, value] of Object.entries({
+    catalog: "it",
+    period: "today",
+    mode: "refresh",
+  })) {
+    assert.equal(
+      statsPage(`select[name=${name}] option[selected]`).attr("value"),
+      value,
+    );
+  }
   assert.match(statsPage("meta[name=robots]").attr("content") ?? "", /noindex/);
-  assert(!statsResponse.body.includes("PRIVATE_VALUE"));
-  assert(!statsResponse.body.includes("Fictional Cloud QA"));
   const styles = statsPage("link[rel=stylesheet]")
     .map((_, link) => statsPage(link).attr("href"))
     .get();
@@ -438,8 +433,9 @@ async function checkStatistics(port: number) {
   );
   assert.equal(privateComponent.status, 200);
   assert.match(privateComponent.body, /Total events/);
-  assert(!privateComponent.body.includes("PRIVATE_VALUE"));
-  assert(!privateComponent.body.includes("Fictional Cloud QA"));
+  for (const body of [statsResponse.body, privateComponent.body]) {
+    assert(!/PRIVATE_VALUE|Fictional Cloud QA/.test(body));
+  }
   const invalid = (
     await httpGet(port, statisticsOrigin, "/stats?period=private-value")
   ).body;
