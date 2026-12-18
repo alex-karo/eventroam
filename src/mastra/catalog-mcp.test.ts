@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { writeFileSync, unlinkSync } from "node:fs";
 import { Mastra } from "@mastra/core/mastra";
 import Database from "better-sqlite3";
@@ -9,6 +10,7 @@ import {
   STUDIO_FIXTURE_EVENT_ID,
 } from "../test/studio-fixture";
 import { createCatalogMcp } from "./catalog-mcp";
+import { getCatalogRecord } from "@/catalog/read/management";
 
 const path = "/api/mcp/catalog/mcp";
 const token = "studio-fixture-token";
@@ -69,7 +71,14 @@ function jobs() {
 }
 
 beforeAll(async () => {
-  studio = await startStudioFixture("success", { mcpToken: token });
+  studio = await startStudioFixture("success", {
+    mcpToken: token,
+    publicOrigins: {
+      apex: "https://eventroam.org",
+      festivals: "https://festivals.eventroam.org",
+      it: "",
+    },
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -112,16 +121,41 @@ test("a Bearer client can initialize, discover the tools, and read an Event", as
     name: string;
     inputSchema: { properties: Record<string, unknown> };
     outputSchema?: { properties: Record<string, unknown> };
+    annotations?: { readOnlyHint: boolean; destructiveHint: boolean };
   }[];
   const toolNames = tools.map((tool) => tool.name).sort();
   expect(toolNames).toEqual([
     "add_events",
+    "cancel_batch",
+    "create_edition",
     "edit_catalog_links",
+    "get_batch_status",
+    "get_catalog_record",
+    "inspect_ingestion_run",
+    "list_batches",
+    "preview_remove_catalog_record",
     "query_catalog",
     "refresh_events",
+    "remove_catalog_record",
+    "search_catalog",
     "set_catalog_publication",
     "update_catalog_fields",
   ]);
+  for (const name of [
+    "search_catalog",
+    "get_catalog_record",
+    "list_batches",
+    "get_batch_status",
+    "inspect_ingestion_run",
+    "preview_remove_catalog_record",
+  ]) {
+    expect(tools.find((tool) => tool.name === name)?.annotations).toMatchObject(
+      { readOnlyHint: true },
+    );
+  }
+  expect(
+    tools.find((tool) => tool.name === "remove_catalog_record")?.annotations,
+  ).toMatchObject({ readOnlyHint: false, destructiveHint: true });
   for (const tool of tools) {
     expect(tool.inputSchema.properties).not.toHaveProperty("dryRun");
     if (editingTools.includes(tool.name)) {
@@ -428,5 +462,660 @@ test("a valid edit reports a call error when catalog storage is absent", async (
     });
   } finally {
     await absent.stop();
+  }
+}, 60_000);
+
+async function callData(name: string, args: unknown) {
+  const result = await call(name, args);
+  expect(result.isError, JSON.stringify(result)).toBeFalsy();
+  return JSON.parse(result.content[0].text);
+}
+
+test("search and record cards identify both catalogs, current paths and inherited links", async () => {
+  const { client } = openDatabase(studio.catalogPath, { fileMustExist: true });
+  const fx = testFixtures(client);
+  const official = "https://example.org/shared-mcp";
+  let festival,
+    cancelled,
+    postponed,
+    conference,
+    itEdition,
+    online,
+    inherited,
+    own;
+  try {
+    const saved = fx.publishedEvent({
+      event: {
+        canonicalName: "Fête d'été",
+        slug: "mcp-fete",
+        description: "é".repeat(1500),
+      },
+      editions: [
+        { editionKey: "2027", scheduleStatus: "cancelled" },
+        {
+          editionKey: "2028",
+          startsOn: "2028-07-01",
+          scheduleStatus: "postponed",
+        },
+      ],
+    });
+    festival = saved.event;
+    [cancelled, postponed] = saved.editions;
+    const it = fx.publishedEvent({
+      event: {
+        canonicalName: "IT forum",
+        aliases: ["FÊTE"],
+        slug: "mcp-it-forum",
+        homeScope: "it",
+      },
+      editions: [
+        { attendanceMode: "in_person" },
+        { attendanceMode: "online_only", editionKey: "online-2027" },
+      ],
+    });
+    conference = it.event;
+    [itEdition, online] = it.editions;
+    expect(
+      getCatalogRecord(
+        client,
+        { kind: "edition", id: itEdition.id },
+        { it: "https://it.eventroam.org" },
+      ),
+    ).toMatchObject({
+      publicUrl: "https://it.eventroam.org/events/mcp-it-forum/2027",
+    });
+    inherited = fx.eventLink(festival, { url: official });
+    own = fx.editionLink(cancelled, { kind: "ticketing", url: official });
+    fx.eventLink(conference, { url: official });
+    fx.alias(festival, {
+      path: "/events/mcp-old-fete/2027",
+      edition: cancelled,
+    });
+    fx.event({ canonicalName: "Fête legacy", slug: "mcp-legacy" });
+    for (let i = 0; i < 100; i++) {
+      fx.event({
+        canonicalName: "Wide MCP page " + "界".repeat(230),
+        slug: `mcp-wide-page-${i}`,
+      });
+    }
+  } finally {
+    client.close();
+  }
+  const found = await callData("search_catalog", {
+    query: "FE\u0302TE",
+    limit: 1,
+  });
+  expect(found).toMatchObject({
+    total: 3,
+    nextOffset: 1,
+    items: [expect.objectContaining({ kind: "event" })],
+  });
+  const widePage = await callData("search_catalog", {
+    query: "Wide MCP page",
+    limit: 40,
+  });
+  expect(widePage).toMatchObject({ total: 100, nextOffset: 40 });
+  expect(widePage.items).toHaveLength(40);
+  const oversized = await call("search_catalog", {
+    query: "Wide MCP page",
+    limit: 100,
+  });
+  expect(oversized.isError).toBe(true);
+  expect(JSON.stringify(oversized)).toContain("Use a smaller page");
+  expect(
+    (
+      await callData("search_catalog", {
+        query: "fête",
+        homeScope: "festivals",
+      })
+    ).total,
+  ).toBe(2);
+  expect(
+    (await callData("search_catalog", { query: "fête", homeScope: "it" }))
+      .items,
+  ).toMatchObject([{ id: conference.id }]);
+  expect(
+    (await callData("search_catalog", { query: official + "#ref" })).items.map(
+      (item: { id: string }) => item.id,
+    ),
+  ).toEqual(expect.arrayContaining([festival.id, cancelled.id, conference.id]));
+  expect(
+    (await callData("search_catalog", { query: official + "/" })).items,
+  ).toEqual([]);
+  for (const suffix of ["", "/"]) {
+    expect(
+      (
+        await callData("search_catalog", {
+          query: `https://eventroam.org/events/mcp-old-fete/2027${suffix}`,
+          homeScope: "festivals",
+        })
+      ).items,
+    ).toEqual([
+      {
+        kind: "edition",
+        id: cancelled.id,
+        eventId: festival.id,
+        canonicalName: festival.canonicalName,
+        slug: festival.slug,
+        homeScope: festival.homeScope,
+        editionKey: cancelled.editionKey,
+        editionYear: cancelled.editionYear,
+        displayName: cancelled.displayName,
+        startsOn: cancelled.startsOn,
+        endsOn: cancelled.endsOn,
+        scheduleStatus: cancelled.scheduleStatus,
+        publicationState: cancelled.publicationState,
+        version: cancelled.version,
+        publicPath: "/events/mcp-fete/2027",
+        publicUrl: "https://festivals.eventroam.org/events/mcp-fete/2027",
+      },
+    ]);
+  }
+  expect(
+    (
+      await callData("search_catalog", {
+        query: "https://festivals.eventroam.org/events/mcp-fete/",
+      })
+    ).items,
+  ).toMatchObject([{ kind: "event", id: festival.id }]);
+  expect(
+    (
+      await callData("search_catalog", {
+        query: "https://eventroam.org/events/mcp-old-fete/2027",
+        homeScope: "it",
+      })
+    ).items,
+  ).toEqual([]);
+  const card = await callData("get_catalog_record", {
+    kind: "event",
+    id: festival.id,
+    editionsPage: { limit: 1 },
+  });
+  expect(card).toMatchObject({
+    version: festival.version,
+    description: "é".repeat(1500),
+    editions: {
+      total: 2,
+      nextOffset: 1,
+      items: [{ id: cancelled.id, scheduleStatus: "cancelled" }],
+    },
+  });
+  expect(
+    await callData("get_catalog_record", { kind: "edition", id: cancelled.id }),
+  ).toMatchObject({
+    parent: { id: festival.id },
+    links: [{ id: own.id, editionId: cancelled.id }],
+    inheritedLinks: [{ id: inherited.id, eventId: festival.id }],
+    publicPath: "/events/mcp-fete/2027",
+    version: cancelled.version,
+  });
+  expect(
+    await callData("get_catalog_record", { kind: "edition", id: postponed.id }),
+  ).toMatchObject({
+    scheduleStatus: "postponed",
+    publicPath: "/events/mcp-fete/2028",
+  });
+  expect(
+    await callData("get_catalog_record", { kind: "edition", id: itEdition.id }),
+  ).toMatchObject({ publicPath: "/events/mcp-it-forum/2027", publicUrl: null });
+  expect(
+    await callData("get_catalog_record", { kind: "edition", id: online.id }),
+  ).toMatchObject({
+    publicationState: "published",
+    publicPath: null,
+    publicUrl: null,
+  });
+});
+
+test("create a draft and guard each direct edit with the saved version", async () => {
+  const { client } = openDatabase(studio.catalogPath, { fileMustExist: true });
+  let event;
+  try {
+    event = testFixtures(client).event({ slug: "mcp-create-fixture" });
+  } finally {
+    client.close();
+  }
+  const created = await callData("create_edition", {
+    eventId: event.id,
+    data: { editionKey: "2027", editionYear: 2027, countryCode: "PT" },
+  });
+  expect(created).toMatchObject({
+    id: expect.any(String),
+    version: 1,
+    publicationState: "draft",
+  });
+  const target = { kind: "edition", id: created.id };
+  expect(await callData("get_catalog_record", target)).toMatchObject({
+    publicationState: "draft",
+    parent: { id: event.id },
+    publicPath: null,
+  });
+  for (const eventId of [event.id, "missing-parent"]) {
+    expect(
+      (await call("create_edition", { eventId, data: { editionKey: "2027" } }))
+        .isError,
+    ).toBe(true);
+  }
+  expect(
+    await callData("update_catalog_fields", {
+      targets: [
+        {
+          ...target,
+          expectedVersion: 1,
+          set: {
+            displayName: "New edition",
+            price: {
+              basePrice: null,
+              priceDetails: [{ label: "Pass", amount: 25, currency: "EUR" }],
+            },
+          },
+        },
+      ],
+    }),
+  ).toMatchObject({
+    targets: [{ status: "changed", changedFields: ["displayName", "price"] }],
+  });
+  for (const [tool, args] of [
+    [
+      "update_catalog_fields",
+      {
+        targets: [
+          {
+            ...target,
+            expectedVersion: 1,
+            set: { displayName: "Old version" },
+          },
+        ],
+      },
+    ],
+    [
+      "edit_catalog_links",
+      {
+        targets: [
+          {
+            ...target,
+            expectedVersion: 1,
+            add: [
+              {
+                kind: "official_site",
+                url: "https://example.org/create",
+                official: true,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "set_catalog_publication",
+      { action: "withdraw", targets: [{ ...target, expectedVersion: 1 }] },
+    ],
+  ] as const) {
+    expect(await callData(tool, args)).toMatchObject({
+      targets: [{ status: "failed", error: { code: "stale_version" } }],
+    });
+  }
+  expect(
+    await callData("update_catalog_fields", {
+      targets: [{ ...target, set: { displayName: "Version omitted" } }],
+    }),
+  ).toMatchObject({ targets: [{ status: "changed" }] });
+});
+
+test("batch counts survive unreadable saved requests and page every attempt", async () => {
+  const batchId = randomUUID();
+  const { client } = openDatabase(studio.catalogPath, { fileMustExist: true });
+  const goodJob = randomUUID();
+  const badJob = randomUUID();
+  const runningId = randomUUID();
+  try {
+    // Use an explicit column list to support future schema changes.
+    const save = client.prepare(
+      "INSERT INTO ingestion_jobs(id,batch_id,position,dry_run,status,created_at,mode,input) VALUES(?,?,?,0,'done',?,'refresh',?)",
+    );
+    save.run(
+      goodJob,
+      batchId,
+      0,
+      "2026-12-17",
+      JSON.stringify({ eventId: STUDIO_FIXTURE_EVENT_ID, scope: "full" }),
+    );
+    save.run(badJob, batchId, 1, "2026-12-17", "broken json");
+    const attempt = client.prepare(
+      "INSERT INTO ingestion_runs(id,job_id,mode,status,started_at,input_json,report_json) VALUES(?,?,'refresh',?,?,'{}',?)",
+    );
+    for (const [i, report] of [7, 8, 9, 10].map(
+      (version, index) =>
+        [
+          index,
+          JSON.stringify({
+            schemaVersion: version,
+            outcome: "updated",
+            researchStatus: "success",
+            changes: [
+              { field: "description", newValue: "PRIVATE REPORT BODY" },
+            ],
+            errors: [
+              {
+                code: "model_failed",
+                stage: "research",
+                message: "PRIVATE ERROR",
+              },
+            ],
+          }),
+        ] as const,
+    )) {
+      attempt.run(
+        randomUUID(),
+        goodJob,
+        "completed",
+        `2026-12-17T00:00:0${i}Z`,
+        report,
+      );
+    }
+    attempt.run(
+      randomUUID(),
+      goodJob,
+      "failed",
+      "2026-12-17T00:00:05Z",
+      "bad report",
+    );
+    attempt.run(runningId, goodJob, "running", "2026-12-17T00:00:06Z", null);
+  } finally {
+    client.close();
+  }
+  expect((await callData("list_batches", { limit: 100 })).items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ batchId, total: 2, done: 2 }),
+    ]),
+  );
+  const status = await callData("get_batch_status", {
+    batchId,
+    jobsPage: { limit: 1 },
+    attemptsPage: { limit: 3 },
+  });
+  expect(status).toMatchObject({
+    total: 2,
+    done: 2,
+    jobs: {
+      nextOffset: 1,
+      items: [
+        {
+          jobId: goodJob,
+          request: { eventId: STUDIO_FIXTURE_EVENT_ID, scope: "full" },
+        },
+      ],
+    },
+    attempts: {
+      total: 6,
+      nextOffset: 3,
+      items: [7, 8, 9].map((schemaVersion) => ({
+        jobId: goodJob,
+        report: { state: "available", schemaVersion, outcome: "updated" },
+      })),
+    },
+  });
+  const page = await callData("get_batch_status", {
+    batchId,
+    jobsPage: { offset: 1 },
+    attemptsPage: { offset: 3 },
+  });
+  expect(page).toMatchObject({
+    jobs: {
+      items: [
+        { jobId: badJob, status: "done", request: { state: "unreadable" } },
+      ],
+    },
+    attempts: {
+      nextOffset: null,
+      items: [
+        { report: { state: "unsupported" } },
+        { report: { state: "invalid" } },
+        { report: { state: "missing" } },
+      ],
+    },
+  });
+  expect(await callData("cancel_batch", { batchId })).toMatchObject({
+    cancelledCount: 0,
+  });
+  expect(await callData("cancel_batch", { batchId })).toMatchObject({
+    cancelledCount: 0,
+  });
+  expect(
+    (await call("get_batch_status", { batchId: randomUUID() })).isError,
+  ).toBe(true);
+  expect((await call("cancel_batch", { batchId: randomUUID() })).isError).toBe(
+    true,
+  );
+  expect(
+    await callData("inspect_ingestion_run", { jobId: badJob }),
+  ).toMatchObject({
+    jobId: badJob,
+    batchId,
+    ingestionRunIds: [],
+    logs: { incomplete: true },
+  });
+  expect(
+    await callData("inspect_ingestion_run", { ingestionRunId: runningId }),
+  ).toMatchObject({
+    ingestionRunId: runningId,
+    status: "running",
+    report: { state: "missing" },
+  });
+  const evidence = await callData("inspect_ingestion_run", {
+    ingestionRunId: status.attempts.items[0].ingestionRunId,
+  });
+  expect(evidence).toMatchObject({
+    report: { outcome: "updated" },
+    changedFields: ["description"],
+    errors: [{ code: "model_failed", stage: "research" }],
+    logs: { state: "missing", incomplete: true },
+  });
+  expect(JSON.stringify(evidence)).not.toContain("PRIVATE");
+  for (const args of [{}, { jobId: badJob, ingestionRunId: runningId }]) {
+    expect((await call("inspect_ingestion_run", args)).isError).toBe(true);
+  }
+});
+
+test("removal is previewed, authenticated, audited and retryable", async () => {
+  const { client } = openDatabase(studio.catalogPath, { fileMustExist: true });
+  const {
+    event,
+    editions: [edition],
+  } = testFixtures(client).publishedEvent({
+    event: { slug: "mcp-remove-fixture" },
+  });
+  client.close();
+  const target = { kind: "edition", id: edition.id };
+  const preview = await callData("preview_remove_catalog_record", target);
+  expect(preview).toMatchObject({
+    target,
+    event: { id: event.id, publicBefore: true, publicAfter: false },
+    editionsToDelete: [{ id: edition.id, version: edition.version }],
+    previewDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  expect(await callData("get_catalog_record", target)).toMatchObject({
+    id: edition.id,
+  });
+  const data = { target, previewDigest: preview.previewDigest };
+  expect(
+    (
+      await post(
+        studio.baseUrl,
+        path,
+        rpc("tools/call", { name: "remove_catalog_record", arguments: data }),
+        null,
+      )
+    ).status,
+  ).toBe(401);
+  expect(
+    (
+      await post(
+        studio.baseUrl,
+        "/api/mcp/catalog/tools/remove_catalog_record/execute",
+        { data },
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await post(studio.baseUrl, "/api/tools/remove_catalog_record/execute", {
+        data,
+      })
+    ).ok,
+  ).toBe(false);
+  expect(
+    (
+      await call("remove_catalog_record", {
+        target,
+        previewDigest: "0".repeat(64),
+      })
+    ).isError,
+  ).toBe(true);
+  const receipt = await callData("remove_catalog_record", data);
+  expect(receipt).toMatchObject({
+    target,
+    deletedEventId: null,
+    deletedEditionIds: [edition.id],
+    changes: [{ subjectId: edition.id, subjectVersion: edition.version + 1 }],
+  });
+  expect(await callData("remove_catalog_record", data)).toEqual(receipt);
+  expect((await call("get_catalog_record", target)).isError).toBe(true);
+  const card = await callData("get_catalog_record", {
+    kind: "event",
+    id: event.id,
+  });
+  expect(card).toMatchObject({
+    id: event.id,
+    publicationState: "published",
+    publicPath: null,
+    editions: { items: [] },
+  });
+  expect(
+    (
+      await call("create_edition", {
+        eventId: event.id,
+        data: { editionKey: edition.editionKey },
+      })
+    ).isError,
+  ).toBe(true);
+  expect(
+    (
+      await callData("search_catalog", {
+        query: "https://eventroam.org/events/mcp-remove-fixture/2027",
+      })
+    ).items,
+  ).toEqual([]);
+});
+
+test("job and attempt logs correlate with logging on and tracing off, including invalid input", async () => {
+  const recording = await startStudioFixture("success", {
+    mcpToken: token,
+    logging: true,
+    tracing: false,
+  });
+  const batchId = randomUUID();
+  const goodJob = randomUUID();
+  const badJob = randomUUID();
+  async function localCall(name: string, args: object) {
+    const response = await post(
+      recording.baseUrl,
+      path,
+      rpc("tools/call", { name, arguments: args }),
+    );
+    const body = await response.text();
+    const result = JSON.parse(body.match(/^data: (.*)$/m)?.[1] ?? body).result;
+    expect(result.isError, body).toBeFalsy();
+    return JSON.parse(result.content[0].text);
+  }
+  try {
+    const { client } = openDatabase(recording.catalogPath, {
+      fileMustExist: true,
+    });
+    try {
+      const save = client.prepare(
+        "INSERT INTO ingestion_jobs(id,batch_id,position,mode,input,dry_run,status,created_at) VALUES(?,?,?,'refresh',?,0,'pending',?)",
+      );
+      save.run(
+        goodJob,
+        batchId,
+        0,
+        JSON.stringify({ eventId: STUDIO_FIXTURE_EVENT_ID, scope: "current" }),
+        new Date().toISOString(),
+      );
+      save.run(badJob, batchId, 1, "invalid JSON", new Date().toISOString());
+    } finally {
+      client.close();
+    }
+    let runId = "";
+    await expect
+      .poll(
+        async () => {
+          const status = await localCall("get_batch_status", { batchId });
+          runId = status.attempts.items[0]?.ingestionRunId ?? "";
+          return {
+            done: status.done,
+            bad: status.jobs.items[1]?.request.state,
+            attemptCount: status.attempts.total,
+          };
+        },
+        { timeout: 25_000, interval: 300 },
+      )
+      .toEqual({ done: 2, bad: "unreadable", attemptCount: 1 });
+    await expect
+      .poll(
+        async () => {
+          const job = await localCall("inspect_ingestion_run", {
+            jobId: badJob,
+          });
+          return job.logs.items?.map((item: { event: string }) => item.event);
+        },
+        { timeout: 15_000, interval: 300 },
+      )
+      .toEqual(
+        expect.arrayContaining([
+          "Ingestion job started",
+          "Ingestion job processing failed",
+          "Ingestion job done",
+        ]),
+      );
+    const job = await localCall("inspect_ingestion_run", { jobId: goodJob });
+    expect(job).toMatchObject({
+      ingestionRunIds: [runId],
+      recording: { traces: false, logs: true },
+    });
+    expect(job.logs.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: "Ingestion job started",
+          jobId: goodJob,
+        }),
+      ]),
+    );
+    expect(job.logs.items).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ event: "Research started" }),
+      ]),
+    );
+    const run = await localCall("inspect_ingestion_run", {
+      ingestionRunId: runId,
+    });
+    expect(run).toMatchObject({
+      trace: { state: "missing" },
+      report: { state: "available" },
+      logs: { state: "available" },
+    });
+    expect(run.logs.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: "Research started",
+          jobId: goodJob,
+          runId,
+        }),
+      ]),
+    );
+    expect(JSON.stringify(run)).not.toContain(badJob);
+  } finally {
+    await recording.stop();
   }
 }, 60_000);

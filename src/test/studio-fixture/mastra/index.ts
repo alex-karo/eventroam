@@ -188,7 +188,7 @@ export async function createFixtureMastra() {
   });
   await storage.init();
   const maintenance = createMaintenanceControl();
-  const catalogMcp = createCatalogMcp();
+  const catalogMcp = createCatalogMcp(undefined, observabilityStore);
   const jobs = createStudioJobs(
     workflow,
     logging && createApplicationLogger(logging),

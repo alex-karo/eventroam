@@ -94,22 +94,56 @@ Use the [catalog SQL skill](../src/mastra/catalog-assistant/skills/catalog-sql/S
 After the operator [enables MCP for Studio](infrastructure.md#enable-catalog-mcp), set `EVENTROAM_CATALOG_MCP_TOKEN` in the environment that starts Codex. Add this server to your [Codex configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#streamable-http-servers) and start a new Codex session. Keep the token value in your environment or secret store.
 
 ```toml
-[mcp_servers.eventroam]
+[mcp_servers.eventroam_tools]
 url = "https://studio.eventroam.org/api/mcp/catalog/mcp"
 bearer_token_env_var = "EVENTROAM_CATALOG_MCP_TOKEN"
 ```
 
-Ask Codex to find an Event by name to check `query_catalog`. It can also read batch progress and saved ingestion reports. Ask for an add or refresh when you want Studio to apply changes. Give `add_events` one complete description for each Event. For a refresh, Codex first finds the existing Event IDs and sends them to `refresh_events`. Both tools always use apply mode. Keep the `batchId` and `acceptedCount` so you can find the saved results. If the tool loses its response, follow [Find a lost batch receipt](#find-a-lost-batch-receipt).
+Ask Codex to find an Event by name with `search_catalog`. It also accepts aliases, slugs, and official or public URLs. Public URLs can have a trailing slash. Use `homeScope` to filter by catalog. A URL may match several saved owners. Each search result has a `kind`, an `id`, and an `eventId`. Edition matches include Edition details in the same object. Use `get_catalog_record({kind, id})` for saved facts, publication state, and version. Event cards include pages of Edition summaries. Edition cards include a parent and owned and inherited links. Cards return full saved text. The `publicPath` is present for a routable record. The `publicUrl` also needs a configured public origin. Use `nextOffset` for another page.
+
+Use `list_batches` to find recent batches and `get_batch_status({batchId,jobsPage?,attemptsPage?})` to read counts, saved job requests, and attempt results. Each job is counted once. Attempt results include report availability and the saved outcome for versions 7–9. An invalid job request leaves its ID and status readable. `cancel_batch({batchId})` cancels pending jobs on explicit request. Its receipt gives the cancelled count and current counts. A repeat call cancels zero more jobs.
+
+Catalog and batch pages return up to the requested row limit. If the response exceeds 64 KiB, retry with a smaller page limit at the same offset. Use `query_catalog` to select fields if a single record is too large.
+
+Ask for an add or refresh when you want Studio to apply changes. Give `add_events` one complete description for each Event. For a refresh, Codex first finds the existing Event IDs and sends them to `refresh_events`. Both tools always use apply mode. Keep the `batchId` and `acceptedCount` so you can find the saved results. If the tool loses its response, follow [Find a lost batch receipt](#find-a-lost-batch-receipt).
 
 ### Edit saved records
 
-Ask Codex for a specific edit to an existing Event or Edition. Codex uses `query_catalog` to find the record ID and any link IDs. The edit tools write immediately. Each target in a call has its own transaction and result.
+Ask Codex for a specific edit to an existing Event or Edition. Codex uses `search_catalog` and `get_catalog_record` to find the record ID, link owners, and version. Set `expectedVersion` on a target to reject an edit if the saved version changed. Read the card again after an edit or a stale version error. The edit tools write immediately. Each target in a call has its own transaction and result.
 
 - `update_catalog_fields` takes the new values in `set`. Omit a field to keep it. Use `null` to clear a nullable field. Give the complete `price` block or `termIds` list to replace it.
 - `edit_catalog_links` takes `add`, `update`, or `remove` in each `targets` entry. To remove a link, give its owner in `kind` and `id`, and put the link ID in `remove`. An Edition can display a link owned by its Event. Removing an Edition link can expose a link of the same kind from the Event. A later refresh can add a link again.
 - `set_catalog_publication` takes `action` equal to `publish` or `withdraw`. Withdrawing an Event hides its Editions on the site and keeps their saved publication states. A normal refresh does not republish withdrawn records.
 
 Check the `changed`, `unchanged`, or `failed` result for each target. Invalid arguments reject the whole call. A target failure can appear with successful results for other targets. The catalog records each change under `catalog-mcp`. If the response is lost, check the saved state before retrying. Changing a link's URL or kind can assign a new ID. Find it by owner, kind, and new URL.
+
+Use `create_edition({eventId,data})` to save a draft from known Edition facts. Supply a stable `data.editionKey`. If the key already exists, inspect that Edition. A reserved public path also blocks creation. Publish separately with `set_catalog_publication` after checking the facts.
+
+### Remove a duplicate record
+
+Configure manual Codex approval before you deploy the removal tool. Set `approval_policy` and `approvals_reviewer` at the top level of the effective Codex configuration. Add the tool setting to the existing server configuration and start a new session.
+
+```toml
+approval_policy = "on-request"
+approvals_reviewer = "user"
+
+[mcp_servers.eventroam_tools.tools.remove_catalog_record]
+approval_mode = "prompt"
+```
+
+Ask Codex to find the duplicate and call `preview_remove_catalog_record({kind,id})`. Check the full preview, including its target, Editions, affected public paths, and digest. Approve the matching `remove_catalog_record({target,previewDigest})` call once. Decline to stop the write. A changed target, parent, or dependent Edition set requires a new preview. A pending or running refresh job blocks removal. Cancel pending jobs or wait for running jobs to end.
+
+Removing an Event removes all its Editions. Removing one Edition keeps its Event and siblings. History, reports, and public URL reservations remain saved. A removed public page returns 404. Removing the last routable Edition also hides its Event page. Use `query_catalog` to read audit history. If a removal receipt is lost, the same target and digest return the saved receipt. Approve that call in Codex as well.
+
+Manual approval is a Codex client control. The Bearer token grants access to the removal tool. Another client with the token and a valid preview can remove records. Protect the token and use the manual reviewer setting in Codex.
+
+After deployment and before the first live removal, check approval in the Codex desktop client. Run the offline fixture with a test token.
+
+```sh
+CATALOG_MCP_TOKEN=studio-fixture-token pnpm exec tsx src/test/studio-fixture.ts success
+```
+
+In an isolated Codex session, use the same `eventroam_tools` server key with URL `http://127.0.0.1:4111/api/mcp/catalog/mcp`, the fixture token, and the manual approval settings above. Ask Codex to preview removal of `Studio Fixture Festival`. Check the full preview and that the approval dialog names the removal tool and has the matching target ID and digest. Decline once and check that the record is still present. Request the same removal again and approve once. Check that the record is gone and the audit contains one removal. Stop the fixture when the test ends.
 
 ## Background execution
 
@@ -125,7 +159,7 @@ Studio starts jobs in queue order through its registered `catalog-ingestion` wor
 
 Queue states are pending, running, done, and cancelled. Done means processing ended, including failure or validation before an attempt could start. It does not mean ingestion succeeded. Read attempt results separately. For add, an older preview can propose creation or skip an existing Event. Apply creation needs a changed createEvent receipt, including when outcome is published. Separate early skips based on the request/catalog from declined creation and failed attempts. Older reports can also contain duplicates confirmed by General from sources. Missing reports remain unknown. Read item position and state by default. Select short note excerpts in SQL only when needed so long notes do not exhaust the 64 KiB result limit. Ordinary processing failures allow later jobs. Queue storage failures stop processing and make `GET /ingestion-queue` return `503 {"status":"unavailable"}`. A running loop returns `200 {"status":"running"}`. Missing catalog storage leaves Studio available for inspection. Fix the catalog and restart Studio to start the queue.
 
-Use `query_catalog` to aggregate the full batch by job status before reading bounded details. Join runs by `job_id`, keeping every attempt distinct. Count jobs before joining: a restart can give one job several attempts. SQL keeps its 200-row and 64 KiB limits. Report truncated or missing evidence. Stored running state does not establish queue health.
+Use `get_batch_status` for job counts and bounded pages of jobs and attempts. For flexible SQL reads, join runs by `job_id`, keeping every attempt distinct. Count jobs before joining: a restart can give one job several attempts. SQL keeps its 200-row and 64 KiB limits. Report truncated or missing evidence. Stored running state does not establish queue health.
 
 In Studio chat, one validated selection consumes the current assistant execution even if its transaction fails. Invalid input does not consume it.
 
@@ -139,7 +173,7 @@ Jobs and runs remain in private catalog history without automatic expiry. See [I
 
 ### Find a lost batch receipt
 
-If the acceptance response is lost, find recent batches through catalog SQL. Match the time, mode, settings, and Event IDs or add note excerpts. Ask for clarification if matches are ambiguous or evidence is incomplete. Do not automatically submit again.
+If the acceptance response is lost, find recent batches with `list_batches` in Codex or with catalog SQL in Studio. Use `get_batch_status` to inspect saved requests in Codex. Match the time, mode, settings, and Event IDs or add note excerpts. Ask for clarification if matches are ambiguous or evidence is incomplete. Do not automatically submit again.
 
 ## Workflow history
 
@@ -168,6 +202,8 @@ CATALOG_LOGGING=true CATALOG_TRACING=true pnpm run catalog:studio
 ```
 
 In Studio, open Observability → Logs, Traces or Metrics. Studio uses `CATALOG_OBSERVABILITY_DATABASE_PATH`, which defaults to `data/mastra-observability.duckdb`. Ingestion traces and metrics use the native workflow run ID. Trace metadata also contains the durable `ingestionRunId`; application logs and reports retain that durable ID. For standalone evaluation recording, see the [eval guide](ingestion-evals.md#usage-and-storage-failures). The [ingestion guide](ingestion-process.md#execution-metrics) describes metric eligibility, recorded fields, cost semantics and privacy boundaries.
+
+In Codex, call `inspect_ingestion_run` with either `ingestionRunId` from a saved attempt or `jobId` from batch status. A job read shows job-level logs and identifies related attempts, including a job that failed before an attempt. An attempt read shows available trace steps, selected application logs, and saved report evidence. Log paging uses the native zero-based `page`, `perPage`, and `nextPage`. Continue even if a page has no visible entries. MCP reads logs by the attempt or job session ID, including when tracing is off. Use Studio to inspect older logs without this session ID. Missing or partial logs do not establish that no event occurred. Recording flags describe current settings. Use Studio for raw details.
 
 The DuckDB exporter omits `messages` and `systemMessages` from `prepare-step` input and removes `reasoning.encrypted` blocks from span data. Open `model_inference` to inspect the recorded model input. The exporter keeps readable reasoning summaries and token counts.
 

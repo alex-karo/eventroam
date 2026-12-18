@@ -164,6 +164,7 @@ export function validateCatalogValues<T extends Record<string, unknown>>(
       break;
     case "url_aliases": {
       validateAliasRecord(values);
+      eventHomeScope(client, z.string().parse(values.eventId));
       if (values.editionId != null) {
         const edition = drizzle(client)
           .select()

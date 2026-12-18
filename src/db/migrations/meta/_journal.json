@@ -85,6 +85,13 @@
       "when": 1796155831339,
       "tag": "0011_it_edition_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797598858581,
+      "tag": "0012_retain_removed_identity",
+      "breakpoints": true
     }
   ]
 }

@@ -102,35 +102,49 @@ export function readResearchEvent(client: Database.Database, eventId: string) {
     .where(eq(editions.eventId, eventId))
     .orderBy(asc(editions.editionYear), asc(editions.id))
     .all();
-  const linksFor = (owner: { type: "event" | "edition"; id: string }) =>
-    db
-      .select()
-      .from(externalLinks)
-      .where(
-        owner.type === "event"
-          ? eq(externalLinks.eventId, owner.id)
-          : eq(externalLinks.editionId, owner.id),
-      )
-      .all();
   return {
     ...event,
-    links: linksFor({ type: "event", id: event.id }),
-    editions: savedEditions.map((edition) => ({
-      ...edition,
-      links: linksFor({ type: "edition", id: edition.id }),
-      terms: db
-        .select({
-          id: taxonomyTerms.id,
-          facet: taxonomyTerms.facet,
-          slug: taxonomyTerms.slug,
-          name: taxonomyTerms.name,
-          parentId: taxonomyTerms.parentId,
-        })
-        .from(editionTerms)
-        .innerJoin(taxonomyTerms, eq(taxonomyTerms.id, editionTerms.termId))
-        .where(eq(editionTerms.editionId, edition.id))
-        .all(),
-    })),
+    links: readOwnedLinks(client, { type: "event", id: event.id }),
+    editions: savedEditions.map((edition) => readEditionFacts(client, edition)),
+  };
+}
+
+export function readOwnedLinks(
+  client: Database.Database,
+  owner: { type: "event" | "edition"; id: string },
+) {
+  return drizzle(client)
+    .select()
+    .from(externalLinks)
+    .where(
+      owner.type === "event"
+        ? eq(externalLinks.eventId, owner.id)
+        : eq(externalLinks.editionId, owner.id),
+    )
+    .orderBy(asc(externalLinks.id))
+    .all();
+}
+
+export function readEditionFacts(
+  client: Database.Database,
+  edition: typeof editions.$inferSelect,
+) {
+  return {
+    ...edition,
+    links: readOwnedLinks(client, { type: "edition", id: edition.id }),
+    terms: drizzle(client)
+      .select({
+        id: taxonomyTerms.id,
+        facet: taxonomyTerms.facet,
+        slug: taxonomyTerms.slug,
+        name: taxonomyTerms.name,
+        parentId: taxonomyTerms.parentId,
+      })
+      .from(editionTerms)
+      .innerJoin(taxonomyTerms, eq(taxonomyTerms.id, editionTerms.termId))
+      .where(eq(editionTerms.editionId, edition.id))
+      .orderBy(asc(taxonomyTerms.id))
+      .all(),
   };
 }
 

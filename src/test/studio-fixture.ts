@@ -63,6 +63,9 @@ export async function startStudioFixture(
     ui?: boolean;
     directory?: string;
     mcpToken?: string;
+    publicOrigins?: { apex: string; festivals: string; it: string };
+    logging?: boolean;
+    tracing?: boolean;
   } = {},
 ) {
   const root = options.root ?? process.cwd();
@@ -115,8 +118,13 @@ export async function startStudioFixture(
           ? resolve(root, ".mastra/output/studio")
           : "",
         CATALOG_WORKFLOW_DATABASE_PATH: workflowPath,
-        CATALOG_TRACING: scenario === "recording" ? "true" : "false",
-        CATALOG_LOGGING: scenario === "recording" ? "true" : "false",
+        ...(options.publicOrigins && {
+          PUBLIC_APEX_ORIGIN: options.publicOrigins.apex,
+          PUBLIC_FESTIVALS_ORIGIN: options.publicOrigins.festivals,
+          PUBLIC_IT_ORIGIN: options.publicOrigins.it,
+        }),
+        CATALOG_TRACING: String(options.tracing ?? scenario === "recording"),
+        CATALOG_LOGGING: String(options.logging ?? scenario === "recording"),
         STUDIO_FIXTURE_SCENARIO: scenario,
         STUDIO_FIXTURE_PORT: String(port),
         OPENROUTER_API_KEY:

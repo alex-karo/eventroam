@@ -46,7 +46,7 @@ const eventData = z
     shortDescription: z.string().max(2000).nullable().optional(),
   })
   .strict();
-const editionData = z
+export const createEditionData = z
   .object({
     editionKey: slug,
     displayName: z.string().trim().min(1).max(250).nullable().optional(),
@@ -77,7 +77,7 @@ export const catalogPriceBlockSchema = z
   })
   .strict();
 export const eventUpdateSchema = eventData.partial();
-export const editionUpdateSchema = editionData
+export const editionUpdateSchema = createEditionData
   .omit({ editionKey: true, price: true })
   .extend({ soldOutSourceUrl: editionScalarSchemas.soldOutSourceUrl })
   .partial();
@@ -106,7 +106,7 @@ export const catalogOperationSchema = z.discriminatedUnion("kind", [
   common.extend({
     kind: z.literal("createEdition"),
     eventId: z.string().min(1),
-    data: editionData.required({ editionKey: true }),
+    data: createEditionData,
   }),
   common.extend({
     kind: z.literal("updateEdition"),

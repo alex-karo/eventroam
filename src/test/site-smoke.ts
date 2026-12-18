@@ -11,6 +11,10 @@ import vocabulary from "@/catalog/taxonomy.json";
 import { addConferenceFixtures } from "@/test/conference-site-fixtures";
 import { testFixtures } from "@/test/fixtures";
 import { applyCatalogOperation } from "@/catalog/write/apply-operation";
+import {
+  previewRemoveCatalogRecord,
+  removeCatalogRecord,
+} from "@/catalog/write/remove-record";
 
 import {
   apex,
@@ -687,6 +691,63 @@ async function checkWithdrawal(
   ]);
 }
 
+async function checkRemovedPublicPaths(
+  port: number,
+  database: ReturnType<typeof testDatabase>,
+) {
+  const { client } = database;
+  const fx = testFixtures(client);
+  for (const [homeScope, origin] of [
+    ["festivals", festivals],
+    ["it", it],
+  ] as const) {
+    const {
+      event,
+      editions: [edition],
+    } = fx.publishedEvent({
+      event: { homeScope, slug: `removed-${homeScope}` },
+      editions: [{ attendanceMode: homeScope === "it" ? "in_person" : null }],
+    });
+    const old = `/events/${event.slug}`;
+    const renamed = `${event.slug}-renamed`;
+    applyCatalogOperation(client, {
+      kind: "updateEvent",
+      operationKey: `smoke:rename-${homeScope}`,
+      actor: "owner",
+      id: event.id,
+      expectedVersion: event.version,
+      data: { slug: renamed },
+    });
+    const current = `/events/${renamed}`;
+    const suffix = `/${edition.editionKey}`;
+    for (const path of [current, current + suffix]) {
+      assert.equal((await httpGet(port, origin, path)).status, 200);
+    }
+    for (const path of [old, old + suffix]) {
+      assert.equal((await httpGet(port, origin, path)).status, 308);
+    }
+    const target = { kind: "edition" as const, id: edition.id };
+    const { previewDigest } = previewRemoveCatalogRecord(client, target);
+    removeCatalogRecord(client, { target, previewDigest });
+    for (const host of [apex, festivals, it]) {
+      for (const path of [old, old + suffix, current, current + suffix]) {
+        const removed = await httpGet(port, host, path);
+        assert.equal(removed.status, 404, host + path);
+        assert.equal(removed.location, undefined);
+      }
+    }
+  }
+  assert.equal(
+    (await httpGet(port, festivals, "/events/sparse-festival/2025")).status,
+    200,
+  );
+  assert.equal(
+    (await httpGet(port, it, "/events/fictional-cloud-qa/helsinki-2027"))
+      .status,
+    200,
+  );
+}
+
 async function main() {
   beginTestDatabase();
   try {
@@ -704,6 +765,7 @@ async function main() {
       await checkITDetails(get, conferences);
       await checkITRoutes(port, get);
       await checkWithdrawal(database, edition, get);
+      await checkRemovedPublicPaths(port, database);
     });
     console.log("Public site HTTP smoke checks passed.");
   } finally {

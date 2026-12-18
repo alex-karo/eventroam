@@ -96,7 +96,15 @@ function countChanges(changes: Change[]) {
 export function loadAudit(client: Database.Database) {
   const changes = client
     .prepare(
-      `SELECT c.id,c.run_id,c.event_id,c.edition_id,d.event_id AS parent,c.subject_version,c.operation_key FROM catalog_changes c LEFT JOIN editions d ON d.id=c.edition_id`,
+      `WITH removed_editions AS (
+        SELECT c.edition_id, json_extract(f.value,'$.oldValue') AS event_id
+        FROM catalog_changes c, json_each(c.changed_fields) f
+        WHERE c.actor='catalog-mcp' AND c.operation_key GLOB 'remove:v1:*'
+          AND c.edition_id IS NOT NULL AND json_extract(f.value,'$.field')='event_id'
+      )
+      SELECT c.id,c.run_id,c.event_id,c.edition_id,coalesce(d.event_id,r.event_id) AS parent,c.subject_version,c.operation_key
+      FROM catalog_changes c LEFT JOIN editions d ON d.id=c.edition_id
+      LEFT JOIN removed_editions r ON r.edition_id=c.edition_id`,
     )
     .all() as Change[];
   const byRun = new Map<string, Change[]>();

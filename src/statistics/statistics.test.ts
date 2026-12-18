@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import { applyCatalogOperation } from "@/catalog/write/apply-operation";
+import {
+  previewRemoveCatalogRecord,
+  removeCatalogRecord,
+} from "@/catalog/write/remove-record";
 import type { CatalogOperation } from "@/catalog/operations/operation";
 import { ingestionJobs, ingestionRuns } from "@/db/schema";
 import { readActivity, freshnessBuckets } from "./activity";
@@ -322,6 +326,39 @@ test("uses confirmed audit rows and subject-specific legacy receipts", async () 
     changed: 4,
     unchanged: 1,
   });
+});
+
+test("keeps historical Event and Edition change counts after removal", async () => {
+  const { client } = testDatabase();
+  const fx = testFixtures();
+  const event = fx.event({ homeScope: "festivals" });
+  const edition = fx.edition(event);
+  const runId = attempt({ event: event.id, report: null });
+  applyCatalogOperation(
+    client,
+    {
+      kind: "updateEdition",
+      operationKey: "update-before-removal",
+      actor: "owner",
+      id: edition.id,
+      expectedVersion: edition.version,
+      data: { displayName: "Updated Edition" },
+    },
+    { runId },
+  );
+
+  const before = await readActivity(client, filters, now, new Set());
+  expect(before.changes).toMatchObject({
+    updatedEvents: 1,
+    updatedEditions: 1,
+  });
+
+  const target = { kind: "edition" as const, id: edition.id };
+  const { previewDigest } = previewRemoveCatalogRecord(client, target);
+  removeCatalogRecord(client, { target, previewDigest });
+
+  const after = await readActivity(client, filters, now, new Set());
+  expect(after.changes).toEqual(before.changes);
 });
 
 test("freshness includes partial current refresh and excludes failed, custom and Preview attempts", async () => {
