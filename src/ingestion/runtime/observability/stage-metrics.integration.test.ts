@@ -11,7 +11,9 @@ import { testFixtures } from "@/test/fixtures";
 
 type SentEvent = {
   event: string;
+  uuid: string;
   distinct_id: string;
+  options: { process_person_profile?: boolean };
   properties: Record<string, unknown>;
 };
 
@@ -38,7 +40,9 @@ const page = `${dates}\n${detail}\n${context}\nMore text outside the marked area
 function receiveEvents(rejectBatch = false) {
   const events: SentEvent[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-    expect(String(url)).toBe("https://analytics.example.test/batch/");
+    expect(String(url)).toBe(
+      "https://analytics.example.test/i/v1/analytics/events",
+    );
     const request = new Request(url, init);
     const body = Buffer.from(await request.arrayBuffer());
     const payload = JSON.parse(
@@ -47,7 +51,14 @@ function receiveEvents(rejectBatch = false) {
         : body.toString(),
     ) as { batch: SentEvent[] };
     events.push(...payload.batch);
-    return new Response("", { status: rejectBatch ? 503 : 200 });
+    if (rejectBatch) {
+      return new Response("", { status: 503 });
+    }
+    return Response.json({
+      results: Object.fromEntries(
+        payload.batch.map(({ uuid }) => [uuid, { result: "ok" }]),
+      ),
+    });
   });
   return events;
 }
@@ -218,8 +229,8 @@ test.each(["preview", "committed", "failed"] as const)(
         mode: "add",
         scope: null,
         dry_run: dryRun,
-        $process_person_profile: false,
       });
+      expect(event.options.process_person_profile).toBe(false);
     }
     const sentProperties = new Set(
       events.flatMap(({ properties }) => Object.keys(properties)),

@@ -1,6 +1,7 @@
 export {
   createPinoLogger,
   omitProviderLogErrors,
+  omitProviderLogMessage,
   researchLogLevel,
   createApplicationLogger,
   type ResearchLogger,

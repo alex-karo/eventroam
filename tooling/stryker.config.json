@@ -18,6 +18,7 @@
     "!tsconfig.json",
     "!vitest.config.mts",
     "!tooling/vitest.mutation.config.mts",
+    "!docs/ingestion-process.md",
     "/src/mastra/public/data"
   ],
   "concurrency": 3,

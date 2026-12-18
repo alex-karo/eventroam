@@ -48,6 +48,23 @@ async function renderedCamera(page: Page) {
     .getAttribute("href");
   return new URL(href!).hash.slice(2).split("/").map(Number);
 }
+
+async function settledSelectionCamera(page: Page) {
+  await expect(
+    preview(page).getByRole("link", { name: "Details", exact: true }),
+  ).toBeVisible();
+  const point = selectedPoint(page);
+  // The marker can clear the card before the selection pan saves its camera.
+  await expect(async () => {
+    const position = await point.boundingBox();
+    const saved = await camera(page);
+    expect(position).not.toBeNull();
+    await page.waitForTimeout(400);
+    expect(await point.boundingBox()).toEqual(position);
+    expect(await camera(page)).toEqual(saved);
+  }).toPass({ timeout: 5000 });
+  return camera(page);
+}
 async function tapCenteredFestival(page: Page) {
   await expect.poll(() => camera(page)).toMatchObject({ zoom: 10 });
   await expect(async () => {
@@ -546,7 +563,7 @@ test("clustered selection stays visible and preserves the camera when opening de
   await expect(point).toBeVisible();
   await expectClearSelection(page);
   expect((await camera(page)).zoom).toBeCloseTo(before.zoom, 6);
-  const selected = await camera(page);
+  const selected = await settledSelectionCamera(page);
   await page.keyboard.press("Escape");
   await expect(preview(page)).toBeHidden();
   expect(await camera(page)).toEqual(selected);
@@ -555,7 +572,7 @@ test("clustered selection stays visible and preserves the camera when opening de
     preview(page).getByRole("link", { name: "Details", exact: true }),
   ).toBeVisible();
   await expectClearSelection(page);
-  const beforeDetails = await camera(page);
+  const beforeDetails = await settledSelectionCamera(page);
   const details = await openEdition(page);
   await expect(
     details.getByLabel("Edition location map").locator("canvas"),
@@ -633,7 +650,7 @@ test("marker hover resumes after close and unlocated selection leaves the camera
     }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".mapboxgl-popup")).toHaveCount(0);
-  const before = await camera(page);
+  const before = await settledSelectionCamera(page);
   await page.getByRole("checkbox", { name: "Follow map" }).uncheck();
   await page
     .getByRole("button", { name: "Select Fictional Field Days 2027" })

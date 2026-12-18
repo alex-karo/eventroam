@@ -11,6 +11,7 @@ import { PROMPT_VERSIONS } from "../../roles/versions";
 import {
   createPinoLogger,
   omitProviderLogErrors,
+  omitProviderLogMessage,
   researchLogLevel,
   createApplicationLogger,
   type ResearchLogLevel,
@@ -46,6 +47,7 @@ export class ResearchObservabilityExporter extends MastraStorageExporter {
       ...event,
       log: {
         ...event.log,
+        message: omitProviderLogMessage(event.log.message),
         data: data && omitProviderLogErrors(data),
         correlationContext:
           this.workflowRunId && event.log.traceId && correlationContext?.runId

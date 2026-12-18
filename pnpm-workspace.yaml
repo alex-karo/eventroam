@@ -5,10 +5,18 @@ allowBuilds:
   esbuild: true
   fsevents: true
   unrs-resolver: true
-minimumReleaseAgeExclude:
-  - '@posthog/core@1.61.1'
-  - '@posthog/types@1.417.0'
-  - posthog-js@1.440.0
 overrides:
   # DuckDB 1.5.6 fixes recovery after an interrupted checkpoint.
-  '@mastra/duckdb@1.19.2>@duckdb/node-api': 1.5.6-r.2
+  '@mastra/duckdb@1.19.4>@duckdb/node-api': 1.5.6-r.2
+  # OpenSpec pins a skills release that uses vulnerable tar versions.
+  '@fission-ai/openspec@2.4.1>skills': 1.11.0
+  # typed-rest-client pins a vulnerable qs release.
+  'typed-rest-client@2.3.1>qs': 6.17.2
+  # Cheerio uses older css-what releases. Node supports the ESM-only fix.
+  'cheerio-select@2.1.0>css-what': 8.1.0
+  'css-select@5.2.2>css-what': 8.1.0
+  # Both tools use minimatch APIs that remain available in version 11.
+  '@stryker-mutator/core@10.1.1>minimatch': 11.0.15
+  'readdir-glob@3.0.0>minimatch': 11.0.15
+  # Drizzle Kit retains a loader with an old esbuild version.
+  '@esbuild-kit/core-utils@3.3.2>esbuild': 0.28.2

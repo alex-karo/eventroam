@@ -12,7 +12,7 @@ Use this guide to start local work. Read only the task guide needed for your cha
 
 ## Local setup
 
-Use the Node.js and pnpm versions pinned in `.node-version` and `package.json`. Install pnpm once with `npm install --global pnpm@12.15.0`. From the repository root:
+Use the Node.js and pnpm versions pinned in `.node-version` and `package.json`. Install pnpm once with `npm install --global pnpm@12.30.1`. From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
