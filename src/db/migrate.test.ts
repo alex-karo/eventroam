@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { readFileSync } from "node:fs";
+import {
+  readFileSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { openDatabase } from "@/db/connection";
 import { migrateCatalogConnection } from "@/db/migrate";
 import { taxonomyTerms } from "@/db/schema";
 import { validateCatalogValues } from "@/catalog/write/validate-values";
@@ -55,7 +65,7 @@ test("fresh migration creates the current catalog structure", () => {
   ]);
   expect(
     client.prepare("SELECT * FROM __drizzle_migrations").all(),
-  ).toHaveLength(12);
+  ).toHaveLength(13);
   expect(client.pragma("foreign_keys", { simple: true })).toBe(1);
   expect(client.pragma("foreign_key_check")).toEqual([]);
   expect(client.pragma("integrity_check", { simple: true })).toBe("ok");
@@ -190,9 +200,51 @@ test("repeating migration preserves data, journal and immutable history", () => 
   ).toThrow(/immutable/);
 });
 
+function restorePreRemovalSchema(
+  client: ReturnType<typeof testDatabase>["client"],
+) {
+  const initial = readFileSync(
+    "src/db/migrations/0000_initial.sql",
+    "utf8",
+  ).split("--> statement-breakpoint");
+  for (const table of ["catalog_changes", "url_aliases"]) {
+    const buffer = `rollback_${table}`;
+    client.exec(
+      `CREATE TEMP TABLE ${buffer} AS SELECT * FROM ${table}; DROP TABLE ${table};`,
+    );
+    client.exec(
+      initial
+        .filter(
+          (statement) =>
+            statement.trim().startsWith(`CREATE TABLE \`${table}\``) ||
+            statement.includes(` ON \`${table}\``) ||
+            statement.includes(` ON ${table} BEGIN`),
+        )
+        .join("\n"),
+    );
+    if (table === "catalog_changes") {
+      client.exec(
+        "ALTER TABLE catalog_changes ADD run_id text REFERENCES ingestion_runs(id)",
+      );
+    }
+    const columns = (
+      client.pragma(`table_info(${table})`) as { name: string }[]
+    )
+      .map(({ name }) => name)
+      .join(",");
+    client.exec(
+      `INSERT INTO ${table} (${columns}) SELECT ${columns} FROM ${buffer}; DROP TABLE ${buffer};`,
+    );
+  }
+  client.exec(
+    "DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)",
+  );
+}
+
 function restorePreItEditionSchema(
   client: ReturnType<typeof testDatabase>["client"],
 ) {
+  restorePreRemovalSchema(client);
   client.exec(`
     ALTER TABLE editions DROP COLUMN languages;
     ALTER TABLE editions DROP COLUMN attendance_mode;
@@ -539,3 +591,77 @@ test.each([
     );
   },
 );
+
+test("upgrade from the previous schema keeps published aliases and audit rows after removal", () => {
+  const folder = mkdtempSync(join(tmpdir(), "pre-removal-migrations-"));
+  const connection = openDatabase(":memory:");
+  const { client } = connection;
+  try {
+    const journal = JSON.parse(
+      readFileSync("src/db/migrations/meta/_journal.json", "utf8"),
+    );
+    journal.entries = journal.entries.filter(
+      ({ idx }: { idx: number }) => idx < 12,
+    );
+    mkdirSync(join(folder, "meta"));
+    writeFileSync(join(folder, "meta/_journal.json"), JSON.stringify(journal));
+    for (const { tag } of journal.entries) {
+      writeFileSync(
+        join(folder, `${tag}.sql`),
+        readFileSync(`src/db/migrations/${tag}.sql`),
+      );
+    }
+    client.pragma("foreign_keys = OFF");
+    migrate(connection.db, { migrationsFolder: folder });
+    client.pragma("foreign_keys = ON");
+    const fx = testFixtures(client);
+    const {
+      event,
+      editions: [edition],
+    } = fx.publishedEvent();
+    client
+      .prepare(
+        "INSERT INTO catalog_changes(id,event_id,subject_version,changed_fields,operation_key,actor,changed_at) VALUES ('old-change',?,1,'[]','original','owner','2026-12-01')",
+      )
+      .run(event.id);
+    const before = [
+      client.prepare("SELECT * FROM url_aliases ORDER BY path").all(),
+      client
+        .prepare(
+          "SELECT id,event_id,edition_id,run_id,subject_version,changed_fields,operation_key,actor,initiated_by,changed_at,note FROM catalog_changes",
+        )
+        .all(),
+    ];
+    expect(() =>
+      client.prepare("DELETE FROM editions WHERE id=?").run(edition.id),
+    ).toThrow(/FOREIGN KEY/);
+    migrateCatalogConnection(connection);
+    client
+      .prepare("DELETE FROM edition_terms WHERE edition_id=?")
+      .run(edition.id);
+    client.prepare("DELETE FROM editions WHERE id=?").run(edition.id);
+    client.prepare("DELETE FROM events WHERE id=?").run(event.id);
+    expect([
+      client.prepare("SELECT * FROM url_aliases ORDER BY path").all(),
+      client
+        .prepare(
+          "SELECT id,event_id,edition_id,run_id,subject_version,changed_fields,operation_key,actor,initiated_by,changed_at,note FROM catalog_changes",
+        )
+        .all(),
+    ]).toEqual(before);
+    expect(client.pragma("foreign_key_check")).toEqual([]);
+    expect(() => client.exec("DELETE FROM url_aliases")).toThrow(/immutable/);
+    expect(() =>
+      client.exec("UPDATE catalog_changes SET note='change'"),
+    ).toThrow(/immutable/);
+    expect(() =>
+      client.exec("INSERT INTO url_aliases SELECT * FROM url_aliases LIMIT 1"),
+    ).toThrow(/UNIQUE/);
+    expect(() => fx.alias(event, { path: "/events/missing-owner" })).toThrow(
+      /not found/,
+    );
+  } finally {
+    client.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

@@ -35,6 +35,9 @@ services:
       NEXT_PUBLIC_POSTHOG_KEY: ${EVENTROAM_POSTHOG_KEY:-}
       NEXT_PUBLIC_POSTHOG_HOST: ${EVENTROAM_POSTHOG_HOST:-}
       DATABASE_PATH: /data/eventroam.sqlite
+      PUBLIC_APEX_ORIGIN: ${EVENTROAM_PUBLIC_APEX_ORIGIN:-http://localhost:3000}
+      PUBLIC_FESTIVALS_ORIGIN: ${EVENTROAM_PUBLIC_FESTIVALS_ORIGIN:-http://festivals.localhost:3000}
+      PUBLIC_IT_ORIGIN: ${EVENTROAM_PUBLIC_IT_ORIGIN:-}
       CATALOG_OBSERVABILITY_DATABASE_PATH: /data/mastra-observability.duckdb
       CATALOG_EVAL_DATABASE_PATH: /data/mastra-evals.sqlite
       CATALOG_WORKFLOW_DATABASE_PATH: /data/mastra-workflows.sqlite

@@ -46,7 +46,7 @@ class PatchError extends Error {
 
 function applyTarget(
   client: Database,
-  { kind, id }: PatchTarget,
+  { kind, id, expectedVersion }: PatchTarget,
   edit: (version: number) => PatchDetails & { changed: boolean },
 ): PatchResult {
   try {
@@ -62,6 +62,12 @@ function applyTarget(
           throw new PatchError(
             "target_not_found",
             "Check the target kind and ID",
+          );
+        }
+        if (expectedVersion !== undefined && expectedVersion !== row.version) {
+          throw new PatchError(
+            "stale_version",
+            "Read the current version before editing",
           );
         }
         const { changed, ...details } = edit(row.version);

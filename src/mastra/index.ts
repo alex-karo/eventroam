@@ -15,7 +15,7 @@ import { createCatalogMcp } from "./catalog-mcp";
 import { createMaintenanceControl } from "./maintenance";
 
 const chatPath = chatDatabasePath();
-const { workflow, storage } = await studioResources();
+const { workflow, storage, observations } = await studioResources();
 const chat = await createChatMemory(chatPath).catch(async () => {
   await storage.close();
   throw new Error("Studio chat storage unavailable");
@@ -23,7 +23,7 @@ const chat = await createChatMemory(chatPath).catch(async () => {
 const logging = createAssistantLogging();
 const assistant = createCatalogAssistant(chat.memory, undefined, logging);
 const maintenance = createMaintenanceControl();
-const catalogMcp = createCatalogMcp();
+const catalogMcp = createCatalogMcp(undefined, observations);
 const jobs = createStudioJobs(
   workflow,
   logging && createApplicationLogger(logging),
@@ -71,7 +71,7 @@ async function studioResources() {
     const workflow = createStudioIngestionWorkflow(stores.observations);
     stores.workflows.setFailureHandler(workflow.historyControl.recoverHistory);
     await storage.init();
-    return { workflow, storage };
+    return { workflow, storage, observations: stores.observations };
   } catch {
     try {
       await storage?.close();

@@ -14,7 +14,7 @@ infrastructure configuration. Use the procedures below for application container
 
 ## Public website configuration
 
-Set `PUBLIC_APEX_ORIGIN`, `PUBLIC_FESTIVALS_ORIGIN`, and `PUBLIC_IT_ORIGIN` to the public HTTPS origins. The local defaults are `http://localhost:3000`, `http://festivals.localhost:3000`, and `http://it.localhost:3000`. Compose reads the same names with the `EVENTROAM_` prefix from the Komodo stack environment. These origins select the site and set its canonical URLs. The privacy page adds the IT analytics link when `PUBLIC_IT_ORIGIN` is set.
+Set `PUBLIC_APEX_ORIGIN`, `PUBLIC_FESTIVALS_ORIGIN`, and `PUBLIC_IT_ORIGIN` to the public HTTPS origins. The local defaults are `http://localhost:3000`, `http://festivals.localhost:3000`, and `http://it.localhost:3000`. Compose reads the same names with the `EVENTROAM_` prefix from the Komodo stack environment. These origins select the site and set its canonical URLs. Compose also passes them to Studio for MCP search and cards. The privacy page adds the IT analytics link when `PUBLIC_IT_ORIGIN` is set.
 
 Before you enable IT traffic, migrate the catalog, load its vocabulary, and deploy the compatible writer and ingestion. Publish an upcoming conference with coordinates. Set `EVENTROAM_PUBLIC_IT_ORIGIN=https://it.eventroam.org` in Komodo. Add the HTTPS origin to the production Mapbox token, then point DNS and Caddy at the web service. Check the IT sitemap, open a live marker, and follow its Edition link before adding links from the project page and README. Use a [separate token for local maps](development.md).
 
@@ -97,8 +97,10 @@ Studio reads `CATALOG_MCP_TOKEN` at startup. Compose maps it from the optional `
    @studioAuth expression `{http.request.orig_uri}.split('?')[0] != '/api/mcp/catalog/mcp'`
    ```
 
-3. Run `caddy validate` with the deployment configuration and reload Caddy. Then deploy Studio with the token.
-4. Use the [Codex setup](ingestion-tools.md#use-the-catalog-from-codex) to list the tools, read an Event, and read a saved ingestion report. Check that the MCP endpoint rejects requests with no token or a wrong token. Check that the Studio UI, another API route, and a path with different letter case from the MCP path still require Basic Auth. Use the Studio credential to check operator access.
+3. Before you deploy a Studio build that exposes removal, configure `approval_policy = "on-request"` and `approvals_reviewer = "user"` with the [removal tool approval setting](ingestion-tools.md#remove-a-duplicate-record). The Bearer token permits permanent removal with a valid preview. Manual approval is enforced in Codex.
+4. Run `caddy validate` with the deployment configuration and reload Caddy. Then deploy Studio with the token.
+5. Use the [Codex setup](ingestion-tools.md#use-the-catalog-from-codex) to list the tools, read an Event, and read a saved ingestion report. Check that the MCP endpoint rejects requests with no token or a wrong token. Check that the Studio UI, another API route, and a path with different letter case from the MCP path still require Basic Auth. Use the Studio credential to check operator access.
+6. After deployment, complete the [desktop approval check](ingestion-tools.md#remove-a-duplicate-record) against an isolated fixture before the first live removal.
 
 To rotate the token, update the Komodo variable and recreate Studio. Update the Codex environment and restart Codex. To disable MCP, remove the token mapping and redeploy Studio. To close the public route, remove `@studioAuth` from the `basic_auth` directive, remove the matcher, and reload Caddy. Accepted jobs follow the existing queue lifecycle.
 

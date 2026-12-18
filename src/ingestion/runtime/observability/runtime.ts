@@ -24,6 +24,7 @@ import { traceText } from "../tracing/labels";
 import { createDiagnostics, type Diagnose } from "./diagnostics";
 import { formatDuckDBSpan } from "./span-payload";
 import { createObservabilityStore } from "./storage";
+import { applicationSessionId } from "./application-events";
 
 export class ResearchObservabilityExporter extends MastraStorageExporter {
   constructor(
@@ -41,16 +42,22 @@ export class ResearchObservabilityExporter extends MastraStorageExporter {
   ) {
     // Pino exports the original fields independently of its stderr formatter.
     const { data, correlationContext } = event.log;
+    const sessionId = applicationSessionId(event.log.message, data);
     // Internal SDK steps can emit logs before their spans reach output processors.
     return super.onLogEvent({
       ...event,
       log: {
         ...event.log,
         data: data && omitProviderLogErrors(data),
-        correlationContext:
-          this.workflowRunId && event.log.traceId && correlationContext?.runId
-            ? { ...correlationContext, runId: this.workflowRunId }
-            : correlationContext,
+        correlationContext: {
+          ...correlationContext,
+          ...(this.workflowRunId &&
+          event.log.traceId &&
+          correlationContext?.runId
+            ? { runId: this.workflowRunId }
+            : {}),
+          ...(sessionId ? { sessionId } : {}),
+        },
       },
     });
   }

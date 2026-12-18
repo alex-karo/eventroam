@@ -184,10 +184,8 @@ export const urlAliases = sqliteTable(
   {
     scope: text("scope").notNull(),
     path: text("path").notNull(),
-    eventId: text("event_id")
-      .notNull()
-      .references(() => events.id),
-    editionId: text("edition_id").references(() => editions.id),
+    eventId: text("event_id").notNull(),
+    editionId: text("edition_id"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.scope, t.path] })],
@@ -196,8 +194,8 @@ export const catalogChanges = sqliteTable(
   "catalog_changes",
   {
     id: text("id").primaryKey(),
-    eventId: text("event_id").references(() => events.id),
-    editionId: text("edition_id").references(() => editions.id),
+    eventId: text("event_id"),
+    editionId: text("edition_id"),
     runId: text("run_id").references(() => ingestionRuns.id),
     subjectVersion: integer("subject_version").notNull(),
     changedFields: text("changed_fields", { mode: "json" })

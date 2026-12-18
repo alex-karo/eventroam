@@ -8,7 +8,7 @@ import { reserveEditionPath, reserveEventPaths } from "./public-paths";
 import { validateEventRecord } from "@/catalog/domain/validation";
 import { createHash, randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
-import { eq, getTableColumns, inArray } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import {
   catalogChanges,
@@ -312,6 +312,29 @@ function createEdition(
   const db = drizzle(client);
   const id = randomUUID();
   const data = editionData(op.data);
+  const parent = eventRow(client, op.eventId);
+  const existing = db
+    .select({ id: editions.id })
+    .from(editions)
+    .where(
+      and(
+        eq(editions.eventId, parent.id),
+        eq(editions.editionKey, data.editionKey),
+      ),
+    )
+    .get();
+  assert(!existing, `Edition key already exists: ${existing?.id}`);
+  const reserved = db
+    .select({ path: urlAliases.path })
+    .from(urlAliases)
+    .where(
+      and(
+        eq(urlAliases.scope, parent.homeScope ?? "festivals"),
+        eq(urlAliases.path, `/events/${parent.slug}/${data.editionKey}`),
+      ),
+    )
+    .get();
+  assert(!reserved, "Public URL is reserved by another identity");
   const record = {
     id,
     eventId: op.eventId,

@@ -10,6 +10,10 @@ import {
 
 const id = z.string().min(1).max(200);
 const target = { kind: z.enum(["event", "edition"]), id };
+const editTarget = {
+  ...target,
+  expectedVersion: z.number().int().positive().optional(),
+};
 
 function distinct(values: readonly string[]) {
   return new Set(values).size === values.length;
@@ -34,12 +38,12 @@ function hasFields(value: object) {
 
 const fieldsTarget = z.discriminatedUnion("kind", [
   z.strictObject({
-    ...target,
+    ...editTarget,
     kind: z.literal("event"),
     set: eventUpdateSchema.refine(hasFields, "Set at least one field"),
   }),
   z.strictObject({
-    ...target,
+    ...editTarget,
     kind: z.literal("edition"),
     set: editionUpdateSchema
       .extend({
@@ -57,7 +61,7 @@ const fieldsTarget = z.discriminatedUnion("kind", [
 
 const linksTarget = z
   .strictObject({
-    ...target,
+    ...editTarget,
     add: z.array(linkValueSchema).min(1).max(30).optional(),
     update: z
       .array(
@@ -89,12 +93,13 @@ export const patchFieldsInput = z.strictObject({
 export const patchLinksInput = z.strictObject({ targets: batch(linksTarget) });
 export const patchPublicationInput = z.strictObject({
   action: z.enum(["publish", "withdraw"]),
-  targets: batch(z.strictObject(target)),
+  targets: batch(z.strictObject(editTarget)),
 });
 
 const targetError = z.strictObject({
   code: z.enum([
     "target_not_found",
+    "stale_version",
     "link_not_found",
     "link_wrong_owner",
     "link_conflict",
