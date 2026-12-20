@@ -33,7 +33,7 @@ Use these shared roles on every public page. Do not define a separate palette fo
 | Divider         | `#DEDEE7` | Decorative separators                       |
 | Control border  | `#858593` | Field and control boundaries                |
 | Lavender        | `#DCD9FA` | Selected row and selected filter surface    |
-| Violet          | `#5144B5` | Links, map markers, focus on light surfaces |
+| Violet          | `#5144B5` | Catalog actions, links, markers, focus      |
 | Coral           | `#E96851` | Decorative brand accent                     |
 | Warning text    | `#865000` | Uncertain or provisional data               |
 | Warning surface | `#FFF3D6` | Warning background                          |
@@ -52,7 +52,7 @@ Use Space Grotesk for titles, body text, and controls. Use IBM Plex Mono for sho
 | ---------------------- | -------------------------------------- |
 | Edition page title     | 35–64 px, weight 700, line height 0.99 |
 | Section or panel title | 20–24 px; weight 500; line height 1.25 |
-| List event name        | 17–19 px; weight 600; line height 1.3  |
+| List event name        | 17 px, weight 600, line height 20 px   |
 | Body and form input    | 16 px; weight 400; line height 1.5     |
 | Control label          | 14–16 px; weight 500; line height 1.3  |
 | Supporting text        | 13–14 px; line height 1.45             |
@@ -64,7 +64,7 @@ Use sentence case. Uppercase is limited to short month labels. Keep long names i
 
 Use a 4 px spacing unit: 4, 8, 12, 16, 24, 32, 48, and 64 px. Start with 16–24 px panel padding. Use the [result row guidance](#result-row) for discovery rows.
 
-Use 4 px corners on buttons and up to 12 px on floating panels. Use circles for map markers and compact icon controls. Keep borders at 1 px. Separate rows with lines instead of placing each row in a raised card.
+Use 4 px corners on buttons and up to 12 px on floating panels. Use circles for map markers and compact icon controls. Use faint 1 px dividers for result rows and panel sections. Use the surface and shadow to mark the edge of floating discovery panels.
 
 Only floating panels need a soft shadow: start with `0 12px 32px rgb(21 21 34 / 12%)`. Use surface contrast for other layers.
 
@@ -94,13 +94,13 @@ Use the same header on the catalog home, event, edition, and privacy pages. When
 
 On desktop, show the result count beside Follow map. Show “in map area” under the count when Follow map limits the results. Use 10 px vertical padding on desktop and 7 px on phones. Show the date range in 14 px semibold Violet text with tabular numbers above the name. Omit the year when the full event falls between today and 365 days from today. Show the estimated number of people in the preview when known. Place up to four round category symbols at the top right. If more than four symbols are needed, reserve the fourth slot for the count. Use the category color for the symbol and a thin outline on a clear background. On phones, align the chevron with the category symbols at the top right. Leave a gap before the chevron. Use topic and music genre symbols for festivals and topic symbols for conferences. Show the Music topic symbol only when the festival has no genres. Group categories with the same symbol. Show the number of categories in hidden groups as +N.
 
-Let the 16 px event name wrap within the row. Below it, show the available city, region, and country. On desktop, selecting the row opens the preview and shows the event on the map when it has coordinates. When a visitor selects a map marker, select its row and bring it into view if it matches the list filters. On phones, keep the map selection when the visitor opens the list. Use the preview to open the edition page in a new tab.
+Let the 17 px semibold event name wrap within the row. Below it, show the available city, region, and country in 14 px Muted text. On desktop, selecting the row opens the preview and shows the event on the map when it has coordinates. When a visitor selects a map marker, select its row and bring it into view if it matches the list filters. On phones, keep the map selection when the visitor opens the list. Use the preview to open the edition page in a new tab.
 
-Use Lavender for the selected row, with a Violet side rule. Give its row button a pressed state on desktop and an expanded state on phones. Use a light neutral surface on hover. Keep hover, keyboard focus, and selection distinct. Show uncertainty labels and missing location information in plain text.
+Use a light mix of Lavender and Surface for the selected row, with a Violet side rule. Give its row button a pressed state on desktop and an expanded state on phones. Use a light neutral surface on hover. Keep hover, keyboard focus, and selection distinct. Show uncertainty labels and missing location information in plain text.
 
 ### Buttons, fields, and filters
 
-Primary action: Ink with white text. Secondary action: Surface with a Control border. Selected option: Lavender with Ink text and a Violet border. Preserve visible focus on all states. Disabled controls must still be readable and must expose their disabled state.
+Use Violet with white text for Details, the main booking link, Show N events, and List / Map. Use a shared darker Violet on hover. Other primary actions use Ink with white text. Use Surface with a Control border for secondary outlined buttons. Use a light Lavender surface with Ink text for selected options. Keep the Violet border or checked state visible. Preserve visible focus and keep disabled controls readable.
 
 Use the same filter, month, zoom, and legend button styles on desktop and phones. On phones, draw filter buttons at 36 px high and keep 44 px tap targets. Use 44 × 44 px buttons for zoom and legend. Hide filter icons when space is limited. Keep input labels above fields. Keep long values readable in the filter pickers. Use the [filter panel](../src/features/discovery/components/filter-panel.tsx) for pending and applied values, button summaries, and filter actions.
 
@@ -108,7 +108,9 @@ Festivals uses the same tree and selection controls for Topic and Music. On IT, 
 
 ### Map and preview
 
-Use a light map with low visual noise. Keep place names readable. Use genre icons and labels for a festival that has the Music topic. Use topic icons and labels for other festivals and for IT conferences. Use matching values when the relevant filter applies. Keep marker size the same when a filter matches. Give each supported family an icon and color. A child uses its family icon. Use one full circle for one family, including when several values belong to that family. Use a split circle with a thin white divider for two families with different icons. Use the common icon for three or more families. Show names for up to two values and a count for three or more. Use the common icon for a value without its own icon. Use the common music icon if a music festival has no genres. On desktop, put the Map legend button above Zoom in and Zoom out on the right. Give it the accessible name Map legend. Open a translucent dialog over the map with a visible Close button.
+Use warm off-white land (`#FAF6EC`) and pale turquoise water (`#C7DFE3`) on the default discovery map. Use gray borders for countries and a lighter gray for regions. Make terrain, minor roads, and secondary labels less prominent. Keep main place names and map attribution readable.
+
+Use genre icons and labels for a festival that has the Music topic. Use topic icons and labels for other festivals and for IT conferences. Use matching values when the relevant filter applies. Keep marker size the same when a filter matches. Give each supported family an icon and color. A child uses its family icon. Use one full circle for one family, including when several values belong to that family. Use a split circle with a thin white divider for two families with different icons. Use the common icon for three or more families. Show names for up to two values and a count for three or more. Use the common icon for a value without its own icon. Use the common music icon if a music festival has no genres. On desktop, put the Map legend button above Zoom in and Zoom out on the right. Give it the accessible name Map legend. Open a translucent dialog over the map with a visible Close button.
 
 Use a 2 × 2 grid of one-color symbols on the legend button. Show Electronic, Rock, Pop, and Folk on Festivals. Show topic symbols on IT. Keep the marker colors in the dialog. Keep the legend the same as visitors filter or move the map.
 

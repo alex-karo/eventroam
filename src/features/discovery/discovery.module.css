@@ -117,7 +117,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-subtle);
 }
 .resultsHeading h1 {
   margin: 0;
@@ -244,7 +244,7 @@
   max-width: 800px;
   margin-inline: auto;
   padding: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--panel-shadow);
@@ -297,7 +297,7 @@
     width: 100%;
     padding: 0 12px 6px;
     border: 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--line-subtle);
     border-radius: 0;
     box-shadow: none;
   }
@@ -317,7 +317,7 @@
   }
   .resultsPanel {
     width: 100%;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
   }
   .viewMap .resultsPanel {
     inset: 10px 10px auto auto;
@@ -384,7 +384,7 @@
     gap: 4px;
     min-width: 44px;
     min-height: 44px;
-    border-color: var(--line);
+    border-color: var(--control);
     border-radius: 0;
     padding: 0 8px;
     color: var(--accent);
@@ -397,7 +397,7 @@
     border: 0;
     border-radius: 999px;
     padding: 0 8px 0 12px;
-    background: var(--tint);
+    background: var(--selection-surface);
   }
   .discovery .mobileAreaAction:has(.mobileAreaDismiss):hover {
     background: color-mix(in srgb, var(--tint) 88%, var(--accent));
@@ -432,7 +432,7 @@
     line-height: 20px;
   }
   .discovery .sheetToggle:hover {
-    background: color-mix(in srgb, var(--accent) 86%, var(--ink));
+    background: var(--accent-hover);
   }
   .toggleLabel {
     grid-area: 1 / 1;

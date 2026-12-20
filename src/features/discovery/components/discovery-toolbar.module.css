@@ -8,8 +8,7 @@
 }
 .discoveryControls .filterTrigger[aria-expanded="true"],
 .discoveryControls .filterTrigger[data-active="true"] {
-  color: var(--accent);
-  background: var(--tint);
+  background: var(--selection-surface);
   border-color: var(--accent);
 }
 .discoveryControls :where(.filterTrigger, .clearFilters) {
@@ -27,7 +26,7 @@
 .discoveryControls {
   container-type: inline-size;
   padding: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--panel-shadow);

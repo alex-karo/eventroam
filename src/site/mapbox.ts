@@ -6,12 +6,46 @@ import type {
 } from "mapbox-gl/esm";
 
 const streetsStyle = "mapbox://styles/mapbox/streets-v12";
+const streetsPalettes = {
+  location: {
+    land: "#F5F5F0",
+    snow: "#E5EFF3",
+    wood: "#D9E5D6",
+    landcover: "#E5EBDD",
+    landuseOpacity: 0.35,
+    park: "#D8E5D5",
+    water: "#DCEAF2",
+    waterEdge: "#C2D6E1",
+    depthOpacity: 0.14,
+    motorway: "#D8CFC0",
+    waterLabel: "#52697B",
+    localLabel: "#646674",
+  },
+  discovery: {
+    land: "#FAF6EC",
+    snow: "#F2F4F2",
+    wood: "#E7EBDD",
+    landcover: "#F2F0E4",
+    landuseOpacity: 0.14,
+    park: "#E6ECD9",
+    water: "#C7DFE3",
+    waterEdge: "#ADCED5",
+    depthOpacity: 0.03,
+    motorway: "#D9D0BD",
+    waterLabel: "#41626B",
+    localLabel: "#60646A",
+  },
+};
 
 export function mapboxStyle() {
   return process.env.NEXT_PUBLIC_MAPBOX_STYLE || streetsStyle;
 }
 
-export function applyMapboxPalette(map: Map, style: string) {
+export function applyMapboxPalette(
+  map: Map,
+  style: string,
+  view: "location" | "discovery" = "location",
+) {
   if (style !== streetsStyle) {
     return;
   }
@@ -27,44 +61,74 @@ export function applyMapboxPalette(map: Map, style: string) {
     }
   }
 
-  const land = "#F5F5F0";
-  const water = "#DCEAF2";
-  const waterEdge = "#C2D6E1";
-  paint("land", "background", "background-color", land);
+  const palette = streetsPalettes[view];
+  paint("land", "background", "background-color", palette.land);
   paint("landcover", "fill", "fill-color", [
     "match",
     ["get", "class"],
     "snow",
-    "#E5EFF3",
+    palette.snow,
     "wood",
-    "#D9E5D6",
-    "#E5EBDD",
+    palette.wood,
+    palette.landcover,
   ]);
-  paint("landuse", "fill", "fill-opacity", 0.35);
-  paint("national-park", "fill", "fill-color", "#D8E5D5");
-  paint("water", "fill", "fill-color", water);
-  paint("water-depth", "fill", "fill-opacity", 0.14);
-  paint("water-shadow", "fill", "fill-color", waterEdge);
-  paint("waterway", "line", "line-color", waterEdge);
-  paint("waterway-shadow", "line", "line-color", waterEdge);
+  paint("landuse", "fill", "fill-opacity", palette.landuseOpacity);
+  paint("national-park", "fill", "fill-color", palette.park);
+  paint("water", "fill", "fill-color", palette.water);
+  paint("water-depth", "fill", "fill-opacity", palette.depthOpacity);
+  paint("water-shadow", "fill", "fill-color", palette.waterEdge);
+  paint("waterway", "line", "line-color", palette.waterEdge);
+  paint("waterway-shadow", "line", "line-color", palette.waterEdge);
 
-  for (const id of ["road", "bridge", "tunnel"]) {
-    paint(`${id}-motorway-trunk`, "line", "line-color", "#D8CFC0");
+  for (const id of [
+    "road-motorway-trunk",
+    "bridge-motorway-trunk",
+    "bridge-motorway-trunk-2",
+    "tunnel-motorway-trunk",
+  ]) {
+    paint(id, "line", "line-color", palette.motorway);
   }
-  paint("bridge-motorway-trunk-2", "line", "line-color", "#D8CFC0");
   for (const id of [
     "water-line-label",
     "water-point-label",
     "waterway-label",
   ]) {
-    paint(id, "symbol", "text-color", "#52697B");
+    paint(id, "symbol", "text-color", palette.waterLabel);
   }
   for (const id of [
     "road-label",
     "settlement-minor-label",
     "settlement-subdivision-label",
   ]) {
-    paint(id, "symbol", "text-color", "#646674");
+    paint(id, "symbol", "text-color", palette.localLabel);
+  }
+
+  if (view === "discovery") {
+    paint("hillshade", "fill", "fill-opacity", 0.13);
+    paint("admin-1-boundary", "line", "line-color", "#B5B1A9");
+    for (const id of ["admin-0-boundary", "admin-0-boundary-disputed"]) {
+      paint(id, "line", "line-color", "#89878A");
+    }
+    for (const prefix of ["road", "bridge", "tunnel"]) {
+      for (const suffix of [
+        "minor",
+        "minor-link",
+        "street",
+        "secondary-tertiary",
+      ]) {
+        paint(`${prefix}-${suffix}`, "line", "line-color", "#FCFCFA");
+        paint(`${prefix}-${suffix}-case`, "line", "line-color", "#DDDEDA");
+      }
+      paint(`${prefix}-street-low`, "line", "line-color", "#FCFCFA");
+    }
+    for (const id of [
+      "natural-line-label",
+      "natural-point-label",
+      "path-pedestrian-label",
+      "poi-label",
+    ]) {
+      paint(id, "symbol", "text-color", palette.localLabel);
+    }
   }
 
   // Keep local detail available when the map is zoomed in.

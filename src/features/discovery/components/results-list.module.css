@@ -23,15 +23,15 @@
 .editionSelect[aria-expanded="true"] .editionName {
   flex: 1;
   min-width: 0;
-  font-size: 19px;
 }
 .editionName {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.4px;
-  line-height: 1.25;
+  letter-spacing: -0.6px;
+  line-height: 20px;
 }
 .editionPlace {
+  color: var(--muted);
   font-size: 14px;
   line-height: 18px;
 }
@@ -50,14 +50,14 @@
 .categorySymbol {
   width: 22px;
   border-radius: 50%;
-  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
   padding: 3px;
 }
 .categoryOverflow {
   min-width: 22px;
   padding-inline: 3px;
   border-radius: 99px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-subtle);
   color: var(--muted);
   font: 600 10px/1 var(--font-mono);
 }
@@ -97,7 +97,7 @@
 }
 .results .editionList > li {
   padding: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-subtle);
 }
 .results .editionSelect {
   width: 100%;
@@ -118,7 +118,7 @@
   outline-offset: -3px;
 }
 .results .editionList li.selectedEdition {
-  background: var(--tint);
+  background: var(--selection-surface);
   box-shadow: inset 3px 0 var(--accent);
 }
 @media (hover: hover) {
@@ -144,16 +144,7 @@
   .results {
     --row-duration: 180ms;
   }
-  .results .editionList > li {
-    border-bottom-color: color-mix(in srgb, var(--line) 55%, transparent);
-  }
-  .results .editionList > li.selectedEdition {
-    background: color-mix(in srgb, var(--tint) 34%, var(--surface));
-  }
   .results .editionSelect {
     padding-block: 7px;
-  }
-  .editionPlace {
-    font-size: 13px;
   }
 }

@@ -32,13 +32,15 @@
 }
 .monthStrip .monthAll {
   padding-inline: 12px;
-  border-color: var(--line);
+  border-color: var(--control);
+}
+.monthStrip .monthButtons button:focus-visible {
+  outline-offset: -3px;
 }
 .monthStrip .monthAll[aria-pressed="true"],
 .monthStrip .monthButtons button[aria-pressed="true"] {
-  color: var(--accent);
   border-color: var(--accent);
-  background: var(--tint);
+  background: var(--selection-surface);
 }
 .monthStrip :where(button) {
   display: inline-flex;

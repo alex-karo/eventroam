@@ -789,7 +789,7 @@ function useDiscoveryMap({
           if (disposed) {
             return;
           }
-          applyMapboxPalette(instance, style);
+          applyMapboxPalette(instance, style, "discovery");
           addEditionLayers(
             instance,
             readEditionData(),

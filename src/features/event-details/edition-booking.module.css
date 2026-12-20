@@ -49,9 +49,11 @@
 .booking :global(.external-link-primary) {
   background: var(--accent);
   border-color: var(--accent);
+  border-radius: var(--radius);
   color: var(--surface);
+  font-weight: 600;
 }
-.booking :global(.external-link-primary):is(:hover, :focus-visible) {
-  background: #3d2c8c;
-  border-color: #3d2c8c;
+.booking :global(.external-link-primary):hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
