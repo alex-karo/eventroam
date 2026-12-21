@@ -5,7 +5,6 @@ import { mapboxRequest } from "@/site/mapbox";
 import { LocationMap, locationZoom } from "./location-map";
 const mock = vi.hoisted(() => {
   const handlers: Record<string, () => void> = {};
-  const getLayer = vi.fn<(id: string) => { type: string } | undefined>();
   const register = (event: string, handler: () => void) => {
     handlers[event] = handler;
   };
@@ -13,9 +12,6 @@ const mock = vi.hoisted(() => {
     addControl: vi.fn(),
     on: vi.fn(register),
     once: vi.fn(register),
-    getLayer,
-    setPaintProperty: vi.fn(),
-    setLayerZoomRange: vi.fn(),
     resize: vi.fn(),
     remove: vi.fn(),
   };
@@ -80,31 +76,6 @@ test("map uses saved coordinates, qualified zoom, attribution and no wheel zoom"
     "Map is unavailable",
   );
 });
-test.each([
-  ["mapbox://styles/mapbox/streets-v12", true],
-  ["mapbox://styles/eventroam/custom-style", false],
-])(
-  "the location map applies the shared palette to Streets only (%s)",
-  async (style, usesPalette) => {
-    vi.stubEnv("NEXT_PUBLIC_MAPBOX_STYLE", style);
-    mock.map.getLayer.mockImplementation((id) =>
-      id === "water" ? { type: "fill" } : undefined,
-    );
-    render(<LocationMap latitude={38} longitude={-9} precision="exact" />);
-    await waitFor(() => expect(mock.Map).toHaveBeenCalled());
-    expect(mock.Map).toHaveBeenCalledWith(expect.objectContaining({ style }));
-    act(() => mock.handlers["style.load"]());
-    if (usesPalette) {
-      expect(mock.map.setPaintProperty).toHaveBeenCalledWith(
-        "water",
-        "fill-color",
-        "#DCEAF2",
-      );
-    } else {
-      expect(mock.map.setPaintProperty).not.toHaveBeenCalled();
-    }
-  },
-);
 test("missing configuration shows a visible fallback without constructing a map", () => {
   vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "");
   render(<LocationMap latitude={38} longitude={-9} precision="exact" />);

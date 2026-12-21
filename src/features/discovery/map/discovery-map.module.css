@@ -10,6 +10,11 @@
   pointer-events: auto;
 }
 
+.mapShell[data-festival-group="true"] :global(.mapboxgl-ctrl-bottom-left),
+.mapShell[data-festival-group="true"] :global(.mapboxgl-ctrl-bottom-right) {
+  z-index: 3;
+}
+
 .controls,
 .zoomControls {
   display: flex;

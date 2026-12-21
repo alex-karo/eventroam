@@ -158,19 +158,54 @@ function previewContent(summary: DiscoverySummary, detail: string) {
   return content;
 }
 
+function markerCoordinates(
+  instance: mapboxgl.Map,
+  { longitude, latitude }: { longitude: number; latitude: number },
+): [number, number] {
+  const world = Math.round((instance.getCenter().lng - longitude) / 360);
+  return [longitude + 360 * world, latitude];
+}
+
+type EditionPreview = {
+  popup: mapboxgl.Popup;
+  marker: mapboxgl.Marker;
+};
+
+function clearEditionPreview(preview: EditionPreview | null) {
+  if (preview) {
+    preview.popup.remove();
+    delete preview.marker.getElement().dataset.editionId;
+  }
+}
+
 function updateEditionPreview(
   instance: mapboxgl.Map | null,
-  preview: mapboxgl.Popup | null,
+  preview: EditionPreview | null,
   summary: DiscoverySummary | undefined,
-  detail: string,
+  model: EditionMapModel,
 ) {
-  if (!instance || !preview || !summary || !hasMapPoint(summary)) {
-    preview?.remove();
+  if (!preview || !instance || !summary || !hasMapPoint(summary)) {
+    clearEditionPreview(preview);
     return;
   }
-  preview
-    .setLngLat([summary.longitude, summary.latitude])
-    .setDOMContent(previewContent(summary, detail))
+  const { popup, marker } = preview;
+  const element = marker.getElement();
+  if (element.dataset.editionId === summary.id) {
+    return;
+  }
+  const { marker: symbol, detailNames } = model.editionMarker(summary);
+  const coords = markerCoordinates(instance, summary);
+  const icon = createMarkerSymbol(symbol);
+  icon.classList.add(festivalStyles.genreSymbol);
+  element.replaceChildren(icon);
+  element.dataset.editionId = summary.id;
+  marker.setLngLat(coords);
+  if (!element.isConnected) {
+    marker.addTo(instance);
+  }
+  popup
+    .setLngLat(coords)
+    .setDOMContent(previewContent(summary, detailNames))
     .addTo(instance);
 }
 
@@ -184,10 +219,7 @@ function placeSelectedMarker(
     marker?.remove();
     return null;
   }
-  const longitude =
-    summary.longitude +
-    360 * Math.round((instance.getCenter().lng - summary.longitude) / 360);
-  const coords: [number, number] = [longitude, summary.latitude];
+  const coords = markerCoordinates(instance, summary);
   const symbol = model.editionMarker(summary).marker;
   const icon = createMarkerSymbol(symbol);
   icon.classList.add(festivalStyles.genreSymbol);
@@ -576,7 +608,7 @@ function useDiscoveryMap({
   const { readViewport } = layout;
   const map = useRef<mapboxgl.Map | null>(null);
   const loadedMap = useRef<mapboxgl.Map | null>(null);
-  const popup = useRef<mapboxgl.Popup | null>(null);
+  const preview = useRef<EditionPreview | null>(null);
   const select = useEffectEvent(onSelect);
   const genreTerms = festivalGenres?.terms;
   const selectedGenres = festivalGenres?.selected;
@@ -600,7 +632,7 @@ function useDiscoveryMap({
   const { group, toggleGroup, dismissGroup, finishClose, isGroupOpen } =
     useMapGroup(summaries, () => {
       onOpenGroup?.();
-      popup.current?.remove();
+      clearEditionPreview(preview.current);
     });
   const inspectGroup = useEffectEvent((next: FestivalGroup) => {
     toggleGroup(
@@ -714,10 +746,12 @@ function useDiscoveryMap({
       id === null
         ? undefined
         : latestSummaries.current.find((item) => item.id === id);
-    const detail = summary
-      ? latestModel.current.editionMarker(summary).detailNames
-      : "";
-    updateEditionPreview(map.current, popup.current, summary, detail);
+    updateEditionPreview(
+      map.current,
+      preview.current,
+      summary,
+      latestModel.current,
+    );
   });
 
   useEffect(() => {
@@ -760,12 +794,18 @@ function useDiscoveryMap({
         markerElement.setAttribute("aria-hidden", "true");
         selectedMarker.current = new gl.Marker({ element: markerElement });
         bindCameraEvents(instance);
-        popup.current = new gl.Popup({
-          closeButton: false,
-          closeOnClick: false,
-          offset: 15,
-          className: styles.previewPopup,
-        });
+        const hoverElement = document.createElement("div");
+        hoverElement.className = festivalStyles.hoverMarker;
+        hoverElement.setAttribute("aria-hidden", "true");
+        preview.current = {
+          marker: new gl.Marker({ element: hoverElement }),
+          popup: new gl.Popup({
+            closeButton: false,
+            closeOnClick: false,
+            offset: 15,
+            className: styles.previewPopup,
+          }),
+        };
         observer = new ResizeObserver(() => {
           instance.resize();
           const fitted = fitInitially();
@@ -789,7 +829,7 @@ function useDiscoveryMap({
           if (disposed) {
             return;
           }
-          applyMapboxPalette(instance, style);
+          applyMapboxPalette(instance, style, "discovery");
           addEditionLayers(
             instance,
             readEditionData(),
@@ -884,8 +924,9 @@ function useDiscoveryMap({
       selectionPan.current = false;
       pendingAreaReport.current = null;
       observer?.disconnect();
-      popup.current?.remove();
-      popup.current = null;
+      preview.current?.popup.remove();
+      preview.current?.marker.remove();
+      preview.current = null;
       selectedMarker.current?.remove();
       selectedMarker.current = null;
       map.current?.remove();

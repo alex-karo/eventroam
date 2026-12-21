@@ -4,7 +4,7 @@
   margin: 0;
   padding: 0;
   color: var(--ink);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--panel-radius);
   background: white;
   box-shadow: var(--panel-shadow);
@@ -24,7 +24,7 @@
   flex: none;
   gap: 4px;
   margin: 8px 16px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-subtle);
 }
 .filterPanel .filterGroups button {
   flex: 1;
@@ -91,7 +91,7 @@
   padding: 0;
 }
 .filterPanel [data-filter-group="more"] fieldset + fieldset {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-subtle);
   margin-top: 24px;
   padding-top: 20px;
 }
@@ -163,13 +163,14 @@
   margin: 0;
   padding: 10px 12px;
   min-height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
+  background: var(--canvas);
   font-weight: 400;
   white-space: normal;
 }
 .filterPanel .choices label:has(input:checked) {
-  background: var(--tint);
+  background: var(--selection-surface);
   border-color: var(--accent);
   color: var(--ink);
 }
@@ -223,16 +224,19 @@
   gap: 8px;
   flex: none;
   padding: 4px 8px;
-  background: var(--tint);
+  background: var(--selection-surface);
   border: 0;
   font-size: 12px;
+}
+.filterPanel .termSelected button:focus-visible {
+  outline-offset: -3px;
 }
 .termListScroll {
   overflow-y: auto;
   min-height: 60px;
   max-height: 288px;
   padding: 4px 8px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-subtle);
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
@@ -260,7 +264,7 @@
   background: var(--canvas);
 }
 .termRow.isSelected {
-  background: var(--tint);
+  background: var(--selection-surface);
 }
 .filterPanel .termBranch,
 .termBranchSpace {
@@ -306,7 +310,7 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 16px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-subtle);
   background: var(--canvas);
   border-radius: 0 0 var(--panel-radius) var(--panel-radius);
 }
@@ -325,16 +329,20 @@
   color: var(--muted);
 }
 .filterPanel .filterActions button:first-child {
-  background: var(--ink);
+  background: var(--accent);
   color: white;
   border-color: var(--accent);
+}
+.filterPanel .filterActions button:first-child:enabled:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 @media (max-width: 740px) {
   .filterPanel,
   .filterPanel
     :is(
       .filterShortcuts button,
-      .filterActions button,
+      .filterActions button:last-child,
       .filterClose,
       .filterClearAll,
       .filterRangeClear
@@ -380,7 +388,9 @@
 }
 
 .filterPanel .filterActions button:disabled {
-  opacity: 0.55;
+  border-color: transparent;
+  background: var(--soft);
+  color: var(--muted);
   cursor: default;
 }
 @media (max-width: 420px) {

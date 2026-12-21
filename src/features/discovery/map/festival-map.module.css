@@ -1,4 +1,5 @@
-.groupMarker[type="button"] {
+.groupMarker[type="button"],
+.groupMarker[type="button"]:hover {
   display: grid;
   width: 52px;
   height: 52px;
@@ -34,13 +35,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.groupMarker:hover .groupDial,
-.groupMarker[aria-expanded="true"] .groupDial {
-  box-shadow:
-    0 0 0 2px var(--accent),
-    0 2px 6px #15152244;
-}
-
 .groupCaption {
   position: absolute;
   top: 100%;
@@ -58,6 +52,16 @@
 
 .groupMarker[aria-expanded="true"] .groupCaption {
   display: none;
+}
+
+.groupMarker[aria-expanded="true"] {
+  z-index: 2;
+}
+
+.groupMarker[aria-expanded="true"] .groupDial {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 2px 8px 2px rgb(52 55 60 / 35%);
 }
 
 .groupExpansion {
@@ -130,16 +134,17 @@
   height: 100%;
   fill: none;
   stroke: white;
-  stroke-width: 4px;
+  stroke-width: 2px;
   stroke-linecap: round;
 }
 
 .groupSpokes path + path {
-  stroke: #57596b;
-  stroke-width: 1.5px;
+  stroke: var(--muted);
+  stroke-width: 1px;
 }
 
-.spokeMarker[type="button"] {
+.spokeMarker[type="button"],
+.spokeMarker[type="button"]:hover {
   position: absolute;
   display: grid;
   width: 44px;
@@ -154,13 +159,14 @@
   cursor: pointer;
 }
 
-.moreSpokes[type="button"] {
+.moreSpokes[type="button"],
+.moreSpokes[type="button"]:hover {
   align-content: center;
   gap: 1px;
   border: 2px solid white;
   background: var(--accent);
   color: white;
-  box-shadow: 0 1px 5px #15152244;
+  box-shadow: 0 2px 8px 2px rgb(52 55 60 / 35%);
   font: 600 10px / 1 var(--font-mono, monospace);
 }
 
@@ -204,17 +210,71 @@
   box-shadow: 0 1px 5px #15152244;
 }
 
+.spokeMarker .genreSymbol {
+  box-shadow: 0 2px 8px 2px rgb(52 55 60 / 35%);
+}
+
+.hoverMarker,
 .selectedFestivalMarker {
-  --selected-marker-shadow: 0 0 0 2px white, 0 2px 8px 3px #15152255;
   z-index: 1;
   display: grid;
   width: 30px;
   height: 30px;
   place-items: center;
   border-radius: 50%;
-  box-shadow: var(--selected-marker-shadow);
   /* Mapbox sets inline pointer events when it shows the marker. */
   pointer-events: none !important;
+}
+
+.selectedFestivalMarker {
+  --selected-marker-shadow: 0 0 0 2px white, 0 2px 8px 3px #15152255;
+  box-shadow: var(--selected-marker-shadow);
+}
+
+.hoverMarker .genreSymbol {
+  opacity: 0;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .hoverMarker[data-edition-id] .genreSymbol {
+    opacity: 1;
+  }
+
+  .hoverMarker[data-edition-id] .genreSymbol,
+  .spokeMarker:hover .genreSymbol,
+  .groupMarker[aria-expanded="false"]:hover .groupDial,
+  .spokeMarker.moreSpokes:hover {
+    box-shadow: 0 4px 10px 2px rgb(52 55 60 / 48%);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hoverMarker .genreSymbol,
+  .spokeMarker .genreSymbol,
+  .groupDial,
+  .spokeMarker.moreSpokes {
+    transition:
+      scale 140ms ease-out,
+      box-shadow 140ms ease-out,
+      opacity 140ms ease-out;
+  }
+
+  .hoverMarker[data-edition-id] .genreSymbol,
+  .spokeMarker:hover .genreSymbol {
+    scale: 1.13;
+  }
+
+  @starting-style {
+    .hoverMarker[data-edition-id] .genreSymbol {
+      scale: 1;
+      box-shadow: none;
+    }
+  }
+
+  .groupMarker[aria-expanded="false"]:hover .groupDial {
+    scale: 1.06;
+  }
 }
 
 .selectedFestivalMarker .genreSymbol {
@@ -253,8 +313,11 @@
   max-width: 172px;
   padding: 3px 6px;
   border-radius: 4px;
-  background: rgb(255 255 255 / 84%);
+  background: var(--surface);
   color: var(--ink);
+  box-shadow:
+    0 2px 8px rgb(52 55 60 / 32%),
+    0 0 3px rgb(52 55 60 / 15%);
   font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.2;

@@ -29,10 +29,13 @@
   --surface: #ffffff;
   --muted: #60606f;
   --line: #dedee7;
+  --line-subtle: color-mix(in srgb, var(--line) 55%, var(--surface));
   --control: #858593;
   --soft: #f1f0f6;
   --accent: #5144b5;
+  --accent-hover: #493da3;
   --tint: #dcd9fa;
+  --selection-surface: color-mix(in srgb, var(--tint) 48%, var(--surface));
   --coral: #e96851;
   --warning: #865000;
   --warning-surface: #fff3d6;
