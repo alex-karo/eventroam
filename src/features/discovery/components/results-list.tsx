@@ -1,7 +1,9 @@
+import { FeedbackButton } from "@/components/site/feedback";
 import { Icon } from "@/components/catalog/icons";
 import { durationDays, localTodayByZone } from "@/catalog/domain/dates";
 import { placeName, dateRangeParts } from "@/components/catalog/format";
 import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
+import type { HomeScope } from "@/catalog/domain/vocabulary";
 import { useId, type ReactNode, type RefObject } from "react";
 import { hasMapPoint } from "../model/map-area";
 import { ResultCategoryBadges, resultCategories } from "./result-categories";
@@ -10,6 +12,7 @@ import layoutStyles from "../discovery.module.css";
 import styles from "./results-list.module.css";
 
 export function ResultsList({
+  scope,
   results,
   now,
   topics,
@@ -24,6 +27,7 @@ export function ResultsList({
   areaEmpty = false,
   areaEmptyDescription = "Move the map or turn Follow map off to see more events.",
 }: Readonly<{
+  scope: HomeScope;
   results: DiscoverySummary[];
   now: Date;
   topics: readonly DiscoveryTerm[];
@@ -162,6 +166,7 @@ export function ResultsList({
                     <Icon name="reset" />
                     Clear all filters
                   </button>
+                  <FeedbackButton type="suggestion" scope={scope} />
                 </>
               )}
             </div>

@@ -133,6 +133,7 @@ test("a Bearer client can initialize, discover the tools, and read an Event", as
     "get_catalog_record",
     "inspect_ingestion_run",
     "list_batches",
+    "mark_feedback_resolved",
     "preview_remove_catalog_record",
     "query_catalog",
     "refresh_events",
@@ -156,6 +157,9 @@ test("a Bearer client can initialize, discover the tools, and read an Event", as
   expect(
     tools.find((tool) => tool.name === "remove_catalog_record")?.annotations,
   ).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+  expect(
+    tools.find((tool) => tool.name === "mark_feedback_resolved")?.annotations,
+  ).toMatchObject({ readOnlyHint: false, destructiveHint: false });
   for (const tool of tools) {
     expect(tool.inputSchema.properties).not.toHaveProperty("dryRun");
     if (editingTools.includes(tool.name)) {
@@ -177,6 +181,66 @@ test("a Bearer client can initialize, discover the tools, and read an Event", as
   expect(JSON.parse(read.content[0].text)).toMatchObject({
     ok: true,
     rows: [[STUDIO_FIXTURE_EVENT_ID]],
+  });
+});
+
+test("the owner can mark one visitor message as resolved", async () => {
+  const id = randomUUID();
+  const otherId = randomUUID();
+  const { client } = openDatabase(studio.catalogPath);
+  try {
+    const insert = client.prepare(
+      "INSERT INTO feedback (id, created_at, type, site, message) VALUES (?, ?, 'feedback', 'apex', 'Hello')",
+    );
+    for (const messageId of [id, otherId]) {
+      insert.run(messageId, new Date().toISOString());
+    }
+  } finally {
+    client.close();
+  }
+
+  const name = "mark_feedback_resolved";
+  const args = { id };
+  const request = rpc("tools/call", { name, arguments: args });
+  expect((await post(studio.baseUrl, path, request, null)).status).toBe(401);
+  expect(
+    (
+      await post(studio.baseUrl, `/api/mcp/catalog/tools/${name}/execute`, {
+        data: args,
+      })
+    ).status,
+  ).toBe(404);
+  writeFileSync(studio.maintenancePath, "");
+  try {
+    expect((await post(studio.baseUrl, path, request)).status).toBe(503);
+  } finally {
+    unlinkSync(studio.maintenancePath);
+  }
+
+  const readStatuses = async () => {
+    const result = await call("query_catalog", {
+      sql: "SELECT id, status FROM feedback WHERE id IN (?, ?)",
+      parameters: [id, otherId],
+    });
+    return Object.fromEntries(JSON.parse(result.content[0].text).rows);
+  };
+  expect(await readStatuses()).toEqual({ [id]: "new", [otherId]: "new" });
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await call(name, args);
+    expect(result.isError).toBeFalsy();
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      id,
+      status: "resolved",
+    });
+  }
+  const missing = await call(name, { id: randomUUID() });
+  expect(missing.isError).toBe(true);
+  expect(missing.content[0].text).toContain("Feedback message not found");
+  expect((await call(name, { id: "invalid" })).isError).toBe(true);
+  expect(await readStatuses()).toEqual({
+    [id]: "resolved",
+    [otherId]: "new",
   });
 });
 

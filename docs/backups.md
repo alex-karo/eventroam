@@ -129,15 +129,15 @@ The job follows this sequence:
 
 1. Check the S3 repository and the maintenance command. Require at least 1 GiB
    of free space for WAL and database work. Restic uses no local disk cache.
-2. Set `/data/.eventroam-maintenance`. Studio rejects new requests except its
+2. Set `/data/.eventroam-maintenance`. The web app pauses feedback writes. Studio rejects new requests except its
    health and queue status routes. Its queue stops taking jobs. Wait up to one
    hour for active ingestion and write requests, including response streams, to finish. If it
    stays busy, clear the pause and report failure without stopping the services.
 3. Stop the running database users. Check SQLite integrity and foreign keys,
    truncate SQLite WAL files, scan all values in DuckDB base tables,
    checkpoint DuckDB, and close all maintenance
-   connections. Restart the read-only website after this
-   preparation; Studio remains stopped for upload and local cleanup.
+   connections. Restart the website for reads after this
+   preparation. Keep feedback writes paused and Studio stopped for upload and local cleanup.
 4. Back up the stable files directly to S3. No second full local DuckDB copy is
    required. A nonzero restic result, including an incomplete snapshot, skips
    all local cleanup. Only restic exit code `0` permits local cleanup. Restic

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { expect, test } from "vitest";
+import { feedback } from "@/db/schema";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import { queryCatalog } from "./query";
@@ -10,6 +11,62 @@ import {
   INSPECT_RUN_STATE_SQL,
   RUN_EVIDENCE_SQL,
 } from "@/test/catalog-sql";
+
+test("the owner can read new feedback and filter corrections by Edition", () => {
+  const { db, path } = testDatabase();
+  const {
+    event,
+    editions: [edition],
+  } = testFixtures().publishedEvent();
+  const base = { site: "festivals", createdAt: "2026-12-01T00:00:00Z" };
+  const correction = {
+    ...base,
+    type: "correction",
+    eventId: event.id,
+    editionId: edition.id,
+    message: "Dates changed",
+  };
+  db.insert(feedback)
+    .values([
+      { ...base, id: "1", type: "feedback", message: "Thanks" },
+      {
+        ...base,
+        id: "2",
+        type: "suggestion",
+        eventName: "Example",
+        email: "visitor@example.org",
+        sourceUrl: "https://example.org",
+      },
+      { ...correction, id: "3" },
+      { ...correction, id: "4", status: "resolved" },
+    ])
+    .run();
+
+  expect(
+    queryCatalog(path, {
+      sql: "SELECT type, message, event_name, source_url, email FROM feedback WHERE status='new' ORDER BY id",
+    }),
+  ).toMatchObject({
+    ok: true,
+    rows: [
+      ["feedback", "Thanks", null, null, null],
+      [
+        "suggestion",
+        null,
+        "Example",
+        "https://example.org",
+        "visitor@example.org",
+      ],
+      ["correction", "Dates changed", null, null, null],
+    ],
+  });
+  expect(
+    queryCatalog(path, {
+      sql: "SELECT id, event_id FROM feedback WHERE type='correction' AND edition_id=? AND status='new'",
+      parameters: [edition.id],
+    }),
+  ).toMatchObject({ ok: true, rows: [["3", event.id]] });
+});
 
 test("SQLite accepts joins, CTEs, comments, parameters, and metadata reads", () => {
   const db = testDatabase();

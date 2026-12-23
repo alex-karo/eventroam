@@ -260,3 +260,18 @@ export const ingestionRuns = sqliteTable(
   },
   (t) => [index("ingestion_runs_job_idx").on(t.jobId)],
 );
+
+/** Keep the original IDs if the owner removes the Event or Edition. */
+export const feedback = sqliteTable("feedback", {
+  id: text("id").primaryKey(),
+  createdAt: text("created_at").notNull(),
+  type: text("type").notNull(),
+  site: text("site").notNull(),
+  eventId: text("event_id"),
+  editionId: text("edition_id"),
+  eventName: text("event_name"),
+  message: text("message"),
+  sourceUrl: text("source_url"),
+  email: text("email"),
+  status: text("status").notNull().default("new"),
+});
