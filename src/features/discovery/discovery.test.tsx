@@ -347,6 +347,7 @@ test("an empty area uses the heading switch for recovery and normal filter-empty
     mock.props!.onAreaChange({ west: 10, east: 20, south: 0, north: 10 }),
   );
   expect(view.getByText("No events in this map area.")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Suggest a festival" })).toBeNull();
   expect(view.queryByRole("button", { name: "Clear all filters" })).toBeNull();
   fireEvent.click(view.getByRole("checkbox", { name: "Follow map" }));
   expect(view.getByRole("heading", { level: 1 }).textContent).not.toContain(
@@ -359,6 +360,7 @@ test("an empty area uses the heading switch for recovery and normal filter-empty
   );
   fireEvent.submit(view.getByRole("search"));
   expect(view.getByText("No events match these filters.")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Suggest a festival" })).toBeTruthy();
   expect(view.getByRole("button", { name: "Clear all filters" })).toBeTruthy();
 });
 

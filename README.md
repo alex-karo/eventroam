@@ -36,7 +36,7 @@ flowchart TD
     Web --> IT[it.eventroam.org: list, filters and map]
 ```
 
-The website reads published data. Studio runs ingestion and keeps source evidence, run history, and reports in private storage.
+The website reads published data and saves private feedback in the catalog database. Studio runs ingestion and keeps source evidence, run history, and reports in private storage.
 
 To explore the architecture map, run this command from the repository root after `pnpm install`.
 

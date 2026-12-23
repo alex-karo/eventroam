@@ -1,0 +1,127 @@
+button.trigger {
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.9rem;
+  cursor: pointer;
+  min-height: 36px;
+}
+.trigger:hover {
+  text-decoration: underline;
+}
+button.correction {
+  color: var(--muted);
+  font-size: 0.875rem;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.correction:hover {
+  color: var(--ink);
+}
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(94vw, 460px);
+  max-height: 94dvh;
+  border: none;
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--panel-shadow);
+  overscroll-behavior: contain;
+}
+.dialog::backdrop {
+  background: rgb(21 21 34 / 52%);
+}
+.content {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+  padding: 28px;
+}
+.content h2 {
+  padding-right: 32px;
+  font: 700 1.65rem/1.12 var(--font-sans);
+  letter-spacing: -0.04em;
+}
+.close {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+.close:hover {
+  background: var(--soft);
+}
+.target {
+  padding: 8px 12px;
+  background: var(--selection-surface);
+  border-left: 3px solid var(--accent);
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.content label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+.content :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
+  padding: 9px 11px;
+  font: 400 1rem/1.5 var(--font-sans);
+  resize: vertical;
+}
+.dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+.note a {
+  white-space: nowrap;
+}
+.error {
+  color: var(--error);
+}
+.primary {
+  background: var(--accent);
+  color: var(--surface);
+  border-radius: var(--radius);
+  padding: 12px 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.primary:hover {
+  background: var(--accent-hover);
+}
+.primary:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+@media (max-width: 540px) {
+  .dialog {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  .content {
+    padding: 24px 20px max(24px, env(safe-area-inset-bottom));
+  }
+}

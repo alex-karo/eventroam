@@ -17,6 +17,7 @@ services:
         EVENTROAM_MAPBOX_STYLE: ${EVENTROAM_MAPBOX_STYLE:-mapbox://styles/mapbox/streets-v12}
     environment:
       DATABASE_PATH: /data/eventroam.sqlite
+      CATALOG_MAINTENANCE_FILE: /data/.eventroam-maintenance
       PUBLIC_APEX_ORIGIN: ${EVENTROAM_PUBLIC_APEX_ORIGIN:-http://localhost:3000}
       PUBLIC_FESTIVALS_ORIGIN: ${EVENTROAM_PUBLIC_FESTIVALS_ORIGIN:-http://festivals.localhost:3000}
       PUBLIC_IT_ORIGIN: ${EVENTROAM_PUBLIC_IT_ORIGIN:-}

@@ -32,6 +32,7 @@ test("fresh migration creates the current catalog structure", () => {
     "editions",
     "events",
     "external_links",
+    "feedback",
     "ingestion_jobs",
     "ingestion_runs",
     "taxonomy_terms",
@@ -65,7 +66,7 @@ test("fresh migration creates the current catalog structure", () => {
   ]);
   expect(
     client.prepare("SELECT * FROM __drizzle_migrations").all(),
-  ).toHaveLength(13);
+  ).toHaveLength(14);
   expect(client.pragma("foreign_keys", { simple: true })).toBe(1);
   expect(client.pragma("foreign_key_check")).toEqual([]);
   expect(client.pragma("integrity_check", { simple: true })).toBe("ok");
@@ -200,9 +201,32 @@ test("repeating migration preserves data, journal and immutable history", () => 
   ).toThrow(/immutable/);
 });
 
+function restorePreFeedbackSchema(
+  client: ReturnType<typeof testDatabase>["client"],
+) {
+  client.exec(`
+    DROP TABLE feedback;
+    DELETE FROM __drizzle_migrations
+      WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations);
+  `);
+}
+
+test("feedback migration keeps existing events and starts with no messages", () => {
+  const connection = testDatabase();
+  const { client } = connection;
+  restorePreFeedbackSchema(client);
+  const event = testFixtures(client).event();
+  migrateCatalogConnection(connection);
+  expect(client.prepare("SELECT id FROM events").all()).toEqual([
+    { id: event.id },
+  ]);
+  expect(client.prepare("SELECT * FROM feedback").all()).toEqual([]);
+});
+
 function restorePreRemovalSchema(
   client: ReturnType<typeof testDatabase>["client"],
 ) {
+  restorePreFeedbackSchema(client);
   const initial = readFileSync(
     "src/db/migrations/0000_initial.sql",
     "utf8",

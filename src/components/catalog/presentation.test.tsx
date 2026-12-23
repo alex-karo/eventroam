@@ -201,6 +201,9 @@ test("Edition shows past years under the description and Event keeps all edition
     <EventDetailsPage event={data} alternatives={[]} />,
   );
   for (const page of [$, load(small)]) {
+    const actions = page("main > div").first();
+    expect(actions.find("a").text()).toBe("All festivals");
+    expect(actions.find("button").text()).toBe("Report an error");
     const footer = page("main + footer");
     expect(
       footer

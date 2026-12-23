@@ -22,7 +22,7 @@ export function SiteHeader({
   const HomeLink = catalogHref ? "a" : Link;
   return (
     <header className={styles.header}>
-      <SiteMenu apexHref={apexHref} />
+      <SiteMenu scope={scope} apexHref={apexHref} />
       <HomeLink
         className={styles.brand}
         href={catalogHref ?? "/"}

@@ -58,6 +58,27 @@ export default async function PrivacyPage() {
         </p>
       </section>
       <section>
+        <h2 id="feedback">Feedback and event suggestions</h2>
+        <p>
+          We store your message, any links, the site and any related event in
+          our catalog database. You can give us an email address if you want a
+          reply. We use this information to review suggestions, check reports
+          and improve Eventroam. We do not publish your contact details or send
+          form entries to analytics.
+        </p>
+        <p>
+          The operator can review messages with AI tools, including OpenAI
+          Codex. Selected content can go to these providers for review. We keep
+          submissions and database backups without a fixed deletion date for
+          individual messages. You can request deletion at{" "}
+          <a href="mailto:hello@eventroam.org">hello@eventroam.org</a>.
+        </p>
+        <p>
+          We temporarily use a network address to limit repeated requests. We do
+          not save it in the feedback table.
+        </p>
+      </section>
+      <section>
         <h2>Website analytics</h2>
         <p>
           PostHog counts page views and actions in the catalog. It also measures

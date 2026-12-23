@@ -67,7 +67,7 @@ Create additional folders when code needs them. Unit and integration tests live 
 ## Boundaries
 
 - **Routes and presentation:** `app → features → components`. Routes resolve request parameters and site context, load public data, and compose features. Shared components do not import features.
-- **Public reads:** `app/site server → catalog/read → db`. Queries enforce publication rules and load composite responses in short read transactions. Web requests open existing SQLite databases read-only. Browser code imports public contracts and pure rules, never database queries or row types.
+- **Public reads:** `app/site server → catalog/read → db`. Queries enforce publication rules and load composite responses in short read transactions. Public reads open the existing SQLite database in read-only mode. The feedback route writes only to `feedback`. It checks the public report target in the same transaction. Browser code imports public contracts and pure rules, never database queries or row types.
 - **Catalog writes:** `commands → catalog/write → db`. The writer validates operations and applies versions, publication changes, and audit records in transactions. Collection uses grouped operations with rollback-based dry-run, versions, and atomic item commits.
 - **Collection:** `Studio → ingestion → catalog/read (private context), catalog/write`. Source adapters and model calls stay outside Next.js. Ingestion prepares operations and sends them to the catalog writer. See the [ingestion process](ingestion-process.md) for the evidence and review rules.
 - **Pure logic:** `catalog/domain`, `catalog/operations`, and `features/discovery/model` have no React, Next.js, or storage dependency.
