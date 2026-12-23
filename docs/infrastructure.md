@@ -63,7 +63,7 @@ Compose declares one named volume, `data`, mounted at `/data` in web and Studio.
 - `/data/mastra-chat.sqlite`: assistant conversation history.
 - `/data/mastra-evals.sqlite`: saved eval datasets, experiments, and scores.
 
-The feedback route allows five requests per site and network address in ten minutes per web process. Deploy the Caddy rule for `/api/feedback` with the forms. It sets `X-Forwarded-For` from the connection address. It uses `CF-Connecting-IP` only for connections from Cloudflare. Visitors behind the same proxy can share this limit. Keep the web port private. A restart clears the counters.
+The feedback route uses the usual web ingress. It checks the request origin, form fields and a 16 KiB request body limit.
 
 Web and Studio run as `node` (UID/GID 1000). The volume directory and supplied files must permit this user to read and write, including SQLite WAL/shared-memory files and DuckDB WAL files. Public reads use read-only connections. Only `POST /api/feedback` opens a write connection to store visitor messages. Apply migration `0013_feedback` before you enable the forms. Keep catalog copies private. The shared volume permits SQLite sidecar access. Only one process can own the DuckDB file. Stop Studio before any separate command opens that file.
 

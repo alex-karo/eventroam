@@ -73,10 +73,6 @@ export default async function PrivacyPage() {
           individual messages. You can request deletion at{" "}
           <a href="mailto:hello@eventroam.org">hello@eventroam.org</a>.
         </p>
-        <p>
-          We temporarily use a network address to limit repeated requests. We do
-          not save it in the feedback table.
-        </p>
       </section>
       <section>
         <h2>Website analytics</h2>

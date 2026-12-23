@@ -6,9 +6,7 @@ import { testFixtures } from "@/test/fixtures";
 import { POST } from "./route";
 
 const host = "festivals.localhost:3000";
-let address: string;
 beforeEach(() => {
-  address = crypto.randomUUID();
   vi.stubEnv("DATABASE_PATH", testDatabase().path);
   vi.stubEnv("CATALOG_MAINTENANCE_FILE", undefined);
   for (const site of ["APEX", "IT", "FESTIVALS"]) {
@@ -30,7 +28,6 @@ async function send(
       host: target,
       origin,
       "content-type": "application/json",
-      "x-forwarded-for": crypto.randomUUID() + ", " + address,
     },
     body: JSON.stringify({ id: crypto.randomUUID(), ...fields }),
   });
@@ -110,14 +107,13 @@ test.each([
   expect(rows()).toEqual([]);
 });
 
-test("limits the body and repeated requests", async () => {
+test("limits the body and accepts repeated valid requests", async () => {
   expect(await send({ message: "a".repeat(17000) })).toBe(413);
   const note = { type: "feedback", message: "Hello" };
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     expect(await send(note)).toBe(204);
   }
-  expect(await send(note)).toBe(429);
-  expect(rows()).toHaveLength(4);
+  expect(rows()).toHaveLength(6);
 });
 
 test("backup pauses feedback writes until the marker is removed", async () => {

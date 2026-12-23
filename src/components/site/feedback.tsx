@@ -63,8 +63,6 @@ const labels = {
 
 function failure(status: number) {
   switch (status) {
-    case 429:
-      return "Too many requests. Please try again in 10 minutes.";
     case 404:
       return "This event is no longer available. Please email hello@eventroam.org.";
     case 400:

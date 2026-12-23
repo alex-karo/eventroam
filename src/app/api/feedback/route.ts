@@ -39,29 +39,6 @@ const submission = z.discriminatedUnion("type", [
   }),
 ]);
 
-// Caddy sets the last forwarded address. Never trust a client-supplied prefix.
-const windows = new Map<string, { until: number; count: number }>();
-function limited(site: Site, headers: Headers) {
-  const now = Date.now();
-  const address = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  const key = site + ":" + (address || "local");
-  const current = windows.get(key);
-  if (current && current.until > now) {
-    return ++current.count > 5;
-  }
-  for (const [id, entry] of windows) {
-    if (entry.until > now) {
-      break;
-    }
-    windows.delete(id);
-  }
-  if (windows.size >= 10000) {
-    return true;
-  }
-  windows.set(key, { until: now + 600000, count: 1 });
-  return false;
-}
-
 function save(site: Site, input: z.infer<typeof submission>) {
   const { client, db } = openDatabase(undefined, { fileMustExist: true });
   try {
@@ -116,9 +93,6 @@ export async function POST(request: Request) {
       status: 503,
       headers: { "Retry-After": "60" },
     });
-  }
-  if (limited(site, headers)) {
-    return new Response(null, { status: 429 });
   }
   if (!request.body) {
     return new Response(null, { status: 400 });
