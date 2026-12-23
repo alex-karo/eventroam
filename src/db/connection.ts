@@ -6,7 +6,7 @@ import { readDatabaseEnvironment } from "@/db/env";
 
 export function openDatabase(
   databasePath: string = readDatabaseEnvironment().DATABASE_PATH,
-  { fileMustExist = false } = {},
+  { fileMustExist = false, busyTimeout = 5000 } = {},
 ) {
   if (databasePath.trim().length === 0) {
     throw new Error("DATABASE_PATH must not be empty");
@@ -19,9 +19,9 @@ export function openDatabase(
   const client = new Database(databasePath, { fileMustExist });
 
   try {
+    client.pragma(`busy_timeout = ${busyTimeout}`);
     client.pragma("foreign_keys = ON");
     client.pragma("journal_mode = WAL");
-    client.pragma("busy_timeout = 5000");
 
     if (client.pragma("foreign_keys", { simple: true }) !== 1) {
       throw new Error("SQLite foreign key enforcement is unavailable");

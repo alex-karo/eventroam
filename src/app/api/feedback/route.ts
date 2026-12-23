@@ -40,7 +40,10 @@ const submission = z.discriminatedUnion("type", [
 ]);
 
 function save(site: Site, input: z.infer<typeof submission>) {
-  const { client, db } = openDatabase(undefined, { fileMustExist: true });
+  const { client, db } = openDatabase(undefined, {
+    fileMustExist: true,
+    busyTimeout: 100,
+  });
   try {
     return client
       .transaction(() => {

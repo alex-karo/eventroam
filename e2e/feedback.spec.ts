@@ -47,7 +47,7 @@ test("suggest a conference from the IT menu", async ({ page }) => {
   await dialog.getByLabel("Conference name").fill("Example conference");
   await dialog
     .getByLabel("Official website or announcement")
-    .fill("https://example.org");
+    .fill("HTTPS://example.org");
   await dialog.getByRole("button", { name: "Send suggestion" }).click();
   await expect(dialog.getByRole("heading")).toHaveText("Thank you!");
   await page.keyboard.press("Escape");

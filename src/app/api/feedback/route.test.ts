@@ -147,3 +147,23 @@ test("fails without creating a missing catalog", async () => {
   expect(await send({ type: "feedback", message: "Hello" })).toBe(503);
   expect(existsSync(path)).toBe(false);
 });
+
+test("a busy catalog returns a quick error and accepts a retry", async () => {
+  const { client } = testDatabase();
+  const note = {
+    id: crypto.randomUUID(),
+    type: "feedback",
+    message: "Hello",
+  };
+  client.exec("BEGIN IMMEDIATE");
+  try {
+    const started = performance.now();
+    expect(await send(note)).toBe(503);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(rows()).toEqual([]);
+  } finally {
+    client.exec("ROLLBACK");
+  }
+  expect(await send(note)).toBe(204);
+  expect(rows()).toMatchObject([{ id: note.id }]);
+});

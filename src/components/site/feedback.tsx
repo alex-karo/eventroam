@@ -130,8 +130,6 @@ function FeedbackDialog({
       <input
         name="sourceUrl"
         type="url"
-        pattern="https?://.+"
-        title="Enter a link that starts with https:// or http://"
         placeholder="https://"
         required={suggest}
         maxLength={2048}
