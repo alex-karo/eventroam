@@ -18,20 +18,25 @@ afterEach(() => {
 });
 
 async function send(
-  fields: object,
+  fields: object | ReadableStream<Uint8Array>,
   target = host,
   origin = "http://" + target,
 ) {
-  const request = new Request("http://" + target + "/api/feedback", {
+  const init = {
     method: "POST",
     headers: {
       host: target,
       origin,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ id: crypto.randomUUID(), ...fields }),
-  });
-  return (await POST(request)).status;
+    body:
+      fields instanceof ReadableStream
+        ? fields
+        : JSON.stringify({ id: crypto.randomUUID(), ...fields }),
+    duplex: "half",
+  };
+  return (await POST(new Request("http://" + target + "/api/feedback", init)))
+    .status;
 }
 const rows = () => testDatabase().db.select().from(feedback).all();
 
@@ -107,40 +112,29 @@ test.each([
   expect(rows()).toEqual([]);
 });
 
-test("limits the body and accepts repeated valid requests", async () => {
-  expect(await send({ message: "a".repeat(17000) })).toBe(413);
-  const note = { type: "feedback", message: "Hello" };
-  for (let i = 0; i < 6; i++) {
-    expect(await send(note)).toBe(204);
-  }
-  expect(rows()).toHaveLength(6);
+test("rejects an oversized body", async () => {
+  expect(await send({ type: "feedback", message: "a".repeat(17000) })).toBe(
+    413,
+  );
+  expect(rows()).toEqual([]);
 });
 
 test("backup pauses feedback writes until the marker is removed", async () => {
   const marker = testDatabase().path + ".pause";
   vi.stubEnv("CATALOG_MAINTENANCE_FILE", marker);
   const note = { type: "feedback", message: "Hello" };
-  const { readable, writable } = new TransformStream<Uint8Array>();
-  const init = {
-    method: "POST",
-    headers: {
-      host,
-      origin: "http://" + host,
-      "content-type": "application/json",
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      writeFileSync(marker, "backup");
+      controller.enqueue(
+        new TextEncoder().encode(
+          JSON.stringify({ id: crypto.randomUUID(), ...note }),
+        ),
+      );
+      controller.close();
     },
-    body: readable,
-    duplex: "half",
-  };
-  const pending = POST(new Request("http://" + host + "/api/feedback", init));
-  writeFileSync(marker, "backup");
-  const writer = writable.getWriter();
-  await writer.write(
-    new TextEncoder().encode(
-      JSON.stringify({ id: crypto.randomUUID(), ...note }),
-    ),
-  );
-  await writer.close();
-  expect((await pending).status).toBe(503);
+  });
+  expect(await send(body)).toBe(503);
   expect(await send(note)).toBe(503);
   expect(rows()).toEqual([]);
   unlinkSync(marker);

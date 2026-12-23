@@ -93,19 +93,11 @@ function FeedbackDialog({
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending) {
-      return;
-    }
-    const data = new FormData(event.currentTarget);
     const fields = Object.fromEntries(
-      [...data]
-        .map(([key, value]) => [key, String(value).trim()])
-        .filter(([, value]) => value),
+      [...new FormData(event.currentTarget)].filter(
+        ([, value]) => typeof value === "string" && value.trim(),
+      ),
     );
-    if (suggest ? !fields.eventName : !fields.message) {
-      setError(suggest ? "Enter the event name." : "Enter a message.");
-      return;
-    }
     setError("");
     setState("sending");
     try {
