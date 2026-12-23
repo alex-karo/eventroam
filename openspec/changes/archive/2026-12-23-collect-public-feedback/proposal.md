@@ -21,7 +21,7 @@ Add forms to the project site and both catalogs. The owner reviews messages in C
 - A report identifies the displayed Event and any selected Edition.
 - Keyboard and mobile users can close the form and return to the page.
 - A failed save keeps the draft. A retry of the same submission creates one row.
-- Invalid, cross-site, oversized and excessive requests cannot add messages. A report cannot change published facts.
+- Invalid, cross-site and oversized requests or requests with a filled bot field cannot add messages. A report cannot change published facts.
 
 ## Impact
 

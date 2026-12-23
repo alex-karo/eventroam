@@ -119,8 +119,28 @@ test("limits the body and accepts repeated valid requests", async () => {
 test("backup pauses feedback writes until the marker is removed", async () => {
   const marker = testDatabase().path + ".pause";
   vi.stubEnv("CATALOG_MAINTENANCE_FILE", marker);
-  writeFileSync(marker, "backup");
   const note = { type: "feedback", message: "Hello" };
+  const { readable, writable } = new TransformStream<Uint8Array>();
+  const init = {
+    method: "POST",
+    headers: {
+      host,
+      origin: "http://" + host,
+      "content-type": "application/json",
+    },
+    body: readable,
+    duplex: "half",
+  };
+  const pending = POST(new Request("http://" + host + "/api/feedback", init));
+  writeFileSync(marker, "backup");
+  const writer = writable.getWriter();
+  await writer.write(
+    new TextEncoder().encode(
+      JSON.stringify({ id: crypto.randomUUID(), ...note }),
+    ),
+  );
+  await writer.close();
+  expect((await pending).status).toBe(503);
   expect(await send(note)).toBe(503);
   expect(rows()).toEqual([]);
   unlinkSync(marker);

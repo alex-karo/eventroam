@@ -87,13 +87,6 @@ export async function POST(request: Request) {
   if (headers.get("content-type")?.split(";")[0] !== "application/json") {
     return new Response(null, { status: 415 });
   }
-  const pauseFile = process.env.CATALOG_MAINTENANCE_FILE;
-  if (pauseFile && existsSync(pauseFile)) {
-    return new Response(null, {
-      status: 503,
-      headers: { "Retry-After": "60" },
-    });
-  }
   if (!request.body) {
     return new Response(null, { status: 400 });
   }
@@ -115,6 +108,13 @@ export async function POST(request: Request) {
   const parsed = submission.safeParse(body);
   if (!parsed.success || (site === "apex" && parsed.data.type !== "feedback")) {
     return new Response(null, { status: 400 });
+  }
+  const pauseFile = process.env.CATALOG_MAINTENANCE_FILE;
+  if (pauseFile && existsSync(pauseFile)) {
+    return new Response(null, {
+      status: 503,
+      headers: { "Retry-After": "60" },
+    });
   }
   try {
     return new Response(null, { status: save(site, parsed.data) });

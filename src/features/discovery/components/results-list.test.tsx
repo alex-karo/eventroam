@@ -21,6 +21,7 @@ test("the full row selects the event for preview", () => {
   });
   const onSelect = vi.fn();
   const props = {
+    scope: "festivals" as const,
     results: [edition],
     now,
     topics: [],
@@ -60,6 +61,7 @@ test.each([
   });
   const view = render(
     <ResultsList
+      scope="festivals"
       results={[edition]}
       now={now}
       topics={[]}
@@ -81,6 +83,7 @@ test("an event without coordinates can be selected without a map claim", () => {
   });
   const view = render(
     <ResultsList
+      scope="festivals"
       results={[edition]}
       now={now}
       topics={[]}
@@ -102,6 +105,7 @@ test("festival badges use genres in place of Music and count hidden categories",
   });
   const view = render(
     <ResultsList
+      scope="festivals"
       results={[
         edition,
         { ...edition, id: "music-only", genres: [] },
@@ -150,6 +154,7 @@ test("conference badges show topics without technologies or empty badges", () =>
   });
   const view = render(
     <ResultsList
+      scope="it"
       results={[edition, { ...edition, id: "uncategorized", topics: [] }]}
       now={now}
       topics={[{ slug: "testing-qa", name: "Testing & QA" }]}

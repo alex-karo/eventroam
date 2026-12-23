@@ -50,8 +50,7 @@ export function SiteMenu({
       onKeyDown={(event) => {
         if (open && event.key === "Escape") {
           event.preventDefault();
-          setOpen(false);
-          toggle.current?.focus();
+          closeMenu();
         }
       }}
     >

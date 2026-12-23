@@ -75,6 +75,7 @@ export function EditionDetailsPage({
   const { apex } = siteOrigins();
   const offer = selectTicketOffer(edition, { current, scope });
   const description = event.description?.trim();
+  const title = edition.name ?? `${event.name} ${edition.year}`;
   const pastEditions = pastEditionLinks(event.editions, edition, now);
   return (
     <>
@@ -89,12 +90,12 @@ export function EditionDetailsPage({
       <main className={`catalog ${styles.details} ${styles.edition}`}>
         <DetailActions
           scope={scope}
-          name={edition.name ?? `${event.name} ${edition.year}`}
+          name={title}
           path={editionPath(event.slug, edition.key)}
         />
         <header className={`edition-opening ${styles.columns}`}>
           <div className={styles.headline}>
-            <h1>{edition.name ?? `${event.name} ${edition.year}`}</h1>
+            <h1>{title}</h1>
           </div>
           <div className="edition-facts">
             <Status edition={edition} now={now} />
