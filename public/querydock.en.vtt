@@ -1,0 +1,47 @@
+WEBVTT
+
+00:00:00.410 --> 00:00:03.200
+How does a conference
+get into Eventroam?
+
+00:00:04.100 --> 00:00:07.500
+It starts with the HTML
+on the conference website.
+
+00:00:08.100 --> 00:00:12.100
+Markdown keeps the text and links
+without the page layout.
+
+00:00:12.750 --> 00:00:16.300
+Direct quotes show
+where each detail comes from.
+
+00:00:17.000 --> 00:00:21.000
+For QueryDock, that includes
+the date and the event format.
+
+00:00:21.550 --> 00:00:23.700
+Four agents work in parallel.
+
+00:00:23.800 --> 00:00:26.200
+They find the venue,
+identify the topic,
+
+00:00:26.250 --> 00:00:28.700
+and extract ticket prices and links.
+
+00:00:28.900 --> 00:00:31.800
+Each value is checked
+against the original text.
+
+00:00:31.950 --> 00:00:36.200
+For example, a full pass
+costs 240 euros.
+
+00:00:36.870 --> 00:00:40.500
+Once the checks pass,
+the details go into the catalog.
+
+00:00:41.100 --> 00:00:44.300
+QueryDock now appears
+on the map in Porto.

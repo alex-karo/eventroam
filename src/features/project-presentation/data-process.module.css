@@ -1,6 +1,108 @@
+.player {
+  container-type: inline-size;
+}
+
+.player video,
+.cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+  background: var(--ink);
+}
+
+.cover {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding-left: 6%;
+  text-align: left;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--muted);
+  font-size: clamp(13px, 3.2cqw, 21px);
+  cursor: pointer;
+}
+
+.cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #12121f url("/querydock-cover.webp") center / cover;
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.title {
+  color: var(--ink);
+  margin-bottom: 1.6cqw;
+  font-size: 6.6cqw;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.watch {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4cqw;
+  margin-top: 5cqw;
+  padding: 1.6cqw 2.8cqw;
+  border-radius: var(--radius);
+  border: 1px solid currentColor;
+  color: var(--accent);
+  font-size: clamp(13px, 3cqw, 17px);
+  font-weight: 600;
+}
+
+.watch span {
+  padding-left: 1.8cqw;
+  border-left: 1px solid currentColor;
+  font: 400 0.88em/1.2 var(--font-mono);
+}
+
+.cover:is(:hover, :focus-visible) .watch {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+
+@container (max-width: 325px) {
+  .cover::before {
+    background-size: 80%;
+    background-repeat: no-repeat;
+    background-position: right center;
+  }
+
+  .cover {
+    font-size: 12px;
+  }
+
+  .watch {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+}
+
+@container (max-width: 250px) {
+  .cover::before {
+    background-size: 68%;
+  }
+
+  .watch svg {
+    width: 12px;
+  }
+}
+
 .figure {
   --story-time: 3600ms;
-  margin: 0 0 40px;
+  grid-column: 1 / -1;
+  margin: 0;
   padding: clamp(16px, 3vw, 32px);
   border: 1px solid var(--line);
   border-radius: var(--panel-radius);
@@ -10,13 +112,13 @@
 
 .header {
   display: flex;
-  flex-wrap: wrap;
+  min-height: 44px;
   align-items: center;
   justify-content: space-between;
   gap: 6px 20px;
 }
 
-.header h2 {
+.figure .header h2 {
   font-size: clamp(23px, 3vw, 34px);
 }
 
@@ -76,6 +178,8 @@
   color: var(--accent);
 }
 
+.cover:focus-visible,
+.player video:focus-visible,
 .figure button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -158,21 +262,22 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .choice[aria-current="step"] {
-    animation: read-step var(--story-time) linear;
+  .figure[data-ready][data-playback="playing"] {
+    --story-state: running;
   }
 
-  .choice[aria-current="step"] + .connector .signal {
-    animation: send var(--story-time) linear;
-  }
+  .figure:not([data-playback="video"]) {
+    .choice[aria-current="step"] {
+      animation: read-step var(--story-time) linear var(--story-state, paused);
+    }
 
-  .choice[aria-current="step"] + .connector .agent {
-    animation: receive var(--story-time) linear;
-  }
+    .choice[aria-current="step"] + .connector .signal {
+      animation: send var(--story-time) linear var(--story-state, paused);
+    }
 
-  .figure:is(:not([data-ready]), [data-paused="true"]) .step > .choice,
-  .figure:is(:not([data-ready]), [data-paused="true"]) .connector > * {
-    animation-play-state: paused;
+    .choice[aria-current="step"] + .connector .agent {
+      animation: receive var(--story-time) linear var(--story-state, paused);
+    }
   }
 }
 
@@ -232,10 +337,6 @@
 }
 
 @media (max-width: 740px) {
-  .figure {
-    margin-bottom: 24px;
-  }
-
   .flow {
     --picture-width: min(13.5vw, 92px);
     --agent-size: clamp(17px, 4vw, 25px);
@@ -255,5 +356,15 @@
     min-height: 4.7em;
     gap: 9px;
     font-size: 15px;
+  }
+}
+
+@media (max-width: 360px) {
+  .figure {
+    padding: 12px;
+  }
+
+  .choice {
+    font-size: 12px;
   }
 }

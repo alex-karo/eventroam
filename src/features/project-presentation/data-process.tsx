@@ -1,24 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./data-process.module.css";
 
 const steps = [
   {
     title: "Websites",
-    caption: "Organizers and venues post updates on their websites.",
+    start: 0,
+    caption: "Organizers publish dates, venues, and ticket prices.",
   },
   {
     title: "Quotes",
-    caption: "A quote records exactly what changed.",
+    start: 12.65,
+    caption: "Agents save a quote for each event detail.",
   },
   {
     title: "Edits",
-    caption: "An agent checks the proposed edit against the quote.",
+    start: 16.95,
+    caption: "Agents check each proposed edit against its source.",
   },
   {
     title: "Catalog",
-    caption: "The updated details appear in the event listing.",
+    start: 36.6,
+    caption: "Approved changes appear in the event listing.",
   },
 ];
 
@@ -101,70 +105,144 @@ function startStory(figure: HTMLElement | null) {
 
 export function DataProcess() {
   const [current, setCurrent] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [playback, setPlayback] = useState<"playing" | "paused" | "video">(
+    "playing",
+  );
+  const watching = playback === "video";
+  const paused = playback === "paused";
+  const video = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    video.current?.focus({ preventScroll: true });
+  }, [watching]);
 
   return (
-    <figure ref={startStory} className={styles.figure} data-paused={paused}>
-      <figcaption className={styles.header}>
-        <h2>From websites to catalog updates</h2>
-        <button
-          type="button"
-          className={styles.playback}
-          aria-label={paused ? "Play story" : "Pause story"}
-          onClick={() => setPaused((value) => !value)}
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
+    <>
+      <div className={styles.player}>
+        {watching ? (
+          <video
+            ref={video}
+            src="/querydock.mp4"
+            aria-label="How QueryDock, a fictional conference, gets into the Eventroam catalog"
+            width="1920"
+            height="1080"
+            autoPlay
+            controls
+            playsInline
+            onTimeUpdate={(event) => {
+              const time = event.currentTarget.currentTime;
+              setCurrent(steps.findLastIndex((step) => time >= step.start));
+            }}
           >
-            <path
-              d={paused ? "M7 4v16l13-8Z" : "M6 4h4v16H6z M14 4h4v16h-4z"}
+            <track
+              kind="captions"
+              src="/querydock.en.vtt"
+              srcLang="en"
+              label="English"
             />
-          </svg>
-        </button>
-      </figcaption>
-      <ol className={styles.flow} role="list">
-        {steps.map((step, index) => (
-          <li key={step.title} className={styles.step}>
+          </video>
+        ) : (
+          <button
+            type="button"
+            className={styles.cover}
+            onClick={() => {
+              setCurrent(0);
+              setPlayback("video");
+            }}
+          >
+            <span className={styles.title}>
+              From website
+              <br />
+              to catalog
+            </span>
+            <span>A conference example</span>
+            <span className={styles.watch}>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M5 3v18l16-9Z" />
+              </svg>
+              Watch video <span>0:45</span>
+            </span>
+          </button>
+        )}
+      </div>
+      <figure
+        ref={startStory}
+        className={styles.figure}
+        data-playback={playback}
+      >
+        <figcaption className={styles.header}>
+          <h2>How it works</h2>
+          {!watching && (
             <button
               type="button"
-              className={styles.choice}
-              aria-current={index === current ? "step" : undefined}
-              aria-controls="process-caption"
-              onClick={() => {
-                setCurrent(index);
-                setPaused(true);
-              }}
-              onAnimationEnd={(event) => {
-                if (
-                  event.target === event.currentTarget &&
-                  !paused &&
-                  index === current
-                ) {
-                  setCurrent((index + 1) % steps.length);
-                }
-              }}
+              className={styles.playback}
+              aria-label={paused ? "Play story" : "Pause story"}
+              onClick={() => setPlayback(paused ? "playing" : "paused")}
             >
-              <StepPicture index={index} />
-              <span>{step.title}</span>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d={paused ? "M7 4v16l13-8Z" : "M6 4h4v16H6z M14 4h4v16h-4z"}
+                />
+              </svg>
             </button>
-            {index < steps.length - 1 && <Agent />}
-          </li>
-        ))}
-      </ol>
-      <p
-        className={styles.caption}
-        id="process-caption"
-        aria-live={paused ? "polite" : "off"}
-      >
-        <span className={styles.count} aria-hidden="true">
-          {current + 1} / {steps.length}
-        </span>
-        {steps[current].caption}
-      </p>
-    </figure>
+          )}
+        </figcaption>
+        <ol className={styles.flow} role="list">
+          {steps.map((step, index) => (
+            <li key={step.title} className={styles.step}>
+              <button
+                type="button"
+                className={styles.choice}
+                aria-current={index === current ? "step" : undefined}
+                aria-controls="process-caption"
+                onClick={() => {
+                  setCurrent(index);
+                  if (video.current) {
+                    video.current.currentTime = step.start;
+                  } else {
+                    setPlayback("paused");
+                  }
+                }}
+                onAnimationEnd={(event) => {
+                  if (
+                    event.target === event.currentTarget &&
+                    playback === "playing" &&
+                    index === current
+                  ) {
+                    setCurrent((index + 1) % steps.length);
+                  }
+                }}
+              >
+                <StepPicture index={index} />
+                <span>{step.title}</span>
+              </button>
+              {index < steps.length - 1 && <Agent />}
+            </li>
+          ))}
+        </ol>
+        <p
+          className={styles.caption}
+          id="process-caption"
+          aria-live={paused ? "polite" : "off"}
+        >
+          <span className={styles.count} aria-hidden="true">
+            {current + 1} / {steps.length}
+          </span>
+          {steps[current].caption}
+        </p>
+      </figure>
+    </>
   );
 }
