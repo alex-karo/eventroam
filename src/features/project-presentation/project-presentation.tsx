@@ -116,21 +116,19 @@ export function ProjectPresentation({
 }: Readonly<Props & { itHref: string }>) {
   return (
     <PresentationLayout>
-      <section className={styles.introduction} aria-labelledby="home-title">
-        <div className={styles.introCopy}>
+      <section className={styles.homeIntro} aria-labelledby="home-title">
+        <div>
           <h1 id="home-title">
             Structured data <span>for your product.</span>
           </h1>
-          <div>
-            <p className={styles.lead}>
-              Get up-to-date public data or a custom system to collect it.
-            </p>
-            <EmailLink placement="hero">Email us</EmailLink>
-          </div>
+          <p className={styles.lead}>
+            Get event data from official websites or a custom pipeline that
+            checks your sources.
+          </p>
+          <EmailLink placement="hero">Email us</EmailLink>
         </div>
+        <DataProcess />
       </section>
-
-      <DataProcess />
 
       <div className={styles.services}>
         <section className={styles.service}>
@@ -166,14 +164,6 @@ export function ProjectPresentation({
           <h2 id="example-title">Explore our catalogs</h2>
           <div className={styles.catalogs}>
             <div>
-              <h3>Festivals</h3>
-              <p>
-                Find festivals by date, place, and music genre. Check venues and
-                ticket details.
-              </p>
-              <CatalogLink href={festivalsHref}>Browse festivals</CatalogLink>
-            </div>
-            <div>
               <h3>IT conferences</h3>
               <p>
                 Find conferences by topic and technology. Check dates, venues,
@@ -183,18 +173,26 @@ export function ProjectPresentation({
                 Browse IT conferences
               </CatalogLink>
             </div>
+            <div>
+              <h3>Festivals</h3>
+              <p>
+                Find festivals by date, place, and music genre. Check venues and
+                ticket details.
+              </p>
+              <CatalogLink href={festivalsHref}>Browse festivals</CatalogLink>
+            </div>
           </div>
         </div>
         <figure className={styles.preview}>
           <div
             className={styles.previewScroll}
             role="region"
-            aria-label="Festival catalog preview"
+            aria-label="IT conference catalog preview"
             tabIndex={0}
           >
             <Image
-              src="/festival-catalog-globe.jpg"
-              alt="Festival listings in Finland and Brazil beside a globe with festival locations."
+              src="/it-conference-catalog.webp"
+              alt="IT conferences in Portugal and Spain with dates, topic filters, and a map of event locations."
               width={1280}
               height={720}
               sizes="(max-width: 740px) 640px, (max-width: 1200px) 62vw, 700px"
