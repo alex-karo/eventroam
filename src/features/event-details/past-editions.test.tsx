@@ -64,6 +64,10 @@ test("The archive expands a year and links to the full edition history", () => {
   expect(archive.queryByRole("list")).toBeNull();
 
   const repeatedYear = archive.getByRole("button", { name: "2024" });
+  expect(repeatedYear.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+  expect(
+    archive.getByRole("link", { name: "2025" }).querySelector("svg"),
+  ).toBeNull();
   fireEvent.click(repeatedYear);
   expect(repeatedYear.getAttribute("aria-expanded")).toBe("true");
   const yearList = within(archive.getByRole("list"));

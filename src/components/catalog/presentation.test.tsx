@@ -875,12 +875,12 @@ test("the preview shows the eighth classification as a full label", () => {
 });
 
 test.each([
-  ["announced", "2028-04-01", "Past edition"],
-  ["postponed", "2026-10-01", "Postponed"],
-  ["cancelled", "2026-10-01", "Cancelled"],
+  ["announced", "2028-04-01", "Past edition", 0],
+  ["postponed", "2026-10-01", "Postponed", 1],
+  ["cancelled", "2026-10-01", "Cancelled", 1],
 ] as const)(
   "inline preview shows relevant status for %s on %s",
-  (status, today, expected) => {
+  (status, today, expected, iconCount) => {
     const edition = { ...event().editions[0], status };
     const $ = load(
       renderToStaticMarkup(
@@ -896,6 +896,7 @@ test.each([
     );
 
     expect($(".edition-state").text()).toBe(expected);
+    expect($('.edition-state svg[aria-hidden="true"]')).toHaveLength(iconCount);
   },
 );
 

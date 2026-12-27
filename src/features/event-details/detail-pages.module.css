@@ -138,8 +138,10 @@
   color: var(--error);
   font-weight: 600;
 }
-:where(.edition) :global(.edition-facts) :global(.fact-icon) {
+:where(.edition) :global(.edition-facts) :global(.fact) :global(.fact-icon) {
   color: var(--accent);
+  width: 18px;
+  height: 18px;
 }
 :where(.edition) :global(.edition-key-facts) {
   display: grid;
@@ -173,10 +175,6 @@
   margin-top: 0.625rem;
   color: var(--muted);
   font-size: 0.875rem;
-}
-:where(.edition) :global(.edition-facts) :global(.fact-icon) {
-  width: 18px;
-  height: 18px;
 }
 :where(.edition) :global(.edition-facts) :global(.fact-tags) {
   gap: 2px 6px;

@@ -119,6 +119,16 @@ a:hover {
   flex: none;
   margin-top: 0.15em;
 }
+.edition-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.edition-state > .fact-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
 .fact-tags {
   display: flex;
   flex-wrap: wrap;
