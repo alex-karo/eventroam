@@ -243,6 +243,9 @@ importers:
       hono:
         specifier: 4.13.27
         version: 4.13.27
+      lucide-react:
+        specifier: 1.96.0
+        version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
       mapbox-gl:
         specifier: 3.37.1
         version: 3.37.1
@@ -4844,6 +4847,15 @@ packages:
 
   lru-memoizer@3.0.0:
     resolution: {integrity: sha512-m83w/cYXLdUIboKSPxzPAGfYnk+vqeDYXuoSrQRw1q+yVEd8IXhvMufN8Q5TIPe7e2jyX4SRNrDJI2Skw1yznQ==}
+
+  lucide-react@1.96.0:
+    resolution: {integrity: sha512-ctA7nWIg+xWPGZZDZbvoQuwelmaE0jFLu4NDujKRCLvIH49gV7K/IC0ed+B45YeKo3Gxkd7cEnbups/9k07hhw==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
@@ -11221,6 +11233,12 @@ snapshots:
     dependencies:
       lodash.clonedeep: 4.5.0
       lru-cache: 11.6.0
+
+  lucide-react@1.96.0(@types/react@19.3.4)(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.4
 
   lz-string@1.5.0: {}
 

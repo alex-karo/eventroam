@@ -57,7 +57,9 @@ test("Two links need no overflow button", () => {
     "Website",
   );
   const info = view.getByRole("link", { name: "Visitor information" });
-  expect(info.querySelector('path[d="M12 11v6M12 7h.01"]')).not.toBeNull();
+  expect(info.getAttribute("href")).toBe("https://example.org/info");
+  expect(info.textContent).toBe("");
+  expect(info.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   expect(view.queryByRole("button")).toBeNull();
   expect(view.container.querySelector("[popover]")).toBeNull();
 });

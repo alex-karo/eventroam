@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { Icon } from "@/components/catalog/icons";
 import styles from "./past-editions.module.css";
 
 type PastEdition = {
@@ -68,6 +69,7 @@ export function PastEditions({
                 }
               >
                 {year}
+                <Icon name="chevron-down" />
               </button>
             );
           })}

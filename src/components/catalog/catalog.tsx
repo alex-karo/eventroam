@@ -129,6 +129,11 @@ export function TalkLanguages({
   );
 }
 
+const statusIcons: Partial<Record<PublicEdition["status"], string>> = {
+  cancelled: "circle-x",
+  postponed: "calendar-clock",
+};
+
 export function Status({
   edition,
   now,
@@ -144,9 +149,13 @@ export function Status({
   const schedule = hideSchedule ? null : scheduleStatusLabels[edition.status];
   const past = isPastEdition(edition, now) ? "Past edition" : null;
   const label = [schedule, past].filter(Boolean).join(" · ");
+  const icon = statusIcons[edition.status];
 
   return label ? (
-    <p className={`edition-state state-${edition.status}`}>{label}</p>
+    <p className={`edition-state state-${edition.status}`}>
+      {icon && <Icon name={icon} />}
+      <span>{label}</span>
+    </p>
   ) : null;
 }
 export function TicketPrice({

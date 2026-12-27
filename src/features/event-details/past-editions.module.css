@@ -26,6 +26,7 @@
   text-underline-offset: 3px;
 }
 .row button {
+  gap: 0.25rem;
   border: 0;
   padding: 0;
   background: none;
@@ -41,6 +42,14 @@
 }
 .row button[aria-expanded="true"] {
   text-decoration-thickness: 2px;
+}
+.row button :global(.fact-icon) {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+.row button[aria-expanded="true"] :global(.fact-icon) {
+  transform: rotate(180deg);
 }
 .list {
   list-style: none;
