@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { resolvePublicPath } from "@/catalog/read/public-catalog";
 import { openDatabase } from "@/db/connection";
@@ -6,7 +6,6 @@ import { feedback } from "@/db/schema";
 import { siteForHost, siteOrigins, type Site } from "@/site/site";
 
 const common = {
-  id: z.uuidv4(),
   email: z.string().trim().max(254).pipe(z.email()).optional(),
   website: z.literal("").optional(),
 };
@@ -56,7 +55,7 @@ function save(site: Site, input: z.infer<typeof submission>) {
         }
         db.insert(feedback)
           .values({
-            id: input.id,
+            id: randomUUID(),
             createdAt: new Date().toISOString(),
             site,
             type: input.type,
@@ -70,7 +69,6 @@ function save(site: Site, input: z.infer<typeof submission>) {
             eventId: detail?.event.id,
             editionId: detail?.edition?.id,
           })
-          .onConflictDoNothing({ target: feedback.id })
           .run();
         return 204;
       })
@@ -111,13 +109,6 @@ export async function POST(request: Request) {
   const parsed = submission.safeParse(body);
   if (!parsed.success || (site === "apex" && parsed.data.type !== "feedback")) {
     return new Response(null, { status: 400 });
-  }
-  const pauseFile = process.env.CATALOG_MAINTENANCE_FILE;
-  if (pauseFile && existsSync(pauseFile)) {
-    return new Response(null, {
-      status: 503,
-      headers: { "Retry-After": "60" },
-    });
   }
   try {
     return new Response(null, { status: save(site, parsed.data) });

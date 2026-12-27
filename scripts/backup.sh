@@ -36,7 +36,9 @@ volume=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Na
 
 job() {
   local inputs=/dev/null args=(run --rm --no-deps -T --name "$job_container")
-  if [[ $1 == restic ]]; then inputs=$env_file; fi
+  if [[ $1 == restic || $1 == restic-upload ]]; then
+    inputs=$env_file
+  fi
   if (( ${#restore_mount[@]} )); then args+=("${restore_mount[@]}"); fi
   EVENTROAM_BACKUP_IMAGE=$image docker compose --env-file "$inputs" -f "$compose_file" -p eventroam-backup \
     "${args[@]}" "$@"
@@ -112,14 +114,13 @@ if [[ $(docker inspect -f '{{.State.Running}}' "$studio") == true ]]; then
   docker exec "$studio" node commands/backup.mjs drain
 fi
 if (( ${#running[@]} )); then application stop -t 120 "${running[@]}" >/dev/null; fi
-job database prepare
-# The prepared catalog file is stable. Read-only website requests can resume.
+job database prepare --copy-catalog
 if (( ${#running[@]} )); then
   for service in "${running[@]}"; do
     if [[ $service == web ]]; then application start --wait --wait-timeout 120 web >/dev/null; fi
   done
 fi
-job restic backup --host eventroam --tag eventroam --tag "image=$image" --compression auto \
+job restic-upload backup --host eventroam --tag eventroam --tag "image=$image" --compression auto \
   /data/eventroam.sqlite /data/mastra-workflows.sqlite /data/mastra-chat.sqlite \
   /data/mastra-evals.sqlite /data/mastra-observability.duckdb /data/ingestion-sources
 job database prune

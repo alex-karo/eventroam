@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync, unlinkSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { feedback } from "@/db/schema";
 import { testDatabase } from "@/test/database";
@@ -8,7 +8,6 @@ import { POST } from "./route";
 const host = "festivals.localhost:3000";
 beforeEach(() => {
   vi.stubEnv("DATABASE_PATH", testDatabase().path);
-  vi.stubEnv("CATALOG_MAINTENANCE_FILE", undefined);
   for (const site of ["APEX", "IT", "FESTIVALS"]) {
     vi.stubEnv("PUBLIC_" + site + "_ORIGIN", undefined);
   }
@@ -18,38 +17,25 @@ afterEach(() => {
 });
 
 async function send(
-  fields: object | ReadableStream<Uint8Array>,
+  fields: object,
   target = host,
   origin = "http://" + target,
 ) {
-  const init = {
+  const request = new Request("http://" + target + "/api/feedback", {
     method: "POST",
-    headers: {
-      host: target,
-      origin,
-      "content-type": "application/json",
-    },
-    body:
-      fields instanceof ReadableStream
-        ? fields
-        : JSON.stringify({ id: crypto.randomUUID(), ...fields }),
-    duplex: "half",
-  };
-  return (await POST(new Request("http://" + target + "/api/feedback", init)))
-    .status;
+    headers: { host: target, origin, "content-type": "application/json" },
+    body: JSON.stringify(fields),
+  });
+  return (await POST(request)).status;
 }
 const rows = () => testDatabase().db.select().from(feedback).all();
 
-test("stores the three types once and resolves public identities", async () => {
+test("stores repeated submissions and resolves public identities", async () => {
   const {
     event,
     editions: [edition],
   } = testFixtures().publishedEvent();
-  const note = {
-    id: crypto.randomUUID(),
-    type: "feedback",
-    message: " Hello ",
-  };
+  const note = { type: "feedback", message: " Hello " };
   expect(await send(note, "localhost:3000")).toBe(204);
   expect(await send(note, "localhost:3000")).toBe(204);
   expect(
@@ -73,6 +59,7 @@ test("stores the three types once and resolves public identities", async () => {
     }),
   ).toBe(204);
   expect(rows()).toMatchObject([
+    { site: "apex", message: "Hello", email: null, status: "new" },
     { site: "apex", message: "Hello", email: null, status: "new" },
     {
       site: "it",
@@ -119,27 +106,6 @@ test("rejects an oversized body", async () => {
   expect(rows()).toEqual([]);
 });
 
-test("backup pauses feedback writes until the marker is removed", async () => {
-  const marker = testDatabase().path + ".pause";
-  vi.stubEnv("CATALOG_MAINTENANCE_FILE", marker);
-  const note = { type: "feedback", message: "Hello" };
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      writeFileSync(marker, "backup");
-      controller.enqueue(
-        new TextEncoder().encode(
-          JSON.stringify({ id: crypto.randomUUID(), ...note }),
-        ),
-      );
-      controller.close();
-    },
-  });
-  expect(await send(body)).toBe(503);
-  expect(rows()).toEqual([]);
-  unlinkSync(marker);
-  expect(await send(note)).toBe(204);
-});
-
 test("fails without creating a missing catalog", async () => {
   const path = testDatabase().path + ".missing";
   vi.stubEnv("DATABASE_PATH", path);
@@ -149,11 +115,7 @@ test("fails without creating a missing catalog", async () => {
 
 test("a busy catalog returns a quick error and accepts a retry", async () => {
   const { client } = testDatabase();
-  const note = {
-    id: crypto.randomUUID(),
-    type: "feedback",
-    message: "Hello",
-  };
+  const note = { type: "feedback", message: "Hello" };
   client.exec("BEGIN IMMEDIATE");
   try {
     const started = performance.now();
@@ -164,5 +126,5 @@ test("a busy catalog returns a quick error and accepts a retry", async () => {
     client.exec("ROLLBACK");
   }
   expect(await send(note)).toBe(204);
-  expect(rows()).toMatchObject([{ id: note.id }]);
+  expect(rows()).toMatchObject([note]);
 });

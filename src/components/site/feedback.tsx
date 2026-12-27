@@ -83,7 +83,6 @@ function FeedbackDialog({
   const heading = useId();
   const [state, setState] = useState<"draft" | "sending" | "sent">("draft");
   const [error, setError] = useState("");
-  const draftId = useRef<string | null>(null);
   const suggest = action.type === "suggestion";
   const sending = state === "sending";
 
@@ -101,14 +100,12 @@ function FeedbackDialog({
     setError("");
     setState("sending");
     try {
-      draftId.current ??= crypto.randomUUID();
       const response = await fetch("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...fields,
           type: action.type,
-          id: draftId.current,
           path: action.type === "correction" ? action.path : undefined,
         }),
         signal: AbortSignal.timeout(15000),
@@ -169,13 +166,7 @@ function FeedbackDialog({
           </button>
         </div>
       ) : (
-        <form
-          onSubmit={submit}
-          onInput={() => {
-            draftId.current = null;
-            setError("");
-          }}
-        >
+        <form onSubmit={submit} onInput={() => setError("")}>
           <fieldset disabled={sending} className={styles.content}>
             <h2 id={heading}>{title(action)}</h2>
             {action.type === "correction" && (

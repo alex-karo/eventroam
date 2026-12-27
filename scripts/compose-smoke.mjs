@@ -51,6 +51,25 @@ const execStudio = (code) =>
     ["exec", "-T", "studio", "node", "--input-type=module", "-e", code],
     true,
   );
+const sendFeedback = (message) =>
+  command(
+    [
+      "exec",
+      "-T",
+      "web",
+      "node",
+      "--input-type=module",
+      "-e",
+      `const origin = "http://localhost:3000";
+      const response = await fetch(origin + "/api/feedback", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({ type: "feedback", message: ${JSON.stringify(message)} }),
+      });
+      if (response.status !== 204) throw new Error("Feedback failed: " + response.status);`,
+    ],
+    true,
+  );
 
 try {
   console.log(`Compose smoke project: ${project}`);
@@ -118,7 +137,7 @@ try {
 services:
   database:
     volumes: [restore:/restore]
-  restic:
+  restic: &local-restic
     network_mode: none
     volumes: [restore:/restore]
     environment:
@@ -126,6 +145,7 @@ services:
       AWS_DEFAULT_REGION: test
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
+  restic-upload: *local-restic
 volumes:
   data:
     name: ${project}_data
@@ -163,9 +183,11 @@ volumes:
   execStudio(
     `const response = await fetch("${endpoint}/create-run", {method:"POST", headers:{"content-type":"application/json"}, body:"{}"}); if (response.status !== 503) throw new Error("Backup did not block new work");`,
   );
+  sendFeedback("Before the catalog copy");
   command(["stop", "web", "studio"]);
-  database("prepare");
+  database("prepare", "--copy-catalog");
   command(["start", "--wait", "--wait-timeout", "60", "web"]);
+  sendFeedback("After the catalog copy");
   if (
     docker(
       ["inspect", "-f", "{{.State.Running}}", studioContainer],
@@ -175,14 +197,19 @@ volumes:
     throw new Error("Starting the website also started Studio");
   }
   restic("init");
-  restic(
+  backup("restic-upload", [
     "backup",
     "--compression",
     "auto",
     "--tag",
     `image=${studioImage}`,
-    "/data",
-  );
+    "/data/eventroam.sqlite",
+    "/data/mastra-workflows.sqlite",
+    "/data/mastra-chat.sqlite",
+    "/data/mastra-evals.sqlite",
+    "/data/mastra-observability.duckdb",
+    "/data/ingestion-sources",
+  ]);
   database("prune");
   restic("restore", "latest", "--target", "/restore", "--verify");
   restic("check");
@@ -195,6 +222,7 @@ volumes:
         import assert from "node:assert/strict";
         import {existsSync, readFileSync, writeFileSync} from "node:fs";
         import {spawnSync} from "node:child_process";
+        import Database from "better-sqlite3";
         const restored = "/restore/data/mastra-chat.sqlite";
         const original = readFileSync(restored);
         assert.equal(existsSync("/data/ingestion-sources/smoke"), false, "Old source files or empty folders remain");
@@ -205,6 +233,17 @@ volumes:
         writeFileSync(restored, original);
         const result = verify();
         assert.equal(result.status, 0, result.stderr);
+        for (const [file, messages] of [
+          ["/restore/data/eventroam.sqlite", ["Before the catalog copy"]],
+          ["/data/eventroam.sqlite", ["After the catalog copy", "Before the catalog copy"]],
+        ]) {
+          const catalog = new Database(file, {readonly: true, fileMustExist: true});
+          try {
+            assert.deepEqual(catalog.prepare("SELECT message FROM feedback ORDER BY message").pluck().all(), messages);
+          } finally {
+            catalog.close();
+          }
+        }
         assert.equal(readFileSync("/restore/data/ingestion-sources/smoke/sources/s1.md", "utf8"), "saved page");
         assert.equal(readFileSync("/restore/data/ingestion-sources/smoke/sources/s1.evidence.json", "utf8"), "{}");
       `,
@@ -213,6 +252,9 @@ volumes:
   );
   database("resume");
   command(["up", "-d", "--wait", "--wait-timeout", "60", "web", "studio"]);
+  execStudio(
+    'import {existsSync} from "node:fs"; if (existsSync("/data/.eventroam-backup.sqlite")) throw new Error("Temporary catalog copy remains");',
+  );
   console.log(
     "Compose smoke passed: health, saved history, backup drain, preparation, and restore verification.",
   );

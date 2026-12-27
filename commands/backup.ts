@@ -1,4 +1,5 @@
 import {
+  copyFileSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -34,6 +35,7 @@ async function waitForStudio(pauseFile: string) {
 async function main([command, ...args]: string[]) {
   const root = "/data";
   const pauseFile = join(root, ".eventroam-maintenance");
+  const catalogCopy = join(root, ".eventroam-backup.sqlite");
   if (command === "pause") {
     const disk = statfsSync(root);
     if (disk.bavail * disk.bsize < 1024 ** 3) {
@@ -48,9 +50,16 @@ async function main([command, ...args]: string[]) {
     return waitForStudio(pauseFile);
   }
   if (command === "resume") {
+    rmSync(catalogCopy, { force: true });
     rmSync(pauseFile, { force: true });
-  } else if (command === "prepare" && args.length === 0) {
+  } else if (
+    command === "prepare" &&
+    (args.length === 0 || (args.length === 1 && args[0] === "--copy-catalog"))
+  ) {
     await checkDatabases(root, true);
+    if (args[0] === "--copy-catalog") {
+      copyFileSync(join(root, "eventroam.sqlite"), catalogCopy);
+    }
     mkdirSync(join(root, "ingestion-sources"), {
       recursive: true,
       mode: 0o700,

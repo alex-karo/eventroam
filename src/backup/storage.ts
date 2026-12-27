@@ -35,8 +35,15 @@ function checkSQLite(file: string, checkpoint: boolean) {
   }
 }
 
-export async function checkDatabases(root: string, checkpoint: boolean) {
+export async function checkDatabases(
+  root: string,
+  checkpoint: boolean,
+  { skipCatalog = false } = {},
+) {
   for (const name of databaseFiles) {
+    if (skipCatalog && name === "eventroam.sqlite") {
+      continue;
+    }
     const file = join(root, name);
     if (!lstatSync(file).isFile()) {
       throw new Error(`Expected a regular file: ${file}`);

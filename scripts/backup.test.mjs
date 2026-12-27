@@ -65,7 +65,6 @@ else if (args[0] === 'inspect') {
   else if (format.includes('.State.Running')) console.log(state[service(args.at(-1))] ? 'true' : 'false');
 } else if (args[0] === 'compose') {
   const worker = args.indexOf('database');
-  const restic = args.indexOf('restic');
   if (args.includes('start') || args.includes('stop')) {
     for (const name of args.filter(x => x === 'web' || x === 'studio')) {
       if (!args.includes('start') || !failed('start-' + name)) state[name] = args.includes('start');
@@ -74,9 +73,12 @@ else if (args[0] === 'inspect') {
     const command = args[worker+1];
     if (command === 'prune') state.pruned=true;
     if (command === 'pause') { state.paused=true; failed('pause'); }
+    if (command === 'prepare') state.prepareState={web:state.web,studio:state.studio,paused:state.paused};
     if (command === 'resume' && !failed('resume')) state.paused=false;
-  } else if (restic >= 0) {
-    if (args.includes('backup')) { state.uploadState={web:state.web,studio:state.studio,paused:state.paused}; console.log('snapshot bbbbbbbb saved'); code=Number(process.env.TEST_BACKUP_EXIT || 0); }
+  } else if (args.includes('restic-upload') && args.includes('backup')) {
+    state.uploadState={web:state.web,studio:state.studio,paused:state.paused};
+    console.log('snapshot bbbbbbbb saved');
+    code=Number(process.env.TEST_BACKUP_EXIT || 0);
   }
 }
 fs.writeFileSync(file, JSON.stringify(state));
@@ -134,6 +136,7 @@ test("a successful backup precedes cleanup, restart, and repository retention", 
         assert.equal(args[args.indexOf("--wait-timeout") + 1], "120");
       }
     }
+    const prepare = state.calls.findIndex((x) => x.includes("prepare"));
     const backup = state.calls.findIndex((x) => x.includes("backup"));
     const prune = state.calls.findIndex((x) => x.includes("prune"));
     const restart = state.calls.findIndex(
@@ -141,18 +144,29 @@ test("a successful backup precedes cleanup, restart, and repository retention", 
     );
     const forget = state.calls.findIndex((x) => x.includes("forget"));
     assert.ok(
-      backup > 0 && prune > backup && restart > prune && forget > restart,
+      prepare > 0 &&
+        backup > prepare &&
+        prune > backup &&
+        restart > prune &&
+        forget > restart,
     );
     assert.ok(state.calls[forget].includes("--keep-within"));
     assert.ok(state.calls[forget].includes("6m"));
     assert.ok(state.calls[backup].includes("image=sha256:fixture"));
     assert.equal(state.paused, false);
     assert.equal(state.studio, studio);
+    assert.deepEqual(state.prepareState, {
+      web: false,
+      studio: false,
+      paused: true,
+    });
     assert.deepEqual(state.uploadState, {
       web: true,
       studio: false,
       paused: true,
     });
+    assert.ok(state.calls[backup].includes("restic-upload"));
+    assert.ok(state.calls[prepare].includes("--copy-catalog"));
     assert.deepEqual(
       state.calls[backup].filter((x) => x.startsWith("/data/")),
       [
