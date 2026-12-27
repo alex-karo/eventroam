@@ -84,6 +84,8 @@ Follow the description with up to three years in a Past editions row when there 
 
 ## Components and states
 
+Use Lucide for standard interface icons through the shared [Icon component](../src/components/catalog/icons.tsx). Use the catalog's own symbols for classification, tentative dates, approximate locations, hybrid attendance, and platform logos.
+
 ### Header and search
 
 Use Ink for the header with white text. Use Eventroam.Fest and Eventroam.IT as the catalog wordmarks. Put Privacy policy and About project in the catalog header menu. On desktop, place the menu on the left, the wordmark next to it, and a compact dark search field on the right. Use a thin underline to mark the edge of the field. On phones, keep one compact row with the menu on the left, the wordmark in the center, and Open search on the right. Give the controls space between them. Open the dark search field in the same row and hide the wordmark while it is open. Keep the active query visible when the search field is closed. Search must have a visible label or an accessible name and a clear boundary. Preserve the name search behavior. Do not add unsupported accounts, saved events, or navigation destinations.
