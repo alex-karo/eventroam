@@ -211,18 +211,6 @@ function restorePreFeedbackSchema(
   `);
 }
 
-test("feedback migration keeps existing events and starts with no messages", () => {
-  const connection = testDatabase();
-  const { client } = connection;
-  restorePreFeedbackSchema(client);
-  const event = testFixtures(client).event();
-  migrateCatalogConnection(connection);
-  expect(client.prepare("SELECT id FROM events").all()).toEqual([
-    { id: event.id },
-  ]);
-  expect(client.prepare("SELECT * FROM feedback").all()).toEqual([]);
-});
-
 function restorePreRemovalSchema(
   client: ReturnType<typeof testDatabase>["client"],
 ) {
@@ -660,6 +648,10 @@ test("upgrade from the previous schema keeps published aliases and audit rows af
       client.prepare("DELETE FROM editions WHERE id=?").run(edition.id),
     ).toThrow(/FOREIGN KEY/);
     migrateCatalogConnection(connection);
+    expect(client.prepare("SELECT id FROM events").all()).toEqual([
+      { id: event.id },
+    ]);
+    expect(client.prepare("SELECT * FROM feedback").all()).toEqual([]);
     client
       .prepare("DELETE FROM edition_terms WHERE edition_id=?")
       .run(edition.id);

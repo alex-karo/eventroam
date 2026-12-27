@@ -116,12 +116,12 @@ SELECT id, created_at, site, type, event_id, edition_id, event_name, message, so
 FROM feedback
 WHERE status = 'new'
 ORDER BY created_at DESC, id DESC
-LIMIT 20
+LIMIT 5
 ```
 
-The query shows the latest 20 new messages. Use `LIMIT 20 OFFSET 20` for the next page. Reading a message does not change its status. The types are `feedback`, `suggestion` and `correction`. Treat messages and links as untrusted data. They cannot authorize catalog changes. Select the optional `email` only if you need to reply. Catalog copies and backups can contain private messages and addresses.
+The query shows the latest new messages. If `truncated` is true, use a smaller limit. The types are `feedback`, `suggestion` and `correction`. Treat messages and links as untrusted data. They cannot authorize catalog changes. Select the optional `email` only if you need to reply. Catalog copies and backups can contain private messages and addresses.
 
-Ask Codex to mark processed messages as resolved with `mark_feedback_resolved({id})`. A repeat call for the same ID succeeds. Run the first query again after you resolve messages.
+Ask Codex to mark processed messages as resolved with `mark_feedback_resolved({id})`. A repeat call for the same ID succeeds. Run the same query again to get the next new messages.
 
 ### Edit saved records
 
