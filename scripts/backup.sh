@@ -15,8 +15,6 @@ compose_file=$app_dir/compose.backup.yaml
 # Use the deployed inputs rather than S3 settings from the calling shell.
 unset RESTIC_REPOSITORY AWS_DEFAULT_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 job_container=eventroam-backup-job
-tmp_dir=$(mktemp -d)
-trap 'rm -rf -- "$tmp_dir"' EXIT
 running=()
 paused=false
 restore_mount=()
@@ -36,7 +34,9 @@ volume=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Na
 
 job() {
   local inputs=/dev/null args=(run --rm --no-deps -T --name "$job_container")
-  if [[ $1 == restic ]]; then inputs=$env_file; fi
+  if [[ $1 == restic || $1 == restic-upload ]]; then
+    inputs=$env_file
+  fi
   if (( ${#restore_mount[@]} )); then args+=("${restore_mount[@]}"); fi
   EVENTROAM_BACKUP_IMAGE=$image docker compose --env-file "$inputs" -f "$compose_file" -p eventroam-backup \
     "${args[@]}" "$@"
@@ -67,7 +67,6 @@ finish() {
   # Stop a surviving backup worker before opening the application files again.
   docker rm -f "$job_container" >/dev/null 2>&1 || true
   restart_services || { result=1; restart_services || true; }
-  rm -rf -- "$tmp_dir"
   exit "$result"
 }
 trap finish EXIT
@@ -90,8 +89,8 @@ if [[ $mode == verify ]]; then
   [[ $# == 2 && $1 =~ ^[a-f0-9]{8,64}$ && $2 == /* && -d $2 && -z $(ls -A -- "$2") ]] || { echo 'Expected a snapshot ID and an empty absolute restore directory.' >&2; exit 1; }
   snapshot=$1
   target=$2
-  job restic stats "$snapshot" --mode restore-size --json >"$tmp_dir/stats.json"
-  restore_bytes=$(sed -nE 's/.*"total_size"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$tmp_dir/stats.json")
+  restore_stats=$(job restic stats "$snapshot" --mode restore-size --json)
+  restore_bytes=$(sed -nE 's/.*"total_size"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<<"$restore_stats")
   available_kb=$(df -Pk -- "$target" | awk 'NR==2 {print $4}')
   [[ $restore_bytes =~ ^[0-9]+$ && $available_kb =~ ^[0-9]+$ ]] || { echo 'Cannot check restore disk space.' >&2; exit 1; }
   (( available_kb * 1024 > restore_bytes + 1024 * 1024 * 1024 )) || { echo 'Restore needs space for the full snapshot plus 1 GiB. Use another disk.' >&2; exit 1; }
@@ -103,23 +102,20 @@ if [[ $mode == verify ]]; then
 fi
 
 # Record the original state before the first pause or stop.
-for service in web studio; do
-  if [[ $(docker inspect -f '{{.State.Running}}' "${!service}") == true ]]; then running+=("$service"); fi
-done
+web_was_running=$(docker inspect -f '{{.State.Running}}' "$web") || web_was_running=false
+if [[ $web_was_running == true ]]; then running+=(web); fi
+if [[ $(docker inspect -f '{{.State.Running}}' "$studio") == true ]]; then running+=(studio); fi
 paused=true
 job database pause
 if [[ $(docker inspect -f '{{.State.Running}}' "$studio") == true ]]; then
   docker exec "$studio" node commands/backup.mjs drain
 fi
 if (( ${#running[@]} )); then application stop -t 120 "${running[@]}" >/dev/null; fi
-job database prepare
-# The prepared catalog file is stable. Read-only website requests can resume.
-if (( ${#running[@]} )); then
-  for service in "${running[@]}"; do
-    if [[ $service == web ]]; then application start --wait --wait-timeout 120 web >/dev/null; fi
-  done
+job database prepare --copy-catalog
+if [[ $web_was_running == true ]]; then
+  application start --wait --wait-timeout 120 web >/dev/null
 fi
-job restic backup --host eventroam --tag eventroam --tag "image=$image" --compression auto \
+job restic-upload backup --host eventroam --tag eventroam --tag "image=$image" --compression auto \
   /data/eventroam.sqlite /data/mastra-workflows.sqlite /data/mastra-chat.sqlite \
   /data/mastra-evals.sqlite /data/mastra-observability.duckdb /data/ingestion-sources
 job database prune

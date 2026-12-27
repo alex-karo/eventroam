@@ -95,5 +95,6 @@ export async function applyRetention(root: string) {
     ],
     { stdio: "inherit" },
   );
-  await checkDatabases(root, true);
+  // Retention leaves the catalog alone while the website can write feedback.
+  await checkDatabases(root, true, { skipCatalog: true });
 }

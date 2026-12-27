@@ -57,13 +57,15 @@ Missing diagnostic stores are created empty. The migration command applies the c
 
 Compose declares one named volume, `data`, mounted at `/data` in web and Studio. Keep the same Compose project name to retain it during recreation. Do not use `docker compose down --volumes` for retained data. The fixed container paths are:
 
-- `/data/eventroam.sqlite`: catalog, public website reads, and validated Studio writes.
+- `/data/eventroam.sqlite`: catalog, private visitor feedback and validated Studio writes.
 - `/data/mastra-workflows.sqlite`: Studio workflow history.
 - `/data/mastra-observability.duckdb`: optional logs, traces, and metrics.
 - `/data/mastra-chat.sqlite`: assistant conversation history.
 - `/data/mastra-evals.sqlite`: saved eval datasets, experiments, and scores.
 
-Web and Studio run as `node` (UID/GID 1000). The volume directory and supplied files must permit this user to read and write, including SQLite WAL/shared-memory files and DuckDB WAL files. Website database connections stay read-only; the shared volume permits SQLite sidecar access. Only one process can own the DuckDB file. Stop Studio before any separate command opens that file.
+The feedback route uses the usual web ingress. It checks the request origin, form fields and a 16 KiB request body limit.
+
+Web and Studio run as `node` (UID/GID 1000). The volume directory and supplied files must permit this user to read and write, including SQLite WAL/shared-memory files and DuckDB WAL files. Public reads use read-only connections. Only `POST /api/feedback` opens a write connection to store visitor messages. Apply migration `0013_feedback` before you enable the forms. Keep catalog copies private. The shared volume permits SQLite sidecar access. Only one process can own the DuckDB file. Stop Studio before any separate command opens that file.
 
 Compose exposes web port 3000 and Studio port 4111 only on the Docker network. It publishes no host ports. Studio listens on `0.0.0.0:4111`. Protect the public Studio host with ingress authentication. If you enable the [optional catalog MCP endpoint](#enable-catalog-mcp), Studio checks its own Bearer token for that endpoint. Network attachment, ingress authentication, DNS, TLS, Komodo, webhooks, and deployment automation belong in the self-hosted repository. The services use `restart: unless-stopped`. Studio also processes queued ingestion jobs. Run one Studio server per catalog. To replace it, stop the old server before starting its replacement. Its 120-second Compose stop grace period permits workflow cancellation and cleanup. An interrupted job starts again after restart.
 
@@ -125,6 +127,10 @@ Use [Catalog pull and push](#catalog-pull-and-push) to replace the catalog. Foll
 This repository owns the backup script, its tests, and the temporary Compose tasks. The private infrastructure repository supplies the Komodo schedule at 09:00 UTC, S3 inputs, and the command that runs the application script. See [Backups and retention](backups.md) for activation, local cleanup, and recovery. The job needs S3 inputs and an initial repository setup. Local age cleanup runs after a complete current backup. Restore checks are manual. Retained images permit code rollback only while catalog schema and DuckDB formats stay compatible. Image rollback does not reverse data changes; an incompatible migration needs a compatible saved data copy.
 
 ## Catalog pull and push
+
+Transfers include private feedback. A push replaces all remote messages with
+the local snapshot. Before a push, preserve any messages that arrived since
+the last pull.
 
 Stop local Next.js, Studio, and catalog commands first. Run one transfer at a
 time. Transfers and the production backup use the same host maintenance lock.

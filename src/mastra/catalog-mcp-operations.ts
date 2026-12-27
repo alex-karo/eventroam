@@ -85,6 +85,20 @@ export function catalogTool<T extends z.ZodType>(
 }
 
 export const catalogManagementTools = {
+  mark_feedback_resolved: catalogTool(
+    "Mark one visitor message as resolved by ID after the owner directs you to do so. A repeat call succeeds.",
+    z.strictObject({ id: z.uuidv4() }),
+    (client, { id }) => {
+      const { changes } = client
+        .prepare("UPDATE feedback SET status = 'resolved' WHERE id = ?")
+        .run(id);
+      if (changes === 0) {
+        throw new Error("Feedback message not found");
+      }
+      return { id, status: "resolved" };
+    },
+    false,
+  ),
   search_catalog: catalogTool(
     "Find Events and Edition owners by name, alias, slug, or URL. Use homeScope to filter and nextOffset to continue.",
     pageSchema.extend({

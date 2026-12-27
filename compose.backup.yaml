@@ -28,6 +28,16 @@ services:
     cpus: 1
     volumes:
       - data:/data:ro
+  restic-upload:
+    extends:
+      service: restic
+    volumes:
+      - type: volume
+        source: data
+        target: /data/eventroam.sqlite
+        read_only: true
+        volume:
+          subpath: .eventroam-backup.sqlite
 
 volumes:
   data:

@@ -5,7 +5,8 @@ import { Dates } from "@/components/catalog/catalog";
 import { EditionHistory } from "@/components/catalog/edition-history";
 import { placeName } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
-import { editionPath, siteOrigins } from "@/site/site";
+import { editionPath, eventPath, siteOrigins } from "@/site/site";
+import { DetailActions } from "./detail-actions";
 import styles from "./detail-pages.module.css";
 
 export function EventDetailsPage({
@@ -18,6 +19,11 @@ export function EventDetailsPage({
     <>
       <SiteHeader scope={event.homeScope} apexHref={apex} />
       <main className={`catalog ${styles.details} ${styles.event}`}>
+        <DetailActions
+          scope={event.homeScope}
+          name={event.name}
+          path={eventPath(event.slug)}
+        />
         <h1>{event.name}</h1>
         {description && <p>{description}</p>}
         {alternatives.length > 0 && (

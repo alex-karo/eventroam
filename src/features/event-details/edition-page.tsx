@@ -1,11 +1,9 @@
-import Link from "next/link";
 import { CatalogFooter } from "@/components/site/catalog-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import type { PublicEvent, PublicEdition } from "@/catalog/read/contracts";
 import { isPastEdition } from "@/catalog/domain/dates";
 import { editionPath, eventPath, siteOrigins } from "@/site/site";
 import { dateRange, scheduleStatusLabels } from "@/components/catalog/format";
-import { Icon } from "@/components/catalog/icons";
 import {
   Attendance,
   Dates,
@@ -16,6 +14,7 @@ import {
   Size,
 } from "@/components/catalog/catalog";
 import { EditionBooking } from "./edition-booking";
+import { DetailActions } from "./detail-actions";
 import { EditionLocation } from "./edition-location";
 import { selectTicketOffer } from "./edition-ticket-offer";
 import { EditionTickets } from "./edition-tickets";
@@ -76,6 +75,7 @@ export function EditionDetailsPage({
   const { apex } = siteOrigins();
   const offer = selectTicketOffer(edition, { current, scope });
   const description = event.description?.trim();
+  const title = edition.name ?? `${event.name} ${edition.year}`;
   const pastEditions = pastEditionLinks(event.editions, edition, now);
   return (
     <>
@@ -88,13 +88,14 @@ export function EditionDetailsPage({
       />
       <SiteHeader scope={scope} apexHref={apex} />
       <main className={`catalog ${styles.details} ${styles.edition}`}>
-        <Link className={styles.back} href="/">
-          <Icon name="arrow-left" />
-          All {scope === "it" ? "IT conferences" : "festivals"}
-        </Link>
+        <DetailActions
+          scope={scope}
+          name={title}
+          path={editionPath(event.slug, edition.key)}
+        />
         <header className={`edition-opening ${styles.columns}`}>
           <div className={styles.headline}>
-            <h1>{edition.name ?? `${event.name} ${edition.year}`}</h1>
+            <h1>{title}</h1>
           </div>
           <div className="edition-facts">
             <Status edition={edition} now={now} />

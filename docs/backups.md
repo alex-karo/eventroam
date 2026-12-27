@@ -42,7 +42,7 @@ The backup contains these five files from the `eventroam_data` volume:
 
 | Path | Contents |
 | --- | --- |
-| `/data/eventroam.sqlite` | Catalog, audit history, and durable ingestion reports. |
+| `/data/eventroam.sqlite` | Catalog, visitor feedback, audit history, and durable ingestion reports. |
 | `/data/mastra-workflows.sqlite` | Workflow snapshots. |
 | `/data/mastra-chat.sqlite` | Chat history. |
 | `/data/mastra-evals.sqlite` | Eval datasets, experiments, and scores. |
@@ -85,7 +85,8 @@ The host job starts each task with `docker compose run --rm --no-deps` and remov
 it when the command ends. The database task uses the installed Studio image ID,
 without a separate image build or network access. Restic mounts the data volume
 read-only. These tasks do not run as part of the normal application stack.
-The host script needs Bash, `flock`, and Docker Compose with `start --wait`.
+The host script needs Bash, `flock`, and Docker Compose with `start --wait`
+and support for mounting a file with `volume.subpath`.
 It uses `.env` and
 `compose.backup.yaml` from its own checkout, regardless of the current directory.
 Node.js runs inside the Studio image; the host script does not need it.
@@ -128,7 +129,8 @@ Backup output keeps the private `077` umask.
 The job follows this sequence:
 
 1. Check the S3 repository and the maintenance command. Require at least 1 GiB
-   of free space for WAL and database work. Restic uses no local disk cache.
+   of free space for WAL and database work. The data volume also needs room
+   for one copy of the catalog. Restic uses no local disk cache.
 2. Set `/data/.eventroam-maintenance`. Studio rejects new requests except its
    health and queue status routes. Its queue stops taking jobs. Wait up to one
    hour for active ingestion and write requests, including response streams, to finish. If it
@@ -136,22 +138,22 @@ The job follows this sequence:
 3. Stop the running database users. Check SQLite integrity and foreign keys,
    truncate SQLite WAL files, scan all values in DuckDB base tables,
    checkpoint DuckDB, and close all maintenance
-   connections. Restart the read-only website after this
-   preparation; Studio remains stopped for upload and local cleanup.
-4. Back up the stable files directly to S3. No second full local DuckDB copy is
-   required. A nonzero restic result, including an incomplete snapshot, skips
-   all local cleanup. Only restic exit code `0` permits local cleanup. Restic
-   writes its report and snapshot ID directly to the Komodo output.
+   connections. Copy the checked catalog to a temporary file in the data
+   volume. Restart the website and keep Studio stopped.
+4. Back up the catalog copy and the other prepared files to S3. Feedback sent
+   after this copy can enter the next backup. A nonzero restic result skips
+   retention, including when a snapshot is incomplete. Restic writes its report
+   and snapshot ID directly to the Komodo output.
 5. After a complete current backup, prune local data. Mastra prunes
    observation signals independently, workflow history, chat threads
    and messages, eval experiments with their results, and saved scores. Delete
    source files whose last write was more than 30 days ago, then remove empty
-   source folders. Checkpoint and check the databases after cleanup.
-6. Clear the pause and start services that were running before the job with
-   `docker compose start --wait --wait-timeout 120`. This starts the existing
-   containers without changing their settings and waits for their health checks.
-   Keep a previously stopped Studio stopped. Normal
-   failures also restore this service state and report a nonzero result.
+   source folders. Checkpoint and check the Mastra databases after cleanup.
+6. Remove the catalog copy and clear the pause. Restart services that were
+   running before the job with `docker compose start --wait --wait-timeout 120`.
+   This starts the existing containers and waits for their health checks.
+   Keep a previously stopped Studio stopped. Normal failures also restore
+   this service state and report a nonzero result.
    The exit handler retries failed pause cleanup and service starts.
 7. Run `forget --keep-within 6m --prune` for the stable `eventroam` host and tag,
    then `restic check`. These operations run after application startup. A failure
@@ -177,7 +179,7 @@ matches their creation time. A later edit starts a new 30-day period. This
 policy applies to all source files, without checking the catalog run status.
 SQLite reuses freed pages and does not automatically shrink its file. DuckDB
 can reclaim deleted storage at `CHECKPOINT`; its `VACUUM` does not shrink it.
-The job does not run a full SQLite `VACUUM` or make a full local database copy.
+The job does not run a full SQLite `VACUUM`.
 
 ## Inspect and recover
 
@@ -225,7 +227,7 @@ compatible image, and check health and saved-run inspection before new work.
 
 After a host crash or a forced job kill, inspect the Komodo output and any
 `eventroam-backup-job` container before restarting writers. Confirm that no
-maintenance process remains. Clear a stale pause file with:
+maintenance process remains. Clear a stale pause file and catalog copy with:
 
 ```sh
 sudo bash /etc/komodo/stacks/eventroam/scripts/backup.sh resume

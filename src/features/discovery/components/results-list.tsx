@@ -1,3 +1,4 @@
+import { FeedbackButton } from "@/components/site/feedback";
 import { Icon } from "@/components/catalog/icons";
 import { durationDays, localTodayByZone } from "@/catalog/domain/dates";
 import { placeName, dateRangeParts } from "@/components/catalog/format";
@@ -162,6 +163,7 @@ export function ResultsList({
                     <Icon name="reset" />
                     Clear all filters
                   </button>
+                  <FeedbackButton type="suggestion" />
                 </>
               )}
             </div>

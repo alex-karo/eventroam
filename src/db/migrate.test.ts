@@ -32,6 +32,7 @@ test("fresh migration creates the current catalog structure", () => {
     "editions",
     "events",
     "external_links",
+    "feedback",
     "ingestion_jobs",
     "ingestion_runs",
     "taxonomy_terms",
@@ -65,7 +66,7 @@ test("fresh migration creates the current catalog structure", () => {
   ]);
   expect(
     client.prepare("SELECT * FROM __drizzle_migrations").all(),
-  ).toHaveLength(13);
+  ).toHaveLength(14);
   expect(client.pragma("foreign_keys", { simple: true })).toBe(1);
   expect(client.pragma("foreign_key_check")).toEqual([]);
   expect(client.pragma("integrity_check", { simple: true })).toBe("ok");
@@ -203,6 +204,11 @@ test("repeating migration preserves data, journal and immutable history", () => 
 function restorePreRemovalSchema(
   client: ReturnType<typeof testDatabase>["client"],
 ) {
+  client.exec(`
+    DROP TABLE feedback;
+    DELETE FROM __drizzle_migrations
+      WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations);
+  `);
   const initial = readFileSync(
     "src/db/migrations/0000_initial.sql",
     "utf8",
@@ -636,6 +642,10 @@ test("upgrade from the previous schema keeps published aliases and audit rows af
       client.prepare("DELETE FROM editions WHERE id=?").run(edition.id),
     ).toThrow(/FOREIGN KEY/);
     migrateCatalogConnection(connection);
+    expect(client.prepare("SELECT id FROM events").all()).toEqual([
+      { id: event.id },
+    ]);
+    expect(client.prepare("SELECT * FROM feedback").all()).toEqual([]);
     client
       .prepare("DELETE FROM edition_terms WHERE edition_id=?")
       .run(edition.id);

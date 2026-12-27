@@ -1,3 +1,4 @@
+import { FeedbackButton } from "@/components/site/feedback";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -91,6 +92,7 @@ function PresentationLayout({
         </header>
         <main>{children}</main>
         <footer className={`privacy-footer ${styles.footer}`}>
+          <FeedbackButton type="feedback" />
           <Link href="/privacy">Privacy policy</Link>
         </footer>
       </div>
