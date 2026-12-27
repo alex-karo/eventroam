@@ -181,7 +181,7 @@ function FeedbackDialog({
             {action.type === "correction" && (
               <p className={styles.target}>{action.name}</p>
             )}
-            <input hidden tabIndex={-1} autoComplete="off" name="website" />
+            <input hidden autoComplete="off" name="website" />
             {suggest && (
               <>
                 <label>

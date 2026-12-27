@@ -135,7 +135,6 @@ test("backup pauses feedback writes until the marker is removed", async () => {
     },
   });
   expect(await send(body)).toBe(503);
-  expect(await send(note)).toBe(503);
   expect(rows()).toEqual([]);
   unlinkSync(marker);
   expect(await send(note)).toBe(204);

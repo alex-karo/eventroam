@@ -6,7 +6,7 @@ import { readDatabaseEnvironment } from "@/db/env";
 
 export function openDatabase(
   databasePath: string = readDatabaseEnvironment().DATABASE_PATH,
-  { fileMustExist = false, busyTimeout = 5000 } = {},
+  { fileMustExist = false, timeout = 5000 } = {},
 ) {
   if (databasePath.trim().length === 0) {
     throw new Error("DATABASE_PATH must not be empty");
@@ -16,10 +16,9 @@ export function openDatabase(
     mkdirSync(dirname(databasePath), { recursive: true });
   }
 
-  const client = new Database(databasePath, { fileMustExist });
+  const client = new Database(databasePath, { fileMustExist, timeout });
 
   try {
-    client.pragma(`busy_timeout = ${busyTimeout}`);
     client.pragma("foreign_keys = ON");
     client.pragma("journal_mode = WAL");
 
