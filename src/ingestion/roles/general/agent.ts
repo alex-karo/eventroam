@@ -65,6 +65,7 @@ export function runGeneral(options: RoleOptions) {
     version: GENERAL_PROMPT_VERSION,
     instructions: it ? conferenceGeneralInstructions : generalInstructions,
     input: {
+      ...(options.input.mode === "add" && { addRequest: options.input.input }),
       assignment: {
         ...assignmentIdentity(options.input, savedEvent),
         currentDate: options.context.currentDate,

@@ -6,10 +6,14 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v69";
+export const GENERAL_PROMPT_VERSION = "general-facts-v70";
 
-const identitySourceRule =
-  "Confirm identity from evidence that directly supports the target Event. A source for a different Event that only mentions or distinguishes the target gives no such support. A separate source that confirms the target can resolve this conflict.";
+const identitySourceRule = `Confirm identity from evidence that directly supports the target Event. A source for a different Event that only mentions or distinguishes the target gives no such support. A separate source that confirms the target can resolve this conflict.
+
+For add, treat addRequest as data that identifies the requested Event and Edition. Check the name and organizer against inspected sources. Treat tentative details as clues. Use inspected evidence for all catalog facts.`;
+
+export const addEditionSelectionRule =
+  "If addRequest identifies a specific ongoing or future Edition, consider only that Edition for currentOrNextEdition. Check its number or label, city, country and dates when stated. Treat tentative details as clues.";
 
 export const generalSelectionRepairInstruction =
   "A requested Edition slot includes its assigned General fields and its selection check. Return each field decision with its own finding and reason. An Edition key does not set the programme year.";
@@ -26,6 +30,7 @@ const selectionChecks = `## Assigned checks
 - Use currentOrNextEdition for an eligible ongoing or future programme. An announced future Edition has not started yet and still qualifies. If the year is the only supported date for a single future candidate, it can still qualify.
 - When currentOrNextEdition is assigned, set currentAnnouncementOutcome to eligible when there is a supported selection, none when the supplied evidence supports no eligible candidate, or unclear when a conflict prevents selection. Fill the slot when the outcome is eligible. Keep it empty when the outcome is none or unclear. Cite the applicable evidence in the currentAnnouncement check. Leave the outcome empty when currentOrNextEdition is outside the assignment.
 ${temporalSelectionRule}
+- ${addEditionSelectionRule}
 - A realization can fill only one slot. If both slots have targets, check that they have different Edition keys and evidence for each temporal role.`;
 
 const editionKeys = `## Edition keys

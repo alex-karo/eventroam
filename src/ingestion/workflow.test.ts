@@ -2096,17 +2096,19 @@ test("retains other specialist diagnostics when Links fails", async () => {
   expect(readResearchCatalog(client)).toEqual([]);
 });
 
-test("add preserves a long note for collection, keeps it out of General, and uses source identity and dates", async () => {
+test("add gives Research, General and Decider the full note and saves source facts", async () => {
   const { client } = fixture();
-  const note = `  Maybe Another Festival in 2030.\nPin 38.7,-9.1\n${"Tentative clue. ".repeat(50)}\nhttps://organizer.test/last-line\n`;
+  const note = `  Add Example Fest 2027.\nPossible dates: July 2–4.\nPin 38.7,-9.1\n${"Tentative clue. ".repeat(50)}\nhttps://organizer.test/last-line\n`;
   const deps = dependencies();
   const research = deps.generateRole!;
   const collected = vi.fn();
+  const scoreRoleDecisions = vi.fn(deps.scoreRoleDecisions);
   const report = await runCatalogResearch(
     { ...input, input: note, dryRun: false },
     {
       ...deps,
       client,
+      scoreRoleDecisions,
       generateRoles: {
         research: async (role, prompt, context) => {
           const data = JSON.parse(prompt);
@@ -2116,8 +2118,7 @@ test("add preserves a long note for collection, keeps it out of General, and use
           return research(role, prompt, context);
         },
         general: async (role, prompt, context) => {
-          expect(prompt).not.toContain("Maybe Another Festival");
-          expect(prompt).not.toContain("organizer.test/last-line");
+          expect(JSON.parse(prompt).addRequest).toBe(note);
           return research(role, prompt, context);
         },
       },
@@ -2125,6 +2126,10 @@ test("add preserves a long note for collection, keeps it out of General, and use
   );
   expect(collected).toHaveBeenCalledOnce();
   expect(report.outcome).not.toBe("failed");
+  const generalCheck = scoreRoleDecisions.mock.calls.find(
+    ([, questions]) => "identity.event-identity" in questions,
+  );
+  expect(JSON.parse(generalCheck![0].input).addRequest).toBe(note);
   expect(
     client.prepare("SELECT canonical_name FROM events").pluck().get(),
   ).toBe("Example Fest");

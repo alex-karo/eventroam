@@ -49,6 +49,7 @@ These records explain past technology choices. Use the code, tests, and current 
 
 ## Known issues
 
+- [Add can skip the wrong Edition or create a duplicate](known-issues/2026-12-20-ingestion-add-deduplication.md) — early matching can skip another Event, and the writer can create multiple records for one Edition.
 - [Add can publish a different festival from the same promoter](known-issues/2026-11-21-ingestion-add-event-identity.md) — a request for DnB Allstars Mallorca published a London Edition.
 - [Missing dates in scheduled Editions stop ingestion](known-issues/2026-11-21-ingestion-scheduled-without-dates.md) — the final date check rejected two plans.
 - [Reader output limit stops an add run](known-issues/2026-11-21-ingestion-reader-output-limit.md) — Reader reached its output limit and collection continued after the error.
