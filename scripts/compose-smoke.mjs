@@ -46,29 +46,21 @@ const worker = (...extra) =>
     ["run", "--rm", "--no-deps", "studio", "node", ...extra],
     true,
   ).trim();
-const execStudio = (code) =>
+const execNode = (service, code) =>
   command(
-    ["exec", "-T", "studio", "node", "--input-type=module", "-e", code],
+    ["exec", "-T", service, "node", "--input-type=module", "-e", code],
     true,
   );
 const sendFeedback = (message) =>
-  command(
-    [
-      "exec",
-      "-T",
-      "web",
-      "node",
-      "--input-type=module",
-      "-e",
-      `const origin = "http://localhost:3000";
+  execNode(
+    "web",
+    `const origin = "http://localhost:3000";
       const response = await fetch(origin + "/api/feedback", {
         method: "POST",
         headers: { origin, "content-type": "application/json" },
         body: JSON.stringify({ type: "feedback", message: ${JSON.stringify(message)} }),
       });
       if (response.status !== 204) throw new Error("Feedback failed: " + response.status);`,
-    ],
-    true,
   );
 
 try {
@@ -94,12 +86,14 @@ try {
     }
   }
   command(["up", "-d", "--wait", "--wait-timeout", "60", "web", "studio"]);
-  execStudio(
+  execNode(
+    "studio",
     'const response = await fetch("http://127.0.0.1:4111/ingestion-queue"); if (!response.ok) throw new Error("Studio queue unavailable");',
   );
   const endpoint = "http://127.0.0.1:4111/api/workflows/catalog-ingestion";
   const runId = JSON.parse(
-    execStudio(
+    execNode(
+      "studio",
       `const response = await fetch("${endpoint}/create-run", {method:"POST", headers:{"content-type":"application/json"}, body:"{}"}); if (!response.ok) throw new Error("Create failed"); console.log(JSON.stringify(await response.json()));`,
     ),
   ).runId;
@@ -116,7 +110,8 @@ try {
     "60",
     "studio",
   ]);
-  execStudio(
+  execNode(
+    "studio",
     `import {existsSync, mkdirSync, utimesSync, writeFileSync} from "node:fs"; const response = await fetch("${endpoint}/runs/${encodeURIComponent(runId)}"); const run = await response.json(); if (!response.ok || run.runId !== ${JSON.stringify(runId)} || run.status !== "pending") throw new Error("Pending history did not survive replacement"); for (const path of ["/data/eventroam.sqlite", "/data/mastra-workflows.sqlite", "/data/mastra-observability.duckdb"]) if (!existsSync(path)) throw new Error("Missing storage file: " + path); const sources = "/data/ingestion-sources/smoke/sources"; mkdirSync(sources, {recursive: true}); writeFileSync(sources + "/s1.md", "saved page"); writeFileSync(sources + "/s1.evidence.json", "{}"); const old = new Date(Date.now() - 31 * 86400000); for (const name of ["s1.md", "s1.evidence.json"]) utimesSync(sources + "/" + name, old, old);`,
   );
   const studioContainer = command(
@@ -180,7 +175,8 @@ volumes:
   const restic = (...extra) => backup("restic", extra);
   database("pause");
   command(["exec", "-T", "studio", "node", "commands/backup.mjs", "drain"]);
-  execStudio(
+  execNode(
+    "studio",
     `const response = await fetch("${endpoint}/create-run", {method:"POST", headers:{"content-type":"application/json"}, body:"{}"}); if (response.status !== 503) throw new Error("Backup did not block new work");`,
   );
   sendFeedback("Before the catalog copy");
@@ -252,7 +248,8 @@ volumes:
   );
   database("resume");
   command(["up", "-d", "--wait", "--wait-timeout", "60", "web", "studio"]);
-  execStudio(
+  execNode(
+    "studio",
     'import {existsSync} from "node:fs"; if (existsSync("/data/.eventroam-backup.sqlite")) throw new Error("Temporary catalog copy remains");',
   );
   console.log(

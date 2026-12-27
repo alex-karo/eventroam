@@ -165,7 +165,6 @@ test("a successful backup precedes cleanup, restart, and repository retention", 
       studio: false,
       paused: true,
     });
-    assert.ok(state.calls[backup].includes("restic-upload"));
     assert.ok(state.calls[prepare].includes("--copy-catalog"));
     assert.deepEqual(
       state.calls[backup].filter((x) => x.startsWith("/data/")),

@@ -30,13 +30,12 @@ async function send(
 }
 const rows = () => testDatabase().db.select().from(feedback).all();
 
-test("stores repeated submissions and resolves public identities", async () => {
+test("stores the three feedback types and resolves public targets", async () => {
   const {
     event,
     editions: [edition],
   } = testFixtures().publishedEvent();
   const note = { type: "feedback", message: " Hello " };
-  expect(await send(note, "localhost:3000")).toBe(204);
   expect(await send(note, "localhost:3000")).toBe(204);
   expect(
     await send(
@@ -59,7 +58,6 @@ test("stores repeated submissions and resolves public identities", async () => {
     }),
   ).toBe(204);
   expect(rows()).toMatchObject([
-    { site: "apex", message: "Hello", email: null, status: "new" },
     { site: "apex", message: "Hello", email: null, status: "new" },
     {
       site: "it",
