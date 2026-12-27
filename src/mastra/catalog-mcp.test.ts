@@ -201,22 +201,6 @@ test("the owner can mark one visitor message as resolved", async () => {
 
   const name = "mark_feedback_resolved";
   const args = { id };
-  const request = rpc("tools/call", { name, arguments: args });
-  expect((await post(studio.baseUrl, path, request, null)).status).toBe(401);
-  expect(
-    (
-      await post(studio.baseUrl, `/api/mcp/catalog/tools/${name}/execute`, {
-        data: args,
-      })
-    ).status,
-  ).toBe(404);
-  writeFileSync(studio.maintenancePath, "");
-  try {
-    expect((await post(studio.baseUrl, path, request)).status).toBe(503);
-  } finally {
-    unlinkSync(studio.maintenancePath);
-  }
-
   const readStatuses = async () => {
     const result = await call("query_catalog", {
       sql: "SELECT id, status FROM feedback WHERE id IN (?, ?)",

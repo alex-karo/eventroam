@@ -201,7 +201,7 @@ test("repeating migration preserves data, journal and immutable history", () => 
   ).toThrow(/immutable/);
 });
 
-function restorePreFeedbackSchema(
+function restorePreRemovalSchema(
   client: ReturnType<typeof testDatabase>["client"],
 ) {
   client.exec(`
@@ -209,12 +209,6 @@ function restorePreFeedbackSchema(
     DELETE FROM __drizzle_migrations
       WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations);
   `);
-}
-
-function restorePreRemovalSchema(
-  client: ReturnType<typeof testDatabase>["client"],
-) {
-  restorePreFeedbackSchema(client);
   const initial = readFileSync(
     "src/db/migrations/0000_initial.sql",
     "utf8",

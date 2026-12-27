@@ -58,16 +58,23 @@ test("stores the three feedback types and resolves public targets", async () => 
     }),
   ).toBe(204);
   expect(rows()).toMatchObject([
-    { site: "apex", message: "Hello", email: null, status: "new" },
     {
+      type: "feedback",
+      site: "apex",
+      message: "Hello",
+      email: null,
+      status: "new",
+    },
+    {
+      type: "suggestion",
       site: "it",
       eventName: "Example",
       sourceUrl: "https://example.org",
       email: "a@example.org",
       message: null,
     },
-    { eventId: event.id, editionId: null },
-    { eventId: event.id, editionId: edition.id },
+    { type: "correction", eventId: event.id, editionId: null },
+    { type: "correction", eventId: event.id, editionId: edition.id },
   ]);
 });
 
