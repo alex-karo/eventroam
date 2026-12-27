@@ -1,16 +1,12 @@
 "use client";
 
 import { FeedbackButton } from "@/components/site/feedback";
-import type { HomeScope } from "@/catalog/domain/vocabulary";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/catalog/icons";
 import styles from "./site-menu.module.css";
 
-export function SiteMenu({
-  apexHref,
-  scope,
-}: Readonly<{ apexHref: string; scope: HomeScope }>) {
+export function SiteMenu({ apexHref }: Readonly<{ apexHref: string }>) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const menu = useRef<HTMLDivElement>(null);
@@ -72,7 +68,7 @@ export function SiteMenu({
         aria-label="Site links"
         hidden={!open}
       >
-        <FeedbackButton type="suggestion" scope={scope} onOpen={closeMenu} />
+        <FeedbackButton type="suggestion" onOpen={closeMenu} />
         <FeedbackButton type="feedback" onOpen={closeMenu} />
         <a href={apexHref}>About project</a>
         <Link href="/privacy" prefetch={false}>

@@ -23,21 +23,21 @@ test("the project footer keeps feedback after a failed request", async ({
   await expect(dialog).toHaveCount(0);
 });
 
-test("suggest a conference from the IT menu", async ({ page }) => {
+test("suggest an event from the IT menu", async ({ page }) => {
   await page.goto("http://it.localhost:3137/");
   const menu = page.getByRole("button", { name: "Site menu" });
   await menu.click();
   await page
     .getByRole("navigation", { name: "Site links" })
-    .getByRole("button", { name: "Suggest a conference" })
+    .getByRole("button", { name: "Suggest an event" })
     .click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Conference name").fill("Example conference");
+  const dialog = page.getByRole("dialog", { name: "Suggest an event" });
+  await dialog.getByLabel("Event name").fill("Example conference");
   await dialog
     .getByLabel("Official website or announcement")
     .fill("HTTPS://example.org");
   await dialog.getByRole("button", { name: "Send suggestion" }).click();
-  await expect(dialog.getByRole("heading")).toHaveText("Thank you!");
+  await expect(page.getByRole("dialog", { name: "Thank you!" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
 });

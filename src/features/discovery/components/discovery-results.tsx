@@ -297,7 +297,6 @@ export function DiscoveryResults({
           >
             {notices}
             <ResultsList
-              scope={scope}
               results={listResults.slice(0, listLimit)}
               now={today}
               topics={mapTopics.terms}

@@ -1,4 +1,4 @@
-button.trigger {
+button:is(.trigger, .correction) {
   background: transparent;
   color: var(--accent);
   font-size: 0.9rem;

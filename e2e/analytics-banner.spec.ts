@@ -76,7 +76,7 @@ test("the analytics banner leaves catalog controls reachable", async ({
   const siteLinks = page.getByRole("navigation", { name: "Site links" });
   const sitePrivacy = siteLinks.getByRole("link", { name: "Privacy policy" });
   await expect(
-    siteLinks.getByRole("button", { name: "Suggest a festival" }),
+    siteLinks.getByRole("button", { name: "Suggest an event" }),
   ).toBeFocused();
   await expect(sitePrivacy).toHaveAttribute("href", "/privacy");
   await expect(

@@ -3,23 +3,29 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/catalog/icons";
-import type { HomeScope } from "@/catalog/domain/vocabulary";
 import styles from "./feedback.module.css";
 
 type Action =
-  | { type: "feedback" }
-  | { type: "suggestion"; scope: HomeScope }
+  | { type: "feedback" | "suggestion" }
   | { type: "correction"; name: string; path: string };
 
-function title(action: Action) {
-  if (action.type === "correction") {
-    return "Report an error";
-  }
-  if (action.type === "feedback") {
-    return "Send feedback";
-  }
-  return action.scope === "it" ? "Suggest a conference" : "Suggest a festival";
-}
+const labels = {
+  feedback: {
+    title: "Send feedback",
+    message: "What would you like to tell us?",
+    submit: "Send feedback",
+  },
+  correction: {
+    title: "Report an error",
+    message: "What needs to change?",
+    submit: "Send report",
+  },
+  suggestion: {
+    title: "Suggest an event",
+    message: "Additional details (optional)",
+    submit: "Send suggestion",
+  },
+};
 
 export function FeedbackButton(props: Action & { onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
@@ -28,9 +34,7 @@ export function FeedbackButton(props: Action & { onOpen?: () => void }) {
       <button
         type="button"
         className={
-          props.type === "correction"
-            ? `${styles.trigger} ${styles.correction}`
-            : styles.trigger
+          props.type === "correction" ? styles.correction : styles.trigger
         }
         aria-haspopup="dialog"
         onClick={() => {
@@ -38,7 +42,7 @@ export function FeedbackButton(props: Action & { onOpen?: () => void }) {
           setOpen(true);
         }}
       >
-        {title(props)}
+        {labels[props.type].title}
       </button>
       {open &&
         createPortal(
@@ -49,19 +53,7 @@ export function FeedbackButton(props: Action & { onOpen?: () => void }) {
   );
 }
 
-const labels = {
-  feedback: {
-    message: "What would you like to tell us?",
-    submit: "Send feedback",
-  },
-  correction: { message: "What needs to change?", submit: "Send report" },
-  suggestion: {
-    message: "Additional details (optional)",
-    submit: "Send suggestion",
-  },
-};
-
-function failure(status: number) {
+function failure(status?: number) {
   switch (status) {
     case 404:
       return "This event is no longer available. Please email hello@eventroam.org.";
@@ -116,7 +108,7 @@ function FeedbackDialog({
       }
       setError(failure(response.status));
     } catch {
-      setError(failure(0));
+      setError(failure());
     }
     setState("draft");
   }
@@ -168,7 +160,7 @@ function FeedbackDialog({
       ) : (
         <form onSubmit={submit} onInput={() => setError("")}>
           <fieldset disabled={sending} className={styles.content}>
-            <h2 id={heading}>{title(action)}</h2>
+            <h2 id={heading}>{labels[action.type].title}</h2>
             {action.type === "correction" && (
               <p className={styles.target}>{action.name}</p>
             )}
@@ -176,7 +168,7 @@ function FeedbackDialog({
             {suggest && (
               <>
                 <label>
-                  {action.scope === "it" ? "Conference" : "Festival"} name
+                  Event name
                   <input name="eventName" maxLength={200} required />
                 </label>
                 {sourceField}
