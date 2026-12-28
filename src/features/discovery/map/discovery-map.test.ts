@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { testFixtures } from "@/test/fixtures";
-import { mapBounds, mapFeatures } from "@/features/discovery/map/discovery-map";
+import { mapFeatures } from "./discovery-map";
+import { mapBounds } from "../model/map-area";
 
 const { build } = testFixtures();
 
@@ -33,7 +34,7 @@ test("map features retain point identity and exclude unlocated summaries", () =>
   });
 });
 
-test("map bounds keep dates-line neighbors together and ignore unlocated editions", () => {
+test("map bounds keep date line neighbors together and ignore unlocated editions", () => {
   const eastern = build.summary({ latitude: 2, longitude: 179 });
   const western = build.summary({ latitude: -3, longitude: -179 });
   const unlocated = build.summary({ latitude: null, longitude: null });

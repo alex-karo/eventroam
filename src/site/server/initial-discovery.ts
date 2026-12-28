@@ -18,6 +18,18 @@ import {
   parseFilters,
   serializeFilters,
 } from "@/features/discovery/model/discovery";
+import {
+  mapBounds,
+  type InitialMapView,
+  type MapArea,
+} from "@/features/discovery/model/map-area";
+
+const mainlandPortugal: MapArea = {
+  west: -9.6,
+  south: 36.9,
+  east: -6.1,
+  north: 42.2,
+};
 
 export function initialDiscovery(
   client: Database.Database,
@@ -36,7 +48,7 @@ export function initialDiscovery(
         catalog: { ...vocabulary, summaries: [] },
         filters: emptyFilters(),
         error: caught instanceof Error ? caught.message : "Invalid filters.",
-        worldOverview: true,
+        mapView: { bounds: null, mode: "filtered" } satisfies InitialMapView,
       };
     }
 
@@ -54,17 +66,18 @@ export function initialDiscovery(
           )
         : upcoming;
       const rows = publicSummaries(client, scope, dateCondition);
+      const summaries = filterSummaries(rows, filters, vocabulary, now).slice(
+        0,
+        discoveryPageSize,
+      );
       return {
-        catalog: {
-          ...vocabulary,
-          summaries: filterSummaries(rows, filters, vocabulary, now).slice(
-            0,
-            discoveryPageSize,
-          ),
-        },
+        catalog: { ...vocabulary, summaries },
         filters,
         error: null,
-        worldOverview: false,
+        mapView: {
+          bounds: mapBounds(summaries),
+          mode: "filtered",
+        } satisfies InitialMapView,
       };
     }
 
@@ -94,14 +107,16 @@ export function initialDiscovery(
           0,
           discoveryPageSize,
         );
+    const summaries = classifyDiscoveryRows(client, scope, rows);
+    const countryBounds = country === "PT" ? mainlandPortugal : null;
     return {
-      catalog: {
-        ...vocabulary,
-        summaries: classifyDiscoveryRows(client, scope, rows),
-      },
+      catalog: { ...vocabulary, summaries },
       filters,
       error: null,
-      worldOverview: local.length === 0,
+      mapView: {
+        bounds: countryBounds ?? (local.length ? mapBounds(summaries) : null),
+        mode: "browse",
+      } satisfies InitialMapView,
     };
   })();
 }

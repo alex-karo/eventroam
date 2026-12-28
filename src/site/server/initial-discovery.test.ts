@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { filterMapArea } from "@/features/discovery/model/map-area";
 import { initialDiscovery } from "./initial-discovery";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
@@ -8,6 +9,22 @@ test.each(["festivals", "it"] as const)(
   (scope) => {
     const { client } = testDatabase();
     const fx = testFixtures(client);
+    const {
+      editions: [mainland],
+    } = fx.publishedEvent({
+      event: { homeScope: scope, canonicalName: "Mainland Event" },
+      editions: [
+        { latitude: 38.72, longitude: -9.14, coordinatePrecision: "locality" },
+      ],
+    });
+    const {
+      editions: [island],
+    } = fx.publishedEvent({
+      event: { homeScope: scope, canonicalName: "Island Event" },
+      editions: [
+        { latitude: 38.66, longitude: -27.22, coordinatePrecision: "locality" },
+      ],
+    });
     for (let index = 0; index < 43; index += 1) {
       fx.publishedEvent({ event: { homeScope: scope } });
     }
@@ -41,15 +58,29 @@ test.each(["festivals", "it"] as const)(
       initialDiscovery(client, scope, new URLSearchParams(query), country, now);
 
     const local = load("PT");
-    expect(local.worldOverview).toBe(false);
-    expect(local.catalog.summaries).toHaveLength(43);
+    expect(local.catalog.summaries).toHaveLength(45);
     expect(
       local.catalog.summaries.every(({ countryCode }) => countryCode === "PT"),
     ).toBe(true);
+    expect(local.catalog.summaries.map(({ id }) => id)).toContain(island.id);
+    expect(local.mapView.bounds).not.toBeNull();
+    expect(
+      filterMapArea(local.catalog.summaries, local.mapView.bounds!).map(
+        ({ id }) => id,
+      ),
+    ).toEqual([mainland.id]);
+
+    const filteredIsland = load("PT", "q=Island");
+    expect(filteredIsland.mapView.bounds).toMatchObject({
+      west: expect.closeTo(-27.22),
+      east: expect.closeTo(-27.22),
+      south: 38.66,
+      north: 38.66,
+    });
 
     for (const country of [null, "XX", "DE"]) {
       const worldwide = load(country);
-      expect(worldwide.worldOverview).toBe(true);
+      expect(worldwide.mapView.bounds).toBeNull();
       expect(worldwide.catalog.summaries).toHaveLength(40);
       expect(worldwide.catalog.summaries[0].id).toBe(ongoing.id);
     }
@@ -57,7 +88,6 @@ test.each(["festivals", "it"] as const)(
       ongoing.id,
     ]);
     const filtered = load("PT", "q=Ongoing");
-    expect(filtered.worldOverview).toBe(false);
     expect(filtered.catalog.summaries.map(({ id }) => id)).toEqual([
       ongoing.id,
     ]);

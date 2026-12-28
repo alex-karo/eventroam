@@ -26,7 +26,11 @@ import { useSelectedEdition } from "./hooks/use-selected-edition";
 import type { MapLayout } from "./map/discovery-map";
 import { filterSummaries, type Filters } from "./model/discovery";
 import { previewFilters } from "./model/filter-feedback";
-import { filterMapArea, type MapArea } from "./model/map-area";
+import {
+  filterMapArea,
+  type InitialMapView,
+  type MapArea,
+} from "./model/map-area";
 
 import styles from "./discovery.module.css";
 
@@ -57,7 +61,7 @@ export function Discovery({
   initialError,
   initialNow,
   initialView,
-  initialWorldOverview,
+  initialMapView,
 }: Readonly<{
   apexHref: string;
   catalogHref: string;
@@ -67,7 +71,7 @@ export function Discovery({
   initialError: string | null;
   initialNow: string;
   initialView: DiscoveryView;
-  initialWorldOverview: boolean;
+  initialMapView: InitialMapView;
 }>) {
   const { catalog, status, retry } = useDiscoveryCatalog(initialCatalog);
   const catalogReady = status === "ready";
@@ -300,9 +304,7 @@ export function Discovery({
               ? { terms: catalog.genres ?? [], selected: applied.genres }
               : undefined
           }
-          initialFitSummaries={
-            initialWorldOverview ? [] : initialCatalog.summaries
-          }
+          initialMapView={initialMapView}
           catalogStatus={status}
           onCatalogRetry={retry}
           isMobile={isMobile}

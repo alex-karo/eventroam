@@ -147,7 +147,7 @@ async function setup(earlierCount = 0) {
     initialError: null,
     initialNow: "2026-11-17T12:00:00Z",
     initialView: "map" as const,
-    initialWorldOverview: false,
+    initialMapView: { bounds: null, mode: "browse" as const },
   };
   const view = render(<Discovery {...props} />);
   await waitFor(() => expect(mock.props).not.toBeNull());

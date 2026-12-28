@@ -16,7 +16,11 @@ import { dateRange } from "@/components/catalog/format";
 import { Icon } from "@/components/catalog/icons";
 import { applyMapboxPalette, mapboxRequest, mapboxStyle } from "@/site/mapbox";
 import type { Camera } from "../discovery-context";
-import { hasMapPoint, type MapArea } from "../model/map-area";
+import {
+  hasMapPoint,
+  type InitialMapView,
+  type MapArea,
+} from "../model/map-area";
 import { MapLegend } from "./festival-map-overlays";
 import { FestivalGroupExpansion } from "./festival-group-expansion";
 import {
@@ -52,7 +56,7 @@ type Props = {
   mapTopics: MapCategories;
   festivalGenres?: MapCategories;
   onOpenGroup?: () => void;
-  initialFitSummaries: DiscoverySummary[];
+  initialMapView: InitialMapView;
   selectedId: string | null;
   onSelect: (id: string) => void;
   cardRef: RefObject<HTMLElement | null>;
@@ -65,6 +69,8 @@ type Props = {
   followMap: boolean;
   onAreaChange: (area: MapArea | null) => void;
 };
+
+const browseZoomIncrease = 0.4;
 
 function isAreaMovement(event: {
   originalEvent?: { type: string };
@@ -103,36 +109,6 @@ export function mapFeatures(
         ...pointProperties(summary),
       },
     })),
-  };
-}
-
-// Choose the shorter longitude arc so locations either side of the date line fit together.
-export function mapBounds(summaries: DiscoverySummary[]) {
-  const located = summaries.filter(hasMapPoint);
-  if (located.length === 0) {
-    return null;
-  }
-  const longitudes = located
-    .map((summary) => (((summary.longitude + 180) % 360) + 360) % 360)
-    .sort((a, b) => a - b);
-  let largestGap = -1;
-  let afterGap = 0;
-  for (let i = 0; i < longitudes.length; i++) {
-    const next =
-      i === longitudes.length - 1 ? longitudes[0] + 360 : longitudes[i + 1];
-    const gap = next - longitudes[i];
-    if (gap > largestGap) {
-      largestGap = gap;
-      afterGap = (i + 1) % longitudes.length;
-    }
-  }
-  const west = longitudes[afterGap] - 180;
-  const east = west + 360 - largestGap;
-  return {
-    west,
-    east,
-    south: Math.min(...located.map((summary) => summary.latitude)),
-    north: Math.max(...located.map((summary) => summary.latitude)),
   };
 }
 
@@ -370,34 +346,47 @@ function readMapArea(
 function fitMapToResults(
   instance: mapboxgl.Map,
   element: HTMLDivElement,
-  bounds: NonNullable<ReturnType<typeof mapBounds>>,
+  bounds: MapArea,
   leftPadding: number,
   readViewport: MapLayout["readViewport"],
+  mode: InitialMapView["mode"],
 ) {
   const rect = element.getBoundingClientRect();
   const { wide, viewport } = readViewport(rect);
   const top = Math.min(110, Math.max(20, element.clientHeight / 6));
   const bottom = Math.min(80, element.clientHeight / 6);
+  const padding = {
+    top: wide ? Math.max(top, viewport.top - rect.top + 26) : top,
+    right: Math.min(64, element.clientWidth / 8),
+    bottom: wide
+      ? Math.max(bottom, rect.bottom - viewport.bottom + 26)
+      : bottom,
+    left: leftPadding,
+  };
   instance.fitBounds(
     [
       [bounds.west, bounds.south],
       [bounds.east, bounds.north],
     ],
     {
-      padding: {
-        top: wide ? Math.max(top, viewport.top - rect.top + 26) : top,
-        right: Math.min(64, element.clientWidth / 8),
-        bottom: wide
-          ? Math.max(bottom, rect.bottom - viewport.bottom + 26)
-          : bottom,
-        left: leftPadding,
-      },
+      padding,
       maxZoom:
         bounds.west === bounds.east && bounds.south === bounds.north ? 5 : 7,
       retainPadding: false,
       duration: 0,
     },
   );
+  if (mode === "browse") {
+    const center = instance.unproject([
+      (element.clientWidth + padding.left - padding.right) / 2,
+      (element.clientHeight + padding.top - padding.bottom) / 2,
+    ]);
+    instance.easeTo({
+      zoom: instance.getZoom() + browseZoomIncrease,
+      around: center,
+      duration: 0,
+    });
+  }
 }
 
 function jumpToCamera(instance: mapboxgl.Map, camera: Camera) {
@@ -411,14 +400,14 @@ function useMapCamera(
   loadedMap: RefObject<mapboxgl.Map | null>,
   container: RefObject<HTMLDivElement | null>,
   {
-    initialFitSummaries,
+    initialMapView,
     layout: { readFitLeftPadding, readViewport },
     restoreCamera,
     preserveSelectionCamera,
     onCameraInteraction,
   }: Pick<
     Props,
-    | "initialFitSummaries"
+    | "initialMapView"
     | "layout"
     | "restoreCamera"
     | "preserveSelectionCamera"
@@ -426,7 +415,7 @@ function useMapCamera(
   >,
 ) {
   const initialFitPending = useRef(true);
-  const summariesForFirstFit = useRef(initialFitSummaries);
+  const viewForFirstFit = useRef(initialMapView);
   const cameraToRestore = useRef(restoreCamera);
   const cameraInteracted = useRef(onCameraInteraction);
   const preserveCamera = useRef(preserveSelectionCamera);
@@ -463,7 +452,7 @@ function useMapCamera(
       return true;
     }
 
-    const bounds = mapBounds(summariesForFirstFit.current);
+    const { bounds, mode } = viewForFirstFit.current;
     if (bounds) {
       fitMapToResults(
         instance,
@@ -471,6 +460,7 @@ function useMapCamera(
         bounds,
         readFitLeftPadding(element.clientWidth),
         readViewport,
+        mode,
       );
     }
     return true;
@@ -590,7 +580,7 @@ function useDiscoveryMap({
   mapTopics: { terms: topicTerms, selected: selectedTopics },
   festivalGenres,
   onOpenGroup,
-  initialFitSummaries,
+  initialMapView,
   selectedId,
   onSelect,
   cardRef,
@@ -654,7 +644,7 @@ function useDiscoveryMap({
     fitInitially,
     restoreIfReady,
   } = useMapCamera(loadedMap, container, {
-    initialFitSummaries,
+    initialMapView,
     layout,
     restoreCamera,
     preserveSelectionCamera,
@@ -782,7 +772,7 @@ function useDiscoveryMap({
           style,
           projection: "mercator",
           center: [0, 20],
-          zoom: 1.25,
+          zoom: 1.25 + browseZoomIncrease,
           maxZoom: festivalMaxZoom,
           attributionControl: true,
           transformRequest: mapboxRequest,
