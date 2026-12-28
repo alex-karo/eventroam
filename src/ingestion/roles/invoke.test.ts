@@ -1,3 +1,7 @@
+import { fixtureTargets } from "@/test/ingestion";
+import { bindEvidence } from "../evidence/contracts";
+import { ProposalRepairs } from "../repairs";
+import { generalValidation } from "./validation";
 import { z } from "zod";
 import { createTool } from "@mastra/core/tools";
 import { modelReply, providerPrompt } from "@/test/ingestion-provider";
@@ -274,5 +278,134 @@ it.each([
         "currentOrNextEdition.fields.year",
       );
     }
+  },
+);
+
+it.each([true, false])(
+  "limits General question correction to one retry (recovered %s)",
+  async (recover) => {
+    const question = {
+      message: "Which Edition is next?",
+      field: "dates",
+      editionKey: null,
+    };
+    const initial = {
+      decision: "uncertain",
+      reason: "The organizer is unclear.",
+      unresolved: [question],
+    };
+    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body));
+      for (const branch of request.response_format.json_schema.schema.properties
+        .result.anyOf) {
+        const field = branch.properties.unresolved.items.properties.field;
+        expect(field.anyOf[0].enum).toContain("identity");
+        expect(field.anyOf[0].enum).not.toContain("dates");
+        expect(field.anyOf[1]).toEqual({ type: "null" });
+      }
+      if (fetch.mock.calls.length === 2) {
+        expect(providerPrompt(request).validationFeedback.questions).toEqual([
+          question,
+        ]);
+      }
+      const field =
+        fetch.mock.calls.length === 1
+          ? "dates"
+          : recover
+            ? "identity"
+            : "unknown";
+      return modelReply(
+        JSON.stringify({
+          result: { ...initial, unresolved: [{ ...question, field }] },
+        }),
+      );
+    });
+    vi.stubGlobal("fetch", fetch);
+    const budget = createResearchBudget();
+    const result = await invokeRole({
+      role: "general",
+      version: "test",
+      instructions: "Check identity.",
+      input: {},
+      schema: generalOutputSchema,
+      budget,
+      config: {
+        apiKey: "fixture",
+        model: "fixture/model",
+        limits: budget.limits,
+      },
+      validation: {
+        async *validate({ raw }) {
+          return { output: generalOutputSchema.parse(raw) };
+        },
+      },
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    if (recover) {
+      expect(result.output?.unresolved).toEqual([
+        { field: "identity", message: question.message },
+      ]);
+    } else {
+      expect(result.errors[0]?.message).toContain("unresolved.0.field");
+      expect(result.modelResponse?.object).toEqual({ result: initial });
+    }
+  },
+);
+
+it.each(["live", "fixed"])(
+  "keeps the first General reply if corrected dates lack evidence (%s)",
+  async (mode) => {
+    const initial = {
+      ...fixtureTargets(),
+      unresolved: [
+        { message: "Which day?", editionKey: "2027", field: "dates" },
+      ],
+    };
+    const corrected = fixtureTargets();
+    corrected.currentOrNextEdition!.fields.dates!.evidenceIds = [];
+    const replies = [initial, corrected];
+    vi.stubGlobal("fetch", async () =>
+      modelReply(JSON.stringify({ result: replies.shift() })),
+    );
+    const budget = createResearchBudget();
+    const quote = "Example Fest in 2027";
+    const corpus = {
+      version: "test",
+      sources: [],
+      evidence: bindEvidence(
+        "s1",
+        quote,
+        { limitations: [], evidence: [{ quote, topics: ["identity"] }] },
+        "https://example.org/",
+      ).evidence,
+    };
+    const validation = generalValidation(new ProposalRepairs({ budget }), {
+      input: { mode: "add" },
+      currentDate: "2026-12-18",
+      terms: [],
+      savedEvent: undefined,
+      corpus,
+    });
+    const result = await invokeRole({
+      role: "general",
+      version: "test",
+      instructions: "Check dates.",
+      input: {},
+      schema: generalOutputSchema,
+      budget,
+      config: {
+        apiKey: "fixture",
+        model: "fixture/model",
+        limits: budget.limits,
+      },
+      validation,
+      ...(mode === "fixed" && { generate: async () => replies.shift() }),
+    });
+    expect(replies).toHaveLength(0);
+    expect(result.errors[0]?.message).toContain("Missing evidence");
+    expect(result.modelResponse?.object).toEqual(
+      mode === "live" ? { result: initial } : initial,
+    );
+    expect(validation.targets).toBeNull();
   },
 );

@@ -2363,3 +2363,52 @@ test("Studio validates each mode and its input", () => {
     expect(studioIngestionInputSchema.safeParse(value).success).toBe(false);
   }
 });
+
+test.each(["add", "full", "current"] as const)(
+  "General corrects a date question in %s",
+  async (mode) => {
+    const { client, readPage } = fixture();
+    const event = mode === "add" ? undefined : testFixtures(client).event();
+    const message = "Does the programme end on July 2 or July 3?";
+    const general = vi.fn<GenerateRole>(async (_, prompt) => {
+      const { validationFeedback } = JSON.parse(prompt);
+      const answer = fixtureTargets(event?.id, mode === "add" ? "full" : mode);
+      const question = { message, field: "dates", editionKey: "2027" };
+      if (!validationFeedback) {
+        return { ...answer, unresolved: [question] };
+      }
+      expect(validationFeedback.questions).toEqual([question]);
+      expect(validationFeedback.errors[0].message).toContain(
+        "unresolved.0.field",
+      );
+      answer.currentOrNextEdition!.fields.dates = {
+        ...keep(message),
+        finding: "unfinished",
+      };
+      return answer;
+    });
+    const result = await runCatalogResearch(
+      mode === "add"
+        ? input
+        : {
+            mode: "refresh",
+            actor: input.actor,
+            eventId: event!.id,
+            scope: mode,
+          },
+      { client, readPage, generateRoles: { general } },
+    );
+    expect(result.errors).toEqual([]);
+    expect(general).toHaveBeenCalledTimes(2);
+    expect(result.researchStatus).toBe("partial");
+    expect(
+      result.unresolved.filter((q) => q.message.includes(message)),
+    ).toEqual([
+      {
+        field: "dates",
+        editionKey: "2027",
+        message: "currentOrNextEdition.fields.dates: " + message,
+      },
+    ]);
+  },
+);

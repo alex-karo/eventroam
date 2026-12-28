@@ -14,7 +14,7 @@ import {
 import type { ResearchBudgetSnapshot, ResearchLimits } from "./runtime/budget";
 import type { ResearchConfig } from "./runtime/config";
 import type { SourceReadMetadata } from "./tools/read-page/contracts";
-import type { ResearchQuestion } from "./research/contracts";
+import { editionSlotNames, type ResearchQuestion } from "./research/contracts";
 import type { RepairRecord } from "./repairs";
 import { preparationDiagnostics, readyCatalogPlan } from "./pipeline";
 import {
@@ -266,11 +266,21 @@ function assessInterpretation(
   const roleGaps =
     data.general.output?.decision === "targets"
       ? [
-          ...unfinishedFields.map((field) => ({
-            message: field.explanation
-              ? `${field.path}: ${field.explanation}`
-              : `Field finding ${field.path} was not returned.`,
-          })),
+          ...unfinishedFields.map((field) => {
+            const slot = editionSlotNames.find(
+              (name) => field.path === `${name}.fields.dates`,
+            );
+            const target = slot && results.targets[slot];
+            return {
+              ...(target?.status === "resolved" && {
+                field: "dates",
+                editionKey: target.editionKey,
+              }),
+              message: field.explanation
+                ? `${field.path}: ${field.explanation}`
+                : `Field finding ${field.path} was not returned.`,
+            };
+          }),
           ...selectionQuestions(input, data.general.output, data.unresolved),
         ]
       : [];

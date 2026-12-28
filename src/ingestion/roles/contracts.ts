@@ -63,7 +63,6 @@ export type CheckFinding = z.infer<typeof checkFindingSchema>;
 export const globalQuestionsSchema = z
   .array(researchQuestionSchema.pick({ message: true }))
   .max(30);
-export const questionsSchema = z.array(researchQuestionSchema).max(30);
 
 export function assignedChecksSchema(keys: readonly string[]) {
   return z

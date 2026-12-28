@@ -6,7 +6,7 @@ import {
   temporalSelectionRule,
 } from "../prompts";
 
-export const GENERAL_PROMPT_VERSION = "general-facts-v70";
+export const GENERAL_PROMPT_VERSION = "general-facts-v71";
 
 const identitySourceRule = `Confirm identity from evidence that directly supports the target Event. A source for a different Event that only mentions or distinguishes the target gives no such support. A separate source that confirms the target can resolve this conflict.
 
@@ -18,8 +18,12 @@ export const addEditionSelectionRule =
 export const generalSelectionRepairInstruction =
   "A requested Edition slot includes its assigned General fields and its selection check. Return each field decision with its own finding and reason. An Edition key does not set the programme year.";
 
+export const generalQuestionRule =
+  "Use unresolved only for Event identity or Edition selection. If conflicting dates prevent selection, leave the slot null and use its assigned selection check. For a selected Edition, put the specific date question in the assigned dates reason with finding unfinished. Use keep when the evidence does not support a change. Do not change unassigned fields.";
+
 const selectionChecks = `## Assigned checks
 
+- ${generalQuestionRule}
 - For a targets decision, return one check for each key in assignedChecks. These checks cover Event identity and Edition selection. Put field findings in the field decisions.
 - When an assigned Edition slot is null, use its selection check to explain why it is empty. Cite supporting evidence when available. Describe any concrete conflict or unclear candidate there. Use the selection check name as the field of any open question about that slot.
 - When permissions.previousEdition is false, keep previousEdition null and do not audit history or add a historical question.
@@ -83,7 +87,7 @@ ${boundary}
 ## Return revisions
 ${returnInstructions}
 
-- In a correction, keep the same Event and Editions. Use keep for an unsupported field change and explain why in its reason. Reserve open questions for Event identity or Edition selection.`;
+- In a correction, keep the same Event and Editions. Use keep for an unsupported field change and explain why in its reason.`;
 
 export const generalInstructions = `## Event identity
 

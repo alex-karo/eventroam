@@ -195,3 +195,24 @@ it("prevents clearing year, schedule status and tickets", () => {
     NonNullable<Tickets["currentOrNextEdition"]["tickets"]>["action"]
   >().toEqualTypeOf<"set" | "keep">();
 });
+
+it("reads General questions from earlier workflows", () => {
+  const unresolved = [
+    undefined,
+    "identity",
+    "currentAnnouncement",
+    "previousCompletedEdition",
+    "previousEdition",
+    "currentOrNextEdition",
+  ].map((field) => ({
+    message: "Which event or edition?",
+    ...(field && { field }),
+  }));
+  expect(
+    generalOutputSchema.parse({
+      decision: "uncertain",
+      reason: "The organizer is unclear.",
+      unresolved,
+    }).unresolved,
+  ).toEqual(unresolved);
+});
