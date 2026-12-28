@@ -10,7 +10,7 @@ import {
   eventDescription,
   eventPreviewDescription,
 } from "@/site/event-description";
-import { editionPath, eventPath, markdownDetailPath } from "@/site/site";
+import { editionPath, eventPath, markdownPath } from "@/site/site";
 
 const socialImageAlt = {
   eventroam: "Eventroam. A catalog of structured data.",
@@ -54,7 +54,7 @@ export function eventMetadata(event: PublicEvent, origin: string): Metadata {
   const startsWithName =
     text.slice(0, nameLength).toLowerCase() === event.name.toLowerCase() &&
     !/^[\p{L}\p{N}]/u.test(text.slice(nameLength));
-  return detailMetadata(
+  return catalogMarkdownMetadata(
     `${event.name} | Eventroam`,
     startsWithName ? text : `${event.name}. ${text}`,
     origin,
@@ -86,7 +86,7 @@ export function editionMetadata(
     event.homeScope === "it"
       ? `${placeName(edition, true)}. ${preview ?? eventDescription(event)}`
       : (preview ?? `${placeName(edition)}.`);
-  return detailMetadata(
+  return catalogMarkdownMetadata(
     `${event.name} ${edition.year} | ${status} | Eventroam`,
     `${name}, ${edition.year}. ${status}.${postponement} ${tentative}${dateLabel}: ${dates}. ${text}`,
     origin,
@@ -95,7 +95,7 @@ export function editionMetadata(
   );
 }
 
-function detailMetadata(
+export function catalogMarkdownMetadata(
   title: string,
   description: string,
   origin: string,
@@ -107,7 +107,7 @@ function detailMetadata(
     ...pageMetadata(title, description, canonical, { image }),
     alternates: {
       canonical,
-      types: { "text/markdown": origin + markdownDetailPath(path) },
+      types: { "text/markdown": origin + markdownPath(path) },
     },
   };
 }

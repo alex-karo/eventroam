@@ -2,17 +2,7 @@ import type { PublicEdition, PublicEvent } from "@/catalog/read/contracts";
 import { isPastEdition } from "@/catalog/domain/dates";
 import { placeName, scheduleStatusLabels } from "@/components/catalog/format";
 import { editionPath, eventPath } from "@/site/site";
-
-function text(value: string) {
-  return value
-    .trim()
-    .replace(/\s+/g, " ")
-    .replace(/[\\`*_[\]<>#~&]/g, "\\$&");
-}
-
-function link(label: string, url: string) {
-  return `[${text(label)}](<${url}>)`;
-}
+import { markdownLink as link, markdownText as text } from "./markdown";
 
 function editionName(edition: PublicEdition) {
   return edition.name ?? `${edition.eventName} ${edition.year}`;

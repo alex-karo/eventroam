@@ -4,6 +4,7 @@ import { FeedbackButton } from "@/components/site/feedback";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/catalog/icons";
+import { byCountryPath } from "@/site/site";
 import styles from "./site-menu.module.css";
 
 export function SiteMenu({ apexHref }: Readonly<{ apexHref: string }>) {
@@ -70,6 +71,9 @@ export function SiteMenu({ apexHref }: Readonly<{ apexHref: string }>) {
       >
         <FeedbackButton type="suggestion" onOpen={closeMenu} />
         <FeedbackButton type="feedback" onOpen={closeMenu} />
+        <Link href={byCountryPath} prefetch={false} onClick={closeMenu}>
+          Browse by country
+        </Link>
         <a href={apexHref}>About project</a>
         <Link href="/privacy" prefetch={false}>
           Privacy policy

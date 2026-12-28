@@ -1,4 +1,5 @@
 import { detailMarkdown } from "@/site/server/detail-markdown";
+import { markdownResponse } from "@/site/server/markdown";
 import { requestDetail, requestNow } from "@/site/server/public-request";
 
 export async function GET(
@@ -10,11 +11,5 @@ export async function GET(
     `/events/${path.map(encodeURIComponent).join("/")}`,
     "markdown",
   );
-  return new Response(detailMarkdown(event, edition, origin, requestNow()), {
-    headers: {
-      "Content-Type": "text/markdown; charset=utf-8",
-      "Cache-Control": "private, no-store",
-      Vary: "Accept",
-    },
-  });
+  return markdownResponse(detailMarkdown(event, edition, origin, requestNow()));
 }
