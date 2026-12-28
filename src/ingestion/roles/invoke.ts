@@ -28,6 +28,7 @@ import { randomUUID } from "node:crypto";
 import { MAX_GROUP_RETURNS, record, type GroupOwner } from "../groups";
 import { classifyModelError } from "../runtime/model-errors";
 import { validateSchema, type ReplyValidation } from "./validation";
+import { generalQuestionRule } from "./general/prompt";
 import { normalizeRoleWire } from "./wire";
 import type { Evidence, FrozenCorpus } from "../evidence/contracts";
 import {
@@ -186,6 +187,7 @@ type RoleInvocation<T> = RoleModelOptions<T> & {
 };
 
 type MastraReplyOptions = RoleInvocation<unknown> & {
+  execution: RawRoleReply;
   prompt: string;
   signal: AbortSignal;
   log?: ResearchLogger;
@@ -209,9 +211,19 @@ function createLiveValidation(options: MastraReplyOptions) {
   function retryInitialReply(
     result: Exclude<ReplyValidation<unknown>, { status: "accepted" }>,
   ) {
+    if (
+      !corrected &&
+      role === "general" &&
+      result.errors[0]?.field === "unresolved"
+    ) {
+      options.execution.modelResponse = {
+        text: rawText,
+        object: { result: rawReply },
+      };
+    }
     if (canCorrect(result, corrected, options.reserveRetry)) {
       corrected = true;
-      feedback = { validationFeedback: correctionPrompt(result) };
+      feedback = { validationFeedback: correctionPrompt(result, rawReply) };
       return true;
     }
     if (options.validation) {
@@ -510,8 +522,14 @@ function canCorrect<T>(
   return result.status === "retry" && !corrected && reserveRetry?.() !== false;
 }
 
-function correctionPrompt({ instructions, errors }: Correction) {
-  return { instructions, errors };
+function correctionPrompt({ instructions, errors }: Correction, raw: unknown) {
+  return {
+    instructions,
+    errors,
+    ...(errors[0]?.field === "unresolved" && {
+      questions: record(raw)?.unresolved,
+    }),
+  };
 }
 
 function proposalReferenceErrors(
@@ -564,7 +582,32 @@ async function prepareRoleReply(
       supplementalEvidence: options.supplementalEvidence,
     },
     location: prepared?.location,
-    correction: referenceCorrection(options, raw, mode),
+    correction:
+      questionCorrection(options, raw) ??
+      referenceCorrection(options, raw, mode),
+  };
+}
+
+function questionCorrection(
+  options: RoleInvocation<unknown>,
+  raw: unknown,
+): Correction | undefined {
+  if (options.role !== "general") {
+    return;
+  }
+  const { error } = options.schema.safeParse(raw);
+  if (!error?.issues.every((issue) => issue.path[0] === "unresolved")) {
+    return;
+  }
+  return {
+    status: "retry",
+    instructions: generalQuestionRule,
+    errors: error.issues.slice(0, 3).map((issue) => ({
+      code: "invalid_candidate",
+      stage: "validation",
+      field: "unresolved",
+      message: `general: ${issue.path.join(".")} ${shrinkText(issue.message, 400)}`,
+    })),
   };
 }
 
@@ -744,6 +787,7 @@ async function readFixedReply<T>(
   execution: RawRoleReply,
 ) {
   const { role, budget, tools } = options;
+  let preserveQuestion = false;
   const read = async (input: unknown, activeTools?: ToolsInput) => {
     signal.throwIfAborted();
     const prompt = rolePrompt(input, role);
@@ -754,19 +798,32 @@ async function readFixedReply<T>(
       tools: activeTools,
     });
     signal.throwIfAborted();
-    execution.modelResponse = {
+    const response = {
       text: null,
       object: role === "location" ? raw : (raw ?? null),
     };
-    return checkFixedReply(options, raw, prompt, signal);
+    if (!preserveQuestion) {
+      execution.modelResponse = response;
+    }
+    const result = await checkFixedReply(options, raw, prompt, signal);
+    if (preserveQuestion && result.status === "accepted") {
+      execution.modelResponse = response;
+    }
+    return result;
   };
   const initial = await read(options.input, tools);
-  return canCorrect(initial, false, options.reserveRetry)
-    ? read({
-        ...(record(options.input) ?? { input: options.input }),
-        validationFeedback: correctionPrompt(initial),
-      })
-    : initial;
+  if (!canCorrect(initial, false, options.reserveRetry)) {
+    return initial;
+  }
+  preserveQuestion =
+    role === "general" && initial.errors[0]?.field === "unresolved";
+  return read({
+    ...(record(options.input) ?? { input: options.input }),
+    validationFeedback: correctionPrompt(
+      initial,
+      execution.modelResponse?.object,
+    ),
+  });
 }
 
 async function readModelReply<T>(
@@ -779,6 +836,7 @@ async function readModelReply<T>(
   const recoverRaw = repairableRole(role) || !!validateReply;
   const reply = await generateMastraReply(runtime, tracing, {
     ...options,
+    execution,
     prompt: rolePrompt(options.input, role),
     signal,
     parentSpan: options.parentSpan ?? tracing?.root,
@@ -788,7 +846,9 @@ async function readModelReply<T>(
       role === "location" ? undefined : { limit: 3, strategy: "called" },
   });
   signal.throwIfAborted();
-  execution.modelResponse = reply.modelResponse;
+  if (!reply.replyErrors || !execution.modelResponse) {
+    execution.modelResponse = reply.modelResponse;
+  }
   if (reply.accepted) {
     return {
       status: "accepted" as const,

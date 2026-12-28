@@ -4,11 +4,13 @@ import {
   editionLanguages,
 } from "@/catalog/domain/edition-values";
 import { attendanceModes, scheduleStatuses } from "@/catalog/domain/vocabulary";
-import { editionKeySchema } from "../../research/contracts";
+import {
+  editionKeySchema,
+  researchQuestionSchema,
+} from "../../research/contracts";
 import {
   change,
   assignedChecksSchema,
-  questionsSchema,
   reasonSchema,
   supportSchema,
 } from "../contracts";
@@ -83,19 +85,22 @@ export const selectionCheck = {
   previousEdition: "previousCompletedEdition",
 } as const;
 
-export const generalQuestionsSchema = questionsSchema.refine(
-  (questions) =>
-    questions.every(
-      ({ field }) =>
-        field === undefined ||
-        [
+export const generalQuestionsSchema = z
+  .array(
+    researchQuestionSchema.extend({
+      field: z
+        .enum([
           "identity",
           ...Object.keys(selectionCheck),
           ...Object.values(selectionCheck),
-        ].includes(field),
-    ),
-  "Use open questions only for Event identity or Edition selection.",
-);
+        ])
+        .optional()
+        .describe(
+          "Use identity or the assigned selection check. Use null for a general question. Explain date conflicts in the dates decision.",
+        ),
+    }),
+  )
+  .max(30);
 export const generalOutputSchema = z.discriminatedUnion("decision", [
   z.strictObject({
     decision: z
