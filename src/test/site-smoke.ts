@@ -226,6 +226,10 @@ async function checkFestivalDiscovery(port: number, get: GetPage) {
   );
   checkDiscoveryPage(discoveryPage, festivals, "Festivals");
   assert.equal(discoveryPage(jsonLdSelector).length, 0);
+  assert.equal(
+    discoveryPage("#edition-results a").attr("href"),
+    "/events/smoke-festival/summer",
+  );
   const filtered = load(
     await get(
       festivals,
@@ -364,6 +368,10 @@ async function checkITDiscovery(get: GetPage) {
       .map((_, row) => conferenceList(row).text())
       .get(),
     ["Fictional Cloud QA", "Fictional Testing Days"],
+  );
+  assert.equal(
+    conferenceList("#edition-results a").first().attr("href"),
+    `${seriesPath}/helsinki-2027`,
   );
   const selected = load(
     await get(
@@ -552,6 +560,126 @@ async function checkITRoutes(port: number, get: GetPage) {
   );
 }
 
+async function checkAgentResponses(port: number, get: GetPage) {
+  for (const [origin, title, links] of [
+    [apex, "Eventroam", [festivals + "/", it + "/", apex + "/data"]],
+    [
+      festivals,
+      "Eventroam Festivals",
+      [festivals + "/", festivals + "/sitemap.xml", apex + "/"],
+    ],
+    [
+      it,
+      "Eventroam IT conferences",
+      [it + "/", it + "/sitemap.xml", apex + "/"],
+    ],
+  ] as const) {
+    const guide = await httpGet(port, origin, "/llms.txt");
+    assert.equal(guide.status, 200);
+    assert.match(guide.contentType ?? "", /^text\/plain/);
+    assert.equal(guide.body.split("\n")[0], `# ${title}`);
+    for (const url of links) {
+      assert(guide.body.includes(`](${url})`));
+    }
+  }
+  assert.equal(
+    (await httpGet(port, statisticsOrigin, "/llms.txt")).status,
+    404,
+  );
+
+  const accept = { Accept: "text/markdown" };
+  for (const [origin, path] of [
+    [festivals, "/events/smoke-festival"],
+    [it, venuePath],
+  ] as const) {
+    const html = await httpGet(port, origin, path);
+    const alternate = load(html.body)(
+      "link[rel=alternate][type='text/markdown']",
+    ).attr("href");
+    assert.equal(alternate, origin + "/markdown" + path);
+    const direct = await httpGet(port, origin, new URL(alternate).pathname);
+    const negotiated = await httpGet(port, origin, path, accept);
+    assert.equal(html.status, 200);
+    assert.match(html.contentType ?? "", /^text\/html/);
+    assert.match(html.cacheControl ?? "", /\bno-store\b/);
+    assert.match(html.vary ?? "", /\bAccept\b/i);
+    assert.match(html.vary ?? "", /\bRSC\b/i);
+    for (const response of [direct, negotiated]) {
+      assert.equal(response.status, 200);
+      assert.match(
+        response.contentType ?? "",
+        /^text\/markdown; charset=utf-8$/i,
+      );
+      assert.match(response.cacheControl ?? "", /\bno-store\b/);
+      assert.match(response.vary ?? "", /\bAccept\b/i);
+      assert(response.body.includes(`<${origin}${path}>`));
+      assert(!response.body.includes("PRIVATE_VALUE"));
+    }
+    assert.equal(direct.body, negotiated.body);
+    if (origin === festivals) {
+      assert.match(direct.body, /^# Smoke Festival\n/);
+      assert(direct.body.includes(`<${festivals}${path}/summer>`));
+    } else {
+      assert.match(direct.body, /Dates: 2027-03-08 to 2027-03-12/);
+      assert.match(direct.body, /Location: Example Hall, Helsinki, Finland/);
+      assert(direct.body.includes("<https://example.org/cloud-qa>"));
+    }
+  }
+
+  const sparse = "/markdown/events/sparse-festival";
+  assert.match(
+    await get(festivals, sparse + "/2025"),
+    /Status: Cancelled · Past edition/,
+  );
+
+  const redirected = await httpGet(
+    port,
+    festivals,
+    "/events/fictional-cloud-days/spring",
+    accept,
+  );
+  assert.equal(redirected.status, 308);
+  assert.equal(redirected.location, it + "/markdown" + venuePath);
+  assert.match(redirected.vary ?? "", /\bAccept\b/i);
+  const hidden = await httpGet(
+    port,
+    it,
+    "/markdown/events/fictional-cloud-days/online",
+  );
+  assert.equal(hidden.status, 404);
+  assert.equal(hidden.location, undefined);
+}
+
+async function checkMarkdownDateLabels(
+  database: ReturnType<typeof testDatabase>,
+  get: GetPage,
+) {
+  testFixtures(database.client).publishedEvent({
+    event: { slug: "date-labels" },
+    editions: [
+      {
+        editionKey: "2023",
+        startsOn: "2023-07-01",
+        scheduleStatus: "postponed",
+      },
+      {
+        editionKey: "2024",
+        startsOn: "2024-07-01",
+        dateState: "provisional",
+      },
+    ],
+  });
+  const path = "/markdown/events/date-labels";
+  assert.match(
+    await get(festivals, path + "/2023"),
+    /Previous dates: 2023-07-01/,
+  );
+  assert.match(
+    await get(festivals, path + "/2024"),
+    /Dates: 2024-07-01 \(tentative\)/,
+  );
+}
+
 async function checkStatistics(port: number) {
   const statsResponse = await httpGet(
     port,
@@ -672,6 +800,7 @@ function seedSmokeCatalog(database: ReturnType<typeof testDatabase>) {
 }
 
 async function checkWithdrawal(
+  port: number,
   database: ReturnType<typeof testDatabase>,
   edition: ReturnType<typeof seedSmokeCatalog>["edition"],
   get: GetPage,
@@ -689,6 +818,11 @@ async function checkWithdrawal(
     `${festivals}/events/sparse-festival`,
     `${festivals}/events/sparse-festival/2025`,
   ]);
+  assert.equal(
+    (await httpGet(port, festivals, "/markdown/events/smoke-festival/summer"))
+      .status,
+    404,
+  );
 }
 
 async function checkRemovedPublicPaths(
@@ -764,8 +898,10 @@ async function main() {
       await checkDiscoveryApi(port, get, conferences, edition.id);
       await checkITDetails(get, conferences);
       await checkITRoutes(port, get);
-      await checkWithdrawal(database, edition, get);
+      await checkAgentResponses(port, get);
+      await checkWithdrawal(port, database, edition, get);
       await checkRemovedPublicPaths(port, database);
+      await checkMarkdownDateLabels(database, get);
     });
     console.log("Public site HTTP smoke checks passed.");
   } finally {

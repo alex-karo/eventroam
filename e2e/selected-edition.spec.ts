@@ -42,6 +42,10 @@ test("preview explains tentative dates and approximate locations", async ({
   const location = card.getByRole("button", { name: "Approximate location" });
   await location.focus();
   await expect(location.getByText("Approximate location")).toBeVisible();
+  await page
+    .getByRole("link", { name: "Details for Fictional Atlantic Sounds 2027" })
+    .click();
+  await expect(page).toHaveURL(/\/events\/fictional-atlantic-sounds\/2027$/);
 });
 
 test("a month that excludes the selected edition keeps month focus", async ({

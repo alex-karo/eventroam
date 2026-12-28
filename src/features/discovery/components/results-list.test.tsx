@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 const now = new Date("2026-12-13T12:00:00Z");
 
-test("the full row selects the event for preview", () => {
+test("the row can open details or select the event for preview", () => {
   const edition = testFixtures().build.summary({
     latitude: 38,
     longitude: -9,
@@ -37,7 +37,11 @@ test("the full row selects the event for preview", () => {
       exact: true,
     },
   );
-  expect(view.queryByRole("link")).toBeNull();
+  expect(
+    view
+      .getByRole("link", { name: "Details for Test Event 2027" })
+      .getAttribute("href"),
+  ).toBe("/events/test-event/2027");
   expect(selection.textContent).toContain("30–31 Jan");
   expect(selection.textContent).not.toContain("≈60K");
   fireEvent.click(place);
@@ -92,7 +96,11 @@ test("an event without coordinates can be selected without a map claim", () => {
   );
   expect(view.getByRole("button", { name: /^Select / })).toBeTruthy();
   expect(view.getByText("Not mapped")).toBeTruthy();
-  expect(view.queryByRole("link")).toBeNull();
+  expect(
+    view
+      .getByRole("link", { name: "Details for Test Event 2027" })
+      .getAttribute("href"),
+  ).toBe("/events/test-event/2027");
 });
 
 test("festival badges use genres in place of Music and count hidden categories", () => {

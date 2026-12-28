@@ -24,6 +24,10 @@ Mapbox uses the site origin in the `Referer` header to check URL-restricted toke
 
 Each host serves `/robots.txt` and `/sitemap.xml`. Use [routes and scope](project-structure.md#routes-and-scope) to find metadata, indexing, sitemap, and Event JSON-LD code. Use [HTTP smoke checks](testing.md) to check the built application.
 
+The three public hosts serve a site guide at `/llms.txt`. A catalog Event or Edition page declares a Markdown link with `rel="alternate"` and `type="text/markdown"`. Follow that URL directly or request the detail URL with `curl -i -H 'Accept: text/markdown' "$detail_url"`. After deployment, check the guides and follow a result link on each catalog. Request HTML and Markdown at the same detail URL in both orders. Check the content type, `Vary: Accept`, and the Markdown link to the canonical HTML page.
+
+Check the live `/robots.txt` on all three public hosts, because Cloudflare can add rules to the application response. Check that the search policy permits `OAI-SearchBot` and that the existing training opt-outs still apply. In Cloudflare, use [Security Analytics](https://developers.cloudflare.com/waf/analytics/security-analytics/) or request logs to check verified search crawler traffic to representative public pages for blocked or challenged requests. Record the host, crawler, and result. A test with a crawler user-agent string checks the response to the test request only. If logs or verified requests are unavailable, record crawler access as unverified.
+
 After deployment, verify ownership of each public host in Google Search Console. Submit each host's sitemap and inspect representative root, Event, and Edition URLs. Check canonicals, indexing state, and structured-data reports. These account actions and real-data updates are separate from application checks.
 
 ## Private statistics
