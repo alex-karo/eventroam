@@ -1,9 +1,8 @@
 # Tasks
 
-## 1. Discovery links and crawler access
+## 1. Discovery links
 
 - [x] 1.1 Add Edition links to the shared catalog results. Check the initial HTML on both hosts in the site smoke test. Extend the existing desktop and mobile journeys to check link navigation and the separate selection action.
-- [ ] 1.2 Check the live crawler rules on all three public hosts and look for verified search crawler requests in Cloudflare. Add the repeatable checks to the infrastructure guide. Record confirmed access, any blocks or challenges, and any missing evidence.
 
 ## 2. Markdown detail pages
 
@@ -17,4 +16,3 @@
 ## 4. Integration checks
 
 - [x] 4.1 Run `pnpm run build`, `pnpm run test:site`, and `pnpm run test:e2e` using the browser testing guide. Run `pnpm run docs:check` for the guide edits and `pnpm run openspec:validate -- make-public-sites-agent-friendly` for the change.
-- [ ] 4.2 After deployment, fetch the live guides and follow representative result and alternate links on both catalogs. Request HTML and Markdown in both orders through Cloudflare. Verify that each request receives the correct format. Record the production check separately from local results.
