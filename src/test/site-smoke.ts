@@ -98,6 +98,7 @@ function checkCatalogHeader(page: CheerioAPI, origin: string) {
   assert.equal(new URL(logo.attr("href")!, origin).href, `${origin}/`);
   assert.equal(logo.text(), conference ? "Eventroam.IT" : "Eventroam.Fest");
   const menu = page("header nav[aria-label='Site links']");
+  assert.equal(menu.find("a[href='/by-country']").text(), "Browse by country");
   assert.equal(menu.find("a[href='/privacy']").text(), "Privacy policy");
   assert.equal(menu.find(`a[href='${apex}']`).text(), "About project");
   const search = page("header form[role='search']");
@@ -337,6 +338,9 @@ async function checkPublicSitemaps(port: number, get: GetPage) {
   assert.deepEqual(locations(await get(festivals, "/sitemap.xml")), [
     `${festivals}/`,
     `${festivals}/privacy`,
+    `${festivals}/by-country`,
+    `${festivals}/by-country/pt`,
+    `${festivals}/by-country/us`,
     `${festivals}/events/smoke-festival`,
     `${festivals}/events/smoke-festival/summer`,
     `${festivals}/events/sparse-festival`,
@@ -516,6 +520,9 @@ async function checkITRoutes(port: number, get: GetPage) {
   assert.deepEqual(locations(await get(it, "/sitemap.xml")), [
     it + "/",
     it + "/privacy",
+    it + "/by-country",
+    it + "/by-country/fi",
+    it + "/by-country/pt",
     it + seriesPath,
     it + venuePath,
     it + "/events/fictional-testing-days",
@@ -560,18 +567,117 @@ async function checkITRoutes(port: number, get: GetPage) {
   );
 }
 
+async function checkCountryPages(port: number, get: GetPage) {
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+  for (const [origin, path, title] of [
+    [festivals, "/by-country", "Festivals by country"],
+    [festivals, "/by-country/pt", "Festivals in Portugal"],
+    [festivals, "/by-country/us", "Festivals in United States"],
+    [it, "/by-country", "IT conferences by country"],
+    [it, "/by-country/fi", "IT conferences in Finland"],
+    [it, "/by-country/pt", "IT conferences in Portugal"],
+  ] as const) {
+    const page = checkMetadata(
+      await get(origin, path),
+      origin + path,
+      title + " | Eventroam",
+    );
+    titles.add(page("title").text());
+    descriptions.add(page("meta[name='description']").attr("content")!);
+    assert.equal(page("main h1").text(), title);
+    if (path !== "/by-country") {
+      assert.equal(page("main a[href='/by-country']").length, 1);
+    }
+  }
+  assert.equal(titles.size, 6);
+  assert.equal(descriptions.size, 6);
+
+  const index = load(await get(festivals, "/by-country"));
+  assert.deepEqual(
+    index("main section")
+      .map((_, section) => [
+        [
+          index(section).find("h2").text(),
+          index(section).find("a").attr("href"),
+        ],
+      ])
+      .get(),
+    [
+      ["Americas", "/by-country/us"],
+      ["Europe", "/by-country/pt"],
+    ],
+  );
+  const festival = load(await get(festivals, "/by-country/pt"));
+  assert.deepEqual(
+    festival("thead th")
+      .map((_, cell) => festival(cell).text())
+      .get(),
+    ["Edition", "Dates", "City", "Topics", "Genres"],
+  );
+  assert.equal(
+    festival("tbody a").attr("href"),
+    "/events/smoke-festival/summer",
+  );
+  assert.match(festival("tbody").text(), /Hardstyle/);
+  const past = load(await get(festivals, "/by-country/us"));
+  assert.equal(past("tbody a").attr("href"), "/events/sparse-festival/2025");
+  assert.match(past("tbody").text(), /Cancelled/);
+  assert.equal(past("tbody td").eq(1).text(), "");
+  const conference = load(await get(it, "/by-country/fi"));
+  assert.equal(conference("thead th").last().text(), "Technologies");
+  assert.equal(conference("tbody a").attr("href"), venuePath);
+  for (const fact of [
+    "8–12 Mar 2027",
+    "Helsinki",
+    "Testing & QA",
+    "Kubernetes",
+  ]) {
+    assert(conference("tbody").text().includes(fact), fact);
+  }
+  const portugal = load(await get(it, "/by-country/pt"));
+  assert.deepEqual(
+    portugal("tbody a")
+      .map((_, link) => portugal(link).attr("href"))
+      .get(),
+    ["/events/fictional-testing-days/2027"],
+  );
+
+  const accept = { Accept: "text/markdown" };
+  for (const [origin, path] of [
+    [apex, "/by-country"],
+    [apex, "/by-country/pt"],
+    [festivals, "/by-country/fi"],
+    [it, "/by-country/zz"],
+  ] as const) {
+    for (const response of [
+      await httpGet(port, origin, path),
+      await httpGet(port, origin, `/markdown${path}`),
+      await httpGet(port, origin, path, accept),
+    ]) {
+      assert.equal(response.status, 404, origin + path);
+      assert.equal(response.location, undefined);
+    }
+  }
+}
+
 async function checkAgentResponses(port: number, get: GetPage) {
   for (const [origin, title, links] of [
     [apex, "Eventroam", [festivals + "/", it + "/", apex + "/data"]],
     [
       festivals,
       "Eventroam Festivals",
-      [festivals + "/", festivals + "/sitemap.xml", apex + "/"],
+      [
+        festivals + "/",
+        festivals + "/by-country",
+        festivals + "/sitemap.xml",
+        apex + "/",
+      ],
     ],
     [
       it,
       "Eventroam IT conferences",
-      [it + "/", it + "/sitemap.xml", apex + "/"],
+      [it + "/", it + "/by-country", it + "/sitemap.xml", apex + "/"],
     ],
   ] as const) {
     const guide = await httpGet(port, origin, "/llms.txt");
@@ -588,9 +694,47 @@ async function checkAgentResponses(port: number, get: GetPage) {
   );
 
   const accept = { Accept: "text/markdown" };
-  for (const [origin, path] of [
-    [festivals, "/events/smoke-festival"],
-    [it, venuePath],
+  for (const [origin, path, facts] of [
+    [
+      festivals,
+      "/events/smoke-festival",
+      ["# Smoke Festival\n", `<${festivals}/events/smoke-festival/summer>`],
+    ],
+    [
+      it,
+      venuePath,
+      [
+        "Dates: 2027-03-08 to 2027-03-12",
+        "Location: Example Hall, Helsinki, Finland",
+        "<https://example.org/cloud-qa>",
+      ],
+    ],
+    [festivals, "/by-country", ["## Europe", `<${festivals}/by-country/pt>`]],
+    [
+      festivals,
+      "/by-country/pt",
+      [
+        "# Festivals in Portugal",
+        "Hardstyle",
+        `<${festivals}/events/smoke-festival/summer>`,
+      ],
+    ],
+    [it, "/by-country", ["## Europe", `<${it}/by-country/fi>`]],
+    [
+      it,
+      "/by-country/fi",
+      [
+        "# IT conferences in Finland",
+        "Helsinki",
+        "Kubernetes",
+        `<${it}${venuePath}>`,
+      ],
+    ],
+    [
+      festivals,
+      "/by-country/us",
+      [String.raw`[Sparse \| Summer \[2025\]]`, "Cancelled"],
+    ],
   ] as const) {
     const html = await httpGet(port, origin, path);
     const alternate = load(html.body)(
@@ -616,13 +760,8 @@ async function checkAgentResponses(port: number, get: GetPage) {
       assert(!response.body.includes("PRIVATE_VALUE"));
     }
     assert.equal(direct.body, negotiated.body);
-    if (origin === festivals) {
-      assert.match(direct.body, /^# Smoke Festival\n/);
-      assert(direct.body.includes(`<${festivals}${path}/summer>`));
-    } else {
-      assert.match(direct.body, /Dates: 2027-03-08 to 2027-03-12/);
-      assert.match(direct.body, /Location: Example Hall, Helsinki, Finland/);
-      assert(direct.body.includes("<https://example.org/cloud-qa>"));
+    for (const fact of facts) {
+      assert(direct.body.includes(fact), origin + path + " missing " + fact);
     }
   }
 
@@ -677,6 +816,15 @@ async function checkMarkdownDateLabels(
   assert.match(
     await get(festivals, path + "/2024"),
     /Dates: 2024-07-01 \(tentative\)/,
+  );
+  const country = load(await get(festivals, "/by-country/pt"));
+  assert.match(
+    country("tbody tr").has("a[href='/events/date-labels/2023']").text(),
+    /Postponed.*Previous dates/,
+  );
+  assert.match(
+    country("tbody tr").has("a[href='/events/date-labels/2024']").text(),
+    /Tentative/,
   );
 }
 
@@ -777,7 +925,9 @@ function seedSmokeCatalog(database: ReturnType<typeof testDatabase>) {
     editions: [
       {
         editionKey: "2025",
+        displayName: "Sparse | Summer [2025]",
         startsOn: "2025-07-01",
+        countryCode: "US",
         locality: null,
         venueName: null,
         scheduleStatus: "cancelled",
@@ -815,9 +965,14 @@ async function checkWithdrawal(
   assert.deepEqual(locations(await get(festivals, "/sitemap.xml")), [
     `${festivals}/`,
     `${festivals}/privacy`,
+    `${festivals}/by-country`,
+    `${festivals}/by-country/us`,
     `${festivals}/events/sparse-festival`,
     `${festivals}/events/sparse-festival/2025`,
   ]);
+  const countries = load(await get(festivals, "/by-country"));
+  assert.equal(countries("main a[href='/by-country/pt']").length, 0);
+  assert.equal((await httpGet(port, festivals, "/by-country/pt")).status, 404);
   assert.equal(
     (await httpGet(port, festivals, "/markdown/events/smoke-festival/summer"))
       .status,
@@ -898,6 +1053,7 @@ async function main() {
       await checkDiscoveryApi(port, get, conferences, edition.id);
       await checkITDetails(get, conferences);
       await checkITRoutes(port, get);
+      await checkCountryPages(port, get);
       await checkAgentResponses(port, get);
       await checkWithdrawal(port, database, edition, get);
       await checkRemovedPublicPaths(port, database);

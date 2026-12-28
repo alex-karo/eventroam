@@ -26,6 +26,7 @@ import {
 } from "@/db/schema";
 
 import type { HomeScope } from "@/catalog/domain/vocabulary";
+import { isAssignedCountryCode } from "@/catalog/domain/country-codes";
 import { taxonomyTermMetadata } from "@/catalog/domain/taxonomy";
 import type { PublicEvent, PublicEdition } from "@/catalog/read/contracts";
 
@@ -56,6 +57,23 @@ export function publicUrlRecords(
     .where(publicEditionConditions(homeScope))
     .orderBy(asc(events.slug), asc(editions.editionKey))
     .all();
+}
+
+export function publicCountryCodes(
+  client: Database.Database,
+  homeScope: HomeScope,
+) {
+  return drizzle(client)
+    .selectDistinct({ code: editions.countryCode })
+    .from(editions)
+    .innerJoin(events, eq(events.id, editions.eventId))
+    .where(publicEditionConditions(homeScope))
+    .orderBy(asc(editions.countryCode))
+    .all()
+    .map(({ code }) => code)
+    .filter(
+      (code): code is string => code !== null && isAssignedCountryCode(code),
+    );
 }
 
 function publicRows(
@@ -113,17 +131,16 @@ function publicRows(
 
 type Row = ReturnType<typeof publicRows>[number];
 
-function enrich(
+function publicTermsByEdition(
   client: Database.Database,
-  rows: Row[],
+  ids: string[],
   homeScope: HomeScope,
-): PublicEdition[] {
-  if (!rows.length) {
-    return [];
+) {
+  const termsByEdition = new Map<string, PublicEdition["terms"]>();
+  if (!ids.length) {
+    return termsByEdition;
   }
-  const db = drizzle(client);
-  const ids = rows.map((row) => row.id);
-  const terms = db
+  const terms = drizzle(client)
     .select({
       editionId: editionTerms.editionId,
       facet: taxonomyTerms.facet,
@@ -144,7 +161,6 @@ function enrich(
       asc(taxonomyTerms.id),
     )
     .all();
-  const termsByEdition = new Map<string, PublicEdition["terms"]>();
   for (const { editionId, facet, name, slug } of terms) {
     if (taxonomyTermMetadata({ facet, slug }).homeScope !== homeScope) {
       continue;
@@ -153,6 +169,53 @@ function enrich(
     assigned.push({ facet, name });
     termsByEdition.set(editionId, assigned);
   }
+  return termsByEdition;
+}
+
+export function publicCountryEditions(
+  client: Database.Database,
+  homeScope: HomeScope,
+  code: string,
+) {
+  return client.transaction(() => {
+    const rows = publicRows(
+      client,
+      homeScope,
+      eq(editions.countryCode, code),
+      true,
+    );
+    const terms = publicTermsByEdition(
+      client,
+      rows.map(({ id }) => id),
+      homeScope,
+    );
+    return rows.map((row) => ({
+      eventSlug: row.eventSlug,
+      eventName: row.eventName,
+      key: row.editionKey,
+      name: row.name,
+      year: row.year!,
+      startsOn: row.startsOn!,
+      endsOn: row.endsOn!,
+      dateState: row.dateState as PublicEdition["dateState"],
+      status: row.status,
+      locality: row.locality,
+      terms: terms.get(row.id) ?? [],
+    }));
+  })();
+}
+
+function enrich(
+  client: Database.Database,
+  rows: Row[],
+  homeScope: HomeScope,
+): PublicEdition[] {
+  if (!rows.length) {
+    return [];
+  }
+  const db = drizzle(client);
+  const ids = rows.map((row) => row.id);
+  const termsByEdition = publicTermsByEdition(client, ids, homeScope);
   const selected = db
     .select({ id: editions.id, eventId: editions.eventId })
     .from(editions)

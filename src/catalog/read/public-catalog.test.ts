@@ -2,6 +2,8 @@ import { expect, test, vi } from "vitest";
 import { testDatabase } from "@/test/database";
 import { testFixtures } from "@/test/fixtures";
 import {
+  publicCountryCodes,
+  publicCountryEditions,
   publicEditions,
   publicEvent,
   publicEditionById,
@@ -23,6 +25,55 @@ function upcoming(client: Parameters<typeof discoveryCatalog>[0], now: Date) {
   const catalog = discoveryCatalog(client);
   return filterSummaries(catalog.summaries, emptyFilters(), catalog, now);
 }
+
+test("country reads follow the Edition location and public detail rules", () => {
+  const client = testDatabase().client;
+  const fx = testFixtures(client);
+  const festival = fx.publishedEvent({
+    event: { slug: "touring-festival" },
+    editions: [
+      { editionKey: "2025", startsOn: "2025-07-01", countryCode: "PT" },
+      {
+        editionKey: "2026",
+        startsOn: "2026-07-01",
+        countryCode: "FR",
+        locality: null,
+      },
+      { editionKey: "2027", startsOn: "2027-07-01", countryCode: "PT" },
+    ],
+  });
+  fx.assignTerm(festival.editions[0], fx.existingTerm("genre", "hardstyle"));
+  fx.edition(festival.event, { countryCode: "DE" });
+  fx.publishedEvent({
+    event: { homeScope: "it" },
+    editions: [
+      { editionKey: "venue", countryCode: "FI" },
+      {
+        editionKey: "stream",
+        countryCode: "FR",
+        attendanceMode: "online_only",
+      },
+    ],
+  });
+
+  expect(publicCountryCodes(client, "festivals")).toEqual(["FR", "PT"]);
+  expect(publicCountryCodes(client, "it")).toEqual(["FI"]);
+  expect(publicCountryEditions(client, "festivals", "PT")).toMatchObject([
+    { eventSlug: "touring-festival", key: "2027" },
+    {
+      eventSlug: "touring-festival",
+      key: "2025",
+      terms: expect.arrayContaining([{ facet: "genre", name: "Hardstyle" }]),
+    },
+  ]);
+  expect(publicCountryEditions(client, "festivals", "FR")).toMatchObject([
+    { eventSlug: "touring-festival", key: "2026", locality: null },
+  ]);
+  expect(
+    publicCountryEditions(client, "it", "FI").map(({ key }) => key),
+  ).toEqual(["venue"]);
+  expect(publicCountryEditions(client, "it", "FR")).toEqual([]);
+});
 
 test("upcoming list and public history use their publication rules", () => {
   const client = testDatabase().client;

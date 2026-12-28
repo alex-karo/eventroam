@@ -1,13 +1,19 @@
 import type { NextConfig } from "next";
 
 const detailRoute = "/events/:slug/:key?";
+const countryRoute = "/by-country/:country?";
 const nextConfig: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
   output: "standalone",
   async rewrites() {
     return {
-      beforeFiles: ["/events/:slug", "/events/:slug/:key"].map((source) => ({
+      beforeFiles: [
+        "/events/:slug",
+        "/events/:slug/:key",
+        "/by-country",
+        "/by-country/:country",
+      ].map((source) => ({
         source,
         has: [
           { type: "header", key: "accept" as const, value: "text/markdown" },
@@ -18,13 +24,13 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      {
-        source: detailRoute,
+      ...[detailRoute, countryRoute].map((source) => ({
+        source,
         headers: [
           { key: "Vary", value: "Accept" },
           { key: "Cache-Control", value: "private, no-store" },
         ],
-      },
+      })),
       {
         source: "/stats",
         headers: [

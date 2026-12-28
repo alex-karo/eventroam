@@ -1,5 +1,5 @@
 import { requestSite } from "@/site/server/public-request";
-import { catalogLabels } from "@/site/site";
+import { byCountryPath, catalogLabels } from "@/site/site";
 
 export async function GET() {
   const { site, origins } = await requestSite();
@@ -30,12 +30,13 @@ Use the Edition page for dates and location. Check its status before planning a 
 Tentative dates are unconfirmed. A postponed Edition can show its previous dates.
 Past dates do not predict the dates of future Editions.
 
-Send \`Accept: text/markdown\` to an Event or Edition URL for Markdown.
+Send \`Accept: text/markdown\` to an Event, Edition, or country page URL for Markdown.
 The HTML page also links to a direct Markdown URL.
 
 ## Catalog
 
 - [Browse ${catalog}](${origins[site]}/)
+- [Browse by country](${origins[site]}${byCountryPath})
 - [Sitemap of published pages](${origins[site]}/sitemap.xml)
 - [About Eventroam](${origins.apex}/)
 `;

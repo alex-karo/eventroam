@@ -1,7 +1,15 @@
 import type { MetadataRoute } from "next";
-import { publicUrlRecords } from "@/catalog/read/public-catalog";
+import {
+  publicCountryCodes,
+  publicUrlRecords,
+} from "@/catalog/read/public-catalog";
 import { openReadDatabase } from "@/db/connection";
-import { editionPath, eventPath } from "@/site/site";
+import {
+  byCountryPath,
+  countryPath,
+  editionPath,
+  eventPath,
+} from "@/site/site";
 import { requestSite } from "@/site/server/public-request";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -27,6 +35,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [
       { url: `${origin}/` },
       { url: `${origin}/privacy` },
+      { url: `${origin}${byCountryPath}` },
+      ...publicCountryCodes(client, site).map((code) => ({
+        url: origin + countryPath(code),
+      })),
       ...Array.from(paths, (path) => ({ url: `${origin}${path}` })),
     ];
   } finally {

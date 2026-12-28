@@ -11,7 +11,7 @@ import {
   siteOrigins,
   editionPath,
   eventPath,
-  markdownDetailPath,
+  markdownPath,
 } from "@/site/site";
 
 export const requestNow = cache(() => new Date());
@@ -53,8 +53,7 @@ export const requestDetail = cache(
     const origin = origins[detail.event.homeScope];
     if (site !== detail.event.homeScope || detail.redirect) {
       permanentRedirect(
-        origin +
-          (format === "markdown" ? markdownDetailPath(current) : current),
+        origin + (format === "markdown" ? markdownPath(current) : current),
       );
     }
     return { ...detail, origin };
