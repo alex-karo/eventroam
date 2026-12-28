@@ -131,6 +131,11 @@ test("direct date ranges include overlap and history but exclude cancellations",
   ).toContainText("Not mapped");
   await expectViews(page, testInfo);
 
+  await list(page)
+    .getByRole("link", { name: "Details for Fictional Field Days 2025" })
+    .click();
+  await expect(page).toHaveURL(/\/events\/fictional-field-days\/2025$/);
+
   await page.goto("/?from=2026-07-02&to=2026-07-02&view=list");
   await expectNoResults(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(

@@ -96,11 +96,21 @@
   margin: 16px;
 }
 .results .editionList > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   padding: 0;
   border-bottom: 1px solid var(--line-subtle);
 }
+.editionPreview {
+  grid-column: 1 / -1;
+}
+.editionLink {
+  display: grid;
+  place-items: center;
+  padding-inline: 8px 14px;
+  font-size: 13px;
+}
 .results .editionSelect {
-  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;

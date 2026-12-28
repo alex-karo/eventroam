@@ -30,6 +30,7 @@ export function siteForHost(
 export const eventPath = (slug: string) => `/events/${slug}`;
 export const editionPath = (slug: string, key: string) =>
   `${eventPath(slug)}/${key}`;
+export const markdownDetailPath = (path: string) => `/markdown${path}`;
 
 export const catalogLabels = {
   it: {

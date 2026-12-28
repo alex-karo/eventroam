@@ -3,6 +3,7 @@ import { Icon } from "@/components/catalog/icons";
 import { durationDays, localTodayByZone } from "@/catalog/domain/dates";
 import { placeName, dateRangeParts } from "@/components/catalog/format";
 import type { DiscoverySummary, DiscoveryTerm } from "@/catalog/read/contracts";
+import { editionPath } from "@/site/site";
 import { useId, type ReactNode, type RefObject } from "react";
 import { hasMapPoint } from "../model/map-area";
 import { ResultCategoryBadges, resultCategories } from "./result-categories";
@@ -143,7 +144,16 @@ export function ResultsList({
                       </>
                     )}
                   </button>
-                  {expanded && inlinePreview}
+                  <a
+                    className={styles.editionLink}
+                    href={editionPath(edition.eventSlug, edition.key)}
+                    aria-label={`Details for ${detailLabel}`}
+                  >
+                    Details
+                  </a>
+                  {expanded && (
+                    <div className={styles.editionPreview}>{inlinePreview}</div>
+                  )}
                 </li>
               );
             })}

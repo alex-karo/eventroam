@@ -23,6 +23,7 @@ export function httpGet(
     body: string;
     contentType: string | undefined;
     cacheControl: string | undefined;
+    vary: string | undefined;
     location: string | undefined;
   }>((resolve, reject) => {
     const req = request(
@@ -48,6 +49,7 @@ export function httpGet(
             body,
             contentType: res.headers["content-type"],
             cacheControl: res.headers["cache-control"],
+            vary: res.headers.vary,
             location: res.headers.location,
           }),
         );
