@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { mapboxRequest } from "@/site/mapbox";
 import { testFixtures } from "@/test/fixtures";
+import { mapBounds } from "../model/map-area";
 import { DiscoveryMap } from "./discovery-map";
 
 const mock = vi.hoisted(() => {
@@ -154,19 +155,16 @@ const narrowLayout: MapProps["layout"] = {
 
 async function mountMap({
   summaries = [testFixtures().build.summary({ latitude: 35, longitude: -5 })],
-  initialFitSummaries = summaries,
+  initialMapView = { bounds: mapBounds(summaries), mode: "filtered" },
   restoreCamera = null,
   layout = narrowLayout,
 }: Partial<
-  Pick<
-    MapProps,
-    "summaries" | "initialFitSummaries" | "restoreCamera" | "layout"
-  >
+  Pick<MapProps, "summaries" | "initialMapView" | "restoreCamera" | "layout">
 > = {}) {
   const props = {
     summaries,
     mapTopics: { terms: [], selected: [] },
-    initialFitSummaries,
+    initialMapView,
     selectedId: null,
     onSelect: vi.fn(),
     cardRef: { current: null },
@@ -278,7 +276,10 @@ test("the initial selection sets the camera when the full catalog arrives first"
   const readFitLeftPadding = vi.fn(() => 348);
   const { props, view } = await mountMap({
     summaries: summaries.slice(0, 1),
-    initialFitSummaries: summaries.slice(0, 1),
+    initialMapView: {
+      bounds: mapBounds(summaries.slice(0, 1)),
+      mode: "browse",
+    },
     layout: { ...narrowLayout, readFitLeftPadding },
   });
   expect(mock.map.getSource()).toBeDefined();
@@ -294,6 +295,7 @@ test("the initial selection sets the camera when the full catalog arrives first"
   view.rerender(<DiscoveryMap {...props} summaries={summaries} />);
   expect(mock.map.fitBounds).not.toHaveBeenCalled();
 
+  mock.map.unproject.mockReturnValueOnce({ lng: -9, lat: 38 });
   act(() => mock.handlers.load({}));
   expect(readFitLeftPadding).toHaveBeenCalledExactlyOnceWith(800);
   expect(mock.map.fitBounds).toHaveBeenCalledExactlyOnceWith(
@@ -305,6 +307,12 @@ test("the initial selection sets the camera when the full catalog arrives first"
       padding: { left: 348, top: 100, right: 64, bottom: 80 },
     }),
   );
+  expect(mock.map.unproject).toHaveBeenCalledWith([542, 310]);
+  expect(mock.map.easeTo).toHaveBeenCalledExactlyOnceWith({
+    zoom: 5.4,
+    around: { lng: -9, lat: 38 },
+    duration: 0,
+  });
 });
 
 test("a restored camera takes priority over the initial selection", async () => {
@@ -344,11 +352,18 @@ test("the full catalog adds map points and keeps the initial camera", async () =
   expect(mock.Map).toHaveBeenCalledTimes(1);
   expect(mock.map.fitBounds).toHaveBeenCalledTimes(1);
   expect(mock.map.jumpTo).not.toHaveBeenCalled();
+  expect(mock.map.easeTo).not.toHaveBeenCalled();
 });
 
 test("a worldwide selection starts in the default overview", async () => {
-  await setup({ summaries: countrySummaries(), initialFitSummaries: [] });
+  await setup({
+    summaries: countrySummaries(),
+    initialMapView: { bounds: null, mode: "browse" },
+  });
   expect(mock.map.fitBounds).not.toHaveBeenCalled();
+  expect(mock.Map).toHaveBeenCalledWith(
+    expect.objectContaining({ zoom: 1.65 }),
+  );
 });
 
 test.each([
@@ -640,7 +655,7 @@ test("missing map configuration reports an unavailable area", () => {
     <DiscoveryMap
       summaries={[]}
       mapTopics={{ terms: [], selected: [] }}
-      initialFitSummaries={[]}
+      initialMapView={{ bounds: null, mode: "browse" }}
       selectedId={null}
       onSelect={vi.fn()}
       cardRef={{ current: null }}

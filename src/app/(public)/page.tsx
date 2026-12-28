@@ -107,7 +107,7 @@ export default async function HomePage({ searchParams }: Readonly<Props>) {
         initialError={initial.error}
         initialNow={now.toISOString()}
         initialView={raw.get("view") === "list" ? "list" : "map"}
-        initialWorldOverview={initial.worldOverview}
+        initialMapView={initial.mapView}
       />
     </main>
   );

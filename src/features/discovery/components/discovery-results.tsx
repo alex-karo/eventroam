@@ -13,7 +13,7 @@ import type { DiscoverySummary } from "@/catalog/read/contracts";
 import { DiscoveryMap, type MapLayout } from "../map/discovery-map";
 import type { MapCategories } from "../map/festival-genres";
 import type { CatalogStatus } from "../hooks/use-discovery-catalog";
-import type { MapArea } from "../model/map-area";
+import type { InitialMapView, MapArea } from "../model/map-area";
 import type { useDiscoveryVisit } from "../hooks/use-discovery-visit";
 import type { useSelectedEdition } from "../hooks/use-selected-edition";
 import { ResultsList } from "./results-list";
@@ -48,7 +48,7 @@ export function DiscoveryResults({
   results,
   mapTopics,
   festivalGenres,
-  initialFitSummaries,
+  initialMapView,
   catalogStatus,
   onCatalogRetry,
   listResults,
@@ -72,7 +72,7 @@ export function DiscoveryResults({
   results: DiscoverySummary[];
   mapTopics: MapCategories;
   festivalGenres?: MapCategories;
-  initialFitSummaries: DiscoverySummary[];
+  initialMapView: InitialMapView;
   catalogStatus: CatalogStatus;
   onCatalogRetry: () => void;
   listResults: DiscoverySummary[];
@@ -334,7 +334,7 @@ export function DiscoveryResults({
             mapTopics={mapTopics}
             festivalGenres={festivalGenres}
             onOpenGroup={() => selection.close({ restoreFocus: false })}
-            initialFitSummaries={initialFitSummaries}
+            initialMapView={initialMapView}
             selectedId={selectedId}
             onSelect={(id) => {
               revealListId.current = id;
