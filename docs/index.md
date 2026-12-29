@@ -17,6 +17,7 @@ Every substantive file under `docs/` has OKF-style `type`, `title`, `description
 
 ## Catalog reference
 
+- [Eventroam glossary](../GLOSSARY.md) — terms for the catalog, discovery, and ingestion.
 - [IT event taxonomy](it-event-taxonomy.md) — conference fields, publication rules, topics, technologies, and vocabulary updates.
 
 ## Draft proposals

@@ -72,6 +72,7 @@ See [common checks](docs/development.md#common-checks) before submitting a chang
 
 ## Documentation
 
+- [Glossary](GLOSSARY.md) — shared terms for the catalog and ingestion.
 - [Development guide](docs/development.md) — environment setup, commands, testing, and local Studio.
 - [Ingestion process](docs/ingestion-process.md) — workflow, source rules, and reports.
 - [Project structure](docs/project-structure.md) — code layout and dependency boundaries.

@@ -13,7 +13,7 @@ For small, clear changes with low risk, make the change directly and run focused
 ## Agent skills
 
 - Keep specs, tickets, and decision maps in local Markdown under `.scratch/`. Follow the [issue tracker conventions](docs/agents/issue-tracker.md).
-- Use `GLOSSARY.md` for shared terms and [docs/decisions/](docs/decisions/) for architecture decisions. Follow the [domain documentation guide](docs/agents/domain.md).
+- Use the [glossary](GLOSSARY.md) for shared terms and [docs/decisions/](docs/decisions/) for architecture decisions. Follow the [domain documentation guide](docs/agents/domain.md).
 
 ## Implementation and checks
 

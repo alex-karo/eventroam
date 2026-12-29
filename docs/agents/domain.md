@@ -8,7 +8,7 @@ tags: [development]
 
 # Domain documentation
 
-Read `GLOSSARY.md` at the repository root if it exists. Use the same terms in discussions, specs, tickets, code, and tests. Use [domain-modeling](../../.agents/skills/domain-modeling/SKILL.md) to record agreed terms. Create the glossary when you have the first definition.
+Read the [Eventroam glossary](../../GLOSSARY.md). Use the same terms in discussions, specs, tickets, code, and tests. Use [domain-modeling](../../.agents/skills/domain-modeling/SKILL.md) to record agreed terms.
 
 Read the relevant [architecture decisions](../decisions/) before you propose a change. Point out conflicts with an existing decision. Use the code, tests, and current guides to check what the system does today.
 

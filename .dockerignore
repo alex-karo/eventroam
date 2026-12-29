@@ -6,6 +6,7 @@
 docs
 .scratch
 AGENTS.md
+GLOSSARY.md
 README.md
 .env*
 !.env.example
