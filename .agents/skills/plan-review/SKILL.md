@@ -2,8 +2,8 @@
 name: plan-review
 description: >-
   Review a plan for a clear purpose, necessary complexity, and implementation readiness.
-  Use before coding or after important plan changes. Accept chat, Markdown, issues, or
-  OpenSpec. Do not audit completed code or rewrite the plan.
+  Use when the user asks for a plan review. Accept chat, Markdown, specs, or tickets.
+  Do not audit completed code or rewrite the plan.
 ---
 
 # Plan review
@@ -16,7 +16,7 @@ A ready plan can still contain unnecessary work.
 Use the plan and original request from the user or conversation.
 If the target is unclear, ask which plan to review.
 Accept its format. Do not require a repository, framework, or extra documents.
-For OpenSpec, use [the adapter](references/openspec.md).
+For a local spec, read the related tickets in the same feature directory.
 
 Separate requested outcomes and accepted contracts from proposed guarantees and implementation choices.
 New spec text does not prove acceptance.

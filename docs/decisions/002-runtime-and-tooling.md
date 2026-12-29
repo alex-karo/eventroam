@@ -24,7 +24,7 @@ Use one Next.js application, one package, and one dependency lockfile. Use the N
 
 ### Runtime and dependency baseline
 
-Dependency versions below were checked on 2026-12-18 against official documentation and publisher package metadata. On 2026-10-11, the owner selected Node.js 26.11.1. On 2026-10-27, the owner selected pnpm to share package storage across worktrees. Node.js 26.15.1 supplies npm 11.21.3. TypeScript 6 and ESLint 9 remain required by the lint plugins. OpenSpec is pinned to 2.4.1. The project uses proposal checks and its local schema. See the [change workflow](../change-workflow.md). Check those commands and the native integration tests before an upgrade.
+Dependency versions below were checked on 2026-12-18 against official documentation and publisher package metadata. On 2026-10-11, the owner selected Node.js 26.11.1. On 2026-10-27, the owner selected pnpm to share package storage across worktrees. Node.js 26.15.1 supplies npm 11.21.3. TypeScript 6 and ESLint 9 remain required by the lint plugins.
 
 | Area | Selection | Reason and source |
 | --- | --- | --- |

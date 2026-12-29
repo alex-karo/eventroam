@@ -1,6 +1,6 @@
 # Eventroam documentation
 
-This is a hand-maintained guide to the documents under `docs/`. Draft proposals hold unresolved choices. Code, tests, and current guides show what currently runs. [Active changes](../openspec/changes/) hold proposals, designs, and tasks; archives record past work. `stable` describes an accepted decision, verified current behavior, or reliable historical record; `draft` marks material still being selected or reviewed. Dated research is background evidence.
+This is a hand-maintained guide to the documents under `docs/`. Draft proposals hold unresolved choices. Code, tests, and current guides show what currently runs. `stable` describes an accepted decision, verified current behavior, or reliable historical record; `draft` marks material still being selected or reviewed. Dated research is background evidence.
 
 For a short introduction to the product, architecture, technology, and local setup, start with the [project README](../README.md).
 
@@ -31,6 +31,8 @@ Every substantive file under `docs/` has OKF-style `type`, `title`, `description
 - [Development guide](development.md) — local setup, common commands, and task routes.
 - [Testing](testing.md) — application checks, browser tests, and temporary test data.
 - [Change workflow](change-workflow.md) — planning, implementation, and review.
+- [Local issue tracker](agents/issue-tracker.md) — specs, implementation tickets, and decision maps.
+- [Domain documentation](agents/domain.md) — shared terms and architecture decisions.
 - [Ingestion tools](ingestion-tools.md) — Studio, Codex, saved runs, and diagnostics.
 - [Source reader](source-reader.md) — page extraction, map evidence, fallback, and checks for `readPage`.
 - [Infrastructure](infrastructure.md) — application containers, deployment inputs, and database maintenance and transfers.

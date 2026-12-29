@@ -74,7 +74,7 @@ proposal even when you recommend keeping the current behavior. Apply the
 simplification only after the user explicitly agrees to the behavior change.
 
 Do not rewrite specs or weaken tests to make a finding disappear. Use the
-project's OpenSpec workflow when an agreed fix changes a contract. A correction
+project's change workflow when an agreed fix changes a contract. A correction
 that restores an accepted contract does not itself authorize a new requirement.
 
 Complete independent, clear fixes before asking for decisions. Keep changes
@@ -85,7 +85,7 @@ part of this skill unless the user also requested that action.
 
 Run checks suited to the fixes. Add a regression test when it detects a meaningful
 failure that existing checks miss. Do not add tests that only repeat the
-implementation. Apply repository checks for changed docs and OpenSpec artifacts.
+implementation. Apply repository checks for changed docs.
 Record failures and material limits; do not mark an unverified fix as verified.
 
 Count unique findings in the first report after merging duplicates and removing

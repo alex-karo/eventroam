@@ -10,11 +10,17 @@ tags: [development]
 
 Choose the [common checks](development.md#common-checks) that apply to your change.
 
-CI runs `pnpm run openspec:validate -- --draft` and `pnpm run test:openspec`. Draft mode permits a complete planning prefix and checks existing documents. Full `pnpm run openspec:validate` requires proposal, design, and tasks for each active change, with requirements and a separate Acceptance criteria list in the proposal. Normal validation permits unfinished implementation tasks; archive requires completion. Workflow tests use temporary roots and native OpenSpec without changing project history. See [change checks and archive](change-workflow.md#validate-and-archive-changes).
-
 Run `pnpm run build` then `pnpm run test:site` for the public-site HTTP smoke checks. CI runs both commands on pull requests and pushes to `main` that change site code, shared catalog code, smoke test fixtures, or build inputs. The smoke runner starts the built app on a free local port with a temporary validated catalog and runtime public origins. It makes HTTP requests with a crawler user agent; it does not start a browser or use an owner database.
 
 CI builds the service images and runs the Docker Compose smoke check in a separate job.
+
+## Choose what to test
+
+Use the public interface agreed in the spec. For a bug fix or a complex rule, try to write a failing test first. Check that it fails for the expected reason.
+
+Use a known example or an agreed rule for the expected result. If the test repeats the calculation in the code, both can make the same mistake.
+
+Prefer real project modules and a [temporary database](#test-data). Use fixed responses for external services. Check that each response matches the service contract.
 
 ## Browser checks
 

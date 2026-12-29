@@ -57,7 +57,7 @@ src/
 commands/                     # Studio launchers, evals, migrations, backup maintenance, development fixtures
 scripts/                      # Build, checks, host backup, and database transfers
 public/                       # Local website assets, catalog preview, and licensed fonts
-openspec/changes/             # Change plans: proposal, design, tasks; dated archive
+.scratch/                     # Local specs, tickets, and decision maps
 docs/                         # Project documentation
 data/                         # Ignored local database and runtime data
 ```

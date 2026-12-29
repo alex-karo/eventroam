@@ -62,7 +62,7 @@ export const editorClearCase: RegressionCaseDefinition = {
       note: "This case uses captured Roskilde pages and a saved office address. A fixed Location reply proposes the festival address and cites the two address passages separately.",
     },
     roleHandoff: fixedHandoff(
-      "Captured editor-clear research from openspec/changes/ingestion-editor/evaluation/final-full-rerun.json; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract; Event link finding removed for current scope. Adapted to fixed domain roles. The homepage selections use capture 6573f83d-d4a9-4865-af49-73b3f5c1b160:s1. The full contact page from the Roskilde case supplies the office and festival address passages. The fixed Location reply uses both passages. The role validators check the fixed replies.",
+      "Captured editor-clear research from final-full-rerun.json at Git revision 9d7b844d; openai/gpt-6-luna, editor-findings-v1; 2026-10-11T23:36:14.179Z; classification migrated to editor-findings-v2 complete-list contract; Event link finding removed for current scope. Adapted to fixed domain roles. The homepage selections use capture 6573f83d-d4a9-4865-af49-73b3f5c1b160:s1. The full contact page from the Roskilde case supplies the office and festival address passages. The fixed Location reply uses both passages. The role validators check the fixed replies.",
       [
         {
           url: homePage,

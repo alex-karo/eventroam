@@ -13,7 +13,7 @@ Remove complexity before reorganizing it. No changes is a valid result.
 ## Scope and evidence
 
 Read project instructions and the documentation index. Identify the accepted
-requirements, change proposal, and affected execution paths and consumers. Preserve
+requirements, relevant spec and tickets, and affected execution paths and consumers. Preserve
 unrelated edits. A rule in an agent-written artifact alone does not prove user
 acceptance; check the decision context.
 
@@ -70,7 +70,7 @@ recommended option. Complete and check independent safe cleanup first; continue
 it while waiting. Leave the dependent change unapplied until approval. Do not
 ask again for a change already approved in this conversation.
 
-For approved behavior changes, follow the project's OpenSpec workflow unless
+For approved behavior changes, follow the project's change workflow unless
 the user chose another workflow. Keep code, tests, change plans, and affected docs aligned.
 
 ## Check and report
@@ -79,7 +79,7 @@ Run focused checks and required project checks. Use the built-in Browser for
 local UI checks. Follow user authorization for paid model evals; fixture edits
 alone do not require a model run. Check the final path for leftover callers,
 duplicate mechanisms, and new complexity. Repeat only for a concrete remaining
-problem. Cleanup does not replace code review or OpenSpec verification.
+problem. Cleanup does not replace code review or checks against the approved spec.
 
 Compare with the saved base: added/removed lines, net change, and files
 added/removed. Separate application code, tests, docs/plans, and material
