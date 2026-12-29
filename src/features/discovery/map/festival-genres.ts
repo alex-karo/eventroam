@@ -47,7 +47,12 @@ export const genreStyles = [
     color: "#896019",
     path: "m6 13 2-7 4 2 4-2 2 7M3 11c0 3 3.5 4 9 2 5.5 2 9 1 9-2 2 6-2 8-9 7-7 1-11-1-9-7Z",
   },
-  { slug: "electronic", color: "#5144b5", path: "M3 12h3l3-7 5 14 3-7h4" },
+  {
+    slug: "electronic",
+    color: "#5144b5",
+    strokeWidth: 2.6,
+    path: "M3 10v4m4-9v14m5-11v8m5-13v18m4-11v4",
+  },
   {
     slug: "folk",
     color: "#126b60",
@@ -80,7 +85,10 @@ export const genreStyles = [
   {
     slug: "metal",
     color: "#34303e",
-    path: "M12 3a8 8 0 0 1 4 15v3H8v-3a8 8 0 0 1 4-15ZM9 11h.01m6 0h.01m-3 7v3",
+    fill: "#fff",
+    path: `M12 2C6 2 2 5.6 2 11l1 5 4 1.5V21q0 1 1 1h2v-3h1.3v3h1.4v-3H14v3h2
+      q1 0 1-1v-3.5l4-1.5 1-5C22 5.6 18 2 12 2Z
+      M5 9l6 2c-2 5-7 3-6-2ZM19 9c1 5-4 7-6 2ZM12 14l1.5 3h-3Z`,
   },
   {
     slug: "pop",
@@ -97,7 +105,13 @@ export const genreStyles = [
     color: "#68751c",
     path: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM12 7h.01m3 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   },
-  { slug: "rock", color: "#9e3b50", path: "m13 2-9 12h7l-1 8 10-12h-7Z" },
+  {
+    slug: "rock",
+    color: "#9e3b50",
+    fill: "#fff",
+    path: `M3 19C0 16 1 12 5 12q3 0 4-4l1-2q3 0 2 4l5-5V3l5-2-1 5-2 1-6 6
+      q3 0 4-2 1 4-3 5-3 1-3 3-1 6-8 0Z M5 15l4 4 1.4-1.4-4-4Z`,
+  },
 ] as const;
 export const neutralGenre = {
   slug: "other",

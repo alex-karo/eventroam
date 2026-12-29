@@ -57,7 +57,7 @@ export const topicStyles: readonly MapSymbol[] = [
   {
     slug: "general-tech",
     color: "#405575",
-    path: "M8 3h8v3h3v3h2v6h-2v3h-3v3H8v-3H5v-3H3V9h2V6h3Zm1 6h6v6H9Z",
+    path: "M6 6h12v12H6zM9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3",
   },
   {
     slug: "tech-startups",
@@ -82,7 +82,9 @@ export const topicStyles: readonly MapSymbol[] = [
   {
     slug: "ai-machine-learning",
     color: "#6144a0",
-    path: "M9 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0ZM3 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0Zm14 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0ZM10 7l-4 8m6-8 6 8M7 17h10",
+    path: `M12 5a3 3 0 0 0-6 0 4 4 0 0 0-2.5 6.5A4.5 4.5 0 0 0 5 19a4 4 0 0 0 7-2.5
+      V5a3 3 0 0 1 6 0 4 4 0 0 1 2.5 6.5A4.5 4.5 0 0 1 19 19a4 4 0 0 1-7-2.5
+      M6 5q0 3 2 3M18 5q0 3-2 3M3.5 11.5Q7 11 7 15m13.5-3.5Q17 11 17 15`,
   },
   {
     slug: "security",
@@ -97,7 +99,8 @@ export const topicStyles: readonly MapSymbol[] = [
   {
     slug: "product-management",
     color: "#8c4e15",
-    path: "m12 3 8 4v10l-8 4-8-4V7Zm-8 4 8 5 8-5m-8 5v9M8 5l8 5",
+    strokeWidth: 2.1,
+    path: "M3 4h18v16H3zM7.5 8v8m4.5-8v5m4.5-5v2",
   },
   {
     slug: "ux-ui-design",
@@ -132,7 +135,8 @@ export const topicStyles: readonly MapSymbol[] = [
   {
     slug: "agile-delivery",
     color: "#426252",
-    path: "M15 5a7 7 0 0 1 4 10m0-5v5h-5m-5 4A7 7 0 0 1 5 9m0 5V9h5",
+    strokeWidth: 2.45,
+    path: "M3 4v16h18M7 5h6M10 10h7M15 15h6",
   },
   {
     slug: "game-dev",
@@ -142,7 +146,10 @@ export const topicStyles: readonly MapSymbol[] = [
   {
     slug: "blockchain-web3",
     color: "#315c95",
-    path: "M9 10V4h6v6ZM3 20v-6h6v6Zm12 0v-6h6v6ZM12 10v2m-6 2v-2h12v2",
+    strokeWidth: 1.65,
+    path: `M12 2l5 2.8v5.6l5 2.8v5.6l-5 2.8-5-2.8-5 2.8-5-2.8v-5.6l5-2.8V4.8z
+      M7 4.8l5 2.8 5-2.8M12 7.6v5.6m-5-2.8 5 2.8 5-2.8
+      M2 13.2 7 16l5-2.8 5 2.8 5-2.8M7 16v5.6m5-8.4v5.6m5-2.8v5.6`,
   },
 ];
 
