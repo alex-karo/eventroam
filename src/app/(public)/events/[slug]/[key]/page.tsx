@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { editionMetadata } from "@/site/server/metadata";
+import { capturePageRequest } from "@/site/server/page-analytics";
 import {
   editionStructuredData,
   serializeStructuredData,
@@ -29,6 +30,7 @@ export default async function EditionPage({ params }: Props) {
     return null;
   }
   const structuredData = editionStructuredData(event, edition, origin);
+  await capturePageRequest(event.homeScope, event.id, edition.id);
   return (
     <>
       {structuredData && (

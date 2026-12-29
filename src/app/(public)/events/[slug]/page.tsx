@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { eventMetadata } from "@/site/server/metadata";
+import { capturePageRequest } from "@/site/server/page-analytics";
 import {
   requestDetail,
   requestSimilarFestivals,
@@ -19,6 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function EventPage({ params }: Props) {
   const { slug } = await params;
   const { event } = await requestDetail(eventPath(slug));
+  await capturePageRequest(event.homeScope, event.id);
   return (
     <EventDetailsPage
       event={event}
