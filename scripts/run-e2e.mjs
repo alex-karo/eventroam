@@ -11,6 +11,7 @@ const env = {
   ...process.env,
   DATABASE_PATH: databasePath,
   E2E_DATABASE_PATH: databasePath,
+  NEXT_PUBLIC_POSTHOG_KEY: "",
   PUBLIC_APEX_ORIGIN: "http://localhost:3137",
   PUBLIC_FESTIVALS_ORIGIN: "http://festivals.localhost:3137",
   PUBLIC_IT_ORIGIN: "http://it.localhost:3137",
