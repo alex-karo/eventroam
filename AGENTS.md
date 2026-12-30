@@ -2,24 +2,23 @@
 
 Eventroam is a worldwide event catalog in English. See the [README](README.md) for the product and deployment status.
 
-## Change workflow
+## Development workflow
 
-Use fast track for clear, local changes with low risk, including small changes to behavior. Implement the change and run focused checks. Update current guides when the change affects their steps or a lasting rule. Fast track needs no planning artifacts.
+Use Matt Pocock's skills for planned changes. Start with `grill-with-docs`. For large projects with many open questions, use `wayfinder` first. Use `prototype` when a small experiment can answer a design question.
 
-When you remove functionality, do not add new tests. Update or remove existing tests as needed.
+Use `to-spec`, then `to-tickets`. Wait for the owner's approval before you start `implement-spec`. Keep the work within the approved scope. As part of `implement-spec`, run `code-review` on the combined changes before you close tickets.
 
-Use full OpenSpec when the user asks for it or the work meets one of these conditions.
+For small, clear changes with low risk, make the change directly and run focused checks. See the [change workflow](docs/change-workflow.md).
 
-- It adds a capability or makes a material change to a contract.
-- It poses a material risk to stored data, security, or privacy.
-- It needs a product decision or a design decision that affects several components.
+## Agent skills
 
-When you change a contract, consider its existing consumers and production data. Read the [change workflow](docs/change-workflow.md#choose-a-workflow) for full OpenSpec or help choosing a workflow.
-
-Correct statements that the change makes inaccurate. Add information only when readers need it for a specific task or to understand a lasting rule or decision. For help placing information, see [Update documentation](docs/change-workflow.md#update-documentation). Run `pnpm run openspec:validate` for OpenSpec edits and `pnpm run docs:check` for documentation edits.
+- Keep specs, tickets, and decision maps in local Markdown under `.scratch/`. Follow the [issue tracker conventions](docs/agents/issue-tracker.md).
+- Use the [glossary](GLOSSARY.md) for shared terms and [docs/decisions/](docs/decisions/) for architecture decisions. Follow the [domain documentation guide](docs/agents/domain.md).
 
 ## Implementation and checks
 
+- Check existing consumers and production data before you change a contract.
+- When you remove functionality, update or remove existing tests as needed. Do not add new tests.
 - Use the simplest solution that meets the requirements. Name the case that needs each new abstraction, validation rule, or setting.
 - Check the changed behavior through its normal entry point. Include a relevant failure or boundary case when it helps detect a regression.
 - Test the contract of the code under test. Avoid assertions about implementation details that can change without breaking that contract.
@@ -27,11 +26,7 @@ Correct statements that the change makes inaccurate. Add information only when r
 
 Run `pnpm run test:e2e` before handoff when a change affects either public catalog site. Follow the [browser testing guide](docs/testing.md#browser-checks).
 
-## Project references
-
-Use code, tests, and current guides for implemented behavior. [Active changes](openspec/changes/) use `proposal.md → design.md → tasks.md`. Keep added or changed requirements as short bullets about results for users, operators, or external consumers. Put observable checks in a separate `Acceptance criteria` section, without WHEN/THEN scenarios. Keep implementation details in design and tasks; do not group proposal changes by former spec names. Archived proposals are history, not a current product contract. [Draft proposals](docs/proposals/) hold open choices. Use `pnpm run openspec:archive -- <name>` to archive; do not sync specs or use upstream delta validation.
-
-Use the [development guide](docs/development.md) for local setup and commands. Use the [documentation index](docs/index.md) to find other guides.
+Update [current guides](docs/index.md) when a change affects their steps or rules. Run `pnpm run docs:check` after documentation edits. See the [development guide](docs/development.md) for setup and commands.
 
 ## Database validation
 

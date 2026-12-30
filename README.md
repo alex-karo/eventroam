@@ -72,10 +72,11 @@ See [common checks](docs/development.md#common-checks) before submitting a chang
 
 ## Documentation
 
+- [Glossary](GLOSSARY.md) — shared terms for the catalog and ingestion.
 - [Development guide](docs/development.md) — environment setup, commands, testing, and local Studio.
 - [Ingestion process](docs/ingestion-process.md) — workflow, source rules, and reports.
 - [Project structure](docs/project-structure.md) — code layout and dependency boundaries.
-- [Change workflow](docs/change-workflow.md) — [active changes](openspec/changes/) use proposal, design, and tasks; proposals hold short requirements and acceptance criteria, and archives record past work.
+- [Change workflow](docs/change-workflow.md) — plan changes, write local specs and tickets, and review the result.
 - [Documentation index](docs/index.md) — current guides and historical records.
 
 ## License

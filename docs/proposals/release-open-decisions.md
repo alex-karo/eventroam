@@ -16,4 +16,4 @@ The [ingestion guide](../ingestion-process.md) and [project structure](../projec
 
 The [ingestion process](../ingestion-process.md) uses owner-initiated Studio execution with OpenRouter. The [source reader guide](../source-reader.md) reports Facebook/Instagram content retrieval as unsupported. CatalogChange history records applied field changes; inspected source outcomes remain in [report contracts](../../src/ingestion/report.ts) without required full-page snapshots. Unattended scheduling, social-content retrieval, and any later snapshot storage/retention policy remain deferred.
 
-Active OpenSpec proposals describe change requirements; archived artifacts record history. This proposal does not override accepted changes or current code.
+This proposal does not override accepted changes or current code.

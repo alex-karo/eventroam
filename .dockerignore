@@ -4,8 +4,9 @@
 .aws
 .github
 docs
-openspec
+.scratch
 AGENTS.md
+GLOSSARY.md
 README.md
 .env*
 !.env.example
